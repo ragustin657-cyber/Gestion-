@@ -42,14 +42,28 @@ export class RemitosService {
   async obtener(id: string, tx: TxEmpresa = this.tenant.db) {
     const r = await tx.remito.findUnique({ where: { id }, include: { renglones: { orderBy: { orden: 'asc' } } } });
     if (!r) throw new NotFoundException('Remito no encontrado');
-    return { ...r, numeroTexto: numeroRemito(r.puntoVenta, r.numero) };
+    // E59: el remito de entrega muestra sus devoluciones
+    const devs = r.tipo === 'ENTREGA'
+      ? await tx.remito.findMany({ where: { tipo: 'DEVOLUCION', renglones: { some: { remitoRenglonOrigenId: { in: r.renglones.map((x) => x.id) } } } }, include: { renglones: true }, orderBy: { numero: 'asc' } })
+      : [];
+    const propios = new Set(r.renglones.map((x) => x.id));
+    return {
+      ...r, numeroTexto: numeroRemito(r.puntoVenta, r.numero),
+      devoluciones: devs.map((d) => ({
+        id: d.id, numeroTexto: numeroRemito(d.puntoVenta, d.numero), fecha: d.fecha, estado: d.estado,
+        renglones: d.renglones.filter((x) => x.remitoRenglonOrigenId && propios.has(x.remitoRenglonOrigenId)).map((x) => ({ remitoRenglonOrigenId: x.remitoRenglonOrigenId!, cantidad: new D(x.cantidad).toString() })),
+      })),
+    };
   }
 
   async listar(q: { terceroId?: string; pendientes?: string; tipo?: string }) {
     const rs = await this.tenant.db.remito.findMany({ where: { terceroId: q.terceroId || undefined, tipo: q.tipo === 'DEVOLUCION' || q.tipo === 'ENTREGA' ? q.tipo : undefined }, include: { renglones: { orderBy: { orden: 'asc' } } }, orderBy: [{ fecha: 'desc' }, { numero: 'desc' }], take: 300 });
     const terceros = new Map((await this.tenant.db.tercero.findMany({ where: { id: { in: rs.map((r) => r.terceroId) } } })).map((t) => [t.id, t.razonSocial]));
+    // E59: números de las devoluciones de cada entrega
+    const devs = await this.tenant.db.remitoRenglon.findMany({ where: { remitoRenglonOrigenId: { in: rs.flatMap((r) => r.renglones.map((x) => x.id)) }, remito: { tipo: 'DEVOLUCION' } }, include: { remito: true } });
+    const devDe = (r: (typeof rs)[number]) => [...new Set(devs.filter((d) => r.renglones.some((x) => x.id === d.remitoRenglonOrigenId)).map((d) => numeroRemito(d.remito.puntoVenta, d.remito.numero)))];
     return rs.map((r) => ({
-      ...r, numeroTexto: numeroRemito(r.puntoVenta, r.numero), cliente: terceros.get(r.terceroId) ?? '',
+      ...r, numeroTexto: numeroRemito(r.puntoVenta, r.numero), cliente: terceros.get(r.terceroId) ?? '', devoluciones: r.tipo === 'ENTREGA' ? devDe(r) : [],
       pendienteFacturar: r.estado === 'CONFIRMADO' && r.tipo === 'ENTREGA' ? r.renglones.reduce((s, x) => s.plus(D.max(new D(x.cantidad).minus(x.cantidadFacturada).minus(x.cantidadDevuelta), 0)), new D(0)).toString() : '0',
     })).filter((r) => q.pendientes !== 'facturar' || new D(r.pendienteFacturar).gt(0));
   }
@@ -317,15 +331,39 @@ export class RemitosService {
       where: { remitoRenglonId: { in: pend.map((r) => r.remitoRenglonOrigenId).filter((x): x is string => !!x) }, comprobante: { tipo: 'FACTURA', estado: 'AUTORIZADO' } },
       include: { comprobante: true }, orderBy: { comprobante: { fecha: 'desc' } },
     });
-    return pend.map((r) => {
-      const f = facturados.find((x) => x.remitoRenglonId === r.remitoRenglonOrigenId);
-      return {
-        devolucionRenglonId: r.id, remitoId: r.remitoId, numero: numeroRemito(r.remito.puntoVenta, r.remito.numero), fecha: r.remito.fecha, articuloId: r.articuloId, descripcion: r.descripcion,
-        pendiente: new D(r.cantidadAAcreditar).minus(r.cantidadAcreditada).toString(),
-        facturaId: f?.comprobanteId ?? null, factura: f ? `${f.comprobante.letra} ${String(f.comprobante.puntoVenta).padStart(4, '0')}-${String(f.comprobante.numero ?? 0).padStart(8, '0')}` : null,
-        precioUnitario: f ? new D(f.precioUnitario).toString() : null, bonificacionPct: f ? new D(f.bonificacionPct).toString() : '0', alicuota: f?.alicuota ?? null, monedaCodigo: f?.comprobante.monedaCodigo ?? null,
-      };
+    // E59: una fila por factura que facturó el renglón de origen, con lo que queda por acreditar contra ella
+    const devsOrigen = await db.remitoRenglon.findMany({ where: { remitoRenglonOrigenId: { in: pend.map((r) => r.remitoRenglonOrigenId).filter((x): x is string => !!x) }, remito: { tipo: 'DEVOLUCION', estado: 'CONFIRMADO' } } });
+    const acreditados = await db.comprobanteVentaRenglon.findMany({
+      where: { devolucionRenglonId: { in: devsOrigen.map((x) => x.id) }, comprobante: { tipo: 'NOTA_CREDITO', OR: [{ estado: 'AUTORIZADO' }, { numeroReservado: { not: null } }] } },
+      include: { comprobante: { select: { comprobanteAsociadoId: true } } },
     });
+    const filas = [];
+    for (const r of pend) {
+      const quedan = new D(r.cantidadAAcreditar).minus(r.cantidadAcreditada);
+      const deOrigen = new Set(devsOrigen.filter((x) => x.remitoRenglonOrigenId === r.remitoRenglonOrigenId).map((x) => x.id));
+      const fs = facturados.filter((x) => x.remitoRenglonId === r.remitoRenglonOrigenId);
+      const base = { devolucionRenglonId: r.id, remitoId: r.remitoId, numero: numeroRemito(r.remito.puntoVenta, r.remito.numero), fecha: r.remito.fecha, articuloId: r.articuloId, descripcion: r.descripcion };
+      if (!fs.length) {
+        filas.push({ ...base, pendiente: quedan.toString(), facturaId: null, factura: null, precioUnitario: null, bonificacionPct: '0', alicuota: null, monedaCodigo: null });
+        continue;
+      }
+      // Revisión E59: una fila por factura (un renglón de remito puede estar en varias líneas de la misma factura)
+      const porFactura = new Map<string, { f: (typeof fs)[number]; cantidad: Dec }>();
+      for (const f of fs) {
+        const x = porFactura.get(f.comprobanteId);
+        porFactura.set(f.comprobanteId, { f: x?.f ?? f, cantidad: (x?.cantidad ?? new D(0)).plus(f.cantidad) });
+      }
+      for (const { f, cantidad } of porFactura.values()) {
+        const acreditado = acreditados.filter((a) => a.devolucionRenglonId && deOrigen.has(a.devolucionRenglonId) && a.comprobante.comprobanteAsociadoId === f.comprobanteId).reduce((s, a) => s.plus(a.cantidad), new D(0));
+        const pendiente = D.min(quedan, cantidad.minus(acreditado));
+        if (pendiente.lte(0)) continue;
+        filas.push({
+          ...base, pendiente: pendiente.toString(), facturaId: f.comprobanteId, factura: `${f.comprobante.letra} ${String(f.comprobante.puntoVenta).padStart(4, '0')}-${String(f.comprobante.numero ?? 0).padStart(8, '0')}`,
+          precioUnitario: new D(f.precioUnitario).toString(), bonificacionPct: new D(f.bonificacionPct).toString(), alicuota: f.alicuota, monedaCodigo: f.comprobante.monedaCodigo,
+        });
+      }
+    }
+    return filas;
   }
 
   /** Renglones de remitos confirmados con cantidad pendiente de facturar. */
