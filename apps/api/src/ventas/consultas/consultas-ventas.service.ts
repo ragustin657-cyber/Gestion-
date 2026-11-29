@@ -1,3 +1,4 @@
+import { conLotesGuardados } from '../../stock/lotes/lotes';
 import { saldosAFecha } from '../../finanzas/saldos';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -46,7 +47,7 @@ export class ConsultasVentasService {
     const c = await this.tenant.db.comprobanteVenta.findUnique({ where: { id }, include: INCLUIR_VENTA });
     if (!c) throw new NotFoundException('Comprobante no encontrado');
     const asociado = c.comprobanteAsociadoId ? await this.tenant.db.comprobanteVenta.findUnique({ where: { id: c.comprobanteAsociadoId } }) : null;
-    return { ...c, saldo: (await this.saldos([id])).get(id) ?? null, asociado };
+    return { ...c, renglones: await conLotesGuardados(this.tenant.db, c.renglones), saldo: (await this.saldos([id])).get(id) ?? null, asociado };
   }
 
   async recibos(f: FiltroVentas) {

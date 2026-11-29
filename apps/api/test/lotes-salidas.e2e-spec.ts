@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { crearApp, datosCompras, limpiarBase } from './helpers';
 import { prepararPedidos } from './helpers-pedidos';
+import { asignarParaEmitir } from '../src/stock/lotes/lotes';
 
 describe('lotes y números de serie: salidas (E61)', () => {
   let app: INestApplication;
@@ -124,6 +125,52 @@ describe('lotes y números de serie: salidas (E61)', () => {
         devuelveMercaderia: true, depositoId: x.deposito.id, renglones: [{ origen: 'DIRECTO', articuloId: x.a.id, descripcion: 'X', cantidad: 1, precioUnitario: 100, alicuotaIva: 21 }],
       });
       expect([ncc.status, ncc.body.message]).toEqual([400, 'El artículo ART-1 controla lote o serie: la nota de crédito con devolución de mercadería con lote llega en la entrega 61b']);
+    });
+  });
+  describe('revisión E61', () => {
+    it('la propuesta tiene en cuenta lo que tomaron los renglones anteriores del mismo documento', async () => {
+      const x = await escenario();
+      const r = await x.remito([x.renglonRemito(4), x.renglonRemito(3)]);
+      expect(r.status).toBe(201);
+      expect(await x.saldosLote()).toEqual({ MAR: '3' });
+      const b = await x.http.post('/api/ventas/comprobantes', x.datos({ renglones: [x.renglonFactura(2), x.renglonFactura(1)] }));
+      expect(b.status).toBe(201);
+      const s = await x.salida(x.a.id, 2, { renglones: [{ articuloId: x.a.id, cantidad: 1 }, { articuloId: x.a.id, cantidad: 1 }] });
+      expect(s.status).toBe(201);
+    });
+
+    it('el borrador devuelve los lotes guardados de cada renglón (para editarlo sin perderlos)', async () => {
+      const x = await escenario();
+      const mar = await x.lote('MAR');
+      const b = await x.http.post('/api/ventas/comprobantes', x.datos({ renglones: [x.renglonFactura(2, { lotes: [{ loteId: mar.id, cantidad: 2 }] })] }));
+      const g = await x.http.get(`/api/ventas/comprobantes/${b.body.id}`);
+      expect(g.body.renglones[0].lotes).toEqual([{ loteId: mar.id, codigo: 'MAR', cantidad: '2' }]);
+    });
+
+    it('serie: si después del CAE las series guardadas ya no están, cada una sale de a una unidad', async () => {
+      const x = await escenario('SERIE');
+      const b = await x.http.post('/api/ventas/comprobantes', x.datos({ renglones: [x.renglonFactura(2, { series: ['S1', 'S2'] })] }));
+      expect(b.status).toBe(201);
+      await x.remito([x.renglonRemito(3, { series: ['S1', 'S2', 'S3'] })]);
+      const art = await prisma.articulo.findUniqueOrThrow({ where: { id: x.a.id } });
+      const r = await asignarParaEmitir(prisma as never, art, x.deposito.id, new Date('2026-11-06T00:00:00Z'), b.body.renglones[0].id, new (await import('@prisma/client')).Prisma.Decimal(2), new Map());
+      expect(r.lotes.map((l) => l.cantidad.toString())).toEqual(['1', '1']);
+    });
+
+    it('serie: las series también se pueden indicar como lotes de una unidad (borrador editado)', async () => {
+      const x = await escenario('SERIE');
+      const s2 = await x.lote('S2');
+      const b = await x.http.post('/api/ventas/comprobantes', { ...x.datos({ renglones: [x.renglonFactura(1, { lotes: [{ loteId: s2.id, cantidad: 1 }] })] }), emitir: true });
+      expect(b.body.estado).toBe('AUTORIZADO');
+      expect(await x.saldosLote()).toEqual({ S1: '1', S3: '1' });
+    });
+
+    it('serie con exige vencimiento: la serie vuelve a entrar', async () => {
+      const x = await escenario('SERIE');
+      await x.http.patch(`/api/articulos/${x.a.id}`, { exigeVencimiento: true });
+      await x.salida(x.a.id, 1, { renglones: [{ articuloId: x.a.id, cantidad: 1, series: ['S1'] }] });
+      const i = await x.inicial(x.a.id, 1, 100, { renglones: [{ articuloId: x.a.id, cantidad: 1, costoUnitario: 100, series: ['S1'] }] });
+      expect(i.status).toBe(201);
     });
   });
 });

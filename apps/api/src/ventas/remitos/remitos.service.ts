@@ -148,9 +148,10 @@ export class RemitosService {
       verificarSeriesUnicas(d.renglones);
       const vencidos = (await this.configStock.modoVencidos(tx)) === 'AVISAR';
       const movs: Movimiento[] = [];
+      const tomados = new Map<string, Dec>();
       for (const r of remito.renglones.filter((x) => x.articuloId && conStock.has(x.articuloId))) {
         const base: Movimiento = { fecha: d.fecha, articuloId: r.articuloId!, depositoId, cantidad: new D(r.cantidad).neg(), tipo: 'VENTA', origenTipo: ORIGEN_REMITO, origenId: remito.id, origenRenglonId: r.id };
-        movs.push(...(await movimientosSalida(tx, empresaId, conStock.get(r.articuloId!)!, base, d.renglones[r.orden], vencidos)));
+        movs.push(...(await movimientosSalida(tx, empresaId, conStock.get(r.articuloId!)!, base, d.renglones[r.orden], vencidos, tomados)));
       }
       const res = await this.motor.moverVarios(tx, movs);
       let asientoId: string | null = null;

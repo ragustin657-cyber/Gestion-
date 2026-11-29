@@ -65,7 +65,7 @@ export const cuerpoRenglonVenta = (r: RenglonVentaEditable) => ({
   origen: r.origen ?? 'DIRECTO', remitoRenglonId: r.remitoRenglonId ?? null, pedidoRenglonId: r.pedidoRenglonId ?? null, devolucionRenglonId: r.devolucionRenglonId ?? null, articuloId: r.articuloId, bienUsoId: r.bienUsoId ?? null,
   descripcion: r.descripcion, cantidad: numero(r.cantidad), precioUnitario: numero(r.precioUnitario), alicuota: alicuotaDe(r.alicuota),
   bonificacionPct: r.bonificacionPct?.trim() ? numero(r.bonificacionPct) : 0,
-  ...((r.origen ?? 'DIRECTO') === 'DIRECTO' && r.lotesRenglon ? lotesParaApi(r.lotesRenglon, 'salida') : {}),
+  ...(((r.origen ?? 'DIRECTO') === 'DIRECTO' || r.origen === 'PEDIDO') && r.lotesRenglon ? lotesParaApi(r.lotesRenglon, 'salida') : {}),
 });
 
 export function TituloComprobante({ tipo, empresa, cliente, letra }: { tipo: TipoVenta; empresa?: CondicionIva | `${CondicionIva}`; cliente?: CondicionIva | `${CondicionIva}`; letra?: string }) {
@@ -144,7 +144,7 @@ export function GrillaVenta({ renglones, onChange, letra, moneda, articulos, sug
                   <Table.Td><TextInput size="xs" aria-label="Descripción" value={r.descripcion} onChange={(e) => cambiar(i, { descripcion: e.currentTarget.value })} /></Table.Td>
                   <Table.Td>
                     <TextInput size="xs" aria-label="Cantidad" inputMode="decimal" value={r.cantidad} onChange={(e) => { const c = e.currentTarget.value; cambiar(i, { cantidad: c }); ultimos.current = ultimos.current.map((x, j) => (j === i ? { ...x, cantidad: c } : x)); void bonificar(i, r.articuloId, c); }} />
-                    {lotes && r.articuloId && (r.origen ?? 'DIRECTO') === 'DIRECTO' && (
+                    {lotes && r.articuloId && ((r.origen ?? 'DIRECTO') === 'DIRECTO' || r.origen === 'PEDIDO') && (
                       <BotonLotes control={articulos.find((a) => a.value === r.articuloId)?.controlLote} modo="salida" codigo={r.descripcion} articuloId={r.articuloId} depositoId={lotes.depositoId} fecha={lotes.fecha} cantidad={numero(r.cantidad) || 0} valor={r.lotesRenglon ?? {}} onChange={(v) => cambiar(i, { lotesRenglon: v })} />
                     )}
                   </Table.Td>

@@ -38,13 +38,15 @@ export function renglonDeRemito(rem: { remitoRenglonId: string; numero: string; 
   };
 }
 
-export function renglonDesdeComprobante(r: { articuloId: string | null; descripcion: string; cantidad: string; precioUnitario: string; alicuota: string; remitoRenglonId?: string | null; pedidoRenglonId?: string | null; bienUsoId?: string | null; bonificacionPct?: string }): RenglonVentaEditable {
+export function renglonDesdeComprobante(r: { articuloId: string | null; descripcion: string; cantidad: string; precioUnitario: string; alicuota: string; remitoRenglonId?: string | null; pedidoRenglonId?: string | null; bienUsoId?: string | null; bonificacionPct?: string; lotes?: { loteId: string; codigo: string; cantidad: string }[] }): RenglonVentaEditable {
   const origen = r.remitoRenglonId ? 'REMITO' : r.pedidoRenglonId ? 'PEDIDO' : 'DIRECTO';
   return {
     articuloId: r.articuloId, descripcion: r.descripcion, cantidad: String(Number(r.cantidad)), precioUnitario: String(Number(r.precioUnitario)), alicuota: r.alicuota,
     // E56: la bonificación guardada se respeta (no la reemplaza la escala)
     ...(r.bonificacionPct && Number(r.bonificacionPct) ? { bonificacionPct: String(Number(r.bonificacionPct)), bonificacionManual: true } : {}),
     origen, remitoRenglonId: r.remitoRenglonId ?? null, pedidoRenglonId: r.pedidoRenglonId ?? null, bienUsoId: r.bienUsoId ?? null,
+    // Revisión E61: los lotes o series guardados del borrador
+    ...(r.lotes?.length ? { lotesRenglon: { lotes: r.lotes.map((l) => ({ loteId: l.loteId, codigo: l.codigo, cantidad: Number(l.cantidad) })) } } : {}),
     ...(r.bienUsoId ? { etiqueta: 'Bien de uso' } : {}),
     ...(origen === 'DIRECTO' ? {} : { etiqueta: origen === 'REMITO' ? 'Desde remito' : 'Desde pedido' }),
   };

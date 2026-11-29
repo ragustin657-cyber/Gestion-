@@ -40,7 +40,7 @@ export async function resolverEntrada(tx: TxEmpresa, empresaId: string, art: Art
     if (existente.vencimiento && vto && existente.vencimiento.getTime() !== vto.getTime())
       throw new BadRequestException(`El lote ${codigo} de ${art.codigo} ya existe con vencimiento ${fechaAR(existente.vencimiento)}`);
     if (!existente.vencimiento && vto) return tx.lote.update({ where: { id: existente.id }, data: { vencimiento: vto } });
-    if (!existente.vencimiento && art.exigeVencimiento) throw new BadRequestException(`Indique el vencimiento del lote ${codigo} de ${art.codigo}`);
+    if (!existente.vencimiento && art.exigeVencimiento && art.controlLote === 'LOTE') throw new BadRequestException(`Indique el vencimiento del lote ${codigo} de ${art.codigo}`);
     return existente;
   }
   if (art.exigeVencimiento && art.controlLote === 'LOTE' && !vto) throw new BadRequestException(`Indique el vencimiento del lote ${codigo} de ${art.codigo}`);
@@ -51,14 +51,15 @@ export interface LotePropuesto { loteId: string; codigo: string; vencimiento: Da
 export interface LoteDisponible extends LotePropuesto { vencido: boolean }
 
 /** Propuesta FEFO de salida (spec §3). */
-export async function propuesta(tx: TxEmpresa, q: { articuloId: string; depositoId: string; cantidad: Dec | number; fecha: Date; incluirVencidos: boolean }) {
+export async function propuesta(tx: TxEmpresa, q: { articuloId: string; depositoId: string; cantidad: Dec | number; fecha: Date; incluirVencidos: boolean; tomados?: Map<string, Dec> }) {
   const art = await tx.articulo.findUniqueOrThrow({ where: { id: q.articuloId } });
   const saldos = (await tx.saldoLote.findMany({ where: { articuloId: q.articuloId, depositoId: q.depositoId } })).filter((s) => new D(s.cantidad).gt(0));
   const lotes = new Map((await tx.lote.findMany({ where: { id: { in: saldos.map((s) => s.loteId) } } })).map((l) => [l.id, l]));
   const filas = saldos.map((s) => {
     const l = lotes.get(s.loteId)!;
-    return { loteId: l.id, codigo: l.codigo, vencimiento: l.vencimiento, creadoEn: l.creadoEn, saldo: new D(s.cantidad), vencido: !!l.vencimiento && l.vencimiento < q.fecha };
-  });
+    // Revisión E61: lo que ya tomaron los renglones anteriores del mismo documento
+    return { loteId: l.id, codigo: l.codigo, vencimiento: l.vencimiento, creadoEn: l.creadoEn, saldo: new D(s.cantidad).minus(q.tomados?.get(l.id) ?? 0), vencido: !!l.vencimiento && l.vencimiento < q.fecha };
+  }).filter((f) => f.saldo.gt(0));
   const porVto = (a: (typeof filas)[number], b: (typeof filas)[number]) =>
     art.controlLote === 'SERIE'
       ? a.creadoEn.getTime() - b.creadoEn.getTime() || a.codigo.localeCompare(b.codigo)
@@ -126,10 +127,24 @@ export function movimientosEntrada(art: Articulo, base: Movimiento, r: RenglonCo
 }
 
 /** Movimientos de salida de un renglón (spec §3): los lotes indicados, las series, o la propuesta FEFO. `base.cantidad` es negativa. */
-export async function movimientosSalida(tx: TxEmpresa, empresaId: string, art: Articulo, base: Movimiento, r: RenglonConLotes, incluirVencidos: boolean): Promise<Movimiento[]> {
+export async function movimientosSalida(tx: TxEmpresa, empresaId: string, art: Articulo, base: Movimiento, r: RenglonConLotes, incluirVencidos: boolean, tomados: Map<string, Dec> = new Map()): Promise<Movimiento[]> {
   if (!conControl(art)) return [base];
+  const movs = await salidasDeRenglon(tx, empresaId, art, base, r, incluirVencidos, tomados);
+  for (const m of movs) tomados.set(m.loteId!, (tomados.get(m.loteId!) ?? cero).plus(new D(m.cantidad).neg()));
+  return movs;
+}
+
+async function salidasDeRenglon(tx: TxEmpresa, empresaId: string, art: Articulo, base: Movimiento, r: RenglonConLotes, incluirVencidos: boolean, tomados: Map<string, Dec>): Promise<Movimiento[]> {
   const cantidad = new D(base.cantidad).neg();
   if (art.controlLote === 'SERIE') {
+    // Revisión E61: series indicadas como lotes de una unidad (el borrador editado las devuelve así)
+    if (!r.series?.length && r.lotes?.length) {
+      const ls = r.lotes as LoteSalida[];
+      if (ls.some((l) => Number(l.cantidad) !== 1)) throw new BadRequestException('Cada número de serie es una unidad');
+      const lotes = await tx.lote.findMany({ where: { id: { in: ls.map((l) => l.loteId) }, articuloId: art.id, empresaId } });
+      r = { series: ls.map((l) => lotes.find((x) => x.id === l.loteId)?.codigo ?? '') };
+      if (r.series!.some((s) => !s)) throw new BadRequestException(`Lote inexistente para ${art.codigo}`);
+    }
     const series = seriesDe(art, r, cantidad);
     const lotes = await tx.lote.findMany({ where: { articuloId: art.id, codigo: { in: series } } });
     return series.map((s) => {
@@ -140,7 +155,7 @@ export async function movimientosSalida(tx: TxEmpresa, empresaId: string, art: A
   }
   let ls = (r.lotes ?? []) as LoteSalida[];
   if (!ls.length) {
-    const p = await propuesta(tx, { articuloId: art.id, depositoId: base.depositoId!, cantidad, fecha: base.fecha, incluirVencidos });
+    const p = await propuesta(tx, { articuloId: art.id, depositoId: base.depositoId!, cantidad, fecha: base.fecha, incluirVencidos, tomados });
     if (new D(p.faltante).gt(0)) {
       const dep = await tx.deposito.findUniqueOrThrow({ where: { id: base.depositoId! } });
       throw new BadRequestException(`No hay lotes suficientes de ${art.codigo} en ${dep.nombre}: hay ${p.hay.toString()}, se piden ${cantidad.toString()}`);
@@ -200,6 +215,15 @@ export async function asignarParaEmitir(tx: TxEmpresa, art: Articulo, depositoId
     tomar(loteId, t);
     resta = resta.minus(t);
   }
+  // Revisión E61: una serie es una unidad: lo que falta sale de a uno de las series guardadas (o de otras) que no se tomaron
+  if (art.controlLote === 'SERIE') {
+    for (const loteId of [...guardados.map((g) => g.loteId), ...orden]) {
+      if (resta.lte(0)) break;
+      if (asignados.has(loteId)) continue;
+      tomar(loteId, new D(1));
+      resta = resta.minus(1);
+    }
+  }
   const ultimo = guardados.at(-1)?.loteId ?? orden.at(-1);
   if (resta.gt(0)) {
     if (!ultimo) throw new BadRequestException(`No hay lotes de ${art.codigo} para registrar la salida`);
@@ -236,4 +260,11 @@ export async function textoLotes(tx: TxEmpresa, filas: { renglonId: string; lote
       : ls.map((l) => `Lote ${l.codigo}${l.vencimiento ? ` (vto. ${fechaAR(l.vencimiento)})` : ''}: ${m.get(l.id)!.toString()}`).join(' · '));
   }
   return r;
+}
+
+/** Revisión E61: lotes o series guardados de cada renglón de un comprobante de venta (para editar el borrador). */
+export async function conLotesGuardados<R extends { id: string }>(tx: TxEmpresa, renglones: R[]): Promise<(R & { lotes: { loteId: string; codigo: string; cantidad: string }[] })[]> {
+  const guardados = renglones.length ? await tx.comprobanteVentaRenglonLote.findMany({ where: { renglonId: { in: renglones.map((r) => r.id) } } }) : [];
+  const codigos = new Map((guardados.length ? await tx.lote.findMany({ where: { id: { in: guardados.map((g) => g.loteId) } } }) : []).map((l) => [l.id, l.codigo]));
+  return renglones.map((r) => ({ ...r, lotes: guardados.filter((g) => g.renglonId === r.id).map((g) => ({ loteId: g.loteId, codigo: codigos.get(g.loteId) ?? '', cantidad: new D(g.cantidad).toString() })) }));
 }

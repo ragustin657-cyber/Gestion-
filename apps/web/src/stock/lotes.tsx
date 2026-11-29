@@ -93,7 +93,7 @@ export function ModalLotesSalida({ opened, control, articuloId, depositoId, fech
   useEffect(() => {
     if (!opened || !q.data) return;
     const elegidos = control === 'SERIE'
-      ? (valor.series ?? []).map((s) => q.data!.disponibles.find((d) => d.codigo === s)).filter((x): x is Propuesta['disponibles'][number] => !!x).map((d) => [d.loteId, '1'])
+      ? [...(valor.series ?? []).map((s) => q.data!.disponibles.find((d) => d.codigo === s)?.loteId), ...(valor.lotes ?? []).map((l) => l.loteId)].filter((x): x is string => !!x).map((id) => [id, '1'])
       : valor.lotes?.length ? valor.lotes.map((l) => [l.loteId!, String(l.cantidad)]) : q.data.lotes.map((l) => [l.loteId, String(Number(l.cantidad))]);
     setSacar(Object.fromEntries(elegidos));
   }, [opened, q.data]); // eslint-disable-line react-hooks/exhaustive-deps

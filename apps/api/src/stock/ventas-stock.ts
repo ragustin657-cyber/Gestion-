@@ -196,10 +196,11 @@ export class VentasStock {
     const empresaId = this.tenant.empresaId;
     const vencidos = (await this.config.modoVencidos(tx)) === 'AVISAR';
     const pedidos = new Map<string, Dec>();
+    const tomados = new Map<string, Dec>();
     for (const r of conLote) {
       const art = arts.get(r.articuloId!)!;
       const base: Movimiento = { fecha: c.fecha, articuloId: art.id, depositoId: c.depositoId, cantidad: new D(r.cantidad).neg(), tipo: 'VENTA', origenTipo: ORIGEN_VENTA, origenId: c.id, origenRenglonId: r.id };
-      for (const m of await movimientosSalida(tx, empresaId, art, base, r, vencidos)) {
+      for (const m of await movimientosSalida(tx, empresaId, art, base, r, vencidos, tomados)) {
         await tx.comprobanteVentaRenglonLote.create({ data: { empresaId, renglonId: r.id, loteId: m.loteId!, cantidad: new D(m.cantidad).neg() } });
         pedidos.set(m.loteId!, (pedidos.get(m.loteId!) ?? cero).plus(new D(m.cantidad).neg()));
       }

@@ -1,4 +1,4 @@
-import { textoLotes } from '../../stock/lotes/lotes';
+import { conLotesGuardados, textoLotes } from '../../stock/lotes/lotes';
 import { FceRegistroService } from '../fce/registro.service';
 import { verificarDeEmpresa } from '../../comun/de-empresa';
 import { vendedorActivo } from '../comisiones/vendedor-activo';
@@ -82,11 +82,11 @@ export class ComprobantesVentaService {
     private readonly registroFce: FceRegistroService,
   ) {}
 
-  obtener(id: string, tx: TxEmpresa = this.tenant.db) {
-    return tx.comprobanteVenta.findUnique({ where: { id }, include: INCLUIR_VENTA }).then((c) => {
-      if (!c) throw new NotFoundException('Comprobante no encontrado');
-      return c;
-    });
+  async obtener(id: string, tx: TxEmpresa = this.tenant.db) {
+    const c = await tx.comprobanteVenta.findUnique({ where: { id }, include: INCLUIR_VENTA });
+    if (!c) throw new NotFoundException('Comprobante no encontrado');
+    // Revisión E61: los lotes o series guardados de cada renglón (para editar el borrador sin perderlos)
+    return { ...c, renglones: await conLotesGuardados(tx, c.renglones) };
   }
 
   /**

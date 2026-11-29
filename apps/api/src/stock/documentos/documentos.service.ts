@@ -99,6 +99,7 @@ export class DocumentosStockService {
       if (d.tipo === 'TRANSFERENCIA') rechazar61b([...arts.values()], 'la transferencia');
       if (d.tipo === 'INVENTARIO') rechazar61b([...arts.values()], 'el inventario');
       const vencidos = (await this.config.modoVencidos(tx)) === 'AVISAR';
+      const tomados = new Map<string, Dec>();
       if (d.tipo === 'INICIAL')
         for (const [i, r] of renglonesDoc.entries()) {
           const art = arts.get(r.articuloId);
@@ -109,7 +110,7 @@ export class DocumentosStockService {
         for (const [i, r] of renglonesDoc.entries()) {
           const art = arts.get(r.articuloId);
           const m: Movimiento = { ...base, articuloId: r.articuloId, depositoId: d.depositoId, cantidad: new D(r.cantidad).neg(), tipo: 'SALIDA_MANUAL', origenRenglonId: r.id };
-          movs.push(...(art ? await movimientosSalida(tx, empresaId, art, m, d.renglones[i], vencidos) : [m]));
+          movs.push(...(art ? await movimientosSalida(tx, empresaId, art, m, d.renglones[i], vencidos, tomados) : [m]));
         }
       const p = new Partida();
       const merc = await this.conceptos.cuenta(tx, 'MERCADERIAS');
