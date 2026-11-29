@@ -6,6 +6,8 @@ export interface DatosPdfPedido {
   numero: string;
   empresa: { razonSocial: string; cuit: string; domicilio?: string | null };
   cliente: { razonSocial: string; cuit: string };
+  /** E60: rótulo del tercero (por defecto, Cliente). */
+  etiquetaTercero?: string;
   fecha: string;
   validoHasta?: string | null;
   moneda: string;
@@ -47,7 +49,7 @@ export function pdfDocumento(d: DatosPdfPedido): Promise<Buffer> {
       doc.font('Helvetica').fontSize(9).text(`Fecha: ${d.fecha}${d.validoHasta ? ` · Válido hasta: ${d.validoHasta}` : ''}`, 300, 60, { align: 'right' });
       if (copia) doc.text(copia, 300, 72, { align: 'right' });
       doc.moveTo(40, 92).lineTo(555, 92).stroke();
-      doc.fontSize(10).text(`Cliente: ${d.cliente.razonSocial} · CUIT ${d.cliente.cuit}`, 40, 100);
+      doc.fontSize(10).text(`${d.etiquetaTercero ?? 'Cliente'}: ${d.cliente.razonSocial} · CUIT ${d.cliente.cuit}`, 40, 100);
       doc.font('Helvetica-Bold').fontSize(9);
       doc.text('Descripción', 40, 125).text('Cantidad', 330, 125, { width: 60, align: 'right' });
       if (conPrecios) doc.text(`Precio (${d.moneda})`, 395, 125, { width: 75, align: 'right' }).text('Importe', 475, 125, { width: 80, align: 'right' });

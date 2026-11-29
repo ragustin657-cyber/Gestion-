@@ -19,7 +19,7 @@ export interface DomicilioCot { calle: string; numero: string; codigoPostal: str
 export interface DatosArchivoCot {
   cuitEmpresa: string;
   razonSocialEmpresa: string;
-  remito: { tipo: 'ENTREGA' | 'DEVOLUCION'; puntoVenta: number; numero: number; fecha: Date; fechaSalida: Date; horaSalida: string; importe: string };
+  remito: { tipo: 'ENTREGA' | 'DEVOLUCION' | 'DEVOLUCION_PROVEEDOR'; puntoVenta: number; numero: number; fecha: Date; fechaSalida: Date; horaSalida: string; importe: string };
   /** Quien recibe: el cliente en la entrega; la empresa en la devolución. */
   destinatario: { tipoDocumento: 'CUIT' | 'DNI' | 'OTRO'; documento: string; razonSocial: string; consumidorFinal: boolean };
   deposito: DomicilioCot;
