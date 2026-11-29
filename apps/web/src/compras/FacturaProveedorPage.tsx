@@ -14,6 +14,7 @@ import { GrillaRenglones, RenglonEditable, renglonVacio, totalesGrilla } from '.
 import { GuardarComprobante } from './GuardarComprobante';
 import { SelectorDestinoIva, useProrrateoActivo } from './destino-iva';
 import { Seleccion, SelectorPendientes } from './SelectorPendientes';
+import { columnasPendienteDevolucion, renglonDeDevolucionProveedor, type PendienteDevolucion } from './devolucion-proveedor';
 
 interface PendienteIR {
   informeRecepcionRenglonId: string; irNumero: number; remitoNumero: string; ocNumero: number; articuloId: string | null; descripcion: string;
@@ -23,7 +24,8 @@ interface PendienteOC {
   ordenCompraRenglonId: string; ocNumero: number; articuloId: string | null; descripcion: string; precioUnitario: string; bonificacionPct: string;
   alicuotaIva: string; centroCostoId: string | null; pendiente: string;
 }
-type Origen = { origen: 'RECEPCION'; informeRecepcionRenglonId: string } | { origen: 'ORDEN_COMPRA'; ordenCompraRenglonId: string } | { origen: 'DIRECTO' };
+type Origen = { origen: 'RECEPCION'; informeRecepcionRenglonId: string } | { origen: 'ORDEN_COMPRA'; ordenCompraRenglonId: string } | { origen: 'DEVOLUCION'; remitoRenglonId: string } | { origen: 'DIRECTO' };
+const esDevolucion = (r: RenglonEditable) => (r.origen as Origen | undefined)?.origen === 'DEVOLUCION';
 
 const TIPOS = [
   { value: 'FACTURA', label: 'Factura' }, { value: 'NOTA_DEBITO', label: 'Nota de débito' },
@@ -45,10 +47,13 @@ export function FacturaProveedorPage() {
   const [cab, setCab] = useState(inicial());
   // E50: factura de crédito MiPyME recibida
   const [fce, setFce] = useState(false);
+  // E60: la nota de crédito saca del depósito la mercadería devuelta
+  const [devuelve, setDevuelve] = useState(false);
+  const [devPendientes, setDevPendientes] = useState<PendienteDevolucion[]>([]);
   const [iibb, setIibb] = useState<{ jurisdiccion: string; importe: string }[]>([]);
   const [renglones, setRenglones] = useState<RenglonEditable[]>([]);
   const rubros = useRubros().data ?? [];
-  const [selector, setSelector] = useState<'RECEPCION' | 'ORDEN_COMPRA' | null>(null);
+  const [selector, setSelector] = useState<'RECEPCION' | 'ORDEN_COMPRA' | 'DEVOLUCION' | null>(null);
   const [pendientes, setPendientes] = useState<(PendienteIR | PendienteOC)[]>([]);
   const [seleccion, setSeleccion] = useState<Seleccion>({});
   const [errorSelector, setErrorSelector] = useState('');
@@ -68,15 +73,30 @@ export function FacturaProveedorPage() {
   const tot = totalesGrilla(renglones, discrimina, extras);
   const diferencia = cab.totalDeclarado === '' ? null : n(cab.totalDeclarado) - Number(tot.total);
 
-  async function abrirSelector(tipo: 'RECEPCION' | 'ORDEN_COMPRA') {
+  async function abrirSelector(tipo: 'RECEPCION' | 'ORDEN_COMPRA' | 'DEVOLUCION') {
     setErrorSelector('');
     setSeleccion({});
     setSelector(tipo);
+    if (tipo === 'DEVOLUCION') {
+      setDevPendientes(await api<PendienteDevolucion[]>('/compras/devoluciones/pendientes-acreditar', { query: { terceroId: cab.terceroId } }));
+      return;
+    }
     const ruta = tipo === 'RECEPCION' ? '/compras/recepciones/pendientes-facturar' : '/compras/ordenes/pendientes-facturar';
     setPendientes(await api<(PendienteIR | PendienteOC)[]>(ruta, { query: { terceroId: cab.terceroId } }));
   }
 
   function agregarSeleccion() {
+    if (selector === 'DEVOLUCION') {
+      const alicuota = (articuloId: string | null) => String(Number(m.articulos.find((a) => a.id === articuloId)?.alicuotaIva ?? 21));
+      const nuevos = Object.entries(seleccion).map(([clave, cantidad]) => {
+        const p = devPendientes.find((x) => x.remitoRenglonId === clave)!;
+        return renglonDeDevolucionProveedor(p, cantidad, alicuota(p.articuloId));
+      });
+      setRenglones([...renglones.filter((r) => r.descripcion || r.origen), ...nuevos]);
+      setDevuelve(false);
+      setSelector(null);
+      return;
+    }
     const nuevos: RenglonEditable[] = Object.entries(seleccion).map(([clave, cantidad]) => {
       const p = pendientes.find((x) => ('informeRecepcionRenglonId' in x ? x.informeRecepcionRenglonId : x.ordenCompraRenglonId) === clave)!;
       const origen: Origen = 'informeRecepcionRenglonId' in p
@@ -98,7 +118,7 @@ export function FacturaProveedorPage() {
     fechaEmision: cab.fechaEmision, fechaContable: cab.fechaContable || cab.fechaEmision, fechaVencimiento: cab.fechaVencimiento || null,
     monedaCodigo: cab.monedaCodigo, cotizacion: cab.monedaCodigo === 'USD' && cab.cotizacion ? n(cab.cotizacion) : null,
     totalDeclarado: n(cab.totalDeclarado), percepcionIva: n(cab.percepcionIva), impuestosInternos: n(cab.impuestosInternos),
-    noGravado: n(cab.noGravado), exento: n(cab.exento), depositoId: cab.depositoId || null, // Sin elegir: gravadas, o el de la factura asociada en una NC/ND (revisión E40)
+    noGravado: n(cab.noGravado), exento: n(cab.exento), depositoId: cab.depositoId || null, devuelveMercaderia: cab.tipo === 'NOTA_CREDITO' && devuelve, // Sin elegir: gravadas, o el de la factura asociada en una NC/ND (revisión E40)
     destinoCreditoIva: prorrateo && cab.destinoCreditoIva ? cab.destinoCreditoIva : undefined,
     percepcionesIibb: iibb.filter((x) => n(x.importe) > 0).map((x) => ({ jurisdiccion: x.jurisdiccion, importe: n(x.importe) })),
     renglones: renglones.map((r) => ({
@@ -120,7 +140,12 @@ export function FacturaProveedorPage() {
           <Select label="Proveedor" withAsterisk searchable data={m.opcionesProveedor} value={cab.terceroId || null}
             onChange={(v) => { setCab({ ...cab, terceroId: v ?? '', letra: '' }); setRenglones([]); }} />
           <Select label="Tipo" data={TIPOS} value={cab.tipo} allowDeselect={false}
-            onChange={(v) => { setCab({ ...cab, tipo: v ?? 'FACTURA' }); if (v === 'NOTA_CREDITO' || v === 'NOTA_DEBITO') setRenglones(renglones.filter((r) => !r.origen)); }} />
+            onChange={(v) => {
+              setCab({ ...cab, tipo: v ?? 'FACTURA' });
+              // Las NC/ND solo llevan renglones directos (y la NC, los de devoluciones al proveedor)
+              if (v === 'NOTA_CREDITO' || v === 'NOTA_DEBITO') setRenglones(renglones.filter((r) => !r.origen || (v === 'NOTA_CREDITO' && esDevolucion(r))));
+              else setRenglones(renglones.filter((r) => !esDevolucion(r)));
+            }} />
           {!esTicket && <Select label="Letra" withAsterisk data={letras} value={cab.letra || null} onChange={(v) => setCab({ ...cab, letra: v ?? '' })} />}
           {!esTicket && cab.letra !== 'M' && <Checkbox mt="lg" label="Factura de crédito MiPyME (FCE)" checked={fce} onChange={(e) => setFce(e.currentTarget.checked)} />}
           <Group grow gap="xs" align="flex-end">
@@ -140,8 +165,14 @@ export function FacturaProveedorPage() {
         <Group gap="xs">
           <Button variant="light" size="xs" disabled={!cab.terceroId || esNotaCD} onClick={() => abrirSelector('RECEPCION').catch((e) => setErrorSelector(e.mensaje))}>Agregar desde recepciones</Button>
           <Button variant="light" size="xs" disabled={!cab.terceroId || esNotaCD} onClick={() => abrirSelector('ORDEN_COMPRA').catch((e) => setErrorSelector(e.mensaje))}>Agregar desde OC</Button>
+          {cab.tipo === 'NOTA_CREDITO' && <Button variant="light" size="xs" disabled={!cab.terceroId || devuelve} onClick={() => abrirSelector('DEVOLUCION').catch((e) => setErrorSelector(e.mensaje))}>Agregar desde devoluciones</Button>}
           <Button variant="light" size="xs" leftSection={<IconPlus size={14} />} onClick={() => setRenglones([...renglones, renglonVacio()])}>Renglón directo</Button>
+          {cab.tipo === 'NOTA_CREDITO' && (
+            <Checkbox label="Devuelve mercadería" description="Sale del depósito al confirmar (sin remito de devolución)" disabled={renglones.some(esDevolucion)}
+              checked={devuelve} onChange={(e) => setDevuelve(e.currentTarget.checked)} />
+          )}
         </Group>
+        {devuelve && !cab.depositoId && <Text size="sm" c="orange">Indique el depósito del que sale la mercadería.</Text>}
         {errorSelector && <Alert color="red">{errorSelector}</Alert>}
         {renglones.length > 0 && (
           <GrillaRenglones rubros={rubros} renglones={renglones} onChange={setRenglones} discriminaIva={discrimina} articulos={m.articulos} centrosCosto={m.centros}
@@ -185,6 +216,7 @@ export function FacturaProveedorPage() {
             notifications.show({ color: 'green', message: `Comprobante cargado (N° interno ${r.numeroInterno})` });
             setCab({ ...inicial(), terceroId: cab.terceroId, fechaEmision: cab.fechaEmision });
             setFce(false);
+            setDevuelve(false);
             setRenglones([]);
             setIibb([]);
             void qc.invalidateQueries({ queryKey: ['/compras'] });
@@ -193,8 +225,12 @@ export function FacturaProveedorPage() {
         />
       </Stack>
 
-      <Modal opened={!!selector} onClose={() => setSelector(null)} title={selector === 'RECEPCION' ? 'Recepciones pendientes de facturar' : 'Órdenes de compra pendientes de facturar'} size="xl">
+      <Modal opened={!!selector} onClose={() => setSelector(null)} title={selector === 'DEVOLUCION' ? 'Devoluciones pendientes de nota de crédito' : selector === 'RECEPCION' ? 'Recepciones pendientes de facturar' : 'Órdenes de compra pendientes de facturar'} size="xl">
         <Stack>
+          {selector === 'DEVOLUCION' ? (
+            <SelectorPendientes titulos={['Devolución', 'Descripción', 'Costo de salida']} seleccion={seleccion} onChange={setSeleccion}
+              filas={devPendientes.map((p) => ({ clave: p.remitoRenglonId, pendiente: p.pendiente, columnas: columnasPendienteDevolucion(p) }))} />
+          ) : (
           <SelectorPendientes
             titulos={selector === 'RECEPCION' ? ['Recepción', 'Remito', 'OC', 'Descripción', 'Precio'] : ['OC', 'Descripción', 'Precio']}
             seleccion={seleccion}
@@ -205,6 +241,7 @@ export function FacturaProveedorPage() {
                 : { clave: p.ordenCompraRenglonId, pendiente: p.pendiente, columnas: [numeroInterno(p.ocNumero), p.descripcion, formatoMoneda(p.precioUnitario)] },
             )}
           />
+          )}
           <Group justify="flex-end">
             <Button disabled={!Object.keys(seleccion).length} onClick={agregarSeleccion}>Agregar seleccionados</Button>
           </Group>

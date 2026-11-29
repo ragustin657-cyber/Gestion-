@@ -24,6 +24,7 @@ export const MENU: NodoMenu[] = [
           { titulo: 'Informe de recepción', ruta: '/compras/recepcion', permiso: 'ir.crear' },
           { titulo: 'Factura de proveedor', ruta: '/compras/factura', permiso: 'fc.crear' },
           { titulo: 'Despacho de importación', ruta: '/compras/despacho', permiso: 'fc.crear' },
+          { titulo: 'Devolución al proveedor', ruta: '/compras/devolucion-proveedor', permiso: 'fc.crear' },
         ],
       },
       {
@@ -104,6 +105,7 @@ export const MENU: NodoMenu[] = [
           { titulo: 'Órdenes de compra', ruta: '/compras/oc', permiso: 'oc.ver' },
           { titulo: 'Recepciones', ruta: '/compras/recepciones', permiso: 'ir.ver' },
           { titulo: 'Comprobantes de compra', ruta: '/compras/comprobantes', permiso: 'fc.ver' },
+          { titulo: 'Devoluciones al proveedor', ruta: '/compras/devoluciones', permiso: 'fc.ver' },
           { titulo: 'Cuenta corriente de proveedores', ruta: '/compras/cuenta-corriente', permiso: 'fc.ver' },
           { titulo: 'Antigüedad de deuda', ruta: '/compras/antiguedad-deuda', permiso: 'fc.ver' },
           { titulo: 'Libro IVA Compras', ruta: '/compras/libro-iva', permiso: 'fc.ver' },

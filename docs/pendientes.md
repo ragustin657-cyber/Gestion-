@@ -45,7 +45,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 21. **Lotes, números de serie y vencimientos.**
 22. **Producción:** fórmulas y órdenes de producción.
 23. **Costo por depósito.**
-24. **Devolución física al proveedor ligada a la nota de crédito de compra.** Hoy se registra como salida manual.
+24. ~~**Devolución física al proveedor ligada a la nota de crédito de compra.**~~ Hecho en la entrega 60 (remito R de devolución al proveedor con traslado y COT, nota de crédito desde devoluciones, cierre del pendiente y casilla *Devuelve mercadería*).
 
 ### 1.4 Compras, pagos y tesorería
 
@@ -186,6 +186,9 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
     - bonificación de los ítems (hoy importe) y si `Obs_comerciales`/`Obs` pueden ir vacíos;
     - QR de la factura E y tipo de documento del receptor del exterior;
     - en el ambiente SIMULADO el `Id` se lleva en memoria (se reinicia con la API).
+25. **Devolución al proveedor (entrega 60):**
+    - si el remito de devolución al proveedor debe compartir la serie R de los remitos de entrega (hoy tiene numeración propia por punto de venta, como la devolución de la entrega 54);
+    - la cuenta *Mercadería a acreditar por proveedores* (1.1.04.002) se agrega al plan de ejemplo: las empresas existentes la crean y configuran a mano.
 
 ---
 

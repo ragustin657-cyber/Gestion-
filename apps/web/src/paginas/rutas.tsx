@@ -21,6 +21,7 @@ import { RecepcionesPage } from '../compras/consultas/RecepcionesPage';
 import { FacturaProveedorPage } from '../compras/FacturaProveedorPage';
 import { OrdenCompraPage } from '../compras/OrdenCompraPage';
 import { RecepcionPage } from '../compras/RecepcionPage';
+import { DevolucionesProveedorPage, DevolucionProveedorPage } from '../compras/devolucion-proveedor';
 import { AprobacionOcPage, OrdenesCompraPage } from '../compras/OrdenesCompraPage';
 import { OrdenPagoPage } from '../pagos/OrdenPagoPage';
 import { PagoOpPage } from '../pagos/PagoOpPage';
@@ -138,6 +139,8 @@ export const RUTAS_PAGINAS: { ruta: string; elemento: ReactNode }[] = [
   { ruta: '/compras/recepcion', elemento: <RecepcionPage /> },
   { ruta: '/compras/factura', elemento: <FacturaProveedorPage /> },
   { ruta: '/compras/despacho', elemento: <DespachoImportacionPage /> },
+  { ruta: '/compras/devolucion-proveedor', elemento: <DevolucionProveedorPage /> },
+  { ruta: '/compras/devoluciones', elemento: <DevolucionesProveedorPage /> },
   { ruta: '/compras/recepciones', elemento: <RecepcionesPage /> },
   { ruta: '/compras/comprobantes', elemento: <ComprobantesCompraPage /> },
   { ruta: '/compras/cuenta-corriente', elemento: <CuentaCorrientePage /> },
