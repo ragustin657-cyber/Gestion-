@@ -9,6 +9,7 @@ import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
 import { NumeracionService } from '../../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { contabilizarRegularizacion, Partida, revertirOrigen } from '../../stock/documentos/documentos.service';
+import { valorSalida } from '../../stock/compras-stock';
 import { MotorStock } from '../../stock/motor';
 import { D, Dec } from '../../tesoreria/operaciones/tesoreria-comun';
 import { PreciosService } from '../../ventas/precios/precios.service';
@@ -34,13 +35,6 @@ export type DatosDevolucionProveedor = z.infer<typeof esquemaDevolucionProveedor
 export const esquemaMotivo = z.object({ motivo: z.string().trim().min(1, 'Indique el motivo') });
 
 export type SituacionDevolucion = 'PENDIENTE' | 'ACREDITADA' | 'CERRADA' | 'ANULADA';
-
-/** Valor de salida de las primeras q unidades acreditadas: la última parte toma el resto exacto del importe. */
-export function valorAcreditado(r: { cantidad: Dec | string; costoUnitario: Dec | string | null; importe: Dec | string | null }, q: Dec): Dec {
-  const cant = new D(r.cantidad);
-  if (q.gte(cant)) return new D(r.importe ?? 0);
-  return q.times(r.costoUnitario ?? 0).toDecimalPlaces(2);
-}
 
 export function situacion(r: Remito & { renglones: RemitoRenglon[] }): SituacionDevolucion {
   if (r.estado === 'ANULADO') return 'ANULADA';
@@ -179,7 +173,7 @@ export class DevolucionesProveedorService {
   cerrar(id: string, motivo: string) {
     return this.tenant.transaccion(async (tx) => {
       const r = await this.bloquearConfirmada(tx, id);
-      const valor = r.renglones.reduce((s, x) => s.plus(new D(x.importe ?? 0).minus(valorAcreditado(x, new D(x.cantidadAcreditada)))), new D(0));
+      const valor = r.renglones.reduce((s, x) => s.plus(new D(x.importe ?? 0).minus(valorSalida(x, new D(x.cantidadAcreditada)))), new D(0));
       if (r.situacion !== 'PENDIENTE') throw new BadRequestException('La devolución no tiene pendiente de nota de crédito');
       const hoy = new Date(`${hoyEn(ZONA_ARGENTINA)}T00:00:00Z`);
       if (!valor.isZero()) {

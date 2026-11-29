@@ -14,8 +14,14 @@ export const ORIGEN_STOCK_COMPRA = 'STOCK_COMPRA';
 export const SIN_DEPOSITO = 'Indique el depósito: hay artículos que controlan stock';
 const cero = new D(0);
 
+/** E60: valor de salida de las primeras q unidades de un renglón de devolución al proveedor (la última parte toma el resto exacto). */
+export function valorSalida(r: { cantidad: Dec; costoUnitario: Dec | null; importe: Dec | null }, q: Dec): Dec {
+  if (q.gte(r.cantidad)) return new D(r.importe ?? 0);
+  return q.times(r.costoUnitario ?? 0).toDecimalPlaces(2);
+}
+
 interface RenglonIr { id: string; cantidad: Dec; ordenCompraRenglon: { articuloId: string | null; precioUnitario: Dec; bonificacionPct: Dec; ordenCompra: { cotizacion: Dec } } }
-interface RenglonFactura { id: string; orden: number; origen: string; articuloId: string | null; cantidad: Dec; importe: Dec; informeRecepcionRenglonId: string | null }
+interface RenglonFactura { id: string; orden: number; origen: string; articuloId: string | null; cantidad: Dec; importe: Dec; informeRecepcionRenglonId: string | null; remitoRenglonId?: string | null }
 
 /** Stock de recepciones y facturas de compra (spec §4). */
 @Injectable()
@@ -91,19 +97,56 @@ export class ComprasStock {
     return { aStock, aCosto: diferencia.minus(aStock) };
   }
 
-  /** Factura, NC o ND de compra ya registrada: mueve stock y genera el asiento STOCK_COMPRA si hace falta. */
-  async alFacturar(tx: TxEmpresa, c: { id: string; tipo: string; fecha: Date; depositoId: string | null; cotizacion: Dec; descripcion: string; renglones: RenglonFactura[]; pesos?: Map<number, Dec> }) {
+  /**
+   * Factura, NC o ND de compra ya registrada: mueve stock y genera el asiento STOCK_COMPRA si hace falta. Devuelve los avisos
+   * de stock insuficiente (E60: la casilla Devuelve mercadería no bloquea).
+   */
+  async alFacturar(tx: TxEmpresa, c: { id: string; tipo: string; fecha: Date; depositoId: string | null; cotizacion: Dec; descripcion: string; renglones: RenglonFactura[]; pesos?: Map<number, Dec>; devuelveMercaderia?: boolean }): Promise<string[]> {
     const stock = await this.conStock(tx, c.renglones.map((r) => r.articuloId));
-    const renglones = c.renglones.filter((r) => r.articuloId && stock.has(r.articuloId)).sort((a, b) => a.articuloId!.localeCompare(b.articuloId!));
-    if (!renglones.length) return;
+    // E60: los renglones de devolución al proveedor siempre cancelan la cuenta de tránsito (aunque el artículo ya no controle stock)
+    const renglones = c.renglones.filter((r) => r.origen === 'DEVOLUCION' || (r.articuloId && stock.has(r.articuloId))).sort((a, b) => (a.articuloId ?? '').localeCompare(b.articuloId ?? ''));
+    if (!renglones.length) return [];
     const [merc, aFacturar, cmv] = await Promise.all(['MERCADERIAS', 'MERCADERIA_A_FACTURAR', 'COSTO_MERCADERIAS_VENDIDAS'].map((x) => this.conceptos.cuenta(tx, x as 'MERCADERIAS')));
     const p = new Partida();
+    const avisos: string[] = [];
     const esNotaCD = c.tipo === 'NOTA_CREDITO' || c.tipo === 'NOTA_DEBITO';
     const base = { fecha: c.fecha, origenTipo: ORIGEN_COMPRA, origenId: c.id };
+    // Devoluciones: lo acreditado antes de esta nota (la nota ya sumó sus cantidades)
+    const devoluciones = await tx.remitoRenglon.findMany({ where: { id: { in: renglones.map((r) => r.remitoRenglonId).filter((x): x is string => !!x) } } });
+    const acreditadoAntes = new Map(devoluciones.map((x) => [x.id, renglones.filter((r) => r.remitoRenglonId === x.id).reduce((s, r) => s.minus(r.cantidad), new D(x.cantidadAcreditada))]));
     for (const r of renglones) {
       // El importe en pesos es el del asiento de la factura (el redondeo en moneda extranjera ya repartido)
       const pesos = c.pesos?.get(r.orden) ?? new D(r.importe).times(c.cotizacion).toDecimalPlaces(2);
       const cantidad = new D(r.cantidad);
+      if (r.origen === 'DEVOLUCION') {
+        // La nota acreditó `pesos` contra la cuenta de tránsito, que tenía el costo de salida: se deja en cero y la diferencia se reparte
+        const dev = devoluciones.find((x) => x.id === r.remitoRenglonId)!;
+        const antes = acreditadoAntes.get(dev.id)!;
+        acreditadoAntes.set(dev.id, antes.plus(cantidad));
+        const salida = valorSalida(dev, antes.plus(cantidad)).minus(valorSalida(dev, antes));
+        const d = salida.minus(pesos);
+        if (d.isZero()) continue;
+        const transito = await this.conceptos.cuenta(tx, 'MERCADERIA_A_ACREDITAR');
+        const { aStock, aCosto } = r.articuloId && stock.has(r.articuloId) ? await this.repartir(tx, r.articuloId, cantidad, d) : { aStock: cero, aCosto: d };
+        if (!aStock.isZero()) await this.regularizar(tx, p, [await this.motor.mover(tx, { ...base, articuloId: r.articuloId!, depositoId: null, cantidad: cero, importe: aStock, tipo: 'AJUSTE_COSTO', origenRenglonId: r.id })], merc);
+        p.agregar(transito, d.neg());
+        p.agregar(merc, aStock);
+        p.agregar(cmv, aCosto);
+        continue;
+      }
+      if (c.devuelveMercaderia && c.tipo === 'NOTA_CREDITO') {
+        // E60: sale al costo promedio; el renglón ya acreditó `pesos` a Mercaderías: la diferencia con el costo de salida se reparte
+        const res = await this.motor.mover(tx, { ...base, articuloId: r.articuloId!, depositoId: c.depositoId, cantidad: cantidad.neg(), tipo: 'DEVOLUCION_COMPRA', origenRenglonId: r.id, forzar: true });
+        if (res.advertencia) avisos.push(res.advertencia);
+        await this.regularizar(tx, p, [res], merc);
+        const salida = res.importe.neg();
+        const d = salida.minus(pesos);
+        const { aStock, aCosto } = d.isZero() ? { aStock: cero, aCosto: cero } : await this.repartir(tx, r.articuloId!, cantidad, d);
+        if (!aStock.isZero()) await this.regularizar(tx, p, [await this.motor.mover(tx, { ...base, articuloId: r.articuloId!, depositoId: null, cantidad: cero, importe: aStock, tipo: 'AJUSTE_COSTO', origenRenglonId: r.id })], merc);
+        p.agregar(merc, pesos.minus(salida).plus(aStock));
+        p.agregar(cmv, aCosto);
+        continue;
+      }
       const recibido = r.origen === 'RECEPCION'
         ? await tx.movimientoStock.findFirst({ where: { origenTipo: ORIGEN_RECEPCION, origenRenglonId: r.informeRecepcionRenglonId, anulaAId: null } })
         : null;
@@ -144,6 +187,7 @@ export class ComprasStock {
     }
     const rs = p.renglones();
     if (rs.length) await this.asientos.generar(tx, { fecha: c.fecha, descripcion: `Costo de mercaderías - ${c.descripcion}`, origenTipo: ORIGEN_STOCK_COMPRA, origenId: c.id, renglones: rs });
+    return avisos;
   }
 
   /** Anulación de la factura: movimientos inversos y contraasiento del asiento STOCK_COMPRA. */

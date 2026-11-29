@@ -143,4 +143,118 @@ describe('devolución al proveedor (E60)', () => {
       expect(texto).toContain(`COT N° ${p.body.cot}`);
     });
   });
+  describe('nota de crédito desde devoluciones', () => {
+    const deDev = (remitoRenglonId: string, cantidad: number, precioUnitario: number) => ({ origen: 'DEVOLUCION', remitoRenglonId, cantidad, precioUnitario });
+
+    it('acredita lo pendiente, deja en cero la cuenta de tránsito y reparte la diferencia', async () => {
+      const x = await escenario();
+      const r = await x.devolver([{ articuloId: x.art.id, cantidad: 3 }]);
+      const rr = r.body.renglones[0].id;
+      const n = await x.nc([deDev(rr, 3, 120)]);
+      expect(n.status).toBe(201);
+      expect(n.body.renglones[0]).toMatchObject({ origen: 'DEVOLUCION', remitoRenglonId: rr, articuloId: x.art.id });
+      expect((await prisma.remitoRenglon.findUniqueOrThrow({ where: { id: rr } })).cantidadAcreditada.toString()).toBe('3');
+      expect(await x.saldoCuenta('1.1.04.002')).toBe('0.00');
+      // Se acreditaron 360 por lo que salió a 300: el costo del stock que queda (7 de 7) baja 60
+      expect(await x.estado(x.art.id)).toMatchObject({ cantidad: '7', valor: '640' });
+      expect(await x.saldoCuenta('1.1.05.001')).toBe('640.00');
+      expect((await x.http.get(`/api/compras/devoluciones/${r.body.id}`)).body.situacion).toBe('ACREDITADA');
+      expect((await x.http.get(`/api/compras/devoluciones/pendientes-acreditar?terceroId=${x.proveedorId}`)).body).toEqual([]);
+      // Ya acreditada: no se puede anular ni cerrar
+      expect((await x.http.post(`/api/compras/devoluciones/${r.body.id}/anular`, { motivo: 'X' })).body.message).toBe('La devolución tiene notas de crédito: anúlelas primero');
+      expect((await x.http.post(`/api/compras/devoluciones/${r.body.id}/cerrar`, { motivo: 'X' })).status).toBe(400);
+    });
+
+    it('con parte del stock ya vendido, la diferencia va en parte al costo de lo vendido', async () => {
+      const x = await escenario();
+      const r = await x.devolver([{ articuloId: x.art.id, cantidad: 3 }]);
+      await x.salida(x.art.id, 5);
+      // Quedan 2 de las 3 unidades acreditadas: 2/3 de la diferencia al stock, el resto al costo
+      const n = await x.nc([deDev(r.body.renglones[0].id, 3, 120)]);
+      expect(n.status).toBe(201);
+      expect(await x.saldoCuenta('1.1.04.002')).toBe('0.00');
+      expect(await x.estado(x.art.id)).toMatchObject({ cantidad: '2', valor: '160' });
+      expect(await x.asiento('STOCK_COMPRA', n.body.id)).toEqual([['1.1.04.002', 'D 60.00'], ['1.1.05.001', 'H 40.00'], ['5.1.01', 'H 20.00']]);
+    });
+
+    it('acredita en partes: la última toma el resto exacto; cerrar lo que queda', async () => {
+      const x = await escenario();
+      await x.inicial(x.art.id, 2, 101);
+      // 12 unidades a 100,1666…: la salida de 3 vale 300,50
+      const r = await x.devolver([{ articuloId: x.art.id, cantidad: 3 }]);
+      expect(r.body.renglones[0].importe).toBe('300.5');
+      const rr = r.body.renglones[0].id;
+      expect((await x.nc([deDev(rr, 1, 100)])).status).toBe(201);
+      const p = await x.http.post(`/api/compras/devoluciones/${r.body.id}/cerrar`, { motivo: 'El resto lo repone' });
+      expect(p.status).toBe(201);
+      expect(await x.saldoCuenta('1.1.04.002')).toBe('0.00');
+    });
+
+    it('valida el tope, el proveedor y la combinación con la casilla', async () => {
+      const x = await escenario();
+      const r = await x.devolver([{ articuloId: x.art.id, cantidad: 3 }]);
+      const rr = r.body.renglones[0].id;
+      const tope = await x.nc([deDev(rr, 2, 100), deDev(rr, 2, 100)]);
+      expect([tope.status, tope.body.message]).toEqual([400, 'La cantidad a acreditar (4) supera lo pendiente de la devolución (3)']);
+      const otro = await prisma.tercero.create({ data: { empresaId: x.empresaId, codigo: 99, razonSocial: 'Otro proveedor', cuit: '30700123452', condicionIva: 'RESPONSABLE_INSCRIPTO', esProveedor: true, diasPago: 30 } });
+      const o = await x.nc([deDev(rr, 1, 100)], { terceroId: otro.id });
+      expect([o.status, o.body.message]).toEqual([400, 'La devolución es de otro proveedor']);
+      const fa = await x.nc([deDev(rr, 1, 100)], { tipo: 'FACTURA' });
+      expect(fa.status).toBe(400);
+      const casilla = await x.nc([deDev(rr, 1, 100)], { devuelveMercaderia: true, depositoId: x.deposito.id });
+      expect([casilla.status, casilla.body.message]).toEqual([400, 'La mercadería ya salió con la devolución al proveedor']);
+    });
+
+    it('anular la nota de crédito vuelve lo pendiente y revierte el asiento', async () => {
+      const x = await escenario();
+      const r = await x.devolver([{ articuloId: x.art.id, cantidad: 3 }]);
+      const rr = r.body.renglones[0].id;
+      const n = await x.nc([deDev(rr, 3, 120)]);
+      const a = await x.http.post(`/api/compras/comprobantes/${n.body.id}/anular`, { motivo: 'Error' });
+      expect(a.status).toBe(200);
+      expect((await prisma.remitoRenglon.findUniqueOrThrow({ where: { id: rr } })).cantidadAcreditada.toString()).toBe('0');
+      expect(await x.saldoCuenta('1.1.04.002')).toBe('300.00');
+      expect(await x.estado(x.art.id)).toMatchObject({ cantidad: '7', valor: '700' });
+      expect((await x.http.get(`/api/compras/devoluciones/pendientes-acreditar?terceroId=${x.proveedorId}`)).body[0].pendiente).toBe('3');
+    });
+
+    it('no se anula la nota de crédito de una devolución cerrada', async () => {
+      const x = await escenario();
+      const r = await x.devolver([{ articuloId: x.art.id, cantidad: 3 }]);
+      const n = await x.nc([deDev(r.body.renglones[0].id, 1, 100)]);
+      await x.http.post(`/api/compras/devoluciones/${r.body.id}/cerrar`, { motivo: 'Repone' });
+      const a = await x.http.post(`/api/compras/comprobantes/${n.body.id}/anular`, { motivo: 'Error' });
+      expect([a.status, a.body.message]).toEqual([400, 'La devolución al proveedor está cerrada: no se puede anular la nota de crédito']);
+    });
+  });
+
+  describe('casilla Devuelve mercadería', () => {
+    it('sale del depósito al costo promedio y reparte la diferencia con lo acreditado', async () => {
+      const x = await escenario();
+      const n = await x.nc([{ origen: 'DIRECTO', articuloId: x.art.id, cantidad: 2, precioUnitario: 90 }], { devuelveMercaderia: true, depositoId: x.deposito.id });
+      expect(n.status).toBe(201);
+      expect(n.body.devuelveMercaderia).toBe(true);
+      const mov = await prisma.movimientoStock.findFirstOrThrow({ where: { origenId: n.body.id, tipo: 'DEVOLUCION_COMPRA' } });
+      expect([mov.cantidad.toString(), mov.costoUnitario.toString()]).toEqual(['-2', '100']);
+      // Salió a 200 y se acreditó 180: el costo del stock que queda sube 20
+      expect(await x.estado(x.art.id)).toMatchObject({ cantidad: '8', valor: '820' });
+      expect(await x.saldoCuenta('1.1.05.001')).toBe('820.00');
+      const a = await x.http.post(`/api/compras/comprobantes/${n.body.id}/anular`, { motivo: 'Error' });
+      expect(a.status).toBe(200);
+      expect(await x.estado(x.art.id)).toMatchObject({ cantidad: '10', valor: '1000' });
+      expect(await x.saldoCuenta('1.1.05.001')).toBe('1000.00');
+    });
+
+    it('pide el depósito, es solo de notas de crédito y no bloquea por stock', async () => {
+      const x = await escenario();
+      const sin = await x.nc([{ origen: 'DIRECTO', articuloId: x.art.id, cantidad: 2, precioUnitario: 90 }], { devuelveMercaderia: true });
+      expect([sin.status, sin.body.message]).toEqual([400, 'Indique el depósito']);
+      const fa = await x.nc([{ origen: 'DIRECTO', articuloId: x.art.id, cantidad: 2, precioUnitario: 90 }], { devuelveMercaderia: true, depositoId: x.deposito.id, tipo: 'FACTURA' });
+      expect([fa.status, fa.body.message]).toEqual([400, 'Solo las notas de crédito devuelven mercadería']);
+      await x.modo('BLOQUEAR');
+      const n = await x.nc([{ origen: 'DIRECTO', articuloId: x.art.id, cantidad: 12, precioUnitario: 100 }], { devuelveMercaderia: true, depositoId: x.deposito.id });
+      expect(n.status).toBe(201);
+      expect(n.body.advertencias[0]).toContain('Stock insuficiente');
+    });
+  });
 });

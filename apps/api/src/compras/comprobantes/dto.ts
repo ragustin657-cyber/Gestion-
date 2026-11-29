@@ -29,11 +29,15 @@ export const esquemaComprobante = z
     exento: zImporte,
     percepcionesIibb: z.array(z.object({ jurisdiccion: z.string().regex(/^9\d\d$/, 'Jurisdicción inválida'), importe: z.number().gt(0) })).default([]),
     aceptoDiferencias: z.boolean().default(false),
+    // E60: la nota de crédito saca del depósito la mercadería devuelta
+    devuelveMercaderia: z.boolean().optional(),
     renglones: z
       .array(
         zRenglonBase.extend({
-          origen: z.enum(['RECEPCION', 'ORDEN_COMPRA', 'DIRECTO']),
+          origen: z.enum(['RECEPCION', 'ORDEN_COMPRA', 'DIRECTO', 'DEVOLUCION']),
           informeRecepcionRenglonId: z.string().uuid().nullish(),
+          // E60: renglón de la devolución al proveedor que acredita
+          remitoRenglonId: z.string().uuid().nullish(),
           ordenCompraRenglonId: z.string().uuid().nullish(),
           cuentaContableId: z.string().uuid().nullish(),
           bien: esquemaBienRenglon.nullish(),
@@ -48,6 +52,8 @@ export const esquemaComprobante = z
         ctx.addIssue({ code: 'custom', path: ['renglones', i, 'informeRecepcionRenglonId'], message: 'Falta el renglón de recepción' });
       if (r.origen === 'ORDEN_COMPRA' && !r.ordenCompraRenglonId)
         ctx.addIssue({ code: 'custom', path: ['renglones', i, 'ordenCompraRenglonId'], message: 'Falta el renglón de la orden de compra' });
+      if (r.origen === 'DEVOLUCION' && !r.remitoRenglonId)
+        ctx.addIssue({ code: 'custom', path: ['renglones', i, 'remitoRenglonId'], message: 'Falta el renglón de la devolución' });
     });
   });
 export type DatosComprobante = z.infer<typeof esquemaComprobante>;
