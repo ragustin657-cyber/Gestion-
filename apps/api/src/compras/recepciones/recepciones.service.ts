@@ -1,3 +1,4 @@
+import { verificarSeriesUnicas } from '../../stock/lotes/lotes';
 import { verificarDeEmpresa } from '../../comun/de-empresa';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -76,14 +77,19 @@ export class RecepcionesService {
           data: {
             empresaId: this.tenant.empresaId, numero, terceroId: d.terceroId, fecha: d.fecha, depositoId: d.depositoId ?? null,
             remitoNumero: d.remitoNumero, observaciones: d.observaciones ?? null, creadoPor: this.cls.get<ContextoRequest>(CLAVE_CONTEXTO).usuarioId,
-            renglones: { create: d.renglones.map((r) => ({ empresaId: this.tenant.empresaId, ordenCompraRenglonId: r.ordenCompraRenglonId, cantidad: r.cantidad })) },
           },
         });
+        // E61: renglones en el orden de los datos, para casar cada uno con sus lotes
+        verificarSeriesUnicas(d.renglones);
+        const creados: string[] = [];
+        for (const r of d.renglones)
+          creados.push((await tx.informeRecepcionRenglon.create({ data: { empresaId: this.tenant.empresaId, informeRecepcionId: ir.id, ordenCompraRenglonId: r.ordenCompraRenglonId, cantidad: r.cantidad } })).id);
         for (const [id, cantidad] of porRenglon)
           await tx.ordenCompraRenglon.update({ where: { id }, data: { cantidadRecibida: { increment: cantidad } } });
         for (const ocId of new Set(renglonesOc.map((r) => r.ordenCompraId))) await this.ordenes.recalcularEstado(tx, ocId);
         const conRenglones = await tx.informeRecepcion.findUniqueOrThrow({ where: { id: ir.id }, include: { tercero: true, renglones: { include: { ordenCompraRenglon: { include: { ordenCompra: true } } } } } });
-        const asientoId = await this.stock.alRecibir(tx, { id: ir.id, numero, fecha: d.fecha, depositoId: d.depositoId ?? null, proveedor: conRenglones.tercero.razonSocial, renglones: conRenglones.renglones });
+        const renglonesIr = conRenglones.renglones.map((r) => ({ ...r, lotes: d.renglones[creados.indexOf(r.id)]?.lotes, series: d.renglones[creados.indexOf(r.id)]?.series }));
+        const asientoId = await this.stock.alRecibir(tx, { id: ir.id, numero, fecha: d.fecha, depositoId: d.depositoId ?? null, proveedor: conRenglones.tercero.razonSocial, renglones: renglonesIr });
         if (asientoId) await tx.informeRecepcion.update({ where: { id: ir.id }, data: { asientoId } });
         await this.auditoria.registrar(tx, { entidad: 'InformeRecepcion', entidadId: ir.id, accion: 'CREAR', datos: { numero, remito: d.remitoNumero } });
         return this.obtener(ir.id, tx);

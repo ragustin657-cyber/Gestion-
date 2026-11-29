@@ -6,7 +6,8 @@ import { AsientosService } from '../contabilidad/asientos/asientos.service';
 import { D, Dec } from '../contabilidad/consultas/saldos';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
 import { contabilizarRegularizacion, Partida, revertirOrigen } from './documentos/documentos.service';
-import { MotorStock, Resultado } from './motor';
+import { Movimiento, MotorStock, Resultado } from './motor';
+import { movimientosEntrada, type RenglonConLotes } from './lotes/lotes';
 
 export const ORIGEN_RECEPCION = 'RECEPCION';
 export const ORIGEN_COMPRA = 'COMPRA';
@@ -20,8 +21,9 @@ export function valorSalida(r: { cantidad: Dec; costoUnitario: Dec | null; impor
   return q.times(r.costoUnitario ?? 0).toDecimalPlaces(2);
 }
 
-interface RenglonIr { id: string; cantidad: Dec; ordenCompraRenglon: { articuloId: string | null; precioUnitario: Dec; bonificacionPct: Dec; ordenCompra: { cotizacion: Dec } } }
-interface RenglonFactura { id: string; orden: number; origen: string; articuloId: string | null; cantidad: Dec; importe: Dec; informeRecepcionRenglonId: string | null; remitoRenglonId?: string | null }
+type LotesRenglon = Pick<RenglonConLotes, 'lotes' | 'series'>;
+interface RenglonIr extends LotesRenglon { id: string; cantidad: Dec; ordenCompraRenglon: { articuloId: string | null; precioUnitario: Dec; bonificacionPct: Dec; ordenCompra: { cotizacion: Dec } } }
+interface RenglonFactura { id: string; orden: number; origen: string; articuloId: string | null; cantidad: Dec; importe: Dec; informeRecepcionRenglonId: string | null; remitoRenglonId?: string | null; lotes?: LotesRenglon['lotes']; series?: LotesRenglon['series'] }
 
 /** Stock de recepciones y facturas de compra (spec §4). */
 @Injectable()
@@ -57,10 +59,12 @@ export class ComprasStock {
     const renglones = ir.renglones.filter((r) => r.ordenCompraRenglon.articuloId && stock.has(r.ordenCompraRenglon.articuloId));
     if (!renglones.length) return null;
     if (!ir.depositoId) throw new BadRequestException(SIN_DEPOSITO);
-    const res = await this.motor.moverVarios(tx, renglones.map((r) => {
+    // E61: un movimiento por lote o serie
+    const res = await this.motor.moverVarios(tx, renglones.flatMap((r) => {
       const oc = r.ordenCompraRenglon;
       const costo = new D(oc.precioUnitario).times(new D(1).minus(new D(oc.bonificacionPct).div(100))).times(oc.ordenCompra.cotizacion).toDecimalPlaces(6);
-      return { fecha: ir.fecha, articuloId: oc.articuloId!, depositoId: ir.depositoId, cantidad: new D(r.cantidad), costoUnitario: costo, tipo: 'RECEPCION' as const, origenTipo: ORIGEN_RECEPCION, origenId: ir.id, origenRenglonId: r.id };
+      const base: Movimiento = { fecha: ir.fecha, articuloId: oc.articuloId!, depositoId: ir.depositoId, cantidad: new D(r.cantidad), costoUnitario: costo, tipo: 'RECEPCION', origenTipo: ORIGEN_RECEPCION, origenId: ir.id, origenRenglonId: r.id };
+      return movimientosEntrada(stock.get(oc.articuloId!)!, base, r);
     }));
     const p = new Partida();
     const [merc, aFacturar] = await Promise.all([this.conceptos.cuenta(tx, 'MERCADERIAS'), this.conceptos.cuenta(tx, 'MERCADERIA_A_FACTURAR')]);
@@ -147,8 +151,12 @@ export class ComprasStock {
         p.agregar(cmv, aCosto);
         continue;
       }
-      const recibido = r.origen === 'RECEPCION'
-        ? await tx.movimientoStock.findFirst({ where: { origenTipo: ORIGEN_RECEPCION, origenRenglonId: r.informeRecepcionRenglonId, anulaAId: null } })
+      // E61: lo recibido en el renglón suma todos sus movimientos (uno por lote)
+      const recibidos = r.origen === 'RECEPCION'
+        ? await tx.movimientoStock.findMany({ where: { origenTipo: ORIGEN_RECEPCION, origenRenglonId: r.informeRecepcionRenglonId, anulaAId: null } })
+        : [];
+      const recibido = recibidos.length
+        ? { cantidad: recibidos.reduce((s, m) => s.plus(m.cantidad), cero), importe: recibidos.reduce((s, m) => s.plus(m.importe), cero), costoUnitario: recibidos[0].costoUnitario }
         : null;
       if (r.origen === 'RECEPCION' && recibido) {
         // Valor recibido de esta parte: diferencia entre lo facturado acumulado y lo anterior; la última parte toma el resto exacto
@@ -181,8 +189,9 @@ export class ComprasStock {
           : null;
         const depositoId = ir?.informeRecepcion.depositoId ?? c.depositoId;
         if (!depositoId) throw new BadRequestException(SIN_DEPOSITO);
-        const res = await this.motor.mover(tx, { ...base, articuloId: r.articuloId!, depositoId, cantidad, costoUnitario: pesos.div(cantidad).toDecimalPlaces(6), importe: pesos, tipo: 'COMPRA', origenRenglonId: r.id });
-        await this.regularizar(tx, p, [res], merc);
+        const mov: Movimiento = { ...base, articuloId: r.articuloId!, depositoId, cantidad, costoUnitario: pesos.div(cantidad).toDecimalPlaces(6), importe: pesos, tipo: 'COMPRA', origenRenglonId: r.id };
+        const res = await this.motor.moverVarios(tx, movimientosEntrada(stock.get(r.articuloId!)!, mov, r));
+        await this.regularizar(tx, p, res, merc);
       }
     }
     const rs = p.renglones();

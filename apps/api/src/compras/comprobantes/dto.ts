@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { esquemaBienRenglon } from '../../bienes-uso/dto';
 import { zFecha, zMotivo, zRenglonBase } from '../comun';
+import { zLotesEntrada, zSeries } from '../../stock/documentos/dto';
 
 const zImporte = z.number().min(0, 'No puede ser negativo').default(0);
 
@@ -41,6 +42,9 @@ export const esquemaComprobante = z
           ordenCompraRenglonId: z.string().uuid().nullish(),
           cuentaContableId: z.string().uuid().nullish(),
           bien: esquemaBienRenglon.nullish(),
+          // E61: lotes o números de serie de la compra directa
+          lotes: zLotesEntrada,
+          series: zSeries,
         }),
       )
       .min(1, 'El comprobante debe tener al menos un renglón'),

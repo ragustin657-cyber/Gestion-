@@ -17,6 +17,7 @@ import { paginacion } from '../../comun/paginado';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
 import { AsientosService, RenglonAsiento } from '../../contabilidad/asientos/asientos.service';
 import { ComprasStock } from '../../stock/compras-stock';
+import { verificarSeriesUnicas } from '../../stock/lotes/lotes';
 import { PlanCuentasService } from '../../contabilidad/plan-cuentas/plan-cuentas.service';
 import { MonedasService } from '../../monedas/monedas.service';
 import { NumeracionService } from '../../numeracion/numeracion.service';
@@ -151,6 +152,7 @@ export class ComprobantesService {
       ...d.renglones.flatMap((r) => [['articulo', r.articuloId], ['centroCosto', r.centroCostoId]] as ['articulo' | 'centroCosto', string | null | undefined][]),
     ]);
 
+    verificarSeriesUnicas(d.renglones);
     // 3. Renglones: vínculos, cuentas y datos para 3 vías
     if (esNotaCD && d.renglones.some((r) => r.origen !== 'DIRECTO' && r.origen !== 'DEVOLUCION'))
       throw new BadRequestException('Las notas de crédito y débito solo admiten renglones directos');
@@ -352,7 +354,8 @@ export class ComprobantesService {
       })));
     const advertencias = await this.stock.alFacturar(tx, {
       id: comp.id, tipo: d.tipo, fecha: d.fechaContable, depositoId: d.depositoId ?? null, cotizacion, devuelveMercaderia: !!d.devuelveMercaderia,
-      descripcion: `${ETIQUETA_TIPO[d.tipo]} ${letra ?? ''} ${d.puntoVenta}-${d.numero} - ${prov.razonSocial}`.replace(/\s+/g, ' '), renglones: conIds,
+      descripcion: `${ETIQUETA_TIPO[d.tipo]} ${letra ?? ''} ${d.puntoVenta}-${d.numero} - ${prov.razonSocial}`.replace(/\s+/g, ' '),
+      renglones: conIds.map((r) => ({ ...r, lotes: d.renglones[r.orden - 1]?.lotes, series: d.renglones[r.orden - 1]?.series })),
       pesos: new Map([...asiento.pesos].filter(([k]) => /^r\d+$/.test(k)).map(([k, v]) => [Number(k.slice(1)) + 1, new D(v)])),
     });
 

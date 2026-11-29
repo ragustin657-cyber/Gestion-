@@ -8,7 +8,7 @@ import type { Movimiento } from '../motor';
 
 export interface LoteEntrada { codigo: string; vencimiento?: Date | null; cantidad: number }
 export interface LoteSalida { loteId: string; cantidad: number }
-export interface RenglonConLotes { articuloId: string; cantidad: Dec | number; lotes?: (LoteEntrada | LoteSalida)[] | null; series?: string[] | null }
+export interface RenglonConLotes { lotes?: (LoteEntrada | LoteSalida)[] | null; series?: string[] | null }
 
 export const fechaAR = (d: Date) => d.toISOString().slice(0, 10).split('-').reverse().join('/');
 const cero = new D(0);
@@ -19,6 +19,15 @@ export const conControl = (a: Pick<Articulo, 'controlLote'>) => a.controlLote !=
 export function rechazar61b(arts: Pick<Articulo, 'codigo' | 'controlLote'>[], circuito: string) {
   const a = arts.find(conControl);
   if (a) throw new BadRequestException(`El artículo ${a.codigo} controla lote o serie: ${circuito} con lote llega en la entrega 61b`);
+}
+
+/** Series repetidas entre los renglones de un mismo comprobante (spec §4). */
+export function verificarSeriesUnicas(renglones: { series?: string[] | null }[]) {
+  const vistas = new Set<string>();
+  for (const s of renglones.flatMap((r) => (r.series ?? []).map((x) => x.trim()).filter(Boolean))) {
+    if (vistas.has(s)) throw new BadRequestException(`El número de serie ${s} está repetido`);
+    vistas.add(s);
+  }
 }
 
 /** Alta o reuso de un lote en una entrada (spec §2). */
@@ -74,7 +83,7 @@ export async function propuesta(tx: TxEmpresa, q: { articuloId: string; deposito
 const sumaDistinta = (art: Articulo, suma: Dec, cantidad: Dec) => new BadRequestException(`Los lotes de ${art.codigo} suman ${suma.toString()} y el renglón ${cantidad.toString()}`);
 
 /** Series de un renglón: obligatorias, sin repetir y una por unidad. */
-function seriesDe(art: Articulo, r: RenglonConLotes): string[] {
+function seriesDe(art: Articulo, r: RenglonConLotes, cant: Dec): string[] {
   const series = (r.series ?? []).map((s) => s.trim()).filter(Boolean);
   if (!series.length) throw new BadRequestException(`Indique los números de serie de ${art.codigo}`);
   const vistas = new Set<string>();
@@ -82,7 +91,7 @@ function seriesDe(art: Articulo, r: RenglonConLotes): string[] {
     if (vistas.has(s)) throw new BadRequestException(`El número de serie ${s} está repetido`);
     vistas.add(s);
   }
-  const cantidad = new D(r.cantidad);
+  const cantidad = cant.abs();
   if (!cantidad.isInteger()) throw new BadRequestException('Cada número de serie es una unidad');
   if (!cantidad.eq(series.length)) throw sumaDistinta(art, new D(series.length), cantidad);
   return series;
@@ -96,7 +105,7 @@ export function movimientosEntrada(art: Articulo, base: Movimiento, r: RenglonCo
   if (!conControl(art)) return [base];
   const cantidad = new D(base.cantidad);
   let partes: { cantidad: Dec; lote: { codigo: string; vencimiento?: Date | null } }[];
-  if (art.controlLote === 'SERIE') partes = seriesDe(art, r).map((codigo) => ({ cantidad: new D(1), lote: { codigo } }));
+  if (art.controlLote === 'SERIE') partes = seriesDe(art, r, new D(base.cantidad)).map((codigo) => ({ cantidad: new D(1), lote: { codigo } }));
   else {
     const ls = (r.lotes ?? []) as LoteEntrada[];
     if (!ls.length) throw new BadRequestException(`Indique el lote de ${art.codigo}`);
@@ -121,7 +130,7 @@ export async function movimientosSalida(tx: TxEmpresa, empresaId: string, art: A
   if (!conControl(art)) return [base];
   const cantidad = new D(base.cantidad).neg();
   if (art.controlLote === 'SERIE') {
-    const series = seriesDe(art, r);
+    const series = seriesDe(art, r, cantidad);
     const lotes = await tx.lote.findMany({ where: { articuloId: art.id, codigo: { in: series } } });
     return series.map((s) => {
       const l = lotes.find((x) => x.codigo === s);
