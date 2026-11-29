@@ -140,6 +140,8 @@ export const MENU: NodoMenu[] = [
         hijos: [
           { titulo: 'Existencias', ruta: '/stock/existencias', permiso: 'stock.ver' },
           { titulo: 'Kardex', ruta: '/stock/kardex', permiso: 'stock.ver' },
+          { titulo: 'Lotes y vencimientos', ruta: '/stock/lotes', permiso: 'stock.ver' },
+          { titulo: 'Trazabilidad', ruta: '/stock/trazabilidad', permiso: 'stock.ver' },
           { titulo: 'Valuación', ruta: '/stock/valuacion', permiso: 'stock.ver' },
           { titulo: 'Documentos de stock', ruta: '/stock/documentos', permiso: 'stock.ver' },
         ],

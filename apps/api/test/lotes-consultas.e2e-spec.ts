@@ -39,6 +39,11 @@ describe('lotes y números de serie: consultas y PDF (E61)', () => {
     expect(v.body.map((f: { lote: string }) => f.lote)).toEqual(['L1']);
     expect((await x.http.get('/api/stock/vencimientos?dias=300')).body.map((f: { lote: string }) => f.lote)).toEqual(['L1', 'L2']);
     expect((await x.http.get('/api/stock/lotes?formato=xlsx')).status).toBe(200);
+    // Existencias dice el control de cada artículo (pantallas de stock)
+    const ex = await x.http.get(`/api/stock/existencias?articuloId=${x.articuloId}`);
+    expect(ex.body.filas[0].control).toBe('LOTE');
+    // El alta del artículo acepta el control vacío (formulario sin elegir)
+    expect((await x.http.post('/api/articulos', { codigo: 'NUEVO-1', descripcion: 'Nuevo', alicuotaIva: 21, controlLote: null, exigeVencimiento: null })).status).toBe(201);
   });
 
   it('trazabilidad del lote: de qué proveedor vino y a qué cliente fue; kardex con lote', async () => {

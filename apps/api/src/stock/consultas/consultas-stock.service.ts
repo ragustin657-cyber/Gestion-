@@ -39,7 +39,7 @@ export class ConsultasStockService {
       const stock = q.depositoId ? new D(saldos.find((s) => s.articuloId === a.id && s.depositoId === q.depositoId)?.cantidad ?? 0) : new D(a.stockCantidad);
       const res = reservas.filter((r) => r.articuloId === a.id).reduce((s, r) => s.plus(r.cantidad), new D(0));
       return {
-        articuloId: a.id, codigo: a.codigo, descripcion: a.descripcion, unidad: a.unidad, depositos: porDep,
+        articuloId: a.id, codigo: a.codigo, descripcion: a.descripcion, unidad: a.unidad, depositos: porDep, control: a.controlLote,
         // Revisión E53: con el filtro de depósito, la cantidad y el valor son de ese depósito (al costo promedio)
         cantidad: stock.toString(), costoPromedio: new D(a.costoPromedio).toString(), valor: (q.depositoId ? stock.times(a.costoPromedio) : new D(a.stockValor)).toFixed(2),
         reservado: res.toString(), disponible: stock.minus(res).toString(),

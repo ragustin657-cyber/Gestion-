@@ -42,7 +42,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 
 ### 1.3 Stock y producción
 
-21. **Lotes, números de serie y vencimientos.**
+21. **Lotes, números de serie y vencimientos.** Hecho en parte en la entrega 61 (motor, entradas, remito, factura de venta, salida manual, consultas de lotes, vencimientos y trazabilidad). Queda la entrega 61b: transferencias, inventario y devoluciones (de venta, al proveedor y la casilla *Devuelve mercadería*) con lote.
 22. **Producción:** fórmulas y órdenes de producción.
 23. **Costo por depósito.**
 24. ~~**Devolución física al proveedor ligada a la nota de crédito de compra.**~~ Hecho en la entrega 60 (remito R de devolución al proveedor con traslado y COT, nota de crédito desde devoluciones, cierre del pendiente y casilla *Devuelve mercadería*).

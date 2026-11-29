@@ -18,8 +18,8 @@ const esquema = z.object({
   activo: z.boolean().optional(),
   controlaStock: z.boolean().optional(),
   // E61: control por lote o número de serie
-  controlLote: z.enum(['NINGUNO', 'LOTE', 'SERIE']).optional(),
-  exigeVencimiento: z.boolean().optional(),
+  controlLote: z.enum(['NINGUNO', 'LOTE', 'SERIE']).nullish().transform((v) => v ?? undefined),
+  exigeVencimiento: z.boolean().nullish().transform((v) => v ?? undefined),
   rubroId: z.string().uuid('Valor inválido').nullish(),
   // E57: COT de ARBA
   codigoNomencladorArba: z.string().trim().regex(/^\d{6}$/, 'El código del nomenclador de ARBA tiene 6 dígitos').nullish(),

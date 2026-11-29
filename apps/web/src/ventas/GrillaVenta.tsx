@@ -1,3 +1,4 @@
+import { BotonLotes, lotesParaApi, type ControlLote, type LotesDeRenglon } from '../stock/lotes';
 import { nombreJurisdiccion } from '@gestion/shared';
 import { ActionIcon, Button, Group, ScrollArea, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
@@ -18,8 +19,10 @@ export interface RenglonVentaEditable {
   bienUsoId?: string | null;
   /** E56: la bonificación la escribió el usuario: no se reemplaza por la de la escala (no se manda a la API). */
   bonificacionManual?: boolean;
+  /** E61: lotes o números de serie elegidos (factura que mueve stock). */
+  lotesRenglon?: LotesDeRenglon;
 }
-export interface ArticuloVenta { value: string; label: string; descripcion: string; alicuotaIva: string }
+export interface ArticuloVenta { value: string; label: string; descripcion: string; alicuotaIva: string; controlLote?: ControlLote }
 
 export const ALICUOTAS_VENTA = [
   { value: '21', label: '21%' }, { value: '10.5', label: '10,5%' }, { value: '27', label: '27%' }, { value: '5', label: '5%' }, { value: '2.5', label: '2,5%' },
@@ -62,6 +65,7 @@ export const cuerpoRenglonVenta = (r: RenglonVentaEditable) => ({
   origen: r.origen ?? 'DIRECTO', remitoRenglonId: r.remitoRenglonId ?? null, pedidoRenglonId: r.pedidoRenglonId ?? null, devolucionRenglonId: r.devolucionRenglonId ?? null, articuloId: r.articuloId, bienUsoId: r.bienUsoId ?? null,
   descripcion: r.descripcion, cantidad: numero(r.cantidad), precioUnitario: numero(r.precioUnitario), alicuota: alicuotaDe(r.alicuota),
   bonificacionPct: r.bonificacionPct?.trim() ? numero(r.bonificacionPct) : 0,
+  ...((r.origen ?? 'DIRECTO') === 'DIRECTO' && r.lotesRenglon ? lotesParaApi(r.lotesRenglon, 'salida') : {}),
 });
 
 export function TituloComprobante({ tipo, empresa, cliente, letra }: { tipo: TipoVenta; empresa?: CondicionIva | `${CondicionIva}`; cliente?: CondicionIva | `${CondicionIva}`; letra?: string }) {
@@ -82,7 +86,9 @@ const ORIGEN: Record<string, string> = { PADRON: 'padrón', FICHA: 'ficha', DEFE
 export const etiquetaPercepcion = (p: PercepcionVenta) =>
   `Percepción ${p.tipo === 'IVA' ? 'IVA' : `IIBB ${nombreJurisdiccion(p.jurisdiccion ?? '')}`} ${Number(p.alicuota).toLocaleString('es-AR', { maximumFractionDigits: 4 })} % (${ORIGEN[p.origenAlicuota] ?? p.origenAlicuota})`;
 
-export function GrillaVenta({ renglones, onChange, letra, moneda, articulos, sugerirPrecio, sugerirBonificacion, percepciones, percepcionesDesactualizadas, descuentoPct = '', onDescuento, disabled }: {
+export function GrillaVenta({ renglones, onChange, letra, moneda, articulos, sugerirPrecio, sugerirBonificacion, percepciones, percepcionesDesactualizadas, descuentoPct = '', onDescuento, disabled, lotes }: {
+  /** E61: botón Lotes en los renglones directos de artículos con lote o serie (factura que mueve stock). */
+  lotes?: { fecha: string; depositoId: string | null };
   renglones: RenglonVentaEditable[]; onChange: (r: RenglonVentaEditable[]) => void; letra: LetraVenta; moneda: string; articulos: ArticuloVenta[];
   /** Precio de la lista del cliente para el artículo elegido. */
   sugerirPrecio?: (articuloId: string) => Promise<string | null>;
@@ -136,7 +142,12 @@ export function GrillaVenta({ renglones, onChange, letra, moneda, articulos, sug
                       }
                     }} />}</Table.Td>
                   <Table.Td><TextInput size="xs" aria-label="Descripción" value={r.descripcion} onChange={(e) => cambiar(i, { descripcion: e.currentTarget.value })} /></Table.Td>
-                  <Table.Td><TextInput size="xs" aria-label="Cantidad" inputMode="decimal" value={r.cantidad} onChange={(e) => { const c = e.currentTarget.value; cambiar(i, { cantidad: c }); ultimos.current = ultimos.current.map((x, j) => (j === i ? { ...x, cantidad: c } : x)); void bonificar(i, r.articuloId, c); }} /></Table.Td>
+                  <Table.Td>
+                    <TextInput size="xs" aria-label="Cantidad" inputMode="decimal" value={r.cantidad} onChange={(e) => { const c = e.currentTarget.value; cambiar(i, { cantidad: c }); ultimos.current = ultimos.current.map((x, j) => (j === i ? { ...x, cantidad: c } : x)); void bonificar(i, r.articuloId, c); }} />
+                    {lotes && r.articuloId && (r.origen ?? 'DIRECTO') === 'DIRECTO' && (
+                      <BotonLotes control={articulos.find((a) => a.value === r.articuloId)?.controlLote} modo="salida" codigo={r.descripcion} articuloId={r.articuloId} depositoId={lotes.depositoId} fecha={lotes.fecha} cantidad={numero(r.cantidad) || 0} valor={r.lotesRenglon ?? {}} onChange={(v) => cambiar(i, { lotesRenglon: v })} />
+                    )}
+                  </Table.Td>
                   <Table.Td><TextInput size="xs" aria-label="Precio unitario" inputMode="decimal" value={r.precioUnitario} onChange={(e) => cambiar(i, { precioUnitario: e.currentTarget.value })} /></Table.Td>
                   <Table.Td><TextInput size="xs" aria-label="Bonificación %" inputMode="decimal" placeholder="0" value={r.bonificacionPct ?? ''} onChange={(e) => cambiar(i, { bonificacionPct: e.currentTarget.value, bonificacionManual: true })} /></Table.Td>
                   <Table.Td><Select size="xs" aria-label="Alícuota" allowDeselect={false} data={ALICUOTAS_VENTA} value={r.alicuota} onChange={(v) => cambiar(i, { alicuota: v ?? '21' })} /></Table.Td>

@@ -108,7 +108,11 @@ import { TesoreriaPage } from './TesoreriaPage';
 import { UsuariosPage } from './UsuariosPage';
 
 /** Rutas de las páginas del menú (deben coincidir con MENU). */
+import { LotesVencimientosPage, TrazabilidadPage } from '../stock/lotes';
+
 export const RUTAS_PAGINAS: { ruta: string; elemento: ReactNode }[] = [
+  { ruta: '/stock/lotes', elemento: <LotesVencimientosPage /> },
+  { ruta: '/stock/trazabilidad', elemento: <TrazabilidadPage /> },
   { ruta: '/maestros/terceros', elemento: <TercerosPage /> },
   { ruta: '/maestros/articulos', elemento: <ArticulosPage /> },
   { ruta: '/maestros/rubros-articulos', elemento: <RubrosArticulosPage /> },

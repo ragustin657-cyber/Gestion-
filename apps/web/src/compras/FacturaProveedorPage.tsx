@@ -1,3 +1,4 @@
+import { lotesParaApi } from '../stock/lotes';
 import { ActionIcon, Alert, Button, Checkbox, Divider, Group, Modal, NumberInput, Paper, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
@@ -126,6 +127,7 @@ export function FacturaProveedorPage() {
       articuloId: r.articuloId || null, descripcion: r.descripcion, cantidad: Number(r.cantidad), precioUnitario: Number(r.precioUnitario),
       bonificacionPct: n(r.bonificacionPct), alicuotaIva: Number(r.alicuotaIva), centroCostoId: r.centroCostoId || null,
       cuentaContableId: r.origen ? null : r.cuentaContableId || null,
+      ...(!r.origen && r.lotesRenglon ? lotesParaApi(r.lotesRenglon, 'entrada') : {}),
       ...(!r.origen && r.cuentaContableId && rubros.some((x) => x.cuentaOrigenId === r.cuentaContableId) ? { bien: bienParaApi(r.bien ?? { descripcion: r.descripcion, vidaUtilMeses: '', valorResidual: '' }) } : {}),
     })),
   });
@@ -175,7 +177,7 @@ export function FacturaProveedorPage() {
         {devuelve && !cab.depositoId && <Text size="sm" c="orange">Indique el depósito del que sale la mercadería.</Text>}
         {errorSelector && <Alert color="red">{errorSelector}</Alert>}
         {renglones.length > 0 && (
-          <GrillaRenglones rubros={rubros} renglones={renglones} onChange={setRenglones} discriminaIva={discrimina} articulos={m.articulos} centrosCosto={m.centros}
+          <GrillaRenglones lotes={{ fecha: cab.fechaContable || cab.fechaEmision }} rubros={rubros} renglones={renglones} onChange={setRenglones} discriminaIva={discrimina} articulos={m.articulos} centrosCosto={m.centros}
             cuentas={cuentas} mostrarCuenta moneda={cab.monedaCodigo} permitirAgregar={false} extrasTotales={extras} />
         )}
 
