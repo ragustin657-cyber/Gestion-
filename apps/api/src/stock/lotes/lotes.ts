@@ -214,3 +214,26 @@ export async function asignarParaEmitir(tx: TxEmpresa, art: Articulo, depositoId
   }
   return { lotes, aviso };
 }
+
+/** Texto de los lotes o series de cada renglón para los PDF (spec §1): "Lote L1 (vto. 31/01/2027): 6 · Lote L2: 4" o "Serie S1, S2". */
+export async function textoLotes(tx: TxEmpresa, filas: { renglonId: string; loteId: string; cantidad: Dec | number | string }[]): Promise<Map<string, string>> {
+  const r = new Map<string, string>();
+  if (!filas.length) return r;
+  const lotes = new Map((await tx.lote.findMany({ where: { id: { in: [...new Set(filas.map((f) => f.loteId))] } } })).map((l) => [l.id, l]));
+  const arts = new Map((await tx.articulo.findMany({ where: { id: { in: [...new Set([...lotes.values()].map((l) => l.articuloId))] } } })).map((a) => [a.id, a]));
+  const porRenglon = new Map<string, Map<string, Dec>>();
+  for (const f of filas) {
+    const m = porRenglon.get(f.renglonId) ?? new Map<string, Dec>();
+    m.set(f.loteId, (m.get(f.loteId) ?? cero).plus(new D(f.cantidad).abs()));
+    porRenglon.set(f.renglonId, m);
+  }
+  for (const [renglonId, m] of porRenglon) {
+    const ls = [...m.keys()].map((id) => lotes.get(id)!).filter(Boolean);
+    if (!ls.length) continue;
+    const serie = arts.get(ls[0].articuloId)?.controlLote === 'SERIE';
+    r.set(renglonId, serie
+      ? `Serie ${ls.map((l) => l.codigo).join(', ')}`
+      : ls.map((l) => `Lote ${l.codigo}${l.vencimiento ? ` (vto. ${fechaAR(l.vencimiento)})` : ''}: ${m.get(l.id)!.toString()}`).join(' · '));
+  }
+  return r;
+}

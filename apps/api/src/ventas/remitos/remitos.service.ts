@@ -1,5 +1,5 @@
 import { ConfigStockService } from '../../stock/config-stock.service';
-import { movimientosSalida, rechazar61b, verificarSeriesUnicas } from '../../stock/lotes/lotes';
+import { movimientosSalida, rechazar61b, textoLotes, verificarSeriesUnicas } from '../../stock/lotes/lotes';
 import type { Movimiento } from '../../stock/motor';
 import { avisosDisponible } from '../../stock/reservas';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
@@ -405,10 +405,13 @@ export class RemitosService {
     }
     // E57: COT de ARBA otorgado
     if (r.cot && r.cotEstado === 'OTORGADO') observaciones = `COT N° ${r.cot}${observaciones ? ` · ${observaciones}` : ''}`;
+    // E61: lotes o series de cada renglón (salida del remito)
+    const movsLote = await db.movimientoStock.findMany({ where: { origenTipo: r.tipo === 'DEVOLUCION_PROVEEDOR' ? 'DEVOLUCION_PROVEEDOR' : ORIGEN_REMITO, origenId: r.id, anulaAId: null, loteId: { not: null } } });
+    const lotesRenglon = await textoLotes(db, movsLote.map((m) => ({ renglonId: m.origenRenglonId!, loteId: m.loteId!, cantidad: m.cantidad })));
     const contenido = await pdfDocumento({
       titulo: r.tipo === 'DEVOLUCION' ? 'Remito de devolución' : r.tipo === 'DEVOLUCION_PROVEEDOR' ? 'Devolución al proveedor' : 'Remito', etiquetaTercero: r.tipo === 'DEVOLUCION_PROVEEDOR' ? 'Proveedor' : undefined, numero: r.numeroTexto.slice(2), empresa: { razonSocial: empresa.razonSocial, cuit: formatearCuit(empresa.cuit), domicilio: empresa.domicilio },
       cliente: { razonSocial: cliente.razonSocial, cuit: cliente.cuit }, fecha: fAR(r.fecha), moneda: '',
-      renglones: r.renglones.map((x) => ({ descripcion: x.descripcion, cantidad: new D(x.cantidad).toString() })), observaciones, copias: ['Original', 'Duplicado'],
+      renglones: r.renglones.map((x) => ({ descripcion: lotesRenglon.has(x.id) ? `${x.descripcion}\n${lotesRenglon.get(x.id)}` : x.descripcion, cantidad: new D(x.cantidad).toString() })), observaciones, copias: ['Original', 'Duplicado'],
     });
     return { nombre: `remito-${r.puntoVenta}-${r.numero}.pdf`, contenido };
   }
