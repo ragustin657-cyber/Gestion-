@@ -154,3 +154,63 @@ export async function movimientosSalida(tx: TxEmpresa, empresaId: string, art: A
   }
   return ls.map((l) => ({ ...base, cantidad: new D(l.cantidad).neg(), loteId: l.loteId }));
 }
+
+/** Saldos de lotes suficientes y vencidos (con BLOQUEAR) para lo pedido por lote, sin mover (factura al guardar). */
+export async function verificarDisponibles(tx: TxEmpresa, depositoId: string, fecha: Date, pedidos: Map<string, Dec>, bloquearVencidos: boolean) {
+  for (const [loteId, q] of pedidos) {
+    const lote = await tx.lote.findUniqueOrThrow({ where: { id: loteId } });
+    const art = await tx.articulo.findUniqueOrThrow({ where: { id: lote.articuloId } });
+    const saldo = new D((await tx.saldoLote.findFirst({ where: { loteId, depositoId } }))?.cantidad ?? 0);
+    if (saldo.lt(q)) {
+      const dep = await tx.deposito.findUniqueOrThrow({ where: { id: depositoId } });
+      throw new BadRequestException(`El lote ${lote.codigo} de ${art.codigo} tiene ${saldo.toString()} en ${dep.nombre}`);
+    }
+    if (bloquearVencidos && lote.vencimiento && lote.vencimiento < fecha) throw new BadRequestException(`El lote ${lote.codigo} de ${art.codigo} está vencido (${fechaAR(lote.vencimiento)})`);
+  }
+}
+
+/**
+ * Lotes para emitir un renglón de factura ya autorizada (spec §2, excepción con forzar): los guardados mientras alcancen;
+ * lo que falta, por la propuesta (vencidos incluidos), con aviso; si no hay más lotes, del último (queda negativo y avisa el motor).
+ * `saldos` se comparte entre los renglones del comprobante (por artículo).
+ */
+export async function asignarParaEmitir(tx: TxEmpresa, art: Articulo, depositoId: string, fecha: Date, renglonId: string, cantidad: Dec, saldos: Map<string, Map<string, Dec>>) {
+  const guardados = await tx.comprobanteVentaRenglonLote.findMany({ where: { renglonId } });
+  if (!saldos.has(art.id)) {
+    const p = await propuesta(tx, { articuloId: art.id, depositoId, cantidad: 0, fecha, incluirVencidos: true });
+    saldos.set(art.id, new Map(p.disponibles.map((d) => [d.loteId, new D(d.cantidad)])));
+  }
+  const saldo = saldos.get(art.id)!;
+  const orden = [...saldo.keys()];
+  const asignados = new Map<string, Dec>();
+  const tomar = (loteId: string, q: Dec) => {
+    if (q.lte(0)) return;
+    asignados.set(loteId, (asignados.get(loteId) ?? cero).plus(q));
+    saldo.set(loteId, (saldo.get(loteId) ?? cero).minus(q));
+  };
+  let resta = cantidad;
+  for (const g of guardados) {
+    const t = D.min(new D(g.cantidad), D.max(saldo.get(g.loteId) ?? cero, cero), resta);
+    tomar(g.loteId, t);
+    resta = resta.minus(t);
+  }
+  for (const loteId of orden) {
+    if (resta.lte(0)) break;
+    const t = D.min(D.max(saldo.get(loteId) ?? cero, cero), resta);
+    tomar(loteId, t);
+    resta = resta.minus(t);
+  }
+  const ultimo = guardados.at(-1)?.loteId ?? orden.at(-1);
+  if (resta.gt(0)) {
+    if (!ultimo) throw new BadRequestException(`No hay lotes de ${art.codigo} para registrar la salida`);
+    tomar(ultimo, resta);
+  }
+  const lotes = [...asignados].map(([loteId, q]) => ({ loteId, cantidad: q }));
+  const igual = guardados.length === lotes.length && guardados.every((g) => asignados.get(g.loteId)?.eq(g.cantidad));
+  let aviso: string | undefined;
+  if (guardados.length && !igual) {
+    const codigos = new Map((await tx.lote.findMany({ where: { id: { in: lotes.map((l) => l.loteId) } } })).map((l) => [l.id, l.codigo]));
+    aviso = `Se cambió el lote de ${art.codigo}: ${lotes.map((l) => `${codigos.get(l.loteId)} × ${l.cantidad.toString()}`).join(', ')}`;
+  }
+  return { lotes, aviso };
+}

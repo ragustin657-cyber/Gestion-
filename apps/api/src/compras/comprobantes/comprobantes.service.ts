@@ -17,7 +17,7 @@ import { paginacion } from '../../comun/paginado';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
 import { AsientosService, RenglonAsiento } from '../../contabilidad/asientos/asientos.service';
 import { ComprasStock } from '../../stock/compras-stock';
-import { verificarSeriesUnicas } from '../../stock/lotes/lotes';
+import { rechazar61b, verificarSeriesUnicas } from '../../stock/lotes/lotes';
 import { PlanCuentasService } from '../../contabilidad/plan-cuentas/plan-cuentas.service';
 import { MonedasService } from '../../monedas/monedas.service';
 import { NumeracionService } from '../../numeracion/numeracion.service';
@@ -183,6 +183,7 @@ export class ComprobantesService {
     const gastoDefecto = await this.config.cuenta(tx, 'GASTO_POR_DEFECTO');
     const cuentaCompra = (articuloId: string | null | undefined) => articulos.find((a) => a.id === articuloId)?.cuentaCompraId ?? gastoDefecto;
     // Cuentas de stock: solo si hay artículos que controlan stock (las empresas sin stock no necesitan esos conceptos)
+    if (d.devuelveMercaderia) rechazar61b(articulos, 'la nota de crédito con devolución de mercadería');
     const hayStock = articulos.some((a) => a.controlaStock);
     const [cuentaMercaderias, cuentaAFacturar] = hayStock ? await Promise.all([this.stock.cuentaRenglon(tx, 'DIRECTO'), this.stock.cuentaRenglon(tx, 'RECEPCION')]) : ['', ''];
     let origenActual = 'DIRECTO';

@@ -261,9 +261,16 @@ export class ComprobantesVentaService {
       const c = await tx.comprobanteVenta.create({
         data: { ...p.datos, numeroInterno, creadoPor: usuario, renglones: { create: p.renglones }, ivas: { create: p.ivas }, percepcionesDetalle: { create: p.percepciones }, permisos: { create: p.permisos } } as Prisma.ComprobanteVentaUncheckedCreateInput,
       });
+      await this.guardarLotes(tx, c.id, d);
       await this.auditoria.registrar(tx, { entidad: 'ComprobanteVenta', entidadId: c.id, accion: 'CREAR', datos: { numeroInterno, tipo: c.tipo, letra: c.letra, total: c.total } });
       return { ...(await this.obtener(c.id, tx)), advertencias: p.advertencias };
     }
+  }
+
+  /** E61: lotes o series de los renglones que salen del stock al emitir (factura sin remito). */
+  private async guardarLotes(tx: TxEmpresa, id: string, d: DatosComprobanteVenta) {
+    const c = await tx.comprobanteVenta.findUniqueOrThrow({ where: { id }, include: { renglones: { orderBy: { orden: 'asc' } } } });
+    await this.stock.guardarLotes(tx, { id, tipo: c.tipo, depositoId: c.depositoId, fecha: c.fecha }, c.renglones.map((r) => ({ ...r, lotes: d.renglones[r.orden]?.lotes, series: d.renglones[r.orden]?.series })));
   }
 
   /** Bloquea un comprobante que todavía se puede editar o eliminar. */
@@ -283,6 +290,8 @@ export class ComprobantesVentaService {
       if (await tx.liquidacionInteresesRenglon.findFirst({ where: { notaDebitoId: id } })) throw new BadRequestException('Las notas de débito de intereses no se modifican: elimínela y vuelva a liquidar');
       if (c.version !== version) throw new ConflictException(MODIFICADO);
       const p = await this.preparar(tx, d, id);
+      const previos = await tx.comprobanteVentaRenglon.findMany({ where: { comprobanteId: id }, select: { id: true } });
+      await tx.comprobanteVentaRenglonLote.deleteMany({ where: { renglonId: { in: previos.map((x) => x.id) } } });
       await tx.comprobanteVentaRenglon.deleteMany({ where: { comprobanteId: id } });
       await tx.comprobanteVentaIva.deleteMany({ where: { comprobanteId: id } });
       await tx.comprobanteVentaPercepcion.deleteMany({ where: { comprobanteId: id } });
@@ -291,6 +300,7 @@ export class ComprobantesVentaService {
         where: { id },
         data: { ...p.datos, version: { increment: 1 }, renglones: { create: p.renglones }, ivas: { create: p.ivas }, percepcionesDetalle: { create: p.percepciones }, permisos: { create: p.permisos } } as Prisma.ComprobanteVentaUncheckedUpdateInput,
       });
+      await this.guardarLotes(tx, id, d);
       await this.auditoria.registrar(tx, { entidad: 'ComprobanteVenta', entidadId: id, accion: 'MODIFICAR', datos: { total: p.datos.total } });
       return { ...(await this.obtener(id, tx)), advertencias: p.advertencias };
     });

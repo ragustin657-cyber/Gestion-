@@ -1,3 +1,4 @@
+import { rechazar61b } from '../../stock/lotes/lotes';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { hoyEn, ZONA_ARGENTINA } from '@gestion/shared';
 import type { Remito, RemitoRenglon } from '@prisma/client';
@@ -107,6 +108,7 @@ export class DevolucionesProveedorService {
         if (!a) throw new BadRequestException('Artículo inexistente');
         if (!a.controlaStock) throw new BadRequestException(`El artículo ${a.codigo} no controla stock: acredítelo con la nota de crédito`);
       }
+      rechazar61b([...arts.values()], 'la devolución al proveedor');
       const numero = await this.numeracion.siguiente(tx, 'REMITO_DEVOLUCION_PROVEEDOR', pv.numero);
       const remito = await tx.remito.create({
         data: {
