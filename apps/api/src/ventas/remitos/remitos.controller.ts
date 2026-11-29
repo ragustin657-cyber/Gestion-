@@ -37,19 +37,22 @@ export class RemitosController {
 
   /** E57: pedir o reintentar el COT de ARBA. */
   @Post(':id/cot') @RequierePermiso('pedido.gestionar')
-  pedirCot(@Param('id', ParseUUIDPipe) id: string) {
+  async pedirCot(@Param('id', ParseUUIDPipe) id: string) {
+    await this.remitos.obtener(id);
     return this.cot.pedir(id);
   }
 
   @Get(':id/cot/archivo') @RequierePermiso('pedido.gestionar')
   async archivoCot(@Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) res: Response) {
+    await this.remitos.obtener(id);
     const { nombre, contenido } = await this.cot.archivo(id);
     res.set({ 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': `attachment; filename="${nombre}"` });
     return contenido;
   }
 
   @Put(':id/cot') @RequierePermiso('pedido.gestionar')
-  cargarCot(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(z.object({ cot: z.string().regex(/^\d{16}$/, 'El COT tiene 16 dígitos') }))) d: { cot: string }) {
+  async cargarCot(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(z.object({ cot: z.string().regex(/^\d{16}$/, 'El COT tiene 16 dígitos') }))) d: { cot: string }) {
+    await this.remitos.obtener(id);
     return this.cot.cargarManual(id, d.cot);
   }
 

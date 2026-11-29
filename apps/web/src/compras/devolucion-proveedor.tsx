@@ -19,9 +19,16 @@ export const etiquetaSituacion = (s: SituacionDevolucion) => SITUACIONES[s] ?? s
 
 export interface PendienteDevolucion { remitoRenglonId: string; remitoId: string; numero: string; fecha: string; articuloId: string | null; descripcion: string; cantidad: string; pendiente: string; costoUnitario: string }
 
+/** Precio propuesto: el costo de salida (en pesos); en dólares, convertido con la cotización cargada (sin cotización, 0 para completar). */
+function precioPropuesto(costo: string, moneda: string, cotizacion: string) {
+  if (moneda === 'ARS') return String(Number(costo));
+  const cot = Number(String(cotizacion).replace(',', '.'));
+  return cot > 0 ? String(Number((Number(costo) / cot).toFixed(4))) : '0';
+}
+
 /** Renglón de la nota de crédito que acredita una devolución: lo pendiente al costo de salida (editable). */
-export const renglonDeDevolucionProveedor = (p: PendienteDevolucion, cantidad: string, alicuotaIva: string): RenglonEditable => ({
-  articuloId: p.articuloId, descripcion: p.descripcion, cantidad, precioUnitario: String(Number(p.costoUnitario)), bonificacionPct: '0', alicuotaIva,
+export const renglonDeDevolucionProveedor = (p: PendienteDevolucion, cantidad: string, alicuotaIva: string, moneda = 'ARS', cotizacion = ''): RenglonEditable => ({
+  articuloId: p.articuloId, descripcion: p.descripcion, cantidad, precioUnitario: precioPropuesto(p.costoUnitario, moneda, cotizacion), bonificacionPct: '0', alicuotaIva,
   soloLectura: ['articuloId'], origen: { origen: 'DEVOLUCION', remitoRenglonId: p.remitoRenglonId }, etiqueta: `Devolución ${p.numero}`,
 });
 
@@ -158,6 +165,12 @@ export function DevolucionProveedorPage() {
     </Paper>
   );
 }
+
+/** Avisos tras cargar un comprobante de compra: el alta y, si los hay, los de stock insuficiente (la casilla no bloquea). */
+export const avisosAltaComprobante = (r: { numeroInterno: number; advertencias?: string[] }) => [
+  { color: 'green', message: `Comprobante cargado (N° interno ${r.numeroInterno})` },
+  ...(r.advertencias ?? []).map((a) => ({ color: 'orange', message: a })),
+];
 
 /** Columnas del selector de la nota de crédito. */
 export const columnasPendienteDevolucion = (p: PendienteDevolucion) => [p.numero, p.descripcion, formatoMoneda(p.costoUnitario)];

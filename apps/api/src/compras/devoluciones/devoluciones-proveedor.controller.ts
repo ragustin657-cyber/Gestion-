@@ -31,7 +31,7 @@ export class DevolucionesProveedorController {
   @Get(':id/pdf') @RequierePermiso('fc.ver')
   async pdf(@Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) res: Response) {
     await this.devoluciones.obtener(id);
-    const { nombre, contenido } = await this.remitos.pdf(id);
+    const { nombre, contenido } = await this.remitos.pdf(id, true);
     res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="devolucion-${nombre.slice(7)}"` });
     return new StreamableFile(contenido);
   }
@@ -74,7 +74,7 @@ export class DevolucionesProveedorController {
   @Put(':id/traslado') @RequierePermiso('fc.crear')
   async traslado(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(esquemaTraslado)) d: DatosTraslado) {
     await this.devoluciones.obtener(id);
-    await this.remitos.actualizarTraslado(id, d);
+    await this.remitos.actualizarTraslado(id, d, true);
     return this.devoluciones.obtener(id);
   }
 }

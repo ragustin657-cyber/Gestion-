@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { AuthProvider } from '../auth/AuthContext';
 import { filtrarMenu, MENU, NodoMenu } from '../layout/menu';
 import { RUTAS_PAGINAS as RUTAS } from '../paginas/rutas';
-import { etiquetaSituacion, renglonDeDevolucionProveedor, TablaDevolucionesProveedor } from './devolucion-proveedor';
+import { avisosAltaComprobante, etiquetaSituacion, renglonDeDevolucionProveedor, TablaDevolucionesProveedor } from './devolucion-proveedor';
 
 const envolver = (n: React.ReactNode) => render(<MantineProvider><QueryClientProvider client={new QueryClient()}><MemoryRouter><AuthProvider>{n}</AuthProvider></MemoryRouter></QueryClientProvider></MantineProvider>);
 
@@ -20,6 +20,21 @@ describe('devolución al proveedor (web, E60)', () => {
       articuloId: 'a1', descripcion: 'Tornillos', cantidad: '2', precioUnitario: '100.5', bonificacionPct: '0', alicuotaIva: '21',
       soloLectura: ['articuloId'], origen: { origen: 'DEVOLUCION', remitoRenglonId: 'rr1' }, etiqueta: 'Devolución R 0001-00000003',
     });
+  });
+
+  it('revisión: en una nota de crédito en dólares el costo de salida se convierte con la cotización (sin cotización, sin precio)', () => {
+    const p = { remitoRenglonId: 'rr1', remitoId: 'd1', numero: 'R 0001-00000003', fecha: '2026-11-05', articuloId: 'a1', descripcion: 'Tornillos', cantidad: '5', pendiente: '3', costoUnitario: '100000' };
+    expect(renglonDeDevolucionProveedor(p, '3', '21', 'USD', '1000').precioUnitario).toBe('100');
+    expect(renglonDeDevolucionProveedor(p, '3', '21', 'USD', '').precioUnitario).toBe('0');
+    expect(renglonDeDevolucionProveedor(p, '3', '21', 'ARS', '').precioUnitario).toBe('100000');
+  });
+
+  it('revisión: el alta del comprobante avisa el stock insuficiente', () => {
+    expect(avisosAltaComprobante({ numeroInterno: 7, advertencias: ['Stock insuficiente de ART-1 en Central: hay 1, se piden 2'] })).toEqual([
+      { color: 'green', message: 'Comprobante cargado (N° interno 7)' },
+      { color: 'orange', message: 'Stock insuficiente de ART-1 en Central: hay 1, se piden 2' },
+    ]);
+    expect(avisosAltaComprobante({ numeroInterno: 8 })).toEqual([{ color: 'green', message: 'Comprobante cargado (N° interno 8)' }]);
   });
 
   it('la consulta muestra situación y COT, y solo ofrece cerrar lo pendiente', () => {

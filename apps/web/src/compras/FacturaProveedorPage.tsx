@@ -14,7 +14,7 @@ import { GrillaRenglones, RenglonEditable, renglonVacio, totalesGrilla } from '.
 import { GuardarComprobante } from './GuardarComprobante';
 import { SelectorDestinoIva, useProrrateoActivo } from './destino-iva';
 import { Seleccion, SelectorPendientes } from './SelectorPendientes';
-import { columnasPendienteDevolucion, renglonDeDevolucionProveedor, type PendienteDevolucion } from './devolucion-proveedor';
+import { avisosAltaComprobante, columnasPendienteDevolucion, renglonDeDevolucionProveedor, type PendienteDevolucion } from './devolucion-proveedor';
 
 interface PendienteIR {
   informeRecepcionRenglonId: string; irNumero: number; remitoNumero: string; ocNumero: number; articuloId: string | null; descripcion: string;
@@ -90,7 +90,7 @@ export function FacturaProveedorPage() {
       const alicuota = (articuloId: string | null) => String(Number(m.articulos.find((a) => a.id === articuloId)?.alicuotaIva ?? 21));
       const nuevos = Object.entries(seleccion).map(([clave, cantidad]) => {
         const p = devPendientes.find((x) => x.remitoRenglonId === clave)!;
-        return renglonDeDevolucionProveedor(p, cantidad, alicuota(p.articuloId));
+        return renglonDeDevolucionProveedor(p, cantidad, alicuota(p.articuloId), cab.monedaCodigo, cab.cotizacion);
       });
       setRenglones([...renglones.filter((r) => r.descripcion || r.origen), ...nuevos]);
       setDevuelve(false);
@@ -209,11 +209,11 @@ export function FacturaProveedorPage() {
             )}
           </Stack>
         </Group>
-        <GuardarComprobante<{ numeroInterno: number }>
+        <GuardarComprobante<{ numeroInterno: number; advertencias?: string[] }>
           cuerpo={cuerpo}
           deshabilitado={!cab.terceroId || !renglones.length}
           onExito={(r) => {
-            notifications.show({ color: 'green', message: `Comprobante cargado (N° interno ${r.numeroInterno})` });
+            for (const a of avisosAltaComprobante(r)) notifications.show({ ...a, autoClose: a.color === 'orange' ? false : undefined });
             setCab({ ...inicial(), terceroId: cab.terceroId, fechaEmision: cab.fechaEmision });
             setFce(false);
             setDevuelve(false);

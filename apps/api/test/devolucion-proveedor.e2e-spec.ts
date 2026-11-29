@@ -119,6 +119,17 @@ describe('devolución al proveedor (E60)', () => {
       expect((await x.http.get(`/api/ventas/remitos/devolvibles?terceroId=${x.proveedorId}`)).body).toEqual([]);
       const f = await x.http.post('/api/ventas/comprobantes', { ...x.datos({ terceroId: x.proveedorId }), renglones: [{ origen: 'REMITO', remitoRenglonId: r.body.renglones[0].id, descripcion: 'x', cantidad: 1, precioUnitario: 100, alicuota: 21 }] });
       expect([f.status, f.body.message]).toEqual([404, 'Renglón de remito no encontrado']);
+      // Revisión E60: las rutas de ventas por id no la ven (anular desde ventas no devolvía el stock)
+      const id = r.body.id;
+      expect((await x.http.get(`/api/ventas/remitos/${id}`)).status).toBe(404);
+      expect((await x.http.get(`/api/ventas/remitos/${id}/pdf`)).status).toBe(404);
+      expect((await x.http.post(`/api/ventas/remitos/${id}/anular`, { motivo: 'X' })).status).toBe(404);
+      expect((await x.http.post(`/api/ventas/remitos/${id}/cot`, {})).status).toBe(404);
+      expect((await x.http.get(`/api/ventas/remitos/${id}/cot/archivo`)).status).toBe(404);
+      expect((await x.http.put(`/api/ventas/remitos/${id}/cot`, { cot: '1234567890123456' })).status).toBe(404);
+      expect((await x.http.put(`/api/ventas/remitos/${id}/traslado`, { patente: 'AB123CD' })).status).toBe(404);
+      expect(await x.estado(x.art.id)).toMatchObject({ cantidad: '7' });
+      expect((await prisma.remito.findUniqueOrThrow({ where: { id } })).estado).toBe('CONFIRMADO');
     });
 
     it('el PDF es el remito de devolución al proveedor y el COT se pide con el proveedor como destinatario', async () => {
