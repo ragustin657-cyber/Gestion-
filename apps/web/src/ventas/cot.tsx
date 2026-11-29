@@ -66,7 +66,8 @@ export function SeccionTraslado({ valor, onChange, transportistas, etiquetaDomic
 /** Acciones del COT en la consulta de remitos. */
 export interface RemitoCot { id: string; cot: string | null; cotEstado: EstadoCot; cotMensaje?: string | null; estado: string; trasladoCalle?: string | null; trasladoNumero?: string | null; trasladoCodigoPostal?: string | null; trasladoLocalidad?: string | null; trasladoProvincia?: string | null; transportistaId?: string | null; patente?: string | null; patenteAcoplado?: string | null; importeDeclarado?: string | null; fechaSalida?: string | null; horaSalida?: string | null }
 
-export function AccionesCot({ remito, onCambio }: { remito: RemitoCot; onCambio: () => void }) {
+/** `base`: ruta del remito (E60: las devoluciones al proveedor van por compras). */
+export function AccionesCot({ remito, onCambio, base = '/ventas/remitos' }: { remito: RemitoCot; onCambio: () => void; base?: string }) {
   const transportistas = useTransportistas();
   const [error, setError] = useState('');
   const [cargar, setCargar] = useState(false);
@@ -85,19 +86,19 @@ export function AccionesCot({ remito, onCambio }: { remito: RemitoCot; onCambio:
   };
   return (
     <>
-      {puedePedirCot(remito.cotEstado) && <Button size="compact-xs" variant="light" loading={pidiendo} disabled={pidiendo} onClick={() => { setPidiendo(true); void hacer(() => api(`/ventas/remitos/${remito.id}/cot`, { metodo: 'POST' }), 'Pedido del COT enviado', true).finally(() => setPidiendo(false)); }}>Pedir COT</Button>}
-      {puedePedirCot(remito.cotEstado) && <Button size="compact-xs" variant="subtle" onClick={() => void descargar(`/ventas/remitos/${remito.id}/cot/archivo`, {}).catch((e) => setError(e instanceof ErrorApi ? e.mensaje : 'Error inesperado'))}>Archivo COT</Button>}
+      {puedePedirCot(remito.cotEstado) && <Button size="compact-xs" variant="light" loading={pidiendo} disabled={pidiendo} onClick={() => { setPidiendo(true); void hacer(() => api(`${base}/${remito.id}/cot`, { metodo: 'POST' }), 'Pedido del COT enviado', true).finally(() => setPidiendo(false)); }}>Pedir COT</Button>}
+      {puedePedirCot(remito.cotEstado) && <Button size="compact-xs" variant="subtle" onClick={() => void descargar(`${base}/${remito.id}/cot/archivo`, {}).catch((e) => setError(e instanceof ErrorApi ? e.mensaje : 'Error inesperado'))}>Archivo COT</Button>}
       {puedePedirCot(remito.cotEstado) && <Button size="compact-xs" variant="subtle" onClick={() => setCargar(true)}>Cargar COT</Button>}
       {remito.cotEstado !== 'OTORGADO' && <Button size="compact-xs" variant="subtle" onClick={() => setEditar({ calle: remito.trasladoCalle ?? '', numero: remito.trasladoNumero ?? '', codigoPostal: remito.trasladoCodigoPostal ?? '', localidad: remito.trasladoLocalidad ?? '', provincia: remito.trasladoProvincia ?? null, transportistaId: remito.transportistaId ?? null, patente: remito.patente ?? '', patenteAcoplado: remito.patenteAcoplado ?? '', importeDeclarado: remito.importeDeclarado ? Number(remito.importeDeclarado) : '', fechaSalida: remito.fechaSalida?.slice(0, 10) ?? '', horaSalida: remito.horaSalida ?? '' })}>Editar traslado</Button>}
       {remito.cotMensaje && <Text size="xs" c="dimmed">{remito.cotMensaje}</Text>}
       {error && <Text size="xs" c="red">{error}</Text>}
       <Modal opened={cargar} onClose={() => setCargar(false)} title="Cargar COT">
         <TextInput label="COT" description="16 dígitos, el que devolvió ARBA al subir el archivo" value={cot} onChange={(e) => setCot(e.currentTarget.value.replace(/\D/g, ''))} />
-        <Group mt="md"><Button disabled={cot.length !== 16} onClick={() => void hacer(() => api(`/ventas/remitos/${remito.id}/cot`, { metodo: 'PUT', body: { cot } }), 'COT cargado').then((ok) => ok && setCargar(false))}>Guardar</Button></Group>
+        <Group mt="md"><Button disabled={cot.length !== 16} onClick={() => void hacer(() => api(`${base}/${remito.id}/cot`, { metodo: 'PUT', body: { cot } }), 'COT cargado').then((ok) => ok && setCargar(false))}>Guardar</Button></Group>
       </Modal>
       <Modal opened={!!editar} onClose={() => setEditar(null)} title="Datos del traslado" size="xl">
         {editar && <SeccionTraslado valor={editar} onChange={setEditar} transportistas={transportistas} />}
-        <Group mt="md"><Button onClick={() => void hacer(() => api(`/ventas/remitos/${remito.id}/traslado`, { metodo: 'PUT', body: cuerpoTraslado(editar ?? {}, true) }), 'Traslado guardado').then((ok) => ok && setEditar(null))}>Guardar</Button></Group>
+        <Group mt="md"><Button onClick={() => void hacer(() => api(`${base}/${remito.id}/traslado`, { metodo: 'PUT', body: cuerpoTraslado(editar ?? {}, true) }), 'Traslado guardado').then((ok) => ok && setEditar(null))}>Guardar</Button></Group>
       </Modal>
     </>
   );

@@ -39,9 +39,10 @@ export class RemitosService {
     private readonly cot: CotService,
   ) {}
 
-  async obtener(id: string, tx: TxEmpresa = this.tenant.db) {
+  /** `conProveedor`: E60: las devoluciones al proveedor solo se ven desde compras. */
+  async obtener(id: string, tx: TxEmpresa = this.tenant.db, conProveedor = false) {
     const r = await tx.remito.findUnique({ where: { id }, include: { renglones: { orderBy: { orden: 'asc' } } } });
-    if (!r) throw new NotFoundException('Remito no encontrado');
+    if (!r || (r.tipo === 'DEVOLUCION_PROVEEDOR' && !conProveedor)) throw new NotFoundException('Remito no encontrado');
     // E59: el remito de entrega muestra sus devoluciones
     const devs = r.tipo === 'ENTREGA'
       ? await tx.remito.findMany({ where: { tipo: 'DEVOLUCION', renglones: { some: { remitoRenglonOrigenId: { in: r.renglones.map((x) => x.id) } } } }, include: { renglones: true }, orderBy: { numero: 'asc' } })
@@ -57,7 +58,7 @@ export class RemitosService {
   }
 
   async listar(q: { terceroId?: string; pendientes?: string; tipo?: string }) {
-    const rs = await this.tenant.db.remito.findMany({ where: { terceroId: q.terceroId || undefined, tipo: q.tipo === 'DEVOLUCION' || q.tipo === 'ENTREGA' ? q.tipo : undefined }, include: { renglones: { orderBy: { orden: 'asc' } } }, orderBy: [{ fecha: 'desc' }, { numero: 'desc' }], take: 300 });
+    const rs = await this.tenant.db.remito.findMany({ where: { terceroId: q.terceroId || undefined, tipo: q.tipo === 'DEVOLUCION' || q.tipo === 'ENTREGA' ? q.tipo : { not: 'DEVOLUCION_PROVEEDOR' } }, include: { renglones: { orderBy: { orden: 'asc' } } }, orderBy: [{ fecha: 'desc' }, { numero: 'desc' }], take: 300 });
     const terceros = new Map((await this.tenant.db.tercero.findMany({ where: { id: { in: rs.map((r) => r.terceroId) } } })).map((t) => [t.id, t.razonSocial]));
     // E59: números de las devoluciones de cada entrega
     const devs = await this.tenant.db.remitoRenglon.findMany({ where: { remitoRenglonOrigenId: { in: rs.flatMap((r) => r.renglones.map((x) => x.id)) }, remito: { tipo: 'DEVOLUCION' } }, include: { remito: true } });
@@ -380,9 +381,9 @@ export class RemitosService {
     }));
   }
 
-  async pdf(id: string) {
+  async pdf(id: string, conProveedor = false) {
     const db = this.tenant.db;
-    const r = await this.obtener(id);
+    const r = await this.obtener(id, db, conProveedor);
     const [empresa, cliente] = await Promise.all([db.empresa.findUniqueOrThrow({ where: { id: this.tenant.empresaId } }), db.tercero.findUniqueOrThrow({ where: { id: r.terceroId } })]);
     // E54: el remito de devolución dice qué remitos devuelve
     let observaciones = r.observaciones;
@@ -394,7 +395,7 @@ export class RemitosService {
     // E57: COT de ARBA otorgado
     if (r.cot && r.cotEstado === 'OTORGADO') observaciones = `COT N° ${r.cot}${observaciones ? ` · ${observaciones}` : ''}`;
     const contenido = await pdfDocumento({
-      titulo: r.tipo === 'DEVOLUCION' ? 'Remito de devolución' : 'Remito', numero: r.numeroTexto.slice(2), empresa: { razonSocial: empresa.razonSocial, cuit: formatearCuit(empresa.cuit), domicilio: empresa.domicilio },
+      titulo: r.tipo === 'DEVOLUCION' ? 'Remito de devolución' : r.tipo === 'DEVOLUCION_PROVEEDOR' ? 'Devolución al proveedor' : 'Remito', etiquetaTercero: r.tipo === 'DEVOLUCION_PROVEEDOR' ? 'Proveedor' : undefined, numero: r.numeroTexto.slice(2), empresa: { razonSocial: empresa.razonSocial, cuit: formatearCuit(empresa.cuit), domicilio: empresa.domicilio },
       cliente: { razonSocial: cliente.razonSocial, cuit: cliente.cuit }, fecha: fAR(r.fecha), moneda: '',
       renglones: r.renglones.map((x) => ({ descripcion: x.descripcion, cantidad: new D(x.cantidad).toString() })), observaciones, copias: ['Original', 'Duplicado'],
     });
@@ -402,15 +403,16 @@ export class RemitosService {
   }
 
   /** E57: edita los datos del traslado mientras el COT no esté otorgado; recalcula el estado. */
-  actualizarTraslado(id: string, d: DatosTraslado) {
+  actualizarTraslado(id: string, d: DatosTraslado, conProveedor = false) {
     return this.tenant.transaccion(async (tx) => {
+      await this.obtener(id, tx, conProveedor);
       await bloquear(tx, 'Remito', this.tenant.empresaId, [id]);
-      const r = await this.obtener(id, tx);
+      const r = await this.obtener(id, tx, conProveedor);
       if (r.estado === 'ANULADO') throw new BadRequestException('El remito está anulado');
       if (r.cotEstado === 'OTORGADO') throw new BadRequestException('El remito ya tiene COT otorgado');
       await guardarTraslado(tx, this.precios, id, d, false);
       await this.auditoria.registrar(tx, { entidad: 'Remito', entidadId: id, accion: 'MODIFICAR', datos: { traslado: d } });
-      return this.obtener(id, tx);
+      return this.obtener(id, tx, conProveedor);
     });
   }
 }

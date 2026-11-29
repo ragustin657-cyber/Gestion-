@@ -31,7 +31,7 @@ export class OrigenesVenta {
     const out = c.renglones.map((r) => {
       if (r.origen === 'REMITO' || r.remitoRenglonId) {
         const rr = rrs.find((x) => x.id === r.remitoRenglonId);
-        if (!rr) throw new NotFoundException('Renglón de remito no encontrado');
+        if (!rr || rr.remito.tipo !== 'ENTREGA') throw new NotFoundException('Renglón de remito no encontrado');
         if (rr.remito.terceroId !== c.terceroId) throw new BadRequestException('Todos los renglones deben ser del cliente indicado');
         if (rr.remito.estado !== 'CONFIRMADO') throw new BadRequestException('El remito está anulado');
         sumas.set(`R:${rr.id}`, (sumas.get(`R:${rr.id}`) ?? new D(0)).plus(r.cantidad));

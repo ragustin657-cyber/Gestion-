@@ -152,8 +152,20 @@ export class ComprobantesService {
     ]);
 
     // 3. Renglones: vínculos, cuentas y datos para 3 vías
-    if (esNotaCD && d.renglones.some((r) => r.origen !== 'DIRECTO'))
+    if (esNotaCD && d.renglones.some((r) => r.origen !== 'DIRECTO' && r.origen !== 'DEVOLUCION'))
       throw new BadRequestException('Las notas de crédito y débito solo admiten renglones directos');
+    // E60: devoluciones al proveedor y casilla Devuelve mercadería (solo notas de crédito)
+    const conDevolucion = d.renglones.some((r) => r.origen === 'DEVOLUCION');
+    if (conDevolucion && d.tipo !== 'NOTA_CREDITO') throw new BadRequestException('Los renglones de devolución al proveedor van en notas de crédito');
+    if (d.devuelveMercaderia) {
+      if (d.tipo !== 'NOTA_CREDITO') throw new BadRequestException('Solo las notas de crédito devuelven mercadería');
+      if (conDevolucion) throw new BadRequestException('La mercadería ya salió con la devolución al proveedor');
+      if (!d.depositoId) throw new BadRequestException('Indique el depósito');
+    }
+    const devIds = d.renglones.map((r) => (r.origen === 'DEVOLUCION' ? r.remitoRenglonId : null)).filter((x): x is string => !!x);
+    await bloquear(tx, 'RemitoRenglon', empresaId, devIds);
+    const devRenglones = await tx.remitoRenglon.findMany({ where: { id: { in: devIds } }, include: { remito: true } });
+    const aAcreditar = new Map<string, Dec>();
     const irIds = d.renglones.map((r) => r.informeRecepcionRenglonId).filter((x): x is string => !!x);
     await bloquear(tx, 'InformeRecepcionRenglon', empresaId, irIds);
     const irRenglones = await tx.informeRecepcionRenglon.findMany({ where: { id: { in: irIds } }, include: { informeRecepcion: true } });
@@ -196,7 +208,18 @@ export class ComprobantesService {
       let articuloId = r.articuloId ?? null;
       let ordenCompraRenglonId: string | null = null;
       let cuentaContableId: string;
-      if (r.origen === 'RECEPCION') {
+      if (r.origen === 'DEVOLUCION') {
+        const dr = devRenglones.find((x) => x.id === r.remitoRenglonId);
+        if (!dr || dr.remito.tipo !== 'DEVOLUCION_PROVEEDOR') throw new NotFoundException('Renglón de devolución no encontrado');
+        if (dr.remito.terceroId !== d.terceroId) throw new BadRequestException('La devolución es de otro proveedor');
+        if (dr.remito.estado !== 'CONFIRMADO') throw new BadRequestException(dr.remito.estado === 'CERRADO' ? 'La devolución al proveedor está cerrada' : 'La devolución al proveedor está anulada');
+        const q = (aAcreditar.get(dr.id) ?? new D(0)).plus(r.cantidad);
+        aAcreditar.set(dr.id, q);
+        const pendiente = new D(dr.cantidadAAcreditar).minus(dr.cantidadAcreditada);
+        if (q.gt(pendiente)) throw new BadRequestException(`La cantidad a acreditar (${q.toString()}) supera lo pendiente de la devolución (${pendiente.toString()})`);
+        articuloId = dr.articuloId;
+        cuentaContableId = await this.config.cuenta(tx, 'MERCADERIA_A_ACREDITAR');
+      } else if (r.origen === 'RECEPCION') {
         const ir = irRenglones.find((x) => x.id === r.informeRecepcionRenglonId);
         if (!ir) throw new NotFoundException('Renglón de recepción no encontrado');
         if (ir.informeRecepcion.terceroId !== d.terceroId) throw new BadRequestException('Todos los renglones deben ser del proveedor indicado');
@@ -228,7 +251,7 @@ export class ComprobantesService {
         if (r.cuentaContableId && !stockDirecto) await this.plan.verificarImputable(tx, r.cuentaContableId, `renglones.${i}.cuentaContableId`);
       }
       renglones.push({
-        orden: i + 1, origen: r.origen, informeRecepcionRenglonId: r.informeRecepcionRenglonId ?? null, ordenCompraRenglonId,
+        orden: i + 1, origen: r.origen, informeRecepcionRenglonId: r.informeRecepcionRenglonId ?? null, ordenCompraRenglonId, remitoRenglonId: r.origen === 'DEVOLUCION' ? r.remitoRenglonId! : null,
         articuloId, descripcion: r.descripcion, cantidad: r.cantidad, precioUnitario: r.precioUnitario, bonificacionPct: r.bonificacionPct,
         alicuotaIva: r.alicuotaIva, cuentaContableId, centroCostoId: r.centroCostoId ?? null, importe,
       });
@@ -284,7 +307,7 @@ export class ComprobantesService {
         fechaEmision: d.fechaEmision, fechaContable: d.fechaContable, fechaVencimiento, monedaCodigo: d.monedaCodigo, cotizacion,
         netoGravado: tot.netoGravado, iva: tot.iva, percepcionIva: d.percepcionIva, destinoCreditoIva: d.destinoCreditoIva ?? (await this.destinoDelAsociado(tx, d.comprobanteAsociadoId)), impuestosInternos: d.impuestosInternos,
         noGravado: d.noGravado, exento: d.exento, total, totalPesos, comprobanteAsociadoId: d.comprobanteAsociadoId ?? null, depositoId: d.depositoId ?? null,
-        aceptoDiferencias: diferencias.length > 0, creadoPor: ctx.usuarioId,
+        aceptoDiferencias: diferencias.length > 0, devuelveMercaderia: !!d.devuelveMercaderia, creadoPor: ctx.usuarioId,
         renglones: { create: renglones.map((r) => ({ ...r, empresaId })) },
         ivas: { create: tot.ivaPorAlicuota.map((x) => ({ empresaId, alicuota: x.alicuota, base: x.base, importe: x.importe })) },
         percepcionesIibb: { create: d.percepcionesIibb.map((x) => ({ empresaId, jurisdiccion: x.jurisdiccion, importe: x.importe })) },
@@ -298,6 +321,7 @@ export class ComprobantesService {
       if (r.ordenCompraRenglonId)
         await tx.ordenCompraRenglon.update({ where: { id: r.ordenCompraRenglonId }, data: { cantidadFacturada: { increment: r.cantidad as number } } });
     }
+    for (const [id, q] of aAcreditar) await tx.remitoRenglon.update({ where: { id }, data: { cantidadAcreditada: { increment: q } } });
 
     // 9. Cuenta corriente (la NC resta)
     const signo = d.tipo === 'NOTA_CREDITO' ? -1 : 1;
@@ -326,8 +350,8 @@ export class ComprobantesService {
       await this.bienes.crearDesdeFactura(tx, d.fechaContable, [...rubrosRenglon].map(([i, rubro]) => ({
         id: conIds[i].id, rubroId: rubro.id, vidaRubro: rubro.vidaUtilMeses, valorPesos: new D(asiento.pesos.get(`r${i}`)!), bien: d.renglones[i].bien!,
       })));
-    await this.stock.alFacturar(tx, {
-      id: comp.id, tipo: d.tipo, fecha: d.fechaContable, depositoId: d.depositoId ?? null, cotizacion,
+    const advertencias = await this.stock.alFacturar(tx, {
+      id: comp.id, tipo: d.tipo, fecha: d.fechaContable, depositoId: d.depositoId ?? null, cotizacion, devuelveMercaderia: !!d.devuelveMercaderia,
       descripcion: `${ETIQUETA_TIPO[d.tipo]} ${letra ?? ''} ${d.puntoVenta}-${d.numero} - ${prov.razonSocial}`.replace(/\s+/g, ' '), renglones: conIds,
       pesos: new Map([...asiento.pesos].filter(([k]) => /^r\d+$/.test(k)).map(([k, v]) => [Number(k.slice(1)) + 1, new D(v)])),
     });
@@ -336,7 +360,7 @@ export class ComprobantesService {
       entidad: 'ComprobanteCompra', entidadId: comp.id, accion: 'CREAR',
       datos: { numeroInterno, comprobante: `${d.tipo} ${letra ?? ''} ${d.puntoVenta}-${d.numero}`, ...(diferencias.length ? { diferencias } : {}) },
     });
-    return this.obtener(comp.id, tx);
+    return { ...(await this.obtener(comp.id, tx)), advertencias };
   }
 
   /**
@@ -431,6 +455,13 @@ export class ComprobantesService {
 
       const marcado = await tx.comprobanteCompra.updateMany({ where: { id, estado: 'CONFIRMADO' }, data: { estado: 'ANULADO', motivoAnulacion: motivo } });
       if (!marcado.count) throw new ConflictException('El comprobante ya está anulado');
+      // Orden de bloqueo: renglones de devolución antes que los artículos (como en el alta)
+      // E60: lo acreditado de las devoluciones al proveedor vuelve a quedar pendiente
+      const devIds = c.renglones.map((r) => r.remitoRenglonId).filter((x): x is string => !!x);
+      await bloquear(tx, 'RemitoRenglon', this.tenant.empresaId, devIds);
+      if (devIds.length && (await tx.remitoRenglon.count({ where: { id: { in: devIds }, remito: { estado: 'CERRADO' } } })))
+        throw new BadRequestException('La devolución al proveedor está cerrada: no se puede anular la nota de crédito');
+      for (const r of c.renglones) if (r.remitoRenglonId) await tx.remitoRenglon.update({ where: { id: r.remitoRenglonId }, data: { cantidadAcreditada: { decrement: r.cantidad } } });
 
       const hoy = new Date(`${hoyEn(ZONA_ARGENTINA)}T00:00:00Z`);
       await this.stock.bloquearArticulos(tx, c.renglones.map((r) => r.articuloId));

@@ -41,10 +41,14 @@ import { ConsultasVentasController } from './consultas/consultas-ventas.controll
 import { ConsultasVentasService } from './consultas/consultas-ventas.service';
 import { DatosVentasController } from './consultas/datos-ventas.controller';
 
+import { DevolucionesProveedorController } from '../compras/devoluciones/devoluciones-proveedor.controller';
+import { DevolucionesProveedorService } from '../compras/devoluciones/devoluciones-proveedor.service';
+
 @Module({
   imports: [ArcaModule, SueldosModule, CorreoModule],
-  controllers: [PreciosController, PedidosController, RemitosController, PendientesFacturarController, DatosVentasController, ConsultasVentasController, ComprobantesVentaController, AplicacionesController, RecibosController, ComisionesController, CobranzasController, InteresesController, FceVentasController, FceComprasController, LotesFacturacionController, CotController],
-  providers: [PreciosService, PedidosService, RemitosService, OrigenesVenta, PercepcionesVentaService, ComprobantesVentaService, EmisionService, AplicacionesService, RecibosService, ConsultasVentasService, VendedoresService, ComisionesCalculoService, LiquidacionesComisionesService, GestionesService, AgendaCobranzasService, ConfigInteresesService, InteresesCalculoService, LiquidacionesInteresesService, MailCobranzasService, ObligacionFceService, FceRegistroService, LotesFacturacionService, ConfigCotService, CotService],
+  // E60: las devoluciones al proveedor reusan remitos, traslado y COT de ventas
+  controllers: [DevolucionesProveedorController, PreciosController, PedidosController, RemitosController, PendientesFacturarController, DatosVentasController, ConsultasVentasController, ComprobantesVentaController, AplicacionesController, RecibosController, ComisionesController, CobranzasController, InteresesController, FceVentasController, FceComprasController, LotesFacturacionController, CotController],
+  providers: [PreciosService, PedidosService, RemitosService, OrigenesVenta, PercepcionesVentaService, ComprobantesVentaService, EmisionService, AplicacionesService, RecibosService, ConsultasVentasService, VendedoresService, ComisionesCalculoService, LiquidacionesComisionesService, GestionesService, AgendaCobranzasService, ConfigInteresesService, InteresesCalculoService, LiquidacionesInteresesService, MailCobranzasService, ObligacionFceService, FceRegistroService, LotesFacturacionService, ConfigCotService, CotService, DevolucionesProveedorService],
   exports: [ComprobantesVentaService, EmisionService, AplicacionesService],
 })
 export class VentasModule {}

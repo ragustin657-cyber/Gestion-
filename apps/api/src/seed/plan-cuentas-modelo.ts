@@ -54,6 +54,7 @@ export const PLAN_CUENTAS_MODELO: CuentaModelo[] = [
   c('1.1.03.012', 'Percepciones Ganancias sufridas', A, true),
   c('1.1.04', 'Otros créditos', A),
   c('1.1.04.001', 'Anticipos a proveedores', A, true),
+  c('1.1.04.002', 'Mercadería a acreditar por proveedores', A, true),
   c('1.1.05', 'Bienes de cambio', A),
   c('1.1.05.001', 'Mercaderías', A, true),
   c('1.2', 'Activo no corriente', A),

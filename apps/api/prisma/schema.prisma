@@ -569,6 +569,7 @@ enum OrigenRenglonCompra {
   RECEPCION
   ORDEN_COMPRA
   DIRECTO
+  DEVOLUCION
 }
 
 model ComprobanteCompra {
@@ -607,6 +608,8 @@ model ComprobanteCompra {
   aceptoDiferencias     Boolean                           @default(false)
   /// E50: factura de crédito electrónica MiPyME recibida (numeración propia del proveedor)
   fce                   Boolean                           @default(false)
+  /// E60: nota de crédito con salida de la mercadería devuelta (sin remito de devolución)
+  devuelveMercaderia    Boolean                           @default(false)
   motivoAnulacion       String?
   creadoPor             String
   creadoEn              DateTime                          @default(now())
@@ -630,6 +633,8 @@ model ComprobanteCompraRenglon {
   origen                    OrigenRenglonCompra
   informeRecepcionRenglonId String?             @db.Uuid
   ordenCompraRenglonId      String?             @db.Uuid
+  /// E60: renglón de la devolución al proveedor que acredita
+  remitoRenglonId           String?             @db.Uuid
   articuloId                String?             @db.Uuid
   descripcion               String
   cantidad                  Decimal             @db.Decimal(18, 4)
@@ -1920,6 +1925,7 @@ enum TipoMovimientoStock {
   INICIAL
   SALIDA_MANUAL
   REGULARIZACION
+  DEVOLUCION_COMPRA
 }
 
 enum TipoDocumentoStock {
@@ -2133,6 +2139,8 @@ model PedidoVentaRenglon {
 enum EstadoRemito {
   CONFIRMADO
   ANULADO
+  /// E60: devolución al proveedor con el pendiente de nota de crédito cerrado
+  CERRADO
 }
 
 model Remito {
@@ -2190,6 +2198,9 @@ model RemitoRenglon {
   cantidadDevuelta  Decimal @default(0) @db.Decimal(18, 4)
   cantidadAAcreditar Decimal @default(0) @db.Decimal(18, 4)
   cantidadAcreditada Decimal @default(0) @db.Decimal(18, 4)
+  /// E60: devolución al proveedor: costo de la salida
+  costoUnitario     Decimal? @db.Decimal(18, 6)
+  importe           Decimal? @db.Decimal(18, 2)
   remito            Remito  @relation(fields: [remitoId], references: [id], onDelete: Cascade)
 }
 
@@ -3339,6 +3350,8 @@ model FceRegistro {
 enum TipoRemito {
   ENTREGA
   DEVOLUCION
+  /// E60: devolución física al proveedor
+  DEVOLUCION_PROVEEDOR
 }
 
 /// E55: facturación por lotes de remitos pendientes
