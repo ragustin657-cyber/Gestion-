@@ -1,11 +1,12 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import type { TipoMovimientoStock } from '@prisma/client';
+import type { Articulo, Lote, TipoMovimientoStock } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
 import { bloquear } from '../compras/comun';
 import { D, Dec } from '../contabilidad/consultas/saldos';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../contexto/contexto';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
 import { ConfigStockService } from './config-stock.service';
+import { fechaAR, resolverEntrada } from './lotes/lotes';
 
 export interface Movimiento {
   fecha: Date;
@@ -27,6 +28,10 @@ export interface Movimiento {
   forzar?: boolean;
   /** false: no regularizar el valor (transferencias, que no cambian la cantidad total). */
   regularizar?: boolean;
+  /** E61: lote o serie de una entrada (se crea o se reusa). */
+  lote?: { codigo: string; vencimiento?: Date | null };
+  /** E61: lote o serie de una salida o de una anulación. */
+  loteId?: string | null;
 }
 
 export interface Resultado {
@@ -87,8 +92,10 @@ export class MotorStock {
         if (s0.minus(c).lt(0)) {
           const dep = await tx.deposito.findUniqueOrThrow({ where: { id: m.depositoId } });
           const msj = `Stock insuficiente de ${art.codigo} en ${dep.nombre}: hay ${s0.toString()}, se piden ${c.toString()}`;
-          if (!m.forzar && (await this.config.modo(tx)) === 'BLOQUEAR') throw new BadRequestException(msj);
-          advertencia = msj;
+          if (art.controlLote === 'NINGUNO') {
+            if (!m.forzar && (await this.config.modo(tx)) === 'BLOQUEAR') throw new BadRequestException(msj);
+            advertencia = msj;
+          } else if (m.forzar) advertencia = msj; // E61: con lote o serie manda el saldo del lote (lo valida moverLote)
         }
         if (m.importe) importe = r2(m.importe);
         else if (m.costoUnitario) importe = r2(c.times(m.costoUnitario)).neg();
@@ -100,11 +107,18 @@ export class MotorStock {
       }
       await tx.saldoStock.update({ where: { id: saldo.id }, data: { cantidad: s0.plus(cant) } });
     }
+    // E61: saldo por lote o serie
+    let loteId: string | null = null;
+    if (art.controlLote !== 'NINGUNO' && !cant.isZero()) {
+      const r = await this.moverLote(tx, art, m, cant);
+      loteId = r.loteId;
+      if (r.aviso) advertencia = advertencia ? `${advertencia}. ${r.aviso}` : r.aviso;
+    }
     const costoUnitario = m.costoUnitario ?? (cant.isZero() ? cero : importe.abs().div(cant.abs()).toDecimalPlaces(6));
     const mov = await tx.movimientoStock.create({
       data: {
         empresaId, fecha: m.fecha, articuloId: m.articuloId, depositoId: m.depositoId, tipo: m.tipo, cantidad: cant, costoUnitario, importe,
-        origenTipo: m.origenTipo, origenId: m.origenId, origenRenglonId: m.origenRenglonId ?? null, anulaAId: m.anulaAId ?? null, creadoPor,
+        origenTipo: m.origenTipo, origenId: m.origenId, origenRenglonId: m.origenRenglonId ?? null, anulaAId: m.anulaAId ?? null, loteId, creadoPor,
       },
     });
     const q1 = q0.plus(cant);
@@ -129,5 +143,43 @@ export class MotorStock {
     const promedio = q1.gt(0) ? v1.div(q1).toDecimalPlaces(6) : prom;
     await tx.articulo.update({ where: { id: m.articuloId }, data: { stockCantidad: q1, stockValor: v1, costoPromedio: promedio } });
     return { id: mov.id, importe, costoUnitario, regularizacion, advertencia };
+  }
+
+  /** E61: valida y mueve el saldo del lote (spec §2). Devuelve el lote y el aviso (vencido o negativo con `forzar`). */
+  private async moverLote(tx: TxEmpresa, art: Articulo, m: Movimiento, cant: Dec): Promise<{ loteId: string; aviso?: string }> {
+    const empresaId = this.tenant.empresaId;
+    let lote: Lote;
+    if (m.loteId) lote = await tx.lote.findUniqueOrThrow({ where: { id: m.loteId } });
+    else if (cant.gt(0) && m.lote) lote = await resolverEntrada(tx, empresaId, art, m.lote);
+    else throw new BadRequestException(art.controlLote === 'SERIE' ? `Indique los números de serie de ${art.codigo}` : `Indique el lote de ${art.codigo}`);
+    if (art.controlLote === 'SERIE') {
+      if (!cant.abs().eq(1)) throw new BadRequestException('Cada número de serie es una unidad');
+      if (cant.gt(0)) {
+        const enStock = await tx.saldoLote.findFirst({ where: { loteId: lote.id, cantidad: { gt: 0 } } });
+        if (enStock) throw new BadRequestException(`El número de serie ${lote.codigo} de ${art.codigo} ya está en stock`);
+      }
+    }
+    const saldo = await tx.saldoLote.upsert({
+      where: { empresaId_loteId_depositoId: { empresaId, loteId: lote.id, depositoId: m.depositoId! } },
+      create: { empresaId, loteId: lote.id, depositoId: m.depositoId!, articuloId: art.id }, update: {},
+    });
+    await bloquear(tx, 'SaldoLote', empresaId, [saldo.id]);
+    const s0 = new D((await tx.saldoLote.findUniqueOrThrow({ where: { id: saldo.id } })).cantidad);
+    let aviso: string | undefined;
+    if (cant.lt(0) && s0.plus(cant).lt(0)) {
+      if (m.anulaAId) throw new BadRequestException(`El lote ${lote.codigo} de ${art.codigo} ya tiene salidas: anúlelas primero`);
+      if (!m.forzar) {
+        const dep = await tx.deposito.findUniqueOrThrow({ where: { id: m.depositoId! } });
+        throw new BadRequestException(`El lote ${lote.codigo} de ${art.codigo} tiene ${s0.toString()} en ${dep.nombre}`);
+      }
+      aviso = `El lote ${lote.codigo} de ${art.codigo} quedó negativo: regularícelo con un inventario`;
+    }
+    if (cant.lt(0) && !m.anulaAId && lote.vencimiento && lote.vencimiento < m.fecha) {
+      const msj = `El lote ${lote.codigo} de ${art.codigo} está vencido (${fechaAR(lote.vencimiento)})`;
+      if (!m.forzar && (await this.config.modoVencidos(tx)) === 'BLOQUEAR') throw new BadRequestException(msj);
+      aviso = aviso ? `${aviso}. ${msj}` : msj;
+    }
+    await tx.saldoLote.update({ where: { id: saldo.id }, data: { cantidad: s0.plus(cant) } });
+    return { loteId: lote.id, aviso };
   }
 }

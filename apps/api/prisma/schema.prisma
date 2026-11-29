@@ -278,6 +278,9 @@ model Articulo {
   activo         Boolean @default(true)
   /// Stock (Entrega 10): lo mantiene el motor de stock
   controlaStock  Boolean @default(false)
+  /// E61: control por lote (con vencimiento) o número de serie
+  controlLote      ControlLote @default(NINGUNO)
+  exigeVencimiento Boolean     @default(false)
   stockCantidad  Decimal @default(0) @db.Decimal(18, 4)
   stockValor     Decimal @default(0) @db.Decimal(18, 2)
   costoPromedio  Decimal @default(0) @db.Decimal(18, 6)
@@ -1970,10 +1973,13 @@ model MovimientoStock {
   origenId        String
   origenRenglonId String?
   anulaAId        String?             @db.Uuid
+  /// E61: lote o número de serie del movimiento
+  loteId          String?             @db.Uuid
   creadoPor       String
   creadoEn        DateTime            @default(now())
 
   @@index([empresaId, articuloId, creadoEn])
+  @@index([empresaId, loteId])
   @@index([empresaId, origenTipo, origenId])
 }
 
@@ -2014,6 +2020,52 @@ model ConfigStock {
   id            String            @id @default(uuid()) @db.Uuid
   empresaId     String            @unique @db.Uuid
   stockNegativo ModoStockNegativo @default(BLOQUEAR)
+  /// E61: salida de un lote vencido
+  lotesVencidos ModoStockNegativo @default(AVISAR)
+}
+
+/// E61: control de lote del artículo
+enum ControlLote {
+  NINGUNO
+  LOTE
+  SERIE
+}
+
+/// E61: lote (con vencimiento) o número de serie de un artículo
+model Lote {
+  id          String    @id @default(uuid()) @db.Uuid
+  empresaId   String    @db.Uuid
+  articuloId  String    @db.Uuid
+  codigo      String
+  vencimiento DateTime? @db.Date
+  creadoEn    DateTime  @default(now())
+
+  @@unique([empresaId, articuloId, codigo])
+  @@index([empresaId, codigo])
+}
+
+/// E61: saldo de un lote en un depósito (suma = SaldoStock del artículo)
+model SaldoLote {
+  id         String  @id @default(uuid()) @db.Uuid
+  empresaId  String  @db.Uuid
+  loteId     String  @db.Uuid
+  depositoId String  @db.Uuid
+  articuloId String  @db.Uuid
+  cantidad   Decimal @default(0) @db.Decimal(18, 4)
+
+  @@unique([empresaId, loteId, depositoId])
+  @@index([empresaId, articuloId, depositoId])
+}
+
+/// E61: lotes elegidos para un renglón de factura de venta (salen al emitir)
+model ComprobanteVentaRenglonLote {
+  id         String  @id @default(uuid()) @db.Uuid
+  empresaId  String  @db.Uuid
+  renglonId  String  @db.Uuid
+  loteId     String  @db.Uuid
+  cantidad   Decimal @db.Decimal(18, 4)
+
+  @@index([empresaId, renglonId])
 }
 
 enum MotivoPrecio {
