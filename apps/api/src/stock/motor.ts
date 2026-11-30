@@ -154,7 +154,8 @@ export class MotorStock {
     else throw new BadRequestException(art.controlLote === 'SERIE' ? `Indique los números de serie de ${art.codigo}` : `Indique el lote de ${art.codigo}`);
     if (art.controlLote === 'SERIE') {
       if (!cant.abs().eq(1)) throw new BadRequestException('Cada número de serie es una unidad');
-      if (cant.gt(0)) {
+      // Revisión 61b: la anulación de una transferencia puede reponer el origen antes de sacar del destino
+      if (cant.gt(0) && !m.anulaAId) {
         const enStock = await tx.saldoLote.findFirst({ where: { loteId: lote.id, cantidad: { gt: 0 } } });
         if (enStock) throw new BadRequestException(`El número de serie ${lote.codigo} de ${art.codigo} ya está en stock`);
       }
@@ -174,7 +175,8 @@ export class MotorStock {
       }
       aviso = `El lote ${lote.codigo} de ${art.codigo} quedó negativo: regularícelo con un inventario`;
     }
-    if (cant.lt(0) && !m.anulaAId && lote.vencimiento && lote.vencimiento < m.fecha) {
+    // E61b: la transferencia y el inventario no controlan el vencimiento
+    if (cant.lt(0) && !m.anulaAId && m.tipo !== 'TRANSFERENCIA' && m.tipo !== 'INVENTARIO' && lote.vencimiento && lote.vencimiento < m.fecha) {
       const msj = `El lote ${lote.codigo} de ${art.codigo} está vencido (${fechaAR(lote.vencimiento)})`;
       if (!m.forzar && (await this.config.modoVencidos(tx)) === 'BLOQUEAR') throw new BadRequestException(msj);
       aviso = aviso ? `${aviso}. ${msj}` : msj;

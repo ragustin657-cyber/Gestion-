@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { esquemaBienRenglon } from '../../bienes-uso/dto';
 import { zFecha, zMotivo, zRenglonBase } from '../comun';
-import { zLotesEntrada, zSeries } from '../../stock/documentos/dto';
+import { zSeries } from '../../stock/documentos/dto';
 
 const zImporte = z.number().min(0, 'No puede ser negativo').default(0);
 
@@ -43,7 +43,8 @@ export const esquemaComprobante = z
           cuentaContableId: z.string().uuid().nullish(),
           bien: esquemaBienRenglon.nullish(),
           // E61: lotes o números de serie de la compra directa
-          lotes: zLotesEntrada,
+          // E61b: en la NC con la casilla, lotes existentes por id (salida)
+          lotes: z.array(z.object({ codigo: z.string().trim().min(1, 'Indique el lote').max(60).nullish(), loteId: z.string().uuid('Valor inválido').nullish(), vencimiento: zFecha.nullish(), cantidad: z.number().positive('La cantidad debe ser mayor que cero') })).nullish(),
           series: zSeries,
         }),
       )

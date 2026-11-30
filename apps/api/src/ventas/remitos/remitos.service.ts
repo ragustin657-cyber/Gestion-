@@ -1,5 +1,5 @@
 import { ConfigStockService } from '../../stock/config-stock.service';
-import { movimientosSalida, rechazar61b, textoLotes, verificarSeriesUnicas } from '../../stock/lotes/lotes';
+import { conControl, devolvibles, movimientosDevolucion, movimientosSalida, textoLotes, verificarSeriesUnicas } from '../../stock/lotes/lotes';
 import type { Movimiento } from '../../stock/motor';
 import { avisosDisponible } from '../../stock/reservas';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
@@ -228,7 +228,6 @@ export class RemitosService {
         if (!o || o.remito.tipo !== 'ENTREGA' || o.remito.estado !== 'CONFIRMADO' || o.remito.terceroId !== d.terceroId)
           throw new BadRequestException('Los renglones deben ser de remitos de entrega confirmados del cliente');
       }
-      rechazar61b(await tx.articulo.findMany({ where: { id: { in: origenes.map((o) => o.articuloId).filter((x): x is string => !!x) } } }), 'el remito de devolución');
       const depositos = new Set(origenes.map((o) => o.remito.depositoId));
       if (depositos.size > 1) throw new BadRequestException('Los renglones deben ser de remitos del mismo depósito');
       const depositoId = [...depositos][0];
@@ -276,12 +275,23 @@ export class RemitosService {
         if (r._origen.pedidoRenglonId && r._sinFacturar.gt(0)) await tx.pedidoVentaRenglon.update({ where: { id: r._origen.pedidoRenglonId }, data: { cantidadDevuelta: { increment: r._sinFacturar } } });
       }
       // Stock al costo con que salió cada renglón de origen
-      const conStock = new Set((await tx.articulo.findMany({ where: { id: { in: remito.renglones.map((r) => r.articuloId).filter((x): x is string => !!x) }, controlaStock: true } })).map((a) => a.id));
+      const conStock = new Map((await tx.articulo.findMany({ where: { id: { in: remito.renglones.map((r) => r.articuloId).filter((x): x is string => !!x) }, controlaStock: true } })).map((a) => [a.id, a]));
       const salidas = await tx.movimientoStock.findMany({ where: { origenTipo: ORIGEN_REMITO, tipo: 'VENTA', anulaAId: null, origenRenglonId: { in: ids } } });
-      const res = await this.motor.moverVarios(tx, remito.renglones.filter((r) => r.articuloId && conStock.has(r.articuloId)).map((r) => {
+      // E61b: con lote o serie, solo lo que salió en el renglón de origen y no volvió, al costo de salida de cada lote
+      verificarSeriesUnicas(d.renglones);
+      const movs: Movimiento[] = [];
+      // Revisión 61b: lo ya tomado se cuenta por renglón de origen (cada uno tiene su fondo)
+      const tomados = new Map<string, Map<string, Dec>>();
+      for (const r of remito.renglones.filter((x) => x.articuloId && conStock.has(x.articuloId))) {
         const salida = salidas.find((m) => m.origenRenglonId === r.remitoRenglonOrigenId);
-        return { fecha: d.fecha, articuloId: r.articuloId!, depositoId, cantidad: new D(r.cantidad), ...(salida ? { costoUnitario: new D(salida.costoUnitario) } : {}), tipo: 'DEVOLUCION_VENTA' as const, origenTipo: ORIGEN_REMITO, origenId: remito.id, origenRenglonId: r.id };
-      }));
+        const base: Movimiento = { fecha: d.fecha, articuloId: r.articuloId!, depositoId, cantidad: new D(r.cantidad), ...(salida ? { costoUnitario: new D(salida.costoUnitario) } : {}), tipo: 'DEVOLUCION_VENTA', origenTipo: ORIGEN_REMITO, origenId: remito.id, origenRenglonId: r.id };
+        const art = conStock.get(r.articuloId!)!;
+        if (!conControl(art)) { movs.push(base); continue; }
+        const o = origenes.find((x) => x.id === r.remitoRenglonOrigenId)!;
+        const fondo = await devolvibles(tx, { articuloId: art.id, remitoRenglonIds: [o.id] });
+        movs.push(...(await movimientosDevolucion(tx, art, base, d.renglones[r.orden], fondo, `el remito ${numeroRemito(o.remito.puntoVenta, o.remito.numero)}`, tomados.get(o.id) ?? tomados.set(o.id, new Map()).get(o.id)!)));
+      }
+      const res = await this.motor.moverVarios(tx, movs);
       let asientoId: string | null = null;
       if (res.length) {
         const [merc, cmv] = await Promise.all([this.conceptos.cuenta(tx, 'MERCADERIAS'), this.conceptos.cuenta(tx, 'COSTO_MERCADERIAS_VENDIDAS')]);
@@ -324,6 +334,14 @@ export class RemitosService {
     await tx.remito.update({ where: { id: r.id }, data: { estado: 'ANULADO', motivoAnulacion: motivo, asientoAnulacionId: contra?.id ?? null } });
     await this.auditoria.registrar(tx, { entidad: 'Remito', entidadId: r.id, accion: 'ANULAR', datos: { motivo, devolucion: true } });
     return this.obtener(r.id, tx);
+  }
+
+  /** E61b: lo devolvible por lote de un renglón de remito de entrega. */
+  async devolviblesLotes(remitoRenglonId: string) {
+    const rr = await this.tenant.db.remitoRenglon.findUnique({ where: { id: remitoRenglonId }, include: { remito: true } });
+    if (!rr || rr.remito.tipo !== 'ENTREGA' || !rr.articuloId) throw new NotFoundException('Renglón de remito no encontrado');
+    const f = await devolvibles(this.tenant.db, { articuloId: rr.articuloId, remitoRenglonIds: [rr.id] });
+    return f.lotes.filter((l) => l.cantidad.gt(0)).map((l) => ({ loteId: l.loteId, codigo: l.codigo, vencimiento: l.vencimiento?.toISOString().slice(0, 10) ?? null, cantidad: l.cantidad.toString() }));
   }
 
   /** E54: renglones de remitos de entrega del cliente con lo que queda por devolver. */

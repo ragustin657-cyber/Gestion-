@@ -88,7 +88,7 @@ export const etiquetaPercepcion = (p: PercepcionVenta) =>
 
 export function GrillaVenta({ renglones, onChange, letra, moneda, articulos, sugerirPrecio, sugerirBonificacion, percepciones, percepcionesDesactualizadas, descuentoPct = '', onDescuento, disabled, lotes }: {
   /** E61: botón Lotes en los renglones directos de artículos con lote o serie (factura que mueve stock). */
-  lotes?: { fecha: string; depositoId: string | null };
+  lotes?: { fecha: string; depositoId: string | null; fuente?: (articuloId: string) => string };
   renglones: RenglonVentaEditable[]; onChange: (r: RenglonVentaEditable[]) => void; letra: LetraVenta; moneda: string; articulos: ArticuloVenta[];
   /** Precio de la lista del cliente para el artículo elegido. */
   sugerirPrecio?: (articuloId: string) => Promise<string | null>;
@@ -145,7 +145,7 @@ export function GrillaVenta({ renglones, onChange, letra, moneda, articulos, sug
                   <Table.Td>
                     <TextInput size="xs" aria-label="Cantidad" inputMode="decimal" value={r.cantidad} onChange={(e) => { const c = e.currentTarget.value; cambiar(i, { cantidad: c }); ultimos.current = ultimos.current.map((x, j) => (j === i ? { ...x, cantidad: c } : x)); void bonificar(i, r.articuloId, c); }} />
                     {lotes && r.articuloId && ((r.origen ?? 'DIRECTO') === 'DIRECTO' || r.origen === 'PEDIDO') && (
-                      <BotonLotes control={articulos.find((a) => a.value === r.articuloId)?.controlLote} modo="salida" codigo={r.descripcion} articuloId={r.articuloId} depositoId={lotes.depositoId} fecha={lotes.fecha} cantidad={numero(r.cantidad) || 0} valor={r.lotesRenglon ?? {}} onChange={(v) => cambiar(i, { lotesRenglon: v })} />
+                      <BotonLotes control={articulos.find((a) => a.value === r.articuloId)?.controlLote} modo="salida" codigo={r.descripcion} articuloId={r.articuloId} depositoId={lotes.depositoId} fecha={lotes.fecha} cantidad={numero(r.cantidad) || 0} valor={r.lotesRenglon ?? {}} onChange={(v) => cambiar(i, { lotesRenglon: v })} fuente={lotes.fuente?.(r.articuloId)} />
                     )}
                   </Table.Td>
                   <Table.Td><TextInput size="xs" aria-label="Precio unitario" inputMode="decimal" value={r.precioUnitario} onChange={(e) => cambiar(i, { precioUnitario: e.currentTarget.value })} /></Table.Td>

@@ -63,7 +63,7 @@ export interface PropsGrilla {
   /** Rubros de bienes de uso: un renglón a su cuenta pide los datos del bien. */
   rubros?: Rubro[];
   /** E61: botón Lotes en los renglones directos de artículos con lote o serie. */
-  lotes?: { fecha: string };
+  lotes?: { fecha: string; modo?: 'entrada' | 'salida'; depositoId?: string | null };
 }
 
 export function GrillaRenglones({
@@ -115,7 +115,7 @@ export function GrillaRenglones({
                   <Table.Td>
                     <TextInput size="xs" aria-label="Cantidad" inputMode="decimal" value={r.cantidad} disabled={bloqueado(r, 'cantidad')} onChange={(e) => cambiar(i, { cantidad: limpiar(e.currentTarget.value) })} />
                     {lotes && r.articuloId && !r.origen && (
-                      <BotonLotes control={articulos.find((a) => a.id === r.articuloId)?.controlLote} modo="entrada" codigo={r.descripcion} articuloId={r.articuloId} fecha={lotes.fecha} cantidad={Number(r.cantidad) || 0} valor={r.lotesRenglon ?? {}} onChange={(v) => cambiar(i, { lotesRenglon: v })} />
+                      <BotonLotes control={articulos.find((a) => a.id === r.articuloId)?.controlLote} modo={lotes.modo ?? 'entrada'} depositoId={lotes.depositoId} codigo={r.descripcion} articuloId={r.articuloId} fecha={lotes.fecha} cantidad={Number(r.cantidad) || 0} valor={r.lotesRenglon ?? {}} onChange={(v) => cambiar(i, { lotesRenglon: v })} />
                     )}
                   </Table.Td>
                   <Table.Td><TextInput size="xs" aria-label="Precio unitario" inputMode="decimal" value={r.precioUnitario} disabled={bloqueado(r, 'precioUnitario')} onChange={(e) => cambiar(i, { precioUnitario: limpiar(e.currentTarget.value) })} /></Table.Td>

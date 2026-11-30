@@ -1,4 +1,6 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Res, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Query, Res, StreamableFile } from '@nestjs/common';
+import { TenantPrisma } from '../../prisma/tenant-prisma.service';
+import { devolvibles } from '../../stock/lotes/lotes';
 import type { Response } from 'express';
 import { EmisionService } from '../emision/emision.service';
 import { RequierePermiso } from '../../auth/requiere-permiso.decorator';
@@ -11,6 +13,7 @@ export class ComprobantesVentaController {
   constructor(
     private readonly comprobantes: ComprobantesVentaService,
     private readonly emision: EmisionService,
+    private readonly tenant: TenantPrisma,
   ) {}
 
   /** Con `emitir: true` pide el CAE a continuación; si ARCA falla, el comprobante queda guardado y se informa el error. */
@@ -28,6 +31,14 @@ export class ComprobantesVentaController {
   @Put(':id') @RequierePermiso('venta.emitir')
   modificar(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(esquemaModificacionVenta)) d: DatosComprobanteVenta & { version: number }) {
     return this.comprobantes.modificar(id, d.version, d);
+  }
+
+  /** E61b: lo devolvible por lote de una factura (nota de crédito con devolución). */
+  @Get(':id/devolvibles-lotes') @RequierePermiso('venta.ver')
+  async devolviblesLotes(@Param('id', ParseUUIDPipe) id: string, @Query('articuloId', ParseUUIDPipe) articuloId: string) {
+    await this.comprobantes.obtener(id);
+    const f = await devolvibles(this.tenant.db, { articuloId, facturaId: id });
+    return f.lotes.filter((l) => l.cantidad.gt(0)).map((l) => ({ loteId: l.loteId, codigo: l.codigo, vencimiento: l.vencimiento?.toISOString().slice(0, 10) ?? null, cantidad: l.cantidad.toString() }));
   }
 
   @Get(':id/pdf') @RequierePermiso('venta.ver')

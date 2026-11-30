@@ -1,4 +1,4 @@
-import { BotonLotes, lotesParaApi, type ControlLote, type LotesDeRenglon } from './lotes';
+import { BotonLotes, cuerpoInventarioLotes, lotesParaApi, ModalInventarioLotes, type ControlLote, type InventarioLotes, type LotesDeRenglon } from './lotes';
 import { ActionIcon, Alert, Button, Group, NumberInput, Paper, Select, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -10,7 +10,7 @@ import { useOperacion } from '../tesoreria/comun';
 import { cantidadTexto, NOMBRE_DOCUMENTO, useDepositos, useExistencias } from './comun';
 
 type TipoDoc = 'TRANSFERENCIA' | 'INVENTARIO' | 'INICIAL' | 'SALIDA';
-export interface RenglonDoc { articuloId: string; cantidad: string; costoUnitario?: string; lotesRenglon?: LotesDeRenglon }
+export interface RenglonDoc { articuloId: string; cantidad: string; costoUnitario?: string; lotesRenglon?: LotesDeRenglon; inventarioLotes?: InventarioLotes }
 interface ArticuloStock { id: string; codigo: string; descripcion: string; control?: ControlLote }
 
 /** Un renglón sin cantidad (o sin costo en el inventario inicial) no se envía como cero: hay que completarlo. */
@@ -19,9 +19,12 @@ export function renglonesIncompletos(tipo: TipoDoc, renglones: RenglonDoc[]): bo
 }
 
 /** Grilla del inventario físico: lo contado contra el saldo del sistema, con la diferencia. */
-export function GrillaInventario({ articulos, saldos, renglones, onChange }: {
+export function GrillaInventario({ articulos, saldos, renglones, onChange, depositoId = null }: {
   articulos: ArticuloStock[]; saldos: Record<string, string>; renglones: RenglonDoc[]; onChange: (r: RenglonDoc[]) => void;
+  /** E61b: los artículos con lote o serie se cuentan por lote. */
+  depositoId?: string | null;
 }) {
+  const [abierto, setAbierto] = useState<number | null>(null);
   const cambiar = (i: number, cantidad: string) => onChange(renglones.map((r, j) => (j === i ? { ...r, cantidad } : r)));
   return (
     <Table withTableBorder>
@@ -35,7 +38,17 @@ export function GrillaInventario({ articulos, saldos, renglones, onChange }: {
             <Table.Tr key={r.articuloId}>
               <Table.Td>{a ? `${a.codigo} ${a.descripcion}` : r.articuloId}</Table.Td>
               <Table.Td ta="right">{cantidadTexto(String(sistema))}</Table.Td>
-              <Table.Td><NumberInput size="xs" min={0} decimalSeparator="," aria-label={`Contado ${a?.codigo ?? ''}`} value={r.cantidad} onChange={(v) => cambiar(i, String(v))} /></Table.Td>
+              <Table.Td>
+                {a?.control && a.control !== 'NINGUNO'
+                  ? (
+                    <>
+                      <Button size="compact-xs" variant="light" color={r.inventarioLotes ? undefined : 'orange'} aria-label={`Lotes contados ${a.codigo}`} onClick={() => setAbierto(i)}>{r.inventarioLotes ? `Contado: ${r.cantidad}` : 'Contar por lote'}</Button>
+                      <ModalInventarioLotes opened={abierto === i} control={a.control} articuloId={a.id} depositoId={depositoId} codigo={a.codigo} valor={r.inventarioLotes ?? {}} onClose={() => setAbierto(null)}
+                        onChange={(v) => onChange(renglones.map((x, j) => (j === i ? { ...x, inventarioLotes: v, cantidad: String(cuerpoInventarioLotes(a.control!, v).cantidadContada) } : x)))} />
+                    </>
+                  )
+                  : <NumberInput size="xs" min={0} decimalSeparator="," aria-label={`Contado ${a?.codigo ?? ''}`} value={r.cantidad} onChange={(v) => cambiar(i, String(v))} />}
+              </Table.Td>
               <Table.Td ta="right" c={dif ? (dif > 0 ? 'green' : 'red') : undefined}>{dif === null ? '' : dif > 0 ? `+${cantidadTexto(String(dif))}` : cantidadTexto(String(dif))}</Table.Td>
             </Table.Tr>
           );
@@ -71,7 +84,7 @@ export function DocumentoStockPage({ tipo }: { tipo: TipoDoc }) {
         tipo, fecha, depositoId, depositoDestinoId: tipo === 'TRANSFERENCIA' ? destinoId : undefined,
         conAsiento: tipo === 'INICIAL' ? conAsiento : undefined, cuentaContableId: pideCuenta ? cuentaId : undefined,
         renglones: renglones.map((x) => tipo === 'INVENTARIO'
-          ? { articuloId: x.articuloId, cantidadContada: Number(x.cantidad) }
+          ? (x.inventarioLotes ? { articuloId: x.articuloId, ...cuerpoInventarioLotes(articulos.find((a) => a.id === x.articuloId)?.control ?? 'NINGUNO', x.inventarioLotes) } : { articuloId: x.articuloId, cantidadContada: Number(x.cantidad) })
           : { articuloId: x.articuloId, cantidad: Number(x.cantidad), ...(tipo === 'INICIAL' ? { costoUnitario: Number(x.costoUnitario ?? 0) } : {}), ...(x.lotesRenglon ? lotesParaApi(x.lotesRenglon, modoLotes) : {}) }),
       },
     }), (x) => `${NOMBRE_DOCUMENTO[tipo]} N° ${x.numero} registrado`);
@@ -98,7 +111,7 @@ export function DocumentoStockPage({ tipo }: { tipo: TipoDoc }) {
         <Button variant="light" leftSection={<IconPlus size={14} />} disabled={!agregar} onClick={() => { setRenglones([...renglones, { articuloId: agregar!, cantidad: '', costoUnitario: '' }]); setAgregar(null); }}>Agregar</Button>
       </Group>
       {tipo === 'INVENTARIO'
-        ? <GrillaInventario articulos={articulos} saldos={saldos} renglones={renglones} onChange={setRenglones} />
+        ? <GrillaInventario articulos={articulos} saldos={saldos} renglones={renglones} onChange={setRenglones} depositoId={depositoId} />
         : (
           <Table withTableBorder>
             <Table.Thead><Table.Tr><Table.Th>Artículo</Table.Th>{tipo !== 'INICIAL' && <Table.Th ta="right">Disponible</Table.Th>}<Table.Th w={150}>Cantidad</Table.Th>{tipo === 'INICIAL' && <Table.Th w={160}>Costo unitario</Table.Th>}<Table.Th w={40} /></Table.Tr></Table.Thead>
@@ -112,7 +125,7 @@ export function DocumentoStockPage({ tipo }: { tipo: TipoDoc }) {
                     {tipo !== 'INICIAL' && <Table.Td ta="right">{cantidadTexto(saldos[r.articuloId])}</Table.Td>}
                     <Table.Td>
                       <NumberInput size="xs" min={0} decimalSeparator="," aria-label={`Cantidad ${a?.codigo ?? ''}`} value={r.cantidad} onChange={(v) => set({ cantidad: String(v) })} />
-                      {(tipo === 'INICIAL' || tipo === 'SALIDA') && a && (
+                      {(tipo === 'INICIAL' || tipo === 'SALIDA' || tipo === 'TRANSFERENCIA') && a && (
                         <BotonLotes control={a.control} modo={modoLotes} codigo={a.codigo} articuloId={a.id} depositoId={depositoId} fecha={fecha} cantidad={Number(r.cantidad) || 0} valor={r.lotesRenglon ?? {}} onChange={(v) => set({ lotesRenglon: v })} />
                       )}
                     </Table.Td>

@@ -7,7 +7,7 @@ import { D, Dec } from '../contabilidad/consultas/saldos';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
 import { contabilizarRegularizacion, Partida, revertirOrigen } from './documentos/documentos.service';
 import { Movimiento, MotorStock, Resultado } from './motor';
-import { movimientosEntrada, type RenglonConLotes } from './lotes/lotes';
+import { conControl, movimientosEntrada, movimientosSalida, propuesta, type RenglonConLotes } from './lotes/lotes';
 
 export const ORIGEN_RECEPCION = 'RECEPCION';
 export const ORIGEN_COMPRA = 'COMPRA';
@@ -113,6 +113,7 @@ export class ComprasStock {
     const [merc, aFacturar, cmv] = await Promise.all(['MERCADERIAS', 'MERCADERIA_A_FACTURAR', 'COSTO_MERCADERIAS_VENDIDAS'].map((x) => this.conceptos.cuenta(tx, x as 'MERCADERIAS')));
     const p = new Partida();
     const avisos: string[] = [];
+    const tomados = new Map<string, Dec>();
     const esNotaCD = c.tipo === 'NOTA_CREDITO' || c.tipo === 'NOTA_DEBITO';
     const base = { fecha: c.fecha, origenTipo: ORIGEN_COMPRA, origenId: c.id };
     // Devoluciones: lo acreditado antes de esta nota (la nota ya sumó sus cantidades)
@@ -140,10 +141,11 @@ export class ComprasStock {
       }
       if (c.devuelveMercaderia && c.tipo === 'NOTA_CREDITO') {
         // E60: sale al costo promedio; el renglón ya acreditó `pesos` a Mercaderías: la diferencia con el costo de salida se reparte
-        const res = await this.motor.mover(tx, { ...base, articuloId: r.articuloId!, depositoId: c.depositoId, cantidad: cantidad.neg(), tipo: 'DEVOLUCION_COMPRA', origenRenglonId: r.id, forzar: true });
-        if (res.advertencia) avisos.push(res.advertencia);
-        await this.regularizar(tx, p, [res], merc);
-        const salida = res.importe.neg();
+        // E61b: con lote o serie, un movimiento por lote (nunca bloquea: con forzar el lote puede quedar negativo)
+        const resultados = await this.motor.moverVarios(tx, await this.salidasCasilla(tx, stock.get(r.articuloId!)!, { ...base, articuloId: r.articuloId!, depositoId: c.depositoId, cantidad: cantidad.neg(), tipo: 'DEVOLUCION_COMPRA', origenRenglonId: r.id, forzar: true }, r, tomados));
+        for (const x of resultados) if (x.advertencia) avisos.push(x.advertencia);
+        await this.regularizar(tx, p, resultados, merc);
+        const salida = resultados.reduce((s, x) => s.plus(x.importe), cero).neg();
         const d = salida.minus(pesos);
         const { aStock, aCosto } = d.isZero() ? { aStock: cero, aCosto: cero } : await this.repartir(tx, r.articuloId!, cantidad, d);
         if (!aStock.isZero()) await this.regularizar(tx, p, [await this.motor.mover(tx, { ...base, articuloId: r.articuloId!, depositoId: null, cantidad: cero, importe: aStock, tipo: 'AJUSTE_COSTO', origenRenglonId: r.id })], merc);
@@ -197,6 +199,28 @@ export class ComprasStock {
     const rs = p.renglones();
     if (rs.length) await this.asientos.generar(tx, { fecha: c.fecha, descripcion: `Costo de mercaderías - ${c.descripcion}`, origenTipo: ORIGEN_STOCK_COMPRA, origenId: c.id, renglones: rs });
     return avisos;
+  }
+
+  /**
+   * E61b: salidas de la casilla Devuelve mercadería: los lotes o series indicados, o la propuesta (vencidos incluidos);
+   * si la propuesta no alcanza, lo que falta sale del último lote (queda negativo y avisa el motor).
+   */
+  private async salidasCasilla(tx: TxEmpresa, art: Articulo, base: Movimiento, r: LotesRenglon, tomados: Map<string, Dec>): Promise<Movimiento[]> {
+    if (!conControl(art)) return [base];
+    if (art.controlLote === 'SERIE' || r.lotes?.length) return movimientosSalida(tx, this.tenant.empresaId, art, base, { lotes: (r.lotes ?? []).map((l) => ({ loteId: (l as { loteId?: string }).loteId!, cantidad: l.cantidad })), series: r.series }, true, tomados);
+    const cantidad = new D(base.cantidad).neg();
+    const p = await propuesta(tx, { articuloId: art.id, depositoId: base.depositoId!, cantidad, fecha: base.fecha, incluirVencidos: true, tomados });
+    const lotes = p.lotes.map((l) => ({ loteId: l.loteId, cantidad: new D(l.cantidad) }));
+    const faltante = new D(p.faltante);
+    if (faltante.gt(0)) {
+      const ultimo = lotes.at(-1)?.loteId ?? p.disponibles.at(-1)?.loteId ?? (await tx.lote.findFirst({ where: { articuloId: art.id }, orderBy: { creadoEn: 'desc' } }))?.id;
+      if (!ultimo) throw new BadRequestException(`No hay lotes de ${art.codigo} para registrar la salida`);
+      const l = lotes.find((x) => x.loteId === ultimo);
+      if (l) l.cantidad = l.cantidad.plus(faltante);
+      else lotes.push({ loteId: ultimo, cantidad: faltante });
+    }
+    for (const l of lotes) tomados.set(l.loteId, (tomados.get(l.loteId) ?? cero).plus(l.cantidad));
+    return lotes.map((l) => ({ ...base, cantidad: l.cantidad.neg(), loteId: l.loteId }));
   }
 
   /** Anulación de la factura: movimientos inversos y contraasiento del asiento STOCK_COMPRA. */

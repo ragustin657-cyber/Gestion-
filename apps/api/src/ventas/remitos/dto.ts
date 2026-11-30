@@ -32,6 +32,6 @@ export const esquemaDevolucion = z.object({
   fecha: zFecha,
   observaciones: z.string().trim().max(1000).nullish(),
   traslado: esquemaTraslado.nullish(),
-  renglones: z.array(z.object({ remitoRenglonOrigenId: z.string().uuid('Valor inválido'), cantidad: z.number().gt(0, 'Debe ser mayor a cero') })).min(1, 'La devolución debe tener al menos un renglón'),
+  renglones: z.array(z.object({ remitoRenglonOrigenId: z.string().uuid('Valor inválido'), cantidad: z.number().gt(0, 'Debe ser mayor a cero'), lotes: zLotesSalida, series: zSeries })).min(1, 'La devolución debe tener al menos un renglón'),
 });
 export type DatosDevolucion = z.infer<typeof esquemaDevolucion>;

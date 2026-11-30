@@ -1,4 +1,7 @@
-import { rechazar61b } from '../../stock/lotes/lotes';
+import { movimientosSalida, verificarSeriesUnicas } from '../../stock/lotes/lotes';
+import { zLotesSalida, zSeries } from '../../stock/documentos/dto';
+import { ConfigStockService } from '../../stock/config-stock.service';
+import type { Movimiento } from '../../stock/motor';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { hoyEn, ZONA_ARGENTINA } from '@gestion/shared';
 import type { Remito, RemitoRenglon } from '@prisma/client';
@@ -30,7 +33,7 @@ export const esquemaDevolucionProveedor = z.object({
   fecha: zFecha,
   observaciones: z.string().trim().max(1000).nullish(),
   traslado: esquemaTraslado.nullish(),
-  renglones: z.array(z.object({ articuloId: z.string().uuid('Indique el artículo'), cantidad: z.number().gt(0, 'Debe ser mayor a cero') })).min(1, 'La devolución debe tener al menos un renglón'),
+  renglones: z.array(z.object({ articuloId: z.string().uuid('Indique el artículo'), cantidad: z.number().gt(0, 'Debe ser mayor a cero'), lotes: zLotesSalida, series: zSeries })).min(1, 'La devolución debe tener al menos un renglón'),
 });
 export type DatosDevolucionProveedor = z.infer<typeof esquemaDevolucionProveedor>;
 export const esquemaMotivo = z.object({ motivo: z.string().trim().min(1, 'Indique el motivo') });
@@ -56,6 +59,7 @@ export class DevolucionesProveedorService {
     private readonly cls: ClsService,
     private readonly precios: PreciosService,
     private readonly cot: CotService,
+    private readonly configStock: ConfigStockService,
   ) {}
 
   async obtener(id: string, tx: TxEmpresa = this.tenant.db) {
@@ -108,7 +112,7 @@ export class DevolucionesProveedorService {
         if (!a) throw new BadRequestException('Artículo inexistente');
         if (!a.controlaStock) throw new BadRequestException(`El artículo ${a.codigo} no controla stock: acredítelo con la nota de crédito`);
       }
-      rechazar61b([...arts.values()], 'la devolución al proveedor');
+      verificarSeriesUnicas(d.renglones);
       const numero = await this.numeracion.siguiente(tx, 'REMITO_DEVOLUCION_PROVEEDOR', pv.numero);
       const remito = await tx.remito.create({
         data: {
@@ -119,19 +123,31 @@ export class DevolucionesProveedorService {
         include: { renglones: { orderBy: { orden: 'asc' } } },
       });
       // Salida al costo promedio (el modo de stock se aplica como en las demás salidas)
-      const res = await this.motor.moverVarios(tx, remito.renglones.map((r) => ({
-        fecha: d.fecha, articuloId: r.articuloId!, depositoId: d.depositoId, cantidad: new D(r.cantidad).neg(), tipo: 'DEVOLUCION_COMPRA' as const, origenTipo: ORIGEN_DEVOLUCION_PROVEEDOR, origenId: remito.id, origenRenglonId: r.id,
-      })));
+      // E61b: un movimiento por lote o serie (sin lotes: la propuesta FEFO)
+      const vencidos = (await this.configStock.modoVencidos(tx)) === 'AVISAR';
+      const tomados = new Map<string, Dec>();
+      const movs: Movimiento[] = [];
+      for (const r of remito.renglones)
+        movs.push(...(await movimientosSalida(tx, empresaId, arts.get(r.articuloId!)!, {
+          fecha: d.fecha, articuloId: r.articuloId!, depositoId: d.depositoId, cantidad: new D(r.cantidad).neg(), tipo: 'DEVOLUCION_COMPRA', origenTipo: ORIGEN_DEVOLUCION_PROVEEDOR, origenId: remito.id, origenRenglonId: r.id,
+        }, d.renglones[r.orden], vencidos, tomados)));
+      const res = await this.motor.moverVarios(tx, movs);
       const [merc, transito, cmv] = await Promise.all([this.conceptos.cuenta(tx, 'MERCADERIAS'), this.conceptos.cuenta(tx, 'MERCADERIA_A_ACREDITAR'), this.conceptos.cuenta(tx, 'COSTO_MERCADERIAS_VENDIDAS')]);
       const p = new Partida();
       let total = new D(0);
+      const porRenglon = new Map<string, Dec>();
       for (const [i, x] of res.entries()) {
         const importe = x.importe.neg();
         total = total.plus(importe);
-        await tx.remitoRenglon.update({ where: { id: remito.renglones[i].id }, data: { costoUnitario: x.costoUnitario, importe } });
+        porRenglon.set(movs[i].origenRenglonId!, (porRenglon.get(movs[i].origenRenglonId!) ?? new D(0)).plus(importe));
         p.agregar(transito, importe);
         p.agregar(merc, x.importe.plus(x.regularizacion));
         p.agregar(cmv, x.regularizacion.neg());
+      }
+      // Costo de salida del renglón (todos sus lotes)
+      for (const r of remito.renglones) {
+        const importe = porRenglon.get(r.id) ?? new D(0);
+        await tx.remitoRenglon.update({ where: { id: r.id }, data: { costoUnitario: importe.div(r.cantidad).toDecimalPlaces(6), importe } });
       }
       const rs = p.renglones();
       const asientoId = rs.length
