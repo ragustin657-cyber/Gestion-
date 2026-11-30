@@ -99,12 +99,4 @@ describe('lotes y números de serie: entradas (E61)', () => {
     expect(ir.status).toBe(201);
     expect(await x.saldosLote()).toEqual({ S1: '1', S2: '1' });
   });
-
-  it('transferencia e inventario rechazan artículos con lote hasta la 61b', async () => {
-    const x = await escenario();
-    const tr = await x.documento({ tipo: 'TRANSFERENCIA', depositoDestinoId: x.deposito2.id, renglones: [{ articuloId: x.articuloId, cantidad: 1 }] });
-    expect([tr.status, tr.body.message]).toEqual([400, 'El artículo ART-1 controla lote o serie: la transferencia con lote llega en la entrega 61b']);
-    const inv = await x.documento({ tipo: 'INVENTARIO', renglones: [{ articuloId: x.articuloId, cantidadContada: 1 }] });
-    expect([inv.status, inv.body.message]).toEqual([400, 'El artículo ART-1 controla lote o serie: el inventario con lote llega en la entrega 61b']);
-  });
 });

@@ -174,7 +174,8 @@ export class MotorStock {
       }
       aviso = `El lote ${lote.codigo} de ${art.codigo} quedó negativo: regularícelo con un inventario`;
     }
-    if (cant.lt(0) && !m.anulaAId && lote.vencimiento && lote.vencimiento < m.fecha) {
+    // E61b: la transferencia y el inventario no controlan el vencimiento
+    if (cant.lt(0) && !m.anulaAId && m.tipo !== 'TRANSFERENCIA' && m.tipo !== 'INVENTARIO' && lote.vencimiento && lote.vencimiento < m.fecha) {
       const msj = `El lote ${lote.codigo} de ${art.codigo} está vencido (${fechaAR(lote.vencimiento)})`;
       if (!m.forzar && (await this.config.modoVencidos(tx)) === 'BLOQUEAR') throw new BadRequestException(msj);
       aviso = aviso ? `${aviso}. ${msj}` : msj;

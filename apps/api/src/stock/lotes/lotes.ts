@@ -51,7 +51,8 @@ export interface LotePropuesto { loteId: string; codigo: string; vencimiento: Da
 export interface LoteDisponible extends LotePropuesto { vencido: boolean }
 
 /** Propuesta FEFO de salida (spec §3). */
-export async function propuesta(tx: TxEmpresa, q: { articuloId: string; depositoId: string; cantidad: Dec | number; fecha: Date; incluirVencidos: boolean; tomados?: Map<string, Dec> }) {
+/** `incluirVencidos`: true = al final; 'en-orden' = por vencimiento como los demás (E61b: transferencia). */
+export async function propuesta(tx: TxEmpresa, q: { articuloId: string; depositoId: string; cantidad: Dec | number; fecha: Date; incluirVencidos: boolean | 'en-orden'; tomados?: Map<string, Dec> }) {
   const art = await tx.articulo.findUniqueOrThrow({ where: { id: q.articuloId } });
   const saldos = (await tx.saldoLote.findMany({ where: { articuloId: q.articuloId, depositoId: q.depositoId } })).filter((s) => new D(s.cantidad).gt(0));
   const lotes = new Map((await tx.lote.findMany({ where: { id: { in: saldos.map((s) => s.loteId) } } })).map((l) => [l.id, l]));
@@ -65,7 +66,7 @@ export async function propuesta(tx: TxEmpresa, q: { articuloId: string; deposito
       ? a.creadoEn.getTime() - b.creadoEn.getTime() || a.codigo.localeCompare(b.codigo)
       : (a.vencimiento?.getTime() ?? Infinity) - (b.vencimiento?.getTime() ?? Infinity) || a.creadoEn.getTime() - b.creadoEn.getTime() || a.codigo.localeCompare(b.codigo);
   const disponibles = [...filas].sort(porVto);
-  const orden = [...disponibles.filter((f) => !f.vencido), ...(q.incluirVencidos ? disponibles.filter((f) => f.vencido) : [])];
+  const orden = q.incluirVencidos === 'en-orden' ? disponibles : [...disponibles.filter((f) => !f.vencido), ...(q.incluirVencidos ? disponibles.filter((f) => f.vencido) : [])];
   let resta = new D(q.cantidad);
   const elegidos: LotePropuesto[] = [];
   for (const f of orden) {
@@ -127,14 +128,14 @@ export function movimientosEntrada(art: Articulo, base: Movimiento, r: RenglonCo
 }
 
 /** Movimientos de salida de un renglón (spec §3): los lotes indicados, las series, o la propuesta FEFO. `base.cantidad` es negativa. */
-export async function movimientosSalida(tx: TxEmpresa, empresaId: string, art: Articulo, base: Movimiento, r: RenglonConLotes, incluirVencidos: boolean, tomados: Map<string, Dec> = new Map()): Promise<Movimiento[]> {
+export async function movimientosSalida(tx: TxEmpresa, empresaId: string, art: Articulo, base: Movimiento, r: RenglonConLotes, incluirVencidos: boolean | 'en-orden', tomados: Map<string, Dec> = new Map()): Promise<Movimiento[]> {
   if (!conControl(art)) return [base];
   const movs = await salidasDeRenglon(tx, empresaId, art, base, r, incluirVencidos, tomados);
   for (const m of movs) tomados.set(m.loteId!, (tomados.get(m.loteId!) ?? cero).plus(new D(m.cantidad).neg()));
   return movs;
 }
 
-async function salidasDeRenglon(tx: TxEmpresa, empresaId: string, art: Articulo, base: Movimiento, r: RenglonConLotes, incluirVencidos: boolean, tomados: Map<string, Dec>): Promise<Movimiento[]> {
+async function salidasDeRenglon(tx: TxEmpresa, empresaId: string, art: Articulo, base: Movimiento, r: RenglonConLotes, incluirVencidos: boolean | 'en-orden', tomados: Map<string, Dec>): Promise<Movimiento[]> {
   const cantidad = new D(base.cantidad).neg();
   if (art.controlLote === 'SERIE') {
     // Revisión E61: series indicadas como lotes de una unidad (el borrador editado las devuelve así)

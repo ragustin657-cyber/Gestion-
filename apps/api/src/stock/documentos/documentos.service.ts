@@ -12,7 +12,10 @@ import { NumeracionService } from '../../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { Movimiento, MotorStock, Resultado } from '../motor';
 import { ConfigStockService } from '../config-stock.service';
-import { movimientosEntrada, movimientosSalida, rechazar61b } from '../lotes/lotes';
+import { movimientosEntrada, movimientosSalida, resolverEntrada, verificarSeriesUnicas, type RenglonConLotes } from '../lotes/lotes';
+import type { Articulo } from '@prisma/client';
+
+interface LoteContado { loteId?: string | null; codigo?: string | null; vencimiento?: Date | null; cantidadContada: number }
 import type { DatosDocumento } from './dto';
 
 export const ORIGEN_DOC = 'DOC_STOCK';
@@ -96,8 +99,6 @@ export class DocumentosStockService {
       const movs: Movimiento[] = [];
       // E61: lotes y series (los renglones del documento se crean en el mismo orden que los datos)
       const arts = new Map((await tx.articulo.findMany({ where: { id: { in: doc.renglones.map((r) => r.articuloId) } } })).map((a) => [a.id, a]));
-      if (d.tipo === 'TRANSFERENCIA') rechazar61b([...arts.values()], 'la transferencia');
-      if (d.tipo === 'INVENTARIO') rechazar61b([...arts.values()], 'el inventario');
       const vencidos = (await this.config.modoVencidos(tx)) === 'AVISAR';
       const tomados = new Map<string, Dec>();
       if (d.tipo === 'INICIAL')
@@ -115,8 +116,8 @@ export class DocumentosStockService {
       const p = new Partida();
       const merc = await this.conceptos.cuenta(tx, 'MERCADERIAS');
       let res: Resultado[];
-      if (d.tipo === 'TRANSFERENCIA') res = await this.transferir(tx, doc.renglones, base, d.depositoId, d.depositoDestinoId);
-      else if (d.tipo === 'INVENTARIO') res = await this.inventariar(tx, doc.renglones, base, d.depositoId, p, merc);
+      if (d.tipo === 'TRANSFERENCIA') res = await this.transferir(tx, doc.renglones.map((r, i) => ({ ...r, lotes: d.renglones[i].lotes, series: d.renglones[i].series })), base, d.depositoId, d.depositoDestinoId);
+      else if (d.tipo === 'INVENTARIO') res = await this.inventariar(tx, doc.renglones.map((r, i) => ({ ...r, lotes: d.renglones[i].lotes, series: d.renglones[i].series })), base, d.depositoId, p, merc);
       else {
         res = await this.motor.moverVarios(tx, movs);
         if (cuentaContableId) await this.contabilizar(tx, p, res, merc, cuentaContableId);
@@ -132,20 +133,28 @@ export class DocumentosStockService {
     });
   }
 
-  private async transferir(tx: TxEmpresa, renglones: { id: string; articuloId: string; cantidad: Prisma.Decimal }[], base: Pick<Movimiento, 'fecha' | 'origenTipo' | 'origenId'>, origen: string, destino: string) {
+  private async transferir(tx: TxEmpresa, renglones: ({ id: string; articuloId: string; cantidad: Prisma.Decimal } & RenglonConLotes)[], base: Pick<Movimiento, 'fecha' | 'origenTipo' | 'origenId'>, origen: string, destino: string) {
     if (origen === destino) throw new BadRequestException('El depósito de destino debe ser distinto del de origen');
     if (!(await tx.deposito.findUnique({ where: { id: destino } }))) throw new BadRequestException('Depósito inexistente');
     const res: Resultado[] = [];
+    const arts = new Map((await tx.articulo.findMany({ where: { id: { in: renglones.map((r) => r.articuloId) } } })).map((a) => [a.id, a]));
+    const tomados = new Map<string, Dec>();
     for (const r of [...renglones].sort((a, b) => a.articuloId.localeCompare(b.articuloId))) {
-      const sale = await this.motor.mover(tx, { ...base, articuloId: r.articuloId, depositoId: origen, cantidad: new D(r.cantidad).neg(), tipo: 'TRANSFERENCIA', origenRenglonId: r.id, regularizar: false });
-      const entra = await this.motor.mover(tx, { ...base, articuloId: r.articuloId, depositoId: destino, cantidad: new D(r.cantidad), costoUnitario: sale.costoUnitario, importe: sale.importe.neg(), tipo: 'TRANSFERENCIA', origenRenglonId: r.id, regularizar: false });
-      res.push(sale, entra);
+      // E61b: un par salida/entrada por lote; la entrada lleva el mismo lote (vencidos incluidos en la propuesta)
+      const salida: Movimiento = { ...base, articuloId: r.articuloId, depositoId: origen, cantidad: new D(r.cantidad).neg(), tipo: 'TRANSFERENCIA', origenRenglonId: r.id, regularizar: false };
+      const art = arts.get(r.articuloId);
+      const partes = art ? await movimientosSalida(tx, this.tenant.empresaId, art, salida, r, 'en-orden', tomados) : [salida];
+      for (const m of partes) {
+        const sale = await this.motor.mover(tx, m);
+        const entra = await this.motor.mover(tx, { ...base, articuloId: r.articuloId, depositoId: destino, cantidad: new D(m.cantidad).neg(), costoUnitario: sale.costoUnitario, importe: sale.importe.neg(), tipo: 'TRANSFERENCIA', origenRenglonId: r.id, regularizar: false, loteId: m.loteId ?? null });
+        res.push(sale, entra);
+      }
     }
     return res;
   }
 
   /** Inventario físico: diferencia contra el saldo al confirmar; sobrantes al promedio. */
-  private async inventariar(tx: TxEmpresa, renglones: { id: string; articuloId: string; cantidadContada: Prisma.Decimal | null }[], base: Pick<Movimiento, 'fecha' | 'origenTipo' | 'origenId'>, depositoId: string, p: Partida, merc: string) {
+  private async inventariar(tx: TxEmpresa, renglones: { id: string; articuloId: string; cantidadContada: Prisma.Decimal | null; lotes?: LoteContado[] | null; series?: string[] | null }[], base: Pick<Movimiento, 'fecha' | 'origenTipo' | 'origenId'>, depositoId: string, p: Partida, merc: string) {
     const ids = renglones.map((r) => r.articuloId);
     if (new Set(ids).size !== ids.length) throw new BadRequestException('Hay artículos repetidos en el inventario');
     await bloquear(tx, 'Articulo', this.tenant.empresaId, ids);
@@ -154,6 +163,10 @@ export class DocumentosStockService {
     for (const r of [...renglones].sort((a, b) => a.articuloId.localeCompare(b.articuloId))) {
       const art = await tx.articulo.findUniqueOrThrow({ where: { id: r.articuloId } });
       if (!art.controlaStock) throw new BadRequestException(`El artículo ${art.codigo} no controla stock`);
+      if (art.controlLote !== 'NINGUNO') {
+        res.push(...(await this.inventariarLotes(tx, art, r, base, depositoId, p, merc, sobrantes, faltantes)));
+        continue;
+      }
       const saldo = new D((await tx.saldoStock.findFirst({ where: { articuloId: r.articuloId, depositoId } }))?.cantidad ?? 0);
       const diferencia = new D(r.cantidadContada!).minus(saldo);
       await tx.documentoStockRenglon.update({ where: { id: r.id }, data: { cantidad: diferencia } });
@@ -163,6 +176,59 @@ export class DocumentosStockService {
       await this.contabilizar(tx, p, [m], merc, diferencia.gt(0) ? sobrantes : faltantes);
       res.push(m);
     }
+    return res;
+  }
+
+  /** E61b: inventario por lote o serie: diferencia de cada lote (los que tienen saldo y no se contaron valen cero). */
+  private async inventariarLotes(
+    tx: TxEmpresa, art: Articulo, r: { id: string; lotes?: LoteContado[] | null; series?: string[] | null }, base: Pick<Movimiento, 'fecha' | 'origenTipo' | 'origenId'>,
+    depositoId: string, p: Partida, merc: string, sobrantes: string, faltantes: string,
+  ) {
+    const empresaId = this.tenant.empresaId;
+    let contados: LoteContado[];
+    if (art.controlLote === 'SERIE') {
+      if (r.series == null && !r.lotes?.length) throw new BadRequestException(`Indique los lotes contados de ${art.codigo}`);
+      verificarSeriesUnicas([{ series: r.series }]);
+      contados = (r.series ?? []).map((codigo) => ({ codigo, cantidadContada: 1 }));
+    } else {
+      if (!r.lotes?.length) throw new BadRequestException(`Indique los lotes contados de ${art.codigo}`);
+      contados = r.lotes;
+    }
+    const saldos = await tx.saldoLote.findMany({ where: { articuloId: art.id, depositoId } });
+    const existentes = await tx.lote.findMany({ where: { articuloId: art.id, OR: [{ id: { in: contados.map((c) => c.loteId).filter((x): x is string => !!x) } }, { codigo: { in: contados.map((c) => c.codigo?.trim()).filter((x): x is string => !!x) } }] } });
+    // Contado por lote existente; los códigos nuevos entran como lote nuevo
+    const porLote = new Map<string, Dec>();
+    const nuevos: { codigo: string; vencimiento?: Date | null; cantidad: Dec }[] = [];
+    for (const c of contados) {
+      if (art.controlLote === 'SERIE' && c.cantidadContada !== 0 && c.cantidadContada !== 1) throw new BadRequestException('Cada número de serie es una unidad');
+      const l = c.loteId ? existentes.find((x) => x.id === c.loteId) : existentes.find((x) => x.codigo === c.codigo?.trim());
+      if (c.loteId && !l) throw new BadRequestException(`Lote inexistente para ${art.codigo}`);
+      if (l) porLote.set(l.id, (porLote.get(l.id) ?? new D(0)).plus(c.cantidadContada));
+      else if (c.codigo) nuevos.push({ codigo: c.codigo, vencimiento: c.vencimiento ?? null, cantidad: new D(c.cantidadContada) });
+      else throw new BadRequestException(`Indique el lote de ${art.codigo}`);
+    }
+    const ids = new Set([...saldos.filter((s) => !new D(s.cantidad).isZero()).map((s) => s.loteId), ...porLote.keys()]);
+    const res: Resultado[] = [];
+    const prom = new D(art.costoPromedio);
+    let total = new D(0);
+    const mover = async (m: Movimiento, dif: Dec) => {
+      if (dif.gt(0) && prom.isZero()) throw new BadRequestException(`El artículo ${art.codigo} no tiene costo: cárguelo con inventario inicial`);
+      const x = await this.motor.mover(tx, m);
+      await this.contabilizar(tx, p, [x], merc, dif.gt(0) ? sobrantes : faltantes);
+      res.push(x);
+      total = total.plus(dif);
+    };
+    // Primero las salidas (faltantes), después las entradas (sobrantes y lotes nuevos)
+    const difs = [...ids].map((loteId) => ({ loteId, dif: (porLote.get(loteId) ?? new D(0)).minus(saldos.find((s) => s.loteId === loteId)?.cantidad ?? 0) })).filter((x) => !x.dif.isZero());
+    for (const { loteId, dif } of difs.filter((x) => x.dif.lt(0)))
+      await mover({ ...base, articuloId: art.id, depositoId, cantidad: dif, tipo: 'INVENTARIO', origenRenglonId: r.id, loteId }, dif);
+    for (const { loteId, dif } of difs.filter((x) => x.dif.gt(0)))
+      await mover({ ...base, articuloId: art.id, depositoId, cantidad: dif, costoUnitario: prom, tipo: 'INVENTARIO', origenRenglonId: r.id, loteId }, dif);
+    for (const n of nuevos.filter((x) => x.cantidad.gt(0))) {
+      const lote = await resolverEntrada(tx, empresaId, art, n);
+      await mover({ ...base, articuloId: art.id, depositoId, cantidad: n.cantidad, costoUnitario: prom, tipo: 'INVENTARIO', origenRenglonId: r.id, loteId: lote.id }, n.cantidad);
+    }
+    await tx.documentoStockRenglon.update({ where: { id: r.id }, data: { cantidad: total } });
     return res;
   }
 
