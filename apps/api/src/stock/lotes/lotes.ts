@@ -15,12 +15,6 @@ const cero = new D(0);
 
 export const conControl = (a: Pick<Articulo, 'controlLote'>) => a.controlLote !== 'NINGUNO';
 
-/** Mensaje de los circuitos que reciben lotes en la entrega 61b (spec §6). */
-export function rechazar61b(arts: Pick<Articulo, 'codigo' | 'controlLote'>[], circuito: string) {
-  const a = arts.find(conControl);
-  if (a) throw new BadRequestException(`El artículo ${a.codigo} controla lote o serie: ${circuito} con lote llega en la entrega 61b`);
-}
-
 /** Series repetidas entre los renglones de un mismo comprobante (spec §4). */
 export function verificarSeriesUnicas(renglones: { series?: string[] | null }[]) {
   const vistas = new Set<string>();
@@ -113,6 +107,7 @@ export function movimientosEntrada(art: Articulo, base: Movimiento, r: RenglonCo
     if (!ls.length) throw new BadRequestException(`Indique el lote de ${art.codigo}`);
     const suma = ls.reduce((s, l) => s.plus(l.cantidad), cero);
     if (!suma.eq(cantidad)) throw sumaDistinta(art, suma, cantidad);
+    if (ls.some((l) => !l.codigo)) throw new BadRequestException(`Indique el lote de ${art.codigo}`);
     partes = ls.map((l) => ({ cantidad: new D(l.cantidad), lote: { codigo: l.codigo, vencimiento: l.vencimiento ?? null } }));
   }
   const total = base.importe ?? (base.costoUnitario ? cantidad.times(base.costoUnitario).toDecimalPlaces(2) : undefined);

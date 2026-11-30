@@ -105,20 +105,6 @@ describe('lotes y números de serie: salidas (E61)', () => {
     });
   });
 
-  describe('circuitos de la 61b', () => {
-    it('rechazan artículos con lote o serie (devolución al proveedor y casilla de compras)', async () => {
-      const x = await escenario();
-      // Devolución al proveedor y casilla Devuelve mercadería de compras
-      const d = await datosCompras(prisma, x.empresaId);
-      const dp = await x.http.post('/api/compras/devoluciones', { terceroId: d.proveedorId, puntoVentaId: x.puntoVenta.id, depositoId: x.deposito.id, fecha: '2026-11-05', renglones: [{ articuloId: x.a.id, cantidad: 1 }] });
-      expect([dp.status, dp.body.message]).toEqual([400, 'El artículo ART-1 controla lote o serie: la devolución al proveedor con lote llega en la entrega 61b']);
-      const ncc = await x.http.post('/api/compras/comprobantes', {
-        terceroId: d.proveedorId, tipo: 'NOTA_CREDITO', letra: 'A', puntoVenta: 9, numero: 1, fechaEmision: '2026-11-06', fechaContable: '2026-11-06', monedaCodigo: 'ARS', totalDeclarado: 121, aceptoDiferencias: true,
-        devuelveMercaderia: true, depositoId: x.deposito.id, renglones: [{ origen: 'DIRECTO', articuloId: x.a.id, descripcion: 'X', cantidad: 1, precioUnitario: 100, alicuotaIva: 21 }],
-      });
-      expect([ncc.status, ncc.body.message]).toEqual([400, 'El artículo ART-1 controla lote o serie: la nota de crédito con devolución de mercadería con lote llega en la entrega 61b']);
-    });
-  });
   describe('revisión E61', () => {
     it('la propuesta tiene en cuenta lo que tomaron los renglones anteriores del mismo documento', async () => {
       const x = await escenario();
