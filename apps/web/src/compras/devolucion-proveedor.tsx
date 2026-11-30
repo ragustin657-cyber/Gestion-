@@ -1,3 +1,4 @@
+import { BotonLotes, lotesParaApi, type LotesDeRenglon } from '../stock/lotes';
 import { Alert, Button, Group, Modal, NumberInput, Paper, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
@@ -102,7 +103,7 @@ export function DevolucionesProveedorPage() {
   );
 }
 
-interface RenglonAlta { articuloId: string | null; cantidad: string | number }
+interface RenglonAlta { articuloId: string | null; cantidad: string | number; lotesRenglon?: LotesDeRenglon }
 
 export function DevolucionProveedorPage() {
   const qc = useQueryClient();
@@ -122,7 +123,7 @@ export function DevolucionProveedorPage() {
   const validos = renglones.filter((r) => r.articuloId && Number(r.cantidad) > 0);
   const confirmar = async () => {
     const r = await op.ejecutar(() => api<{ id: string; numeroTexto: string; advertencias?: string[] }>('/compras/devoluciones', {
-      metodo: 'POST', body: { terceroId, puntoVentaId, depositoId, fecha, observaciones: observaciones || null, traslado: cuerpoTraslado(traslado), renglones: validos.map((x) => ({ articuloId: x.articuloId, cantidad: Number(x.cantidad) })) },
+      metodo: 'POST', body: { terceroId, puntoVentaId, depositoId, fecha, observaciones: observaciones || null, traslado: cuerpoTraslado(traslado), renglones: validos.map((x) => ({ articuloId: x.articuloId, cantidad: Number(x.cantidad), ...(x.lotesRenglon ? lotesParaApi(x.lotesRenglon, 'salida') : {}) })) },
     }), (x) => `Devolución al proveedor ${x.numeroTexto} registrada`);
     if (r) { setHecho(r); setRenglones([{ articuloId: null, cantidad: '' }]); setTraslado({}); invalidarDevoluciones(qc); }
   };
@@ -143,7 +144,13 @@ export function DevolucionProveedorPage() {
           {renglones.map((r, i) => (
             <Table.Tr key={i}>
               <Table.Td><Select aria-label={`Artículo ${i + 1}`} searchable data={opcionesArticulo} value={r.articuloId} onChange={(v) => setRenglones(renglones.map((x, j) => (j === i ? { ...x, articuloId: v } : x)))} /></Table.Td>
-              <Table.Td><NumberInput aria-label={`Cantidad ${i + 1}`} min={0} decimalSeparator="," value={r.cantidad} onChange={(v) => setRenglones(renglones.map((x, j) => (j === i ? { ...x, cantidad: v } : x)))} /></Table.Td>
+              <Table.Td>
+                <NumberInput aria-label={`Cantidad ${i + 1}`} min={0} decimalSeparator="," value={r.cantidad} onChange={(v) => setRenglones(renglones.map((x, j) => (j === i ? { ...x, cantidad: v } : x)))} />
+                {r.articuloId && (() => {
+                  const a = m.articulos.find((x) => x.id === r.articuloId);
+                  return <BotonLotes control={a?.controlLote} modo="salida" codigo={a?.codigo ?? ''} articuloId={r.articuloId} depositoId={depositoId} fecha={fecha} cantidad={Number(r.cantidad) || 0} valor={r.lotesRenglon ?? {}} onChange={(v) => setRenglones(renglones.map((x, j) => (j === i ? { ...x, lotesRenglon: v } : x)))} />;
+                })()}
+              </Table.Td>
               <Table.Td><Button size="compact-xs" variant="subtle" color="red" aria-label="Quitar renglón" onClick={() => setRenglones(renglones.filter((_, j) => j !== i))}><IconTrash size={14} /></Button></Table.Td>
             </Table.Tr>
           ))}

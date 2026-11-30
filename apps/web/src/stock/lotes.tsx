@@ -79,16 +79,19 @@ export function ModalLotesEntrada({ opened, control, codigo, cantidad, valor, on
 
 interface Propuesta { lotes: { loteId: string; codigo: string; vencimiento: string | null; cantidad: string }[]; faltante: string; disponibles: { loteId: string; codigo: string; vencimiento: string | null; cantidad: string; vencido: boolean }[] }
 
-export function ModalLotesSalida({ opened, control, articuloId, depositoId, fecha, codigo, cantidad, valor, onChange, onClose }: {
+/** `fuente`: E61b, en las devoluciones de venta, la ruta de lo devolvible del origen (en lugar de la propuesta FEFO). */
+export function ModalLotesSalida({ opened, control, articuloId, depositoId, fecha, codigo, cantidad, valor, onChange, onClose, fuente }: {
   opened: boolean; control: ControlLote; articuloId: string; depositoId: string | null; fecha: string; codigo: string; cantidad: number;
-  valor: LotesDeRenglon; onChange: (v: LotesDeRenglon) => void; onClose: () => void;
+  valor: LotesDeRenglon; onChange: (v: LotesDeRenglon) => void; onClose: () => void; fuente?: string;
 }) {
   const [sacar, setSacar] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const q = useQuery({
-    queryKey: ['/stock/lotes/propuesta', articuloId, depositoId, cantidad, fecha],
-    queryFn: () => api<Propuesta>('/stock/lotes/propuesta', { query: { articuloId, depositoId, cantidad, fecha } }),
-    enabled: opened && !!depositoId && cantidad > 0,
+    queryKey: fuente ? [fuente] : ['/stock/lotes/propuesta', articuloId, depositoId, cantidad, fecha],
+    queryFn: async (): Promise<Propuesta> => fuente
+      ? { lotes: [], faltante: '0', disponibles: (await api<{ loteId: string; codigo: string; vencimiento: string | null; cantidad: string }[]>(fuente)).map((l) => ({ ...l, vencido: false })) }
+      : api<Propuesta>('/stock/lotes/propuesta', { query: { articuloId, depositoId, cantidad, fecha } }),
+    enabled: opened && (fuente ? true : !!depositoId && cantidad > 0),
   });
   useEffect(() => {
     if (!opened || !q.data) return;
@@ -109,9 +112,9 @@ export function ModalLotesSalida({ opened, control, articuloId, depositoId, fech
   return (
     <Modal opened={opened} onClose={onClose} title={control === 'SERIE' ? `Números de serie de ${codigo}` : `Lotes de ${codigo}`} size="lg">
       <Stack>
-        {!depositoId && <Alert color="yellow">Elija el depósito para ver los lotes.</Alert>}
+        {!depositoId && !fuente && <Alert color="yellow">Elija el depósito para ver los lotes.</Alert>}
         {error && <Alert color="red">{error}</Alert>}
-        {depositoId && !disponibles.length && !q.isLoading && <Text size="sm" c="dimmed">No hay lotes con stock en el depósito.</Text>}
+        {(depositoId || fuente) && !disponibles.length && !q.isLoading && <Text size="sm" c="dimmed">{fuente ? 'No queda nada para devolver con lote.' : 'No hay lotes con stock en el depósito.'}</Text>}
         {disponibles.length > 0 && (
           <Table withTableBorder>
             <Table.Thead><Table.Tr><Table.Th>{control === 'SERIE' ? 'Serie' : 'Lote'}</Table.Th><Table.Th>Vencimiento</Table.Th><Table.Th ta="right">Disponible</Table.Th><Table.Th w={130}>A sacar</Table.Th></Table.Tr></Table.Thead>
@@ -138,9 +141,78 @@ export function ModalLotesSalida({ opened, control, articuloId, depositoId, fech
   );
 }
 
+/** E61b: lotes contados en el inventario (existentes por id, nuevos por código) o series contadas. */
+export interface InventarioLotes { existentes?: Record<string, string>; nuevos?: { codigo: string; vencimiento: string; cantidad: string }[]; series?: string[] }
+
+export function cuerpoInventarioLotes(control: ControlLote, v: InventarioLotes) {
+  if (control === 'SERIE') return { cantidadContada: (v.series ?? []).length, series: v.series ?? [] };
+  const existentes = Object.entries(v.existentes ?? {}).map(([loteId, c]) => ({ loteId, cantidadContada: Number(c) || 0 }));
+  const nuevos = (v.nuevos ?? []).filter((n) => n.codigo.trim() && Number(n.cantidad) > 0).map((n) => ({ codigo: n.codigo.trim(), vencimiento: n.vencimiento || null, cantidadContada: Number(n.cantidad) }));
+  const lotes = [...existentes, ...nuevos];
+  return { cantidadContada: lotes.reduce((s, l) => s + l.cantidadContada, 0), lotes };
+}
+
+/** E61b: ventana del inventario por lote: los lotes con saldo en el depósito (contado) y los lotes nuevos. */
+export function ModalInventarioLotes({ opened, control, articuloId, depositoId, codigo, valor, onChange, onClose }: {
+  opened: boolean; control: ControlLote; articuloId: string; depositoId: string | null; codigo: string; valor: InventarioLotes; onChange: (v: InventarioLotes) => void; onClose: () => void;
+}) {
+  const q = useQuery({ queryKey: ['/stock/lotes', articuloId, depositoId, 'inventario'], queryFn: () => api<{ loteId: string; lote: string; vencimiento: string | null; cantidad: string }[]>('/stock/lotes', { query: { articuloId, depositoId } }), enabled: opened && !!depositoId });
+  const [v, setV] = useState<InventarioLotes>({});
+  const [seriesNuevas, setSeriesNuevas] = useState('');
+  useEffect(() => { if (opened) { setV(valor); setSeriesNuevas(''); } }, [opened]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lotes = q.data ?? [];
+  const aceptar = () => {
+    if (control === 'SERIE') onChange({ series: [...new Set([...(v.series ?? []), ...seriesDeTexto(seriesNuevas)])] });
+    else onChange({ existentes: Object.fromEntries(lotes.map((l) => [l.loteId, v.existentes?.[l.loteId] ?? ''])), nuevos: v.nuevos });
+    onClose();
+  };
+  return (
+    <Modal opened={opened} onClose={onClose} title={`Inventario por lote de ${codigo}`} size="lg">
+      <Stack>
+        {!depositoId && <Alert color="yellow">Elija el depósito.</Alert>}
+        <Table withTableBorder>
+          <Table.Thead><Table.Tr><Table.Th>{control === 'SERIE' ? 'Serie' : 'Lote'}</Table.Th><Table.Th>Vencimiento</Table.Th><Table.Th ta="right">Sistema</Table.Th><Table.Th w={130}>Contado</Table.Th></Table.Tr></Table.Thead>
+          <Table.Tbody>
+            {lotes.map((l) => (
+              <Table.Tr key={l.loteId}>
+                <Table.Td>{l.lote}</Table.Td>
+                <Table.Td>{l.vencimiento ? formatoFecha(l.vencimiento) : '—'}</Table.Td>
+                <Table.Td ta="right">{Number(l.cantidad).toLocaleString('es-AR')}</Table.Td>
+                <Table.Td>
+                  {control === 'SERIE'
+                    ? <Button size="compact-xs" variant={v.series?.includes(l.lote) ? 'filled' : 'light'} aria-label={`Contada ${l.lote}`} onClick={() => setV({ series: v.series?.includes(l.lote) ? v.series.filter((s) => s !== l.lote) : [...(v.series ?? []), l.lote] })}>{v.series?.includes(l.lote) ? 'Contada' : 'No está'}</Button>
+                    : <TextInput size="xs" aria-label={`Contado ${l.lote}`} inputMode="decimal" value={v.existentes?.[l.loteId] ?? ''} placeholder="0" onChange={(e) => setV({ ...v, existentes: { ...v.existentes, [l.loteId]: e.currentTarget.value.replace(',', '.') } })} />}
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+        {control === 'SERIE'
+          ? <Textarea label="Series nuevas" description="Una por línea" autosize minRows={2} value={seriesNuevas} onChange={(e) => setSeriesNuevas(e.currentTarget.value)} />
+          : (
+            <>
+              {(v.nuevos ?? []).map((n, i) => (
+                <Group key={i} align="flex-end">
+                  <TextInput label={`Lote nuevo ${i + 1}`} w={160} value={n.codigo} onChange={(e) => setV({ ...v, nuevos: v.nuevos!.map((x, j) => (j === i ? { ...x, codigo: e.currentTarget.value } : x)) })} />
+                  <TextInput label="Vencimiento" type="date" value={n.vencimiento} onChange={(e) => setV({ ...v, nuevos: v.nuevos!.map((x, j) => (j === i ? { ...x, vencimiento: e.currentTarget.value } : x)) })} />
+                  <TextInput label={`Contado del lote nuevo ${i + 1}`} w={140} inputMode="decimal" value={n.cantidad} onChange={(e) => setV({ ...v, nuevos: v.nuevos!.map((x, j) => (j === i ? { ...x, cantidad: e.currentTarget.value.replace(',', '.') } : x)) })} />
+                </Group>
+              ))}
+              <Button variant="subtle" size="xs" w="fit-content" leftSection={<IconPlus size={14} />} onClick={() => setV({ ...v, nuevos: [...(v.nuevos ?? []), { codigo: '', vencimiento: '', cantidad: '' }] })}>Agregar lote</Button>
+            </>
+          )}
+        <Text size="xs" c="dimmed">Los lotes que no se cuentan quedan en cero.</Text>
+        <Group justify="flex-end"><Button onClick={aceptar}>Aceptar</Button></Group>
+      </Stack>
+    </Modal>
+  );
+}
+
 /** Botón *Lotes* del renglón: abre el modal de entrada o de salida y muestra el resumen. */
-export function BotonLotes({ control, modo, codigo, articuloId, depositoId, fecha, cantidad, valor, onChange }: {
+export function BotonLotes({ control, modo, codigo, articuloId, depositoId, fecha, cantidad, valor, onChange, fuente }: {
   control: ControlLote | undefined; modo: 'entrada' | 'salida'; codigo: string; articuloId: string; depositoId?: string | null; fecha: string; cantidad: number; valor: LotesDeRenglon; onChange: (v: LotesDeRenglon) => void;
+  /** E61b: devoluciones de venta (lo devolvible del origen). */
+  fuente?: string;
 }) {
   const [abierto, setAbierto] = useState(false);
   if (!control || control === 'NINGUNO') return null;
@@ -153,7 +225,7 @@ export function BotonLotes({ control, modo, codigo, articuloId, depositoId, fech
       </Button>
       {modo === 'entrada'
         ? <ModalLotesEntrada opened={abierto} control={control} codigo={codigo} cantidad={cantidad} valor={valor} onChange={onChange} onClose={() => setAbierto(false)} />
-        : <ModalLotesSalida opened={abierto} control={control} articuloId={articuloId} depositoId={depositoId ?? null} fecha={fecha} codigo={codigo} cantidad={cantidad} valor={valor} onChange={onChange} onClose={() => setAbierto(false)} />}
+        : <ModalLotesSalida opened={abierto} control={control} articuloId={articuloId} depositoId={depositoId ?? null} fecha={fecha} codigo={codigo} cantidad={cantidad} valor={valor} onChange={onChange} onClose={() => setAbierto(false)} fuente={fuente} />}
     </>
   );
 }
