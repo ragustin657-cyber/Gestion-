@@ -280,7 +280,8 @@ export class RemitosService {
       // E61b: con lote o serie, solo lo que salió en el renglón de origen y no volvió, al costo de salida de cada lote
       verificarSeriesUnicas(d.renglones);
       const movs: Movimiento[] = [];
-      const tomados = new Map<string, Dec>();
+      // Revisión 61b: lo ya tomado se cuenta por renglón de origen (cada uno tiene su fondo)
+      const tomados = new Map<string, Map<string, Dec>>();
       for (const r of remito.renglones.filter((x) => x.articuloId && conStock.has(x.articuloId))) {
         const salida = salidas.find((m) => m.origenRenglonId === r.remitoRenglonOrigenId);
         const base: Movimiento = { fecha: d.fecha, articuloId: r.articuloId!, depositoId, cantidad: new D(r.cantidad), ...(salida ? { costoUnitario: new D(salida.costoUnitario) } : {}), tipo: 'DEVOLUCION_VENTA', origenTipo: ORIGEN_REMITO, origenId: remito.id, origenRenglonId: r.id };
@@ -288,7 +289,7 @@ export class RemitosService {
         if (!conControl(art)) { movs.push(base); continue; }
         const o = origenes.find((x) => x.id === r.remitoRenglonOrigenId)!;
         const fondo = await devolvibles(tx, { articuloId: art.id, remitoRenglonIds: [o.id] });
-        movs.push(...(await movimientosDevolucion(tx, art, base, d.renglones[r.orden], fondo, `el remito ${numeroRemito(o.remito.puntoVenta, o.remito.numero)}`, tomados)));
+        movs.push(...(await movimientosDevolucion(tx, art, base, d.renglones[r.orden], fondo, `el remito ${numeroRemito(o.remito.puntoVenta, o.remito.numero)}`, tomados.get(o.id) ?? tomados.set(o.id, new Map()).get(o.id)!)));
       }
       const res = await this.motor.moverVarios(tx, movs);
       let asientoId: string | null = null;

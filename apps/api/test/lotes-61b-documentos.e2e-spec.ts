@@ -82,4 +82,17 @@ describe('lotes 61b: transferencia e inventario', () => {
       expect(await x.saldos(x.deposito.id)).toEqual({ S1: '1', S3: '1', S9: '1' });
     });
   });
+  describe('revisión 61b', () => {
+    it('anular la transferencia de una serie funciona en los dos sentidos entre depósitos', async () => {
+      const x = await escenario('SERIE');
+      const t1 = await x.documento({ tipo: 'TRANSFERENCIA', depositoDestinoId: x.deposito2.id, renglones: [{ articuloId: x.a.id, cantidad: 1, series: ['S2'] }] });
+      expect((await x.s.http.post(`/api/stock/documentos/${t1.body.id}/anular`, { motivo: 'X' })).status).toBe(201);
+      await x.documento({ tipo: 'TRANSFERENCIA', depositoDestinoId: x.deposito2.id, renglones: [{ articuloId: x.a.id, cantidad: 1, series: ['S3'] }] });
+      const t3 = await x.documento({ tipo: 'TRANSFERENCIA', depositoId: x.deposito2.id, depositoDestinoId: x.deposito.id, renglones: [{ articuloId: x.a.id, cantidad: 1, series: ['S3'] }] });
+      expect(t3.status).toBe(201);
+      expect((await x.s.http.post(`/api/stock/documentos/${t3.body.id}/anular`, { motivo: 'X' })).status).toBe(201);
+      expect(await x.saldos(x.deposito.id)).toEqual({ S1: '1', S2: '1' });
+      expect(await x.saldos(x.deposito2.id)).toEqual({ S3: '1' });
+    });
+  });
 });

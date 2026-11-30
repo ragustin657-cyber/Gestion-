@@ -111,4 +111,24 @@ describe('lotes 61b: devoluciones de venta', () => {
       expect([nc.status, nc.body.message]).toEqual([400, 'La salida de ART-1 es anterior al control de lote: regularice con un inventario']);
     });
   });
+  describe('revisión 61b', () => {
+    it('una devolución con renglones de dos remitos del mismo lote: cada renglón tiene su fondo', async () => {
+      const x = await escenario();
+      const mar = await x.lote('MAR');
+      const r1 = await x.remito([{ articuloId: x.a.id, descripcion: 'Producto', cantidad: 3, lotes: [{ loteId: mar.id, cantidad: 3 }] }]);
+      const r2 = await x.remito([{ articuloId: x.a.id, descripcion: 'Producto', cantidad: 3, lotes: [{ loteId: mar.id, cantidad: 3 }] }]);
+      const d = await x.devolver([{ remitoRenglonOrigenId: r1.body.renglones[0].id, cantidad: 3 }, { remitoRenglonOrigenId: r2.body.renglones[0].id, cantidad: 3 }]);
+      expect(d.status).toBe(201);
+      expect(await x.saldos()).toEqual({ ENE: '4', MAR: '6' });
+    });
+
+    it('series indicadas como lotes: la cantidad tiene que coincidir con el renglón', async () => {
+      const x = await escenario('SERIE');
+      const f = await x.http.post('/api/ventas/comprobantes', { ...x.datos({ renglones: [x.renglonFactura(2, { series: ['S1', 'S2'] })] }), emitir: true });
+      const s1 = await x.lote('S1');
+      const s2 = await x.lote('S2');
+      const nc = await x.http.post('/api/ventas/comprobantes', x.datos({ tipo: 'NOTA_CREDITO', comprobanteAsociadoId: f.body.id, devuelveMercaderia: true, renglones: [x.renglonFactura(1, { lotes: [{ loteId: s1.id, cantidad: 1 }, { loteId: s2.id, cantidad: 1 }] })] }));
+      expect([nc.status, nc.body.message]).toEqual([400, 'Los lotes de ART-1 suman 2 y el renglón 1']);
+    });
+  });
 });

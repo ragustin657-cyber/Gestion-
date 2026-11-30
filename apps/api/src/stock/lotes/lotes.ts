@@ -330,9 +330,20 @@ export async function movimientosDevolucion(tx: TxEmpresa, art: Articulo, base: 
   const disponible = (l: FondoLote) => l.cantidad.minus(tomados.get(l.loteId) ?? 0);
   let pedidos: { lote: FondoLote; cantidad: Dec }[];
   if (art.controlLote === 'SERIE') {
-    const codigos = r.series?.length ? seriesDe(art, r, cantidad)
-      : (r.lotes ?? []).length ? (r.lotes as LoteSalida[]).map((l) => fondo.lotes.find((x) => x.loteId === l.loteId)?.codigo ?? `#${l.loteId}`)
-        : seriesDe(art, r, cantidad);
+    let codigos: string[];
+    if (!r.series?.length && (r.lotes ?? []).length) {
+      // Revisión 61b: series indicadas como lotes de una unidad: una por unidad del renglón
+      const ls = r.lotes as LoteSalida[];
+      if (ls.some((l) => Number(l.cantidad) !== 1)) throw new BadRequestException('Cada número de serie es una unidad');
+      if (!cantidad.eq(ls.length)) throw sumaDistinta(art, new D(ls.length), cantidad);
+      const lotes = await tx.lote.findMany({ where: { id: { in: ls.map((l) => l.loteId) }, articuloId: art.id } });
+      codigos = ls.map((l) => {
+        const lote = lotes.find((x) => x.id === l.loteId);
+        if (!lote) throw new BadRequestException(`Lote inexistente para ${art.codigo}`);
+        return lote.codigo;
+      });
+      verificarSeriesUnicas([{ series: codigos }]);
+    } else codigos = seriesDe(art, r, cantidad);
     pedidos = codigos.map((s) => {
       const l = fondo.lotes.find((x) => x.codigo === s);
       if (!l) throw new BadRequestException(`El número de serie ${s} de ${art.codigo} no salió en ${origen}`);

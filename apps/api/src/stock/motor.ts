@@ -154,7 +154,8 @@ export class MotorStock {
     else throw new BadRequestException(art.controlLote === 'SERIE' ? `Indique los números de serie de ${art.codigo}` : `Indique el lote de ${art.codigo}`);
     if (art.controlLote === 'SERIE') {
       if (!cant.abs().eq(1)) throw new BadRequestException('Cada número de serie es una unidad');
-      if (cant.gt(0)) {
+      // Revisión 61b: la anulación de una transferencia puede reponer el origen antes de sacar del destino
+      if (cant.gt(0) && !m.anulaAId) {
         const enStock = await tx.saldoLote.findFirst({ where: { loteId: lote.id, cantidad: { gt: 0 } } });
         if (enStock) throw new BadRequestException(`El número de serie ${lote.codigo} de ${art.codigo} ya está en stock`);
       }
