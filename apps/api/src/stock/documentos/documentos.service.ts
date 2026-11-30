@@ -11,6 +11,8 @@ import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
 import { NumeracionService } from '../../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { Movimiento, MotorStock, Resultado } from '../motor';
+import { ConfigStockService } from '../config-stock.service';
+import { movimientosEntrada, movimientosSalida, rechazar61b } from '../lotes/lotes';
 import type { DatosDocumento } from './dto';
 
 export const ORIGEN_DOC = 'DOC_STOCK';
@@ -43,6 +45,7 @@ export class DocumentosStockService {
     private readonly numeracion: NumeracionService,
     private readonly auditoria: AuditoriaService,
     private readonly cls: ClsService,
+    private readonly config: ConfigStockService,
   ) {}
 
   async obtener(id: string, tx: TxEmpresa = this.tenant.db) {
@@ -73,25 +76,42 @@ export class DocumentosStockService {
       const conAsiento = d.tipo === 'SALIDA' || (d.tipo === 'INICIAL' && d.conAsiento) || d.tipo === 'INVENTARIO';
       const cuentaContableId = d.tipo === 'SALIDA' || (d.tipo === 'INICIAL' && d.conAsiento) ? await this.cuenta(tx, d.cuentaContableId) : null;
       const numero = await this.numeracion.siguiente(tx, 'DOC_STOCK', 0);
-      const doc = await tx.documentoStock.create({
+      const cab = await tx.documentoStock.create({
         data: {
           empresaId, numero, tipo: d.tipo, fecha: d.fecha, depositoId: d.depositoId, depositoDestinoId: d.tipo === 'TRANSFERENCIA' ? d.depositoDestinoId : null,
           cuentaContableId, conAsiento, observaciones: d.observaciones ?? null, creadoPor: this.cls.get<ContextoRequest>(CLAVE_CONTEXTO).usuarioId,
-          renglones: {
-            create: d.renglones.map((r) => ({
-              empresaId, articuloId: r.articuloId, cantidad: 'cantidad' in r ? r.cantidad : 0,
-              costoUnitario: 'costoUnitario' in r ? r.costoUnitario : null, cantidadContada: 'cantidadContada' in r ? r.cantidadContada : null,
-            })),
-          },
         },
-        include: { renglones: true },
       });
+      // Renglones en el orden de los datos (E61: cada uno con sus lotes)
+      const renglonesDoc = [];
+      for (const r of d.renglones)
+        renglonesDoc.push(await tx.documentoStockRenglon.create({
+          data: {
+            empresaId, documentoId: cab.id, articuloId: r.articuloId, cantidad: 'cantidad' in r ? r.cantidad : 0,
+            costoUnitario: 'costoUnitario' in r ? r.costoUnitario : null, cantidadContada: 'cantidadContada' in r ? r.cantidadContada : null,
+          },
+        }));
+      const doc = { ...cab, renglones: renglonesDoc };
       const base = { fecha: d.fecha, origenTipo: ORIGEN_DOC, origenId: doc.id };
       const movs: Movimiento[] = [];
+      // E61: lotes y series (los renglones del documento se crean en el mismo orden que los datos)
+      const arts = new Map((await tx.articulo.findMany({ where: { id: { in: doc.renglones.map((r) => r.articuloId) } } })).map((a) => [a.id, a]));
+      if (d.tipo === 'TRANSFERENCIA') rechazar61b([...arts.values()], 'la transferencia');
+      if (d.tipo === 'INVENTARIO') rechazar61b([...arts.values()], 'el inventario');
+      const vencidos = (await this.config.modoVencidos(tx)) === 'AVISAR';
+      const tomados = new Map<string, Dec>();
       if (d.tipo === 'INICIAL')
-        doc.renglones.forEach((r) => movs.push({ ...base, articuloId: r.articuloId, depositoId: d.depositoId, cantidad: new D(r.cantidad), costoUnitario: new D(r.costoUnitario!), tipo: 'INICIAL', origenRenglonId: r.id }));
+        for (const [i, r] of renglonesDoc.entries()) {
+          const art = arts.get(r.articuloId);
+          const m: Movimiento = { ...base, articuloId: r.articuloId, depositoId: d.depositoId, cantidad: new D(r.cantidad), costoUnitario: new D(r.costoUnitario!), tipo: 'INICIAL', origenRenglonId: r.id };
+          movs.push(...(art ? movimientosEntrada(art, m, d.renglones[i]) : [m]));
+        }
       else if (d.tipo === 'SALIDA')
-        doc.renglones.forEach((r) => movs.push({ ...base, articuloId: r.articuloId, depositoId: d.depositoId, cantidad: new D(r.cantidad).neg(), tipo: 'SALIDA_MANUAL', origenRenglonId: r.id }));
+        for (const [i, r] of renglonesDoc.entries()) {
+          const art = arts.get(r.articuloId);
+          const m: Movimiento = { ...base, articuloId: r.articuloId, depositoId: d.depositoId, cantidad: new D(r.cantidad).neg(), tipo: 'SALIDA_MANUAL', origenRenglonId: r.id };
+          movs.push(...(art ? await movimientosSalida(tx, empresaId, art, m, d.renglones[i], vencidos, tomados) : [m]));
+        }
       const p = new Partida();
       const merc = await this.conceptos.cuenta(tx, 'MERCADERIAS');
       let res: Resultado[];
@@ -199,6 +219,6 @@ export async function revertirOrigen(tx: TxEmpresa, motor: MotorStock, origenTip
   const movs = await tx.movimientoStock.findMany({ where: { origenTipo, origenId, anulaAId: null }, orderBy: { creadoEn: 'asc' } });
   return motor.moverVarios(tx, movs.map((m) => ({
     fecha, articuloId: m.articuloId, depositoId: m.depositoId, cantidad: new D(m.cantidad).neg(), costoUnitario: new D(m.costoUnitario),
-    importe: new D(m.importe).neg(), tipo: m.tipo, origenTipo, origenId, origenRenglonId: m.origenRenglonId, anulaAId: m.id, regularizar: m.tipo !== 'TRANSFERENCIA',
+    importe: new D(m.importe).neg(), tipo: m.tipo, origenTipo, origenId, origenRenglonId: m.origenRenglonId, anulaAId: m.id, regularizar: m.tipo !== 'TRANSFERENCIA', loteId: m.loteId,
   })));
 }

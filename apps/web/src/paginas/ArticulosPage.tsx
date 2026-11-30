@@ -27,6 +27,9 @@ export function ArticulosPage() {
     { nombre: 'cuentaVentaId', etiqueta: 'Cuenta contable de venta', tipo: 'select' as const, opciones: cuentas },
     { nombre: 'esServicio', etiqueta: 'Es un servicio', tipo: 'booleano' as const },
     { nombre: 'controlaStock', etiqueta: 'Controla stock', tipo: 'booleano' as const, ayuda: 'Las compras van a Mercaderías y las ventas descuentan stock y registran su costo' },
+    // E61: lotes y números de serie
+    { nombre: 'controlLote', etiqueta: 'Control de lote', tipo: 'select' as const, opciones: [{ value: 'NINGUNO', label: 'Sin control' }, { value: 'LOTE', label: 'Lote' }, { value: 'SERIE', label: 'Número de serie' }], ayuda: 'Requiere controlar stock; solo se cambia sin existencias' },
+    { nombre: 'exigeVencimiento', etiqueta: 'Exige vencimiento', tipo: 'booleano' as const, ayuda: 'Cada lote nuevo pide su fecha de vencimiento' },
     // E57: COT de ARBA
     { nombre: 'codigoNomencladorArba', etiqueta: 'Código del nomenclador (COT de ARBA)', tipo: 'texto' as const, ayuda: '6 dígitos' },
     { nombre: 'unidadMedidaArba', etiqueta: 'Unidad de medida (COT de ARBA)', tipo: 'select' as const, opciones: Object.entries(UNIDADES_ARBA).map(([value, label]) => ({ value, label: `${value} - ${label}` })) },

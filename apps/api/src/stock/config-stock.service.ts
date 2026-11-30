@@ -15,16 +15,22 @@ export class ConfigStockService {
     return (await tx.configStock.findFirst())?.stockNegativo ?? 'BLOQUEAR';
   }
 
-  async obtener() {
-    return { stockNegativo: await this.modo(this.tenant.db) };
+  /** E61: salida de lotes vencidos (sin configuración: AVISAR). */
+  async modoVencidos(tx: TxEmpresa): Promise<ModoStockNegativo> {
+    return (await tx.configStock.findFirst())?.lotesVencidos ?? 'AVISAR';
   }
 
-  guardar(stockNegativo: ModoStockNegativo) {
+  async obtener() {
+    return { stockNegativo: await this.modo(this.tenant.db), lotesVencidos: await this.modoVencidos(this.tenant.db) };
+  }
+
+  guardar(d: { stockNegativo?: ModoStockNegativo; lotesVencidos?: ModoStockNegativo }) {
     return this.tenant.transaccion(async (tx) => {
       const empresaId = this.tenant.empresaId;
-      await tx.configStock.upsert({ where: { empresaId }, create: { empresaId, stockNegativo }, update: { stockNegativo } });
-      await this.auditoria.registrar(tx, { entidad: 'ConfigStock', entidadId: empresaId, accion: 'MODIFICAR', datos: { stockNegativo } });
-      return { stockNegativo };
+      const datos = { ...(d.stockNegativo ? { stockNegativo: d.stockNegativo } : {}), ...(d.lotesVencidos ? { lotesVencidos: d.lotesVencidos } : {}) };
+      const c = await tx.configStock.upsert({ where: { empresaId }, create: { empresaId, ...datos }, update: datos });
+      await this.auditoria.registrar(tx, { entidad: 'ConfigStock', entidadId: empresaId, accion: 'MODIFICAR', datos });
+      return { stockNegativo: c.stockNegativo, lotesVencidos: c.lotesVencidos };
     });
   }
 }

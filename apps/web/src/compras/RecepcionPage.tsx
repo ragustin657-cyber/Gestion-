@@ -1,4 +1,5 @@
-import { Alert, Button, Group, Paper, Select, SimpleGrid, Stack, Textarea, TextInput, Title } from '@mantine/core';
+import { BotonLotes, lotesParaApi, type LotesDeRenglon } from '../stock/lotes';
+import { Alert, Button, Group, Paper, Select, SimpleGrid, Stack, Text, Textarea, TextInput, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -7,7 +8,7 @@ import { useMaestrosCompras } from './datos';
 import { formatoFecha, hoy, numeroInterno } from './formato';
 import { Seleccion, SelectorPendientes } from './SelectorPendientes';
 
-interface PendienteRecibir { ordenCompraRenglonId: string; ocNumero: number; fechaEntrega: string | null; descripcion: string; cantidad: string; recibido: string; pendiente: string }
+interface PendienteRecibir { ordenCompraRenglonId: string; ocNumero: number; fechaEntrega: string | null; articuloId: string | null; descripcion: string; cantidad: string; recibido: string; pendiente: string }
 
 export function RecepcionPage() {
   const qc = useQueryClient();
@@ -15,6 +16,8 @@ export function RecepcionPage() {
   const [terceroId, setTerceroId] = useState<string | null>(null);
   const [cab, setCab] = useState({ fecha: hoy(), depositoId: '', remitoNumero: '', observaciones: '' });
   const [seleccion, setSeleccion] = useState<Seleccion>({});
+  // E61: lotes o series de cada renglón recibido
+  const [lotes, setLotes] = useState<Record<string, LotesDeRenglon>>({});
   const [error, setError] = useState<ErrorApi | null>(null);
   const [enviando, setEnviando] = useState(false);
   const pendientes = useQuery({
@@ -31,11 +34,12 @@ export function RecepcionPage() {
         metodo: 'POST',
         body: {
           terceroId, fecha: cab.fecha, depositoId: cab.depositoId || null, remitoNumero: cab.remitoNumero, observaciones: cab.observaciones || null,
-          renglones: Object.entries(seleccion).map(([ordenCompraRenglonId, cantidad]) => ({ ordenCompraRenglonId, cantidad: Number(cantidad) })),
+          renglones: Object.entries(seleccion).map(([ordenCompraRenglonId, cantidad]) => ({ ordenCompraRenglonId, cantidad: Number(cantidad), ...(lotes[ordenCompraRenglonId] ? lotesParaApi(lotes[ordenCompraRenglonId], 'entrada') : {}) })),
         },
       });
       notifications.show({ color: 'green', message: `Recepción ${numeroInterno(r.numero)} registrada` });
       setSeleccion({});
+      setLotes({});
       setCab({ ...cab, remitoNumero: '', observaciones: '' });
       void qc.invalidateQueries({ queryKey: ['/compras/ordenes/pendientes-recibir'] });
       void qc.invalidateQueries({ queryKey: ['/compras/ordenes'] });
@@ -69,6 +73,17 @@ export function RecepcionPage() {
             }))}
           />
         )}
+        {Object.entries(seleccion).map(([clave, cantidad]) => {
+          const p = (pendientes.data ?? []).find((x) => x.ordenCompraRenglonId === clave);
+          const a = p?.articuloId ? m.articulos.find((x) => x.id === p.articuloId) : undefined;
+          if (!p || !a?.controlLote || a.controlLote === 'NINGUNO') return null;
+          return (
+            <Group key={clave} gap="xs">
+              <Text size="sm">{`${a.codigo} ${p.descripcion}`}</Text>
+              <BotonLotes control={a.controlLote} modo="entrada" codigo={a.codigo} articuloId={a.id} fecha={cab.fecha} cantidad={Number(cantidad) || 0} valor={lotes[clave] ?? {}} onChange={(v) => setLotes({ ...lotes, [clave]: v })} />
+            </Group>
+          );
+        })}
         <Textarea label="Observaciones" value={cab.observaciones} onChange={(e) => setCab({ ...cab, observaciones: e.currentTarget.value })} />
         <Group justify="flex-end">
           <Button loading={enviando} disabled={!terceroId || !Object.keys(seleccion).length || !cab.remitoNumero} onClick={confirmar}>Confirmar recepción</Button>

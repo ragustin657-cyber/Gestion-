@@ -1,5 +1,5 @@
 import { esUuid } from '../../comun/esquemas';
-import { BadRequestException, Controller, Get, Query, Res, StreamableFile } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Param, ParseUUIDPipe, Query, Res, StreamableFile } from '@nestjs/common';
 import type { Response } from 'express';
 import { RequierePermiso } from '../../auth/requiere-permiso.decorator';
 import { ConsultasContablesService } from '../../contabilidad/consultas/consultas.service';
@@ -7,6 +7,12 @@ import { Columna, Fila, tablaPdf, tablaXlsx } from '../../contabilidad/consultas
 import { ConsultasStockService } from './consultas-stock.service';
 
 type Q = Record<string, string | undefined>;
+const COLUMNAS_LOTES: Columna[] = [
+  { titulo: 'Código', ancho: 80 }, { titulo: 'Artículo', ancho: 180 }, { titulo: 'Lote / serie', ancho: 100 }, { titulo: 'Vencimiento', ancho: 70 },
+  { titulo: 'Días', ancho: 50, importe: true }, { titulo: 'Depósito', ancho: 100 }, { titulo: 'Cantidad', ancho: 70, importe: true },
+];
+const filaLote = (f: { codigo: string; descripcion: string; lote: string; vencimiento: string | null; diasParaVencer: number | null; deposito: string; cantidad: string }): Fila =>
+  [f.codigo, f.descripcion, f.lote, f.vencimiento ? f.vencimiento.split('-').reverse().join('/') : '', f.diasParaVencer === null ? null : String(f.diasParaVencer), f.deposito, f.cantidad];
 const fAR = (s: string) => s.split('-').reverse().join('/');
 
 @Controller('stock')
@@ -48,6 +54,34 @@ export class ConsultasStockController {
     if (q.articuloId && !esUuid(q.articuloId)) throw new BadRequestException('Artículo inválido');
     if (q.depositoId && !esUuid(q.depositoId)) throw new BadRequestException('Depósito inválido');
     return this.consultas.reservas(q);
+  }
+
+  /** E61: existencias por lote o serie. */
+  @Get('lotes')
+  async lotes(@Query() q: Q, @Res({ passthrough: true }) res: Response) {
+    if (q.articuloId && !esUuid(q.articuloId)) throw new BadRequestException('Artículo inválido');
+    if (q.depositoId && !esUuid(q.depositoId)) throw new BadRequestException('Depósito inválido');
+    const r = await this.consultas.lotes(q);
+    if (!q.formato) return r;
+    return this.salida(q.formato, res, 'lotes', 'Lotes y números de serie', 'Existencias por lote', COLUMNAS_LOTES, r.map(filaLote));
+  }
+
+  @Get('vencimientos')
+  async vencimientos(@Query() q: Q, @Res({ passthrough: true }) res: Response) {
+    if (q.depositoId && !esUuid(q.depositoId)) throw new BadRequestException('Depósito inválido');
+    const r = await this.consultas.vencimientos(q);
+    if (!q.formato) return r;
+    return this.salida(q.formato, res, 'vencimientos', 'Vencimientos', `Lotes que vencen en los próximos ${q.dias ?? 30} días o vencidos`, COLUMNAS_LOTES, r.map(filaLote));
+  }
+
+  @Get('lotes/:id/trazabilidad')
+  trazabilidad(@Param('id', ParseUUIDPipe) id: string) {
+    return this.consultas.trazabilidad(id);
+  }
+
+  @Get('series')
+  series(@Query('numero') numero?: string) {
+    return this.consultas.series(numero);
   }
 
   @Get('kardex')

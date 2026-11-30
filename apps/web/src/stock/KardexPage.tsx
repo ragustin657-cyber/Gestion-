@@ -8,7 +8,7 @@ import { errorConsulta } from '../tesoreria/comun';
 import { cantidadTexto, useDepositos, useExistencias } from './comun';
 
 export interface MovimientoKardex {
-  id: string; fecha: string; tipo: string; documento: string; anulacion: boolean; entrada: string | null; salida: string | null;
+  id: string; fecha: string; tipo: string; documento: string; anulacion: boolean; lote?: string | null; entrada: string | null; salida: string | null;
   saldoCantidad: string; costoUnitario: string; importe: string; saldoValor: string | null;
 }
 export interface Kardex { articulo: { id: string; codigo: string; descripcion: string; unidad: string }; saldoInicial: { cantidad: string; valor: string | null }; movimientos: MovimientoKardex[] }
@@ -16,13 +16,13 @@ export interface Kardex { articulo: { id: string; codigo: string; descripcion: s
 export function TablaKardex({ kardex }: { kardex: Kardex }) {
   return (
     <Table withTableBorder striped>
-      <Table.Thead><Table.Tr><Table.Th>Fecha</Table.Th><Table.Th>Documento</Table.Th><Table.Th ta="right">Entrada</Table.Th><Table.Th ta="right">Salida</Table.Th><Table.Th ta="right">Saldo</Table.Th><Table.Th ta="right">Costo unitario</Table.Th><Table.Th ta="right">Importe</Table.Th><Table.Th ta="right">Saldo valor</Table.Th></Table.Tr></Table.Thead>
+      <Table.Thead><Table.Tr><Table.Th>Fecha</Table.Th><Table.Th>Documento</Table.Th><Table.Th>Lote/serie</Table.Th><Table.Th ta="right">Entrada</Table.Th><Table.Th ta="right">Salida</Table.Th><Table.Th ta="right">Saldo</Table.Th><Table.Th ta="right">Costo unitario</Table.Th><Table.Th ta="right">Importe</Table.Th><Table.Th ta="right">Saldo valor</Table.Th></Table.Tr></Table.Thead>
       <Table.Tbody>
         <Table.Tr><Table.Td /><Table.Td>Saldo inicial</Table.Td><Table.Td /><Table.Td /><Table.Td ta="right">{cantidadTexto(kardex.saldoInicial.cantidad)}</Table.Td><Table.Td /><Table.Td /><Table.Td ta="right">{kardex.saldoInicial.valor === null ? '' : formatoMoneda(kardex.saldoInicial.valor)}</Table.Td></Table.Tr>
         {kardex.movimientos.map((m) => (
           <Table.Tr key={m.id}>
             <Table.Td>{formatoFecha(m.fecha)}</Table.Td>
-            <Table.Td>{m.documento}{m.anulacion ? ' (anulación)' : ''}</Table.Td>
+            <Table.Td>{m.documento}{m.anulacion ? ' (anulación)' : ''}</Table.Td><Table.Td>{m.lote ?? ''}</Table.Td>
             <Table.Td ta="right">{cantidadTexto(m.entrada)}</Table.Td>
             <Table.Td ta="right">{cantidadTexto(m.salida)}</Table.Td>
             <Table.Td ta="right">{cantidadTexto(m.saldoCantidad)}</Table.Td>

@@ -29,3 +29,14 @@ describe('ventas completas: correcciones de la revisión (web)', () => {
     expect(aplicarPrecioSugerido([{ ...r[0], precioUnitario: '999' }], 0, 'a', '2500')[0].precioUnitario).toBe('999');
   });
 });
+
+describe('revisión E61: lotes del borrador y de los renglones de pedido', () => {
+  it('al editar, el renglón trae sus lotes guardados; los renglones de pedido también los mandan', async () => {
+    const { cuerpoRenglonVenta } = await import('./GrillaVenta');
+    const r = renglonDesdeComprobante({ articuloId: 'a', descripcion: 'X', cantidad: '2', precioUnitario: '10', alicuota: '21', lotes: [{ loteId: 'l1', codigo: 'MAR', cantidad: '2' }] } as never);
+    expect(r.lotesRenglon).toEqual({ lotes: [{ loteId: 'l1', codigo: 'MAR', cantidad: 2 }] });
+    expect(cuerpoRenglonVenta(r)).toMatchObject({ lotes: [{ loteId: 'l1', cantidad: 2 }] });
+    const p = renglonDesdeComprobante({ articuloId: 'a', descripcion: 'X', cantidad: '1', precioUnitario: '10', alicuota: '21', pedidoRenglonId: 'pr', lotes: [{ loteId: 's1', codigo: 'S1', cantidad: '1' }] } as never);
+    expect(cuerpoRenglonVenta(p)).toMatchObject({ origen: 'PEDIDO', lotes: [{ loteId: 's1', cantidad: 1 }] });
+  });
+});

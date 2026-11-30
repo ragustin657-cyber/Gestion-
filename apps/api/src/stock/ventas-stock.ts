@@ -1,3 +1,5 @@
+import { hoyEn, ZONA_ARGENTINA } from '@gestion/shared';
+import { asignarParaEmitir, conControl, movimientosSalida, propuesta, rechazar61b, verificarDisponibles, verificarSeriesUnicas, type RenglonConLotes } from './lotes/lotes';
 import { avisosDisponible } from './reservas';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { bloquear } from '../compras/comun';
@@ -9,7 +11,7 @@ import { TxEmpresa } from '../prisma/tenant-prisma.service';
 import { SIN_DEPOSITO } from './compras-stock';
 import { ConfigStockService } from './config-stock.service';
 import { Partida } from './documentos/documentos.service';
-import { MotorStock } from './motor';
+import { Movimiento, MotorStock } from './motor';
 
 export const ORIGEN_VENTA = 'VENTA';
 export const ORIGEN_COSTO_VENTA = 'COSTO_VENTA';
@@ -65,10 +67,13 @@ export class VentasStock {
     if (desdeRemitos.length) {
       const salidas = await tx.movimientoStock.findMany({ where: { origenTipo: 'REMITO', tipo: 'VENTA', anulaAId: null, origenRenglonId: { in: desdeRemitos.map((x) => x.remitoRenglonId!) } } });
       for (const ren of desdeRemitos) {
-        const m = salidas.find((x) => x.origenRenglonId === ren.remitoRenglonId);
-        if (!m) continue;
+        // E61: la salida del renglón puede ser varios movimientos (uno por lote): costo promedio de todos
+        const ms = salidas.filter((x) => x.origenRenglonId === ren.remitoRenglonId);
+        if (!ms.length) continue;
+        const qs = ms.reduce((t, x) => t.plus(new D(x.cantidad).neg()), cero);
+        const costo = qs.gt(0) ? ms.reduce((t, x) => t.plus(new D(x.importe).neg()), cero).div(qs) : new D(ms[0].costoUnitario);
         const x = r.get(ren.articuloId!) ?? { cantidad: cero, importe: cero };
-        r.set(ren.articuloId!, { cantidad: x.cantidad.plus(ren.cantidad), importe: x.importe.plus(new D(ren.cantidad).times(m.costoUnitario)) });
+        r.set(ren.articuloId!, { cantidad: x.cantidad.plus(ren.cantidad), importe: x.importe.plus(new D(ren.cantidad).times(costo)) });
       }
     }
     const devuelto = new Map<string, Dec>();
@@ -121,6 +126,7 @@ export class VentasStock {
     if (!c.depositoId) throw new BadRequestException(SIN_DEPOSITO);
     if (!(await tx.deposito.findUnique({ where: { id: c.depositoId } }))) throw new BadRequestException('Depósito inexistente');
     if (c.tipo === 'NOTA_CREDITO') {
+      rechazar61b([...arts.values()], 'la nota de crédito con devolución');
       await this.limiteDevolucion(tx, c, arts, cant);
       return [];
     }
@@ -162,6 +168,44 @@ export class VentasStock {
     if (c.depositoId && !(await tx.deposito.findUnique({ where: { id: c.depositoId } }))) throw new BadRequestException('Depósito inexistente');
     await Promise.all([this.conceptos.cuenta(tx, 'MERCADERIAS'), this.conceptos.cuenta(tx, 'COSTO_MERCADERIAS_VENDIDAS')]);
     await this.controlar(tx, c);
+    // E61: que haya lotes para todo lo que sale (los guardados, o los que se tomarán en su lugar al emitir)
+    if (c.tipo === 'FACTURA' && c.depositoId) {
+      const { arts } = await this.porArticulo(tx, c.renglones);
+      const vencidos = (await this.config.modoVencidos(tx)) === 'AVISAR';
+      const porArt = new Map<string, Dec>();
+      for (const r of c.renglones) if (r.articuloId && arts.get(r.articuloId) && conControl(arts.get(r.articuloId)!)) porArt.set(r.articuloId, (porArt.get(r.articuloId) ?? cero).plus(r.cantidad));
+      const fecha = new Date(`${hoyEn(ZONA_ARGENTINA)}T00:00:00Z`);
+      for (const [articuloId, q] of porArt) {
+        const p = await propuesta(tx, { articuloId, depositoId: c.depositoId, cantidad: q, fecha, incluirVencidos: vencidos });
+        if (new D(p.faltante).gt(0)) {
+          const dep = await tx.deposito.findUniqueOrThrow({ where: { id: c.depositoId } });
+          throw new BadRequestException(`No hay lotes suficientes de ${arts.get(articuloId)!.codigo} en ${dep.nombre}: hay ${p.hay.toString()}, se piden ${q.toString()}`);
+        }
+      }
+    }
+  }
+
+  /** E61: al guardar una factura que mueve stock, guarda los lotes o series de cada renglón (los indicados o la propuesta FEFO). */
+  async guardarLotes(tx: TxEmpresa, c: { id: string; tipo: string; depositoId: string | null; fecha: Date }, renglones: { id: string; articuloId: string | null; cantidad: Dec; remitoRenglonId: string | null; devolucionRenglonId: string | null; lotes?: RenglonConLotes['lotes']; series?: RenglonConLotes['series'] }[]) {
+    if (c.tipo !== 'FACTURA' || !c.depositoId) return;
+    const propios = renglones.filter((r) => r.articuloId && !r.remitoRenglonId && !r.devolucionRenglonId);
+    const { arts } = await this.porArticulo(tx, propios);
+    const conLote = propios.filter((r) => arts.get(r.articuloId!) && conControl(arts.get(r.articuloId!)!));
+    if (!conLote.length) return;
+    verificarSeriesUnicas(conLote);
+    const empresaId = this.tenant.empresaId;
+    const vencidos = (await this.config.modoVencidos(tx)) === 'AVISAR';
+    const pedidos = new Map<string, Dec>();
+    const tomados = new Map<string, Dec>();
+    for (const r of conLote) {
+      const art = arts.get(r.articuloId!)!;
+      const base: Movimiento = { fecha: c.fecha, articuloId: art.id, depositoId: c.depositoId, cantidad: new D(r.cantidad).neg(), tipo: 'VENTA', origenTipo: ORIGEN_VENTA, origenId: c.id, origenRenglonId: r.id };
+      for (const m of await movimientosSalida(tx, empresaId, art, base, r, vencidos, tomados)) {
+        await tx.comprobanteVentaRenglonLote.create({ data: { empresaId, renglonId: r.id, loteId: m.loteId!, cantidad: new D(m.cantidad).neg() } });
+        pedidos.set(m.loteId!, (pedidos.get(m.loteId!) ?? cero).plus(new D(m.cantidad).neg()));
+      }
+    }
+    await verificarDisponibles(tx, c.depositoId, c.fecha, pedidos, !vencidos);
   }
 
   /** Bloquea los artículos con stock del comprobante (antes de generar asientos: mismo orden que compras y documentos). */
@@ -179,8 +223,22 @@ export class VentasStock {
     const base = { fecha, origenTipo: ORIGEN_VENTA, origenId: c.id, forzar: true };
     const renglones = c.renglones.filter((r) => r.articuloId && cant.has(r.articuloId));
     let res;
+    let extras: string[] = [];
     if (c.tipo === 'FACTURA') {
-      res = await this.motor.moverVarios(tx, renglones.map((r) => ({ ...base, articuloId: r.articuloId!, depositoId: c.depositoId, cantidad: new D(r.cantidad).neg(), tipo: 'VENTA' as const, origenRenglonId: r.id })));
+      const movs: Movimiento[] = [];
+      const avisos: string[] = [];
+      const saldos = new Map<string, Map<string, Dec>>();
+      for (const r of renglones) {
+        const art = arts.get(r.articuloId!)!;
+        const m: Movimiento = { ...base, articuloId: r.articuloId!, depositoId: c.depositoId, cantidad: new D(r.cantidad).neg(), tipo: 'VENTA', origenRenglonId: r.id };
+        if (!conControl(art)) { movs.push(m); continue; }
+        // E61: los lotes guardados; si ya no alcanzan, otros con aviso (la factura ya está autorizada)
+        const r2 = await asignarParaEmitir(tx, art, c.depositoId, fecha, r.id!, new D(r.cantidad), saldos);
+        if (r2.aviso) avisos.push(r2.aviso);
+        movs.push(...r2.lotes.map((l) => ({ ...m, cantidad: l.cantidad.neg(), loteId: l.loteId })));
+      }
+      res = await this.motor.moverVarios(tx, movs);
+      extras = avisos;
     } else {
       void arts; // el límite de devolución se controló antes de pedir el CAE
       const { vendido } = c.comprobanteAsociadoId ? await this.vendido(tx, c.comprobanteAsociadoId, c.id) : { vendido: new Map() };
@@ -198,6 +256,6 @@ export class VentasStock {
     }
     const rs = p.renglones();
     if (rs.length) await this.asientos.generar(tx, { fecha, descripcion: `Costo de ventas - ${descripcion}`, origenTipo: ORIGEN_COSTO_VENTA, origenId: c.id, renglones: rs });
-    return res.map((r) => r.advertencia).filter((x): x is string => !!x);
+    return [...extras, ...res.map((r) => r.advertencia).filter((x): x is string => !!x)];
   }
 }

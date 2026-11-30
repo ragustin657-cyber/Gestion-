@@ -1,3 +1,4 @@
+import { conLotesGuardados, textoLotes } from '../../stock/lotes/lotes';
 import { FceRegistroService } from '../fce/registro.service';
 import { verificarDeEmpresa } from '../../comun/de-empresa';
 import { vendedorActivo } from '../comisiones/vendedor-activo';
@@ -81,11 +82,11 @@ export class ComprobantesVentaService {
     private readonly registroFce: FceRegistroService,
   ) {}
 
-  obtener(id: string, tx: TxEmpresa = this.tenant.db) {
-    return tx.comprobanteVenta.findUnique({ where: { id }, include: INCLUIR_VENTA }).then((c) => {
-      if (!c) throw new NotFoundException('Comprobante no encontrado');
-      return c;
-    });
+  async obtener(id: string, tx: TxEmpresa = this.tenant.db) {
+    const c = await tx.comprobanteVenta.findUnique({ where: { id }, include: INCLUIR_VENTA });
+    if (!c) throw new NotFoundException('Comprobante no encontrado');
+    // Revisión E61: los lotes o series guardados de cada renglón (para editar el borrador sin perderlos)
+    return { ...c, renglones: await conLotesGuardados(tx, c.renglones) };
   }
 
   /**
@@ -261,9 +262,16 @@ export class ComprobantesVentaService {
       const c = await tx.comprobanteVenta.create({
         data: { ...p.datos, numeroInterno, creadoPor: usuario, renglones: { create: p.renglones }, ivas: { create: p.ivas }, percepcionesDetalle: { create: p.percepciones }, permisos: { create: p.permisos } } as Prisma.ComprobanteVentaUncheckedCreateInput,
       });
+      await this.guardarLotes(tx, c.id, d);
       await this.auditoria.registrar(tx, { entidad: 'ComprobanteVenta', entidadId: c.id, accion: 'CREAR', datos: { numeroInterno, tipo: c.tipo, letra: c.letra, total: c.total } });
       return { ...(await this.obtener(c.id, tx)), advertencias: p.advertencias };
     }
+  }
+
+  /** E61: lotes o series de los renglones que salen del stock al emitir (factura sin remito). */
+  private async guardarLotes(tx: TxEmpresa, id: string, d: DatosComprobanteVenta) {
+    const c = await tx.comprobanteVenta.findUniqueOrThrow({ where: { id }, include: { renglones: { orderBy: { orden: 'asc' } } } });
+    await this.stock.guardarLotes(tx, { id, tipo: c.tipo, depositoId: c.depositoId, fecha: c.fecha }, c.renglones.map((r) => ({ ...r, lotes: d.renglones[r.orden]?.lotes, series: d.renglones[r.orden]?.series })));
   }
 
   /** Bloquea un comprobante que todavía se puede editar o eliminar. */
@@ -283,6 +291,8 @@ export class ComprobantesVentaService {
       if (await tx.liquidacionInteresesRenglon.findFirst({ where: { notaDebitoId: id } })) throw new BadRequestException('Las notas de débito de intereses no se modifican: elimínela y vuelva a liquidar');
       if (c.version !== version) throw new ConflictException(MODIFICADO);
       const p = await this.preparar(tx, d, id);
+      const previos = await tx.comprobanteVentaRenglon.findMany({ where: { comprobanteId: id }, select: { id: true } });
+      await tx.comprobanteVentaRenglonLote.deleteMany({ where: { renglonId: { in: previos.map((x) => x.id) } } });
       await tx.comprobanteVentaRenglon.deleteMany({ where: { comprobanteId: id } });
       await tx.comprobanteVentaIva.deleteMany({ where: { comprobanteId: id } });
       await tx.comprobanteVentaPercepcion.deleteMany({ where: { comprobanteId: id } });
@@ -291,6 +301,7 @@ export class ComprobantesVentaService {
         where: { id },
         data: { ...p.datos, version: { increment: 1 }, renglones: { create: p.renglones }, ivas: { create: p.ivas }, percepcionesDetalle: { create: p.percepciones }, permisos: { create: p.permisos } } as Prisma.ComprobanteVentaUncheckedUpdateInput,
       });
+      await this.guardarLotes(tx, id, d);
       await this.auditoria.registrar(tx, { entidad: 'ComprobanteVenta', entidadId: id, accion: 'MODIFICAR', datos: { total: p.datos.total } });
       return { ...(await this.obtener(id, tx)), advertencias: p.advertencias };
     });
@@ -348,6 +359,15 @@ export class ComprobantesVentaService {
       const alic = `${Number(p.alicuota).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} %`;
       totales.push([p.tipo === 'IVA' ? `Percepción IVA ${alic}` : `Percepción IIBB ${JURISDICCIONES_CM[p.jurisdiccion!] ?? p.jurisdiccion} ${alic}`, importeAR(p.importe.toString())]);
     }
+    // E61: lotes o series de cada renglón (los guardados; los facturados desde un remito, los de la salida del remito)
+    const [guardados, salidasRemito] = await Promise.all([
+      db.comprobanteVentaRenglonLote.findMany({ where: { renglonId: { in: c.renglones.map((r) => r.id) } } }),
+      db.movimientoStock.findMany({ where: { origenTipo: 'REMITO', anulaAId: null, loteId: { not: null }, origenRenglonId: { in: c.renglones.map((r) => r.remitoRenglonId).filter((x): x is string => !!x) } } }),
+    ]);
+    const lotesRenglon = await textoLotes(db, [
+      ...guardados.map((g) => ({ renglonId: g.renglonId, loteId: g.loteId, cantidad: g.cantidad })),
+      ...c.renglones.flatMap((r) => salidasRemito.filter((m) => r.remitoRenglonId && m.origenRenglonId === r.remitoRenglonId && new D(m.cantidad).lt(0)).map((m) => ({ renglonId: r.id, loteId: m.loteId!, cantidad: m.cantidad }))),
+    ]);
     const datos: DatosPdfVenta = {
       empresa: { razonSocial: empresa.razonSocial, cuit: formatearCuit(empresa.cuit), condicionIva: ETIQUETAS_CONDICION_IVA[empresa.condicionIva], domicilio: empresa.domicilio },
       cliente: { razonSocial: t.razonSocial, documento, condicionIva: ETIQUETAS_CONDICION_IVA[t.condicionIva], domicilio: t.domicilio },
@@ -361,7 +381,7 @@ export class ComprobantesVentaService {
         const conIva = !a && letra === 'B';
         const factor = conIva && r.alicuota !== 'NO_GRAVADO' && r.alicuota !== 'EXENTO' ? 1 + Number(r.alicuota) / 100 : 1;
         return {
-          descripcion: r.descripcion, cantidad: Number(r.cantidad).toLocaleString('es-AR', { maximumFractionDigits: 4 }),
+          descripcion: lotesRenglon.has(r.id) ? `${r.descripcion}\n${lotesRenglon.get(r.id)}` : r.descripcion, cantidad: Number(r.cantidad).toLocaleString('es-AR', { maximumFractionDigits: 4 }),
           precio: Number(r.precioUnitario.mul(factor).toDecimalPlaces(2)).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 4 }),
           alicuota: r.alicuota === 'NO_GRAVADO' ? 'No grav.' : r.alicuota === 'EXENTO' ? 'Exento' : `${Number(r.alicuota).toLocaleString('es-AR')}%`,
           importe: importeAR(conIva ? importesB[i] : hayDescuento ? sinDesc.renglones[i].importe : a ? r.neto.toString() : r.neto.plus(r.iva).toString()),

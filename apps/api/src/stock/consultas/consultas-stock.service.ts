@@ -1,5 +1,6 @@
 import { reservado, totalReservado } from '../reservas';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { hoyEn, ZONA_ARGENTINA } from '@gestion/shared';
 import type { MovimientoStock } from '@prisma/client';
 import { fechaQuery } from '../../compras/consultas/consultas.service';
 import { ConfigComprasService } from '../../compras/config/config-compras.service';
@@ -10,6 +11,8 @@ const cero = new D(0);
 const ETIQUETA_VENTA: Record<string, string> = { FACTURA: 'Factura', NOTA_CREDITO: 'Nota de crédito', NOTA_DEBITO: 'Nota de débito' };
 const ETIQUETA_COMPRA: Record<string, string> = { FACTURA: 'Factura de compra', NOTA_CREDITO: 'NC de compra', NOTA_DEBITO: 'ND de compra', TICKET: 'Ticket de compra' };
 const ETIQUETA_DOC: Record<string, string> = { TRANSFERENCIA: 'Transferencia', INVENTARIO: 'Inventario físico', INICIAL: 'Inventario inicial', SALIDA: 'Salida manual' };
+const ETIQUETA_REMITO: Record<string, string> = { ENTREGA: 'Remito', DEVOLUCION: 'Remito de devolución', DEVOLUCION_PROVEEDOR: 'Devolución al proveedor' };
+const numeroRemito = (pv: number, n: number) => `R ${String(pv).padStart(4, '0')}-${String(n).padStart(8, '0')}`;
 const nro = (pv: number, n: number | null) => `${String(pv).padStart(5, '0')}-${String(n ?? 0).padStart(8, '0')}`;
 
 @Injectable()
@@ -36,7 +39,7 @@ export class ConsultasStockService {
       const stock = q.depositoId ? new D(saldos.find((s) => s.articuloId === a.id && s.depositoId === q.depositoId)?.cantidad ?? 0) : new D(a.stockCantidad);
       const res = reservas.filter((r) => r.articuloId === a.id).reduce((s, r) => s.plus(r.cantidad), new D(0));
       return {
-        articuloId: a.id, codigo: a.codigo, descripcion: a.descripcion, unidad: a.unidad, depositos: porDep,
+        articuloId: a.id, codigo: a.codigo, descripcion: a.descripcion, unidad: a.unidad, depositos: porDep, control: a.controlLote,
         // Revisión E53: con el filtro de depósito, la cantidad y el valor son de ese depósito (al costo promedio)
         cantidad: stock.toString(), costoPromedio: new D(a.costoPromedio).toString(), valor: (q.depositoId ? stock.times(a.costoPromedio) : new D(a.stockValor)).toFixed(2),
         reservado: res.toString(), disponible: stock.minus(res).toString(),
@@ -62,19 +65,89 @@ export class ConsultasStockService {
 
   /** Texto legible del documento que originó cada movimiento. */
   private async documentos(tx: TxEmpresa, movs: MovimientoStock[]) {
-    const ids = (tipo: string) => [...new Set(movs.filter((m) => m.origenTipo === tipo).map((m) => m.origenId))];
-    const [irs, compras, ventas, docs] = await Promise.all([
+    return new Map([...(await this.origenes(tx, movs))].map(([k, v]) => [k, v.documento]));
+  }
+
+  /** Documento y tercero (proveedor o cliente) del origen de cada movimiento. */
+  private async origenes(tx: TxEmpresa, movs: MovimientoStock[]) {
+    const ids = (...tipos: string[]) => [...new Set(movs.filter((m) => tipos.includes(m.origenTipo)).map((m) => m.origenId))];
+    const [irs, compras, ventas, docs, remitos] = await Promise.all([
       tx.informeRecepcion.findMany({ where: { id: { in: ids('RECEPCION') } } }),
       tx.comprobanteCompra.findMany({ where: { id: { in: ids('COMPRA') } } }),
       tx.comprobanteVenta.findMany({ where: { id: { in: ids('VENTA') } } }),
       tx.documentoStock.findMany({ where: { id: { in: ids('DOC_STOCK') } } }),
+      tx.remito.findMany({ where: { id: { in: ids('REMITO', 'DEVOLUCION_PROVEEDOR') } } }),
     ]);
-    const r = new Map<string, string>();
-    irs.forEach((x) => r.set(x.id, `Recepción N° ${x.numero}`));
-    compras.forEach((x) => r.set(x.id, `${ETIQUETA_COMPRA[x.tipo]} ${x.letra} ${nro(x.puntoVenta, x.numero)}`.replace(/\s+/g, ' ')));
-    ventas.forEach((x) => r.set(x.id, `${ETIQUETA_VENTA[x.tipo]} ${x.letra} ${nro(x.puntoVenta, x.numero)}`));
-    docs.forEach((x) => r.set(x.id, `${ETIQUETA_DOC[x.tipo]} N° ${x.numero}`));
+    const r = new Map<string, { documento: string; terceroId: string | null }>();
+    irs.forEach((x) => r.set(x.id, { documento: `Recepción N° ${x.numero}`, terceroId: x.terceroId }));
+    compras.forEach((x) => r.set(x.id, { documento: `${ETIQUETA_COMPRA[x.tipo]} ${x.letra} ${nro(x.puntoVenta, x.numero)}`.replace(/\s+/g, ' '), terceroId: x.terceroId }));
+    ventas.forEach((x) => r.set(x.id, { documento: `${ETIQUETA_VENTA[x.tipo]} ${x.letra} ${nro(x.puntoVenta, x.numero)}`, terceroId: x.terceroId }));
+    docs.forEach((x) => r.set(x.id, { documento: `${ETIQUETA_DOC[x.tipo]} N° ${x.numero}`, terceroId: null }));
+    // E61: remitos (entrega, devolución y devolución al proveedor)
+    remitos.forEach((x) => r.set(x.id, { documento: `${ETIQUETA_REMITO[x.tipo]} ${numeroRemito(x.puntoVenta, x.numero)}`, terceroId: x.terceroId }));
     return r;
+  }
+
+  /** E61: existencias por lote o serie (spec §7). */
+  async lotes(q: { articuloId?: string; depositoId?: string; conStock?: string }) {
+    const db = this.tenant.db;
+    const saldos = await db.saldoLote.findMany({ where: { articuloId: q.articuloId || undefined, depositoId: q.depositoId || undefined, ...(q.conStock === 'false' ? {} : { cantidad: { gt: 0 } }) } });
+    const [lotes, arts, deps] = await Promise.all([
+      db.lote.findMany({ where: { id: { in: [...new Set(saldos.map((s) => s.loteId))] } } }),
+      db.articulo.findMany({ where: { id: { in: [...new Set(saldos.map((s) => s.articuloId))] } } }),
+      db.deposito.findMany(),
+    ]);
+    const hoy = new Date(`${hoyEn(ZONA_ARGENTINA)}T00:00:00Z`).getTime();
+    return saldos.map((s) => {
+      const l = lotes.find((x) => x.id === s.loteId)!;
+      const a = arts.find((x) => x.id === s.articuloId)!;
+      return {
+        articuloId: a.id, codigo: a.codigo, descripcion: a.descripcion, control: a.controlLote, loteId: l.id, lote: l.codigo, vencimiento: l.vencimiento?.toISOString().slice(0, 10) ?? null,
+        depositoId: s.depositoId, deposito: deps.find((d) => d.id === s.depositoId)?.nombre ?? '', cantidad: new D(s.cantidad).toString(),
+        diasParaVencer: l.vencimiento ? Math.round((l.vencimiento.getTime() - hoy) / 86400000) : null,
+      };
+    }).sort((x, y) => x.codigo.localeCompare(y.codigo) || (x.vencimiento ?? '9999').localeCompare(y.vencimiento ?? '9999') || x.lote.localeCompare(y.lote) || x.deposito.localeCompare(y.deposito));
+  }
+
+  /** E61: lotes con saldo que vencen dentro de N días o ya vencidos. */
+  async vencimientos(q: { dias?: string; depositoId?: string }) {
+    const dias = Number(q.dias ?? 30);
+    if (!Number.isFinite(dias) || dias < 0) throw new BadRequestException('Indique los días');
+    return (await this.lotes({ depositoId: q.depositoId })).filter((f) => f.diasParaVencer !== null && f.diasParaVencer <= dias)
+      .sort((x, y) => x.vencimiento!.localeCompare(y.vencimiento!) || x.codigo.localeCompare(y.codigo));
+  }
+
+  /** E61: movimientos de un lote o serie con su documento y tercero. */
+  async trazabilidad(loteId: string) {
+    const db = this.tenant.db;
+    const l = await db.lote.findUnique({ where: { id: loteId } });
+    if (!l) throw new NotFoundException('Lote no encontrado');
+    const a = await db.articulo.findUniqueOrThrow({ where: { id: l.articuloId } });
+    const movs = await db.movimientoStock.findMany({ where: { loteId }, orderBy: [{ fecha: 'asc' }, { creadoEn: 'asc' }, { id: 'asc' }] });
+    const org = await this.origenes(db, movs);
+    const [terceros, deps] = await Promise.all([
+      db.tercero.findMany({ where: { id: { in: [...new Set([...org.values()].map((o) => o.terceroId).filter((x): x is string => !!x))] } } }),
+      db.deposito.findMany(),
+    ]);
+    return {
+      lote: { id: l.id, codigo: l.codigo, vencimiento: l.vencimiento?.toISOString().slice(0, 10) ?? null, articuloId: a.id, articulo: a.codigo, descripcion: a.descripcion, control: a.controlLote },
+      movimientos: movs.map((m) => {
+        const o = org.get(m.origenId);
+        return {
+          id: m.id, fecha: m.fecha.toISOString().slice(0, 10), tipo: m.tipo, documento: o?.documento ?? m.origenTipo, anulacion: !!m.anulaAId,
+          tercero: terceros.find((t) => t.id === o?.terceroId)?.razonSocial ?? '', deposito: deps.find((d) => d.id === m.depositoId)?.nombre ?? '', cantidad: new D(m.cantidad).toString(),
+        };
+      }),
+    };
+  }
+
+  /** E61: busca un número de serie en todos los artículos. */
+  async series(numero?: string) {
+    const n = (numero ?? '').trim();
+    if (!n) throw new BadRequestException('Indique el número de serie');
+    const lotes = await this.tenant.db.lote.findMany({ where: { codigo: n } });
+    const arts = new Map((await this.tenant.db.articulo.findMany({ where: { id: { in: lotes.map((l) => l.articuloId) }, controlLote: 'SERIE' } })).map((a) => [a.id, a]));
+    return Promise.all(lotes.filter((l) => arts.has(l.articuloId)).map((l) => this.trazabilidad(l.id)));
   }
 
   async kardex(q: { articuloId?: string; depositoId?: string; desde?: string; hasta?: string }) {
@@ -90,6 +163,7 @@ export class ConsultasStockService {
     const previo = desde ? await db.movimientoStock.aggregate({ where: { ...where, fecha: { lt: desde } }, _sum: { cantidad: true, importe: true } }) : null;
     const movs = await db.movimientoStock.findMany({ where: { ...where, fecha: { gte: desde, lte: hasta } }, orderBy: [{ fecha: 'asc' }, { creadoEn: 'asc' }, { id: 'asc' }] });
     const docs = await this.documentos(db, movs);
+    const codigosLote = new Map((await db.lote.findMany({ where: { id: { in: movs.map((m) => m.loteId).filter((x): x is string => !!x) } } })).map((l) => [l.id, l.codigo]));
     let cantidad: Dec = new D(previo?._sum.cantidad ?? 0);
     let valor: Dec = new D(previo?._sum.importe ?? 0);
     const saldoInicial = { cantidad: cantidad.toString(), valor: valor.toFixed(2) };
@@ -101,7 +175,7 @@ export class ConsultasStockService {
         cantidad = cantidad.plus(q0);
         valor = valor.plus(m.importe);
         return {
-          id: m.id, fecha: m.fecha.toISOString().slice(0, 10), tipo: m.tipo, documento: docs.get(m.origenId) ?? m.origenTipo, anulacion: !!m.anulaAId,
+          id: m.id, fecha: m.fecha.toISOString().slice(0, 10), tipo: m.tipo, documento: docs.get(m.origenId) ?? m.origenTipo, anulacion: !!m.anulaAId, lote: m.loteId ? (codigosLote.get(m.loteId) ?? null) : null,
           entrada: q0.gt(0) ? q0.toString() : null, salida: q0.lt(0) ? q0.neg().toString() : null, saldoCantidad: cantidad.toString(),
           costoUnitario: new D(m.costoUnitario).toString(), importe: new D(m.importe).toFixed(2), saldoValor: depositoId ? null : valor.toFixed(2),
         };

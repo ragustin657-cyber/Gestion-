@@ -1,3 +1,4 @@
+import type { ControlLote } from '../stock/lotes';
 import { camposExportacion, exentoParaExportacion, exportacionDeAsociado, exportacionVacia, restaurarAlicuotas, SeccionExportacion, type DatosExportacion } from './exportacion';
 import { SelectorVendedor, useVendedores } from './ComisionesPages';
 import { Button, Checkbox, Group, Modal, Paper, Select, Stack, Text, TextInput, Title, Alert } from '@mantine/core';
@@ -37,13 +38,15 @@ export function renglonDeRemito(rem: { remitoRenglonId: string; numero: string; 
   };
 }
 
-export function renglonDesdeComprobante(r: { articuloId: string | null; descripcion: string; cantidad: string; precioUnitario: string; alicuota: string; remitoRenglonId?: string | null; pedidoRenglonId?: string | null; bienUsoId?: string | null; bonificacionPct?: string }): RenglonVentaEditable {
+export function renglonDesdeComprobante(r: { articuloId: string | null; descripcion: string; cantidad: string; precioUnitario: string; alicuota: string; remitoRenglonId?: string | null; pedidoRenglonId?: string | null; bienUsoId?: string | null; bonificacionPct?: string; lotes?: { loteId: string; codigo: string; cantidad: string }[] }): RenglonVentaEditable {
   const origen = r.remitoRenglonId ? 'REMITO' : r.pedidoRenglonId ? 'PEDIDO' : 'DIRECTO';
   return {
     articuloId: r.articuloId, descripcion: r.descripcion, cantidad: String(Number(r.cantidad)), precioUnitario: String(Number(r.precioUnitario)), alicuota: r.alicuota,
     // E56: la bonificación guardada se respeta (no la reemplaza la escala)
     ...(r.bonificacionPct && Number(r.bonificacionPct) ? { bonificacionPct: String(Number(r.bonificacionPct)), bonificacionManual: true } : {}),
     origen, remitoRenglonId: r.remitoRenglonId ?? null, pedidoRenglonId: r.pedidoRenglonId ?? null, bienUsoId: r.bienUsoId ?? null,
+    // Revisión E61: los lotes o series guardados del borrador
+    ...(r.lotes?.length ? { lotesRenglon: { lotes: r.lotes.map((l) => ({ loteId: l.loteId, codigo: l.codigo, cantidad: Number(l.cantidad) })) } } : {}),
     ...(r.bienUsoId ? { etiqueta: 'Bien de uso' } : {}),
     ...(origen === 'DIRECTO' ? {} : { etiqueta: origen === 'REMITO' ? 'Desde remito' : 'Desde pedido' }),
   };
@@ -91,8 +94,8 @@ export function ComprobanteVentaPage() {
   const empresa = useEmpresa();
   const clientes = useClientes();
   const puntos = usePuntosVenta().filter((p) => p.electronico);
-  const articulos: ArticuloVenta[] = (useQuery({ queryKey: ['/articulos', 'venta'], queryFn: () => api<{ items: { id: string; codigo: string; descripcion: string; alicuotaIva: string; activo: boolean }[] }>('/articulos', { query: { porPagina: 200 } }) }).data?.items ?? [])
-    .filter((a) => a.activo).map((a) => ({ value: a.id, label: `${a.codigo} ${a.descripcion}`, descripcion: a.descripcion, alicuotaIva: a.alicuotaIva }));
+  const articulos: ArticuloVenta[] = (useQuery({ queryKey: ['/articulos', 'venta'], queryFn: () => api<{ items: { id: string; codigo: string; descripcion: string; alicuotaIva: string; activo: boolean; controlLote?: ControlLote }[] }>('/articulos', { query: { porPagina: 200 } }) }).data?.items ?? [])
+    .filter((a) => a.activo).map((a) => ({ value: a.id, label: `${a.codigo} ${a.descripcion}`, descripcion: a.descripcion, alicuotaIva: a.alicuotaIva, controlLote: a.controlLote }));
   const op = useOperacionVentas();
 
   const [tipo, setTipo] = useState<TipoVenta>('FACTURA');
@@ -333,7 +336,7 @@ export function ComprobanteVentaPage() {
         </Group>}
         {cliente?.residenteExterior && tipo === 'FACTURA' && <Checkbox label="Exportación (factura E)" checked={exportacion} disabled={!editable} onChange={(e) => cambiarExportacion(e.currentTarget.checked, false)} />}
         {exportacion && <Paper withBorder p="sm"><SeccionExportacion valor={datosExpo} onChange={setDatosExpo} disabled={!editable || tipo !== 'FACTURA'} /></Paper>}
-        <GrillaVenta renglones={renglones} onChange={(r) => setRenglones(exportacion ? exentoParaExportacion(r) : r)} letra={letra} moneda={moneda} articulos={articulos} descuentoPct={descuentoPct} onDescuento={setDescuentoPct} disabled={!editable} percepciones={actual?.percepcionesDetalle} percepcionesDesactualizadas={!!actual && renglonesCambiaron(renglones, actual, descuentoPct)}
+        <GrillaVenta lotes={tipo === 'FACTURA' ? { fecha, depositoId: depositoId ?? puntos.find((x) => x.id === puntoVentaId)?.depositoId ?? null } : undefined} renglones={renglones} onChange={(r) => setRenglones(exportacion ? exentoParaExportacion(r) : r)} letra={letra} moneda={moneda} articulos={articulos} descuentoPct={descuentoPct} onDescuento={setDescuentoPct} disabled={!editable} percepciones={actual?.percepcionesDetalle} percepcionesDesactualizadas={!!actual && renglonesCambiaron(renglones, actual, descuentoPct)}
           sugerirPrecio={(articuloId) => precioSugerido({ terceroId, articuloId, monedaCodigo: moneda, cotizacion: cotizacion ? String(numero(cotizacion)) : '' })}
           sugerirBonificacion={tipo === 'FACTURA' ? bonificacionSugerida : undefined} />
         <Modal opened={selectorDevoluciones} onClose={() => setSelectorDevoluciones(false)} title="Devoluciones pendientes de acreditar" size="xl">

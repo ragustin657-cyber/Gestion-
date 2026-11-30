@@ -1,3 +1,4 @@
+import { zLotesSalida, zSeries } from '../../stock/documentos/dto';
 import { z } from 'zod';
 import { esAlicuotaIva } from '@gestion/shared';
 import { zFecha } from '../../compras/comun';
@@ -43,6 +44,9 @@ export const esquemaComprobanteVenta = z
         precioUnitario: z.number().gt(0, 'Debe ser mayor a cero'),
         alicuota: zAlicuota,
         bonificacionPct: zBonificacion,
+        // E61: lotes o números de serie (sin lotes: la propuesta FEFO al guardar)
+        lotes: zLotesSalida,
+        series: zSeries,
       }))
       .min(1, 'El comprobante debe tener al menos un renglón'),
     emitir: z.boolean().default(false),

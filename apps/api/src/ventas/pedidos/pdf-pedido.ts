@@ -67,9 +67,12 @@ export function pdfDocumento(d: DatosPdfPedido): Promise<Buffer> {
       for (const r of d.renglones) {
         y += 16;
         if (y > LIMITE) { doc.addPage(); encabezado(copia); y = 141; }
-        doc.text(r.descripcion, 40, y, { width: conBonif ? 235 : 285 }).text(r.cantidad, 330, y, { width: 60, align: 'right' });
+        const ancho = conBonif ? 235 : 285;
+        doc.text(r.descripcion, 40, y, { width: ancho }).text(r.cantidad, 330, y, { width: 60, align: 'right' });
         if (conBonif && r.bonificacion) doc.text(r.bonificacion.replace('.', ','), 280, y, { width: 45, align: 'right' });
         if (conPrecios) doc.text(importeAR(r.precioUnitario ?? 0), 395, y, { width: 75, align: 'right' }).text(importeAR(r.importe ?? 0), 475, y, { width: 80, align: 'right' });
+        // E61: una descripción de varias líneas (lotes o series) empuja el renglón siguiente
+        y += Math.max(0, doc.heightOfString(r.descripcion, { width: ancho }) - 16);
       }
       if (y > LIMITE - 40) { doc.addPage(); encabezado(copia); y = 141; }
       if (d.totales) {

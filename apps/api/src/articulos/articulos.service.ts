@@ -19,12 +19,16 @@ export interface DatosArticulo {
   esServicio?: boolean;
   activo?: boolean;
   controlaStock?: boolean;
+  controlLote?: 'NINGUNO' | 'LOTE' | 'SERIE';
+  exigeVencimiento?: boolean;
   rubroId?: string | null;
   codigoNomencladorArba?: string | null;
   unidadMedidaArba?: string | null;
 }
 
 const DUPLICADO = 'Ya existe un artículo con ese código';
+
+const CONTROL_SIN_STOCK = 'El control de lote o serie requiere que el artículo controle stock';
 
 @Injectable()
 export class ArticulosService {
@@ -66,6 +70,7 @@ export class ArticulosService {
         await this.verificarCuentas(tx, d);
         await verificarRubro(tx, d.rubroId);
         if (d.esServicio && d.controlaStock) throw new BadRequestException('Un servicio no controla stock');
+        if (d.controlLote && d.controlLote !== 'NINGUNO' && !d.controlaStock) throw new BadRequestException(CONTROL_SIN_STOCK);
         const a = await tx.articulo.create({ data: { ...d, empresaId: this.tenant.empresaId } });
         await this.auditoria.registrar(tx, { entidad: 'Articulo', entidadId: a.id, accion: 'CREAR', datos: d });
         return a;
@@ -84,6 +89,11 @@ export class ArticulosService {
         if ((d.esServicio ?? actual.esServicio) && controla) throw new BadRequestException('Un servicio no controla stock');
         if (actual.controlaStock && !controla && (await tx.movimientoStock.count({ where: { articuloId: id } })))
           throw new BadRequestException('El artículo tiene movimientos de stock');
+        // E61: el control de lote o serie requiere stock y solo cambia sin existencias
+        const control = d.controlLote ?? actual.controlLote;
+        if (control !== 'NINGUNO' && !controla) throw new BadRequestException(CONTROL_SIN_STOCK);
+        if (control !== actual.controlLote && (await tx.saldoStock.count({ where: { articuloId: id, cantidad: { not: 0 } } })))
+          throw new BadRequestException('No se puede cambiar el control de lote o serie con stock');
         const a = await tx.articulo.update({ where: { id }, data: d });
         await this.auditoria.registrar(tx, { entidad: 'Articulo', entidadId: id, accion: 'MODIFICAR', datos: d });
         return a;

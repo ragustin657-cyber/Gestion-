@@ -1,3 +1,4 @@
+import { zLotesSalida, zSeries } from '../../stock/documentos/dto';
 import { z } from 'zod';
 import { zFecha } from '../../compras/comun';
 import { esquemaTraslado } from './cot/traslado';
@@ -14,6 +15,9 @@ export const esquemaRemito = z.object({
     articuloId: z.string().uuid().nullish(),
     descripcion: z.string().trim().min(1).nullish(),
     cantidad: z.number().gt(0, 'Debe ser mayor a cero'),
+    // E61: lotes o números de serie (sin lotes: la propuesta FEFO)
+    lotes: zLotesSalida,
+    series: zSeries,
   })).min(1, 'El remito debe tener al menos un renglón'),
 }).superRefine((d, ctx) => d.renglones.forEach((r, i) => {
   if (!r.pedidoRenglonId && !r.descripcion) ctx.addIssue({ code: 'custom', path: ['renglones', i, 'descripcion'], message: 'Campo obligatorio' });

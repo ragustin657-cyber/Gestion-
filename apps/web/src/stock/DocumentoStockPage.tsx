@@ -1,3 +1,4 @@
+import { BotonLotes, lotesParaApi, type ControlLote, type LotesDeRenglon } from './lotes';
 import { ActionIcon, Alert, Button, Group, NumberInput, Paper, Select, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -9,8 +10,8 @@ import { useOperacion } from '../tesoreria/comun';
 import { cantidadTexto, NOMBRE_DOCUMENTO, useDepositos, useExistencias } from './comun';
 
 type TipoDoc = 'TRANSFERENCIA' | 'INVENTARIO' | 'INICIAL' | 'SALIDA';
-export interface RenglonDoc { articuloId: string; cantidad: string; costoUnitario?: string }
-interface ArticuloStock { id: string; codigo: string; descripcion: string }
+export interface RenglonDoc { articuloId: string; cantidad: string; costoUnitario?: string; lotesRenglon?: LotesDeRenglon }
+interface ArticuloStock { id: string; codigo: string; descripcion: string; control?: ControlLote }
 
 /** Un renglón sin cantidad (o sin costo en el inventario inicial) no se envía como cero: hay que completarlo. */
 export function renglonesIncompletos(tipo: TipoDoc, renglones: RenglonDoc[]): boolean {
@@ -58,7 +59,8 @@ export function DocumentoStockPage({ tipo }: { tipo: TipoDoc }) {
   const [agregar, setAgregar] = useState<string | null>(null);
   const [resultado, setResultado] = useState<{ numero: number; advertencias: string[] } | null>(null);
   const existencias = useExistencias().data?.filas ?? [];
-  const articulos = existencias.map((f) => ({ id: f.articuloId, codigo: f.codigo, descripcion: f.descripcion }));
+  const articulos: ArticuloStock[] = existencias.map((f) => ({ id: f.articuloId, codigo: f.codigo, descripcion: f.descripcion, control: (f as { control?: ControlLote }).control }));
+  const modoLotes = tipo === 'INICIAL' ? 'entrada' : 'salida';
   const saldos = Object.fromEntries(existencias.map((f) => [f.articuloId, f.depositos.find((d) => d.depositoId === depositoId)?.cantidad ?? '0']));
   const pideCuenta = tipo === 'SALIDA' || (tipo === 'INICIAL' && conAsiento);
 
@@ -70,7 +72,7 @@ export function DocumentoStockPage({ tipo }: { tipo: TipoDoc }) {
         conAsiento: tipo === 'INICIAL' ? conAsiento : undefined, cuentaContableId: pideCuenta ? cuentaId : undefined,
         renglones: renglones.map((x) => tipo === 'INVENTARIO'
           ? { articuloId: x.articuloId, cantidadContada: Number(x.cantidad) }
-          : { articuloId: x.articuloId, cantidad: Number(x.cantidad), ...(tipo === 'INICIAL' ? { costoUnitario: Number(x.costoUnitario ?? 0) } : {}) }),
+          : { articuloId: x.articuloId, cantidad: Number(x.cantidad), ...(tipo === 'INICIAL' ? { costoUnitario: Number(x.costoUnitario ?? 0) } : {}), ...(x.lotesRenglon ? lotesParaApi(x.lotesRenglon, modoLotes) : {}) }),
       },
     }), (x) => `${NOMBRE_DOCUMENTO[tipo]} N° ${x.numero} registrado`);
     if (r) {
@@ -108,7 +110,12 @@ export function DocumentoStockPage({ tipo }: { tipo: TipoDoc }) {
                   <Table.Tr key={r.articuloId}>
                     <Table.Td>{a ? `${a.codigo} ${a.descripcion}` : ''}</Table.Td>
                     {tipo !== 'INICIAL' && <Table.Td ta="right">{cantidadTexto(saldos[r.articuloId])}</Table.Td>}
-                    <Table.Td><NumberInput size="xs" min={0} decimalSeparator="," aria-label={`Cantidad ${a?.codigo ?? ''}`} value={r.cantidad} onChange={(v) => set({ cantidad: String(v) })} /></Table.Td>
+                    <Table.Td>
+                      <NumberInput size="xs" min={0} decimalSeparator="," aria-label={`Cantidad ${a?.codigo ?? ''}`} value={r.cantidad} onChange={(v) => set({ cantidad: String(v) })} />
+                      {(tipo === 'INICIAL' || tipo === 'SALIDA') && a && (
+                        <BotonLotes control={a.control} modo={modoLotes} codigo={a.codigo} articuloId={a.id} depositoId={depositoId} fecha={fecha} cantidad={Number(r.cantidad) || 0} valor={r.lotesRenglon ?? {}} onChange={(v) => set({ lotesRenglon: v })} />
+                      )}
+                    </Table.Td>
                     {tipo === 'INICIAL' && <Table.Td><NumberInput size="xs" min={0} decimalScale={6} decimalSeparator="," aria-label={`Costo ${a?.codigo ?? ''}`} value={r.costoUnitario} onChange={(v) => set({ costoUnitario: String(v) })} /></Table.Td>}
                     <Table.Td><ActionIcon variant="subtle" color="red" aria-label="Quitar" onClick={() => setRenglones(renglones.filter((_, j) => j !== i))}><IconTrash size={14} /></ActionIcon></Table.Td>
                   </Table.Tr>

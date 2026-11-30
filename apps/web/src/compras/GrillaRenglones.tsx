@@ -1,3 +1,4 @@
+import { BotonLotes, type ControlLote, type LotesDeRenglon } from '../stock/lotes';
 import { ActionIcon, Button, Group, ScrollArea, Select, Stack, Table, Text, TextInput } from '@mantine/core';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { ALICUOTAS_IVA, calcularTotales, EntradaTotales, importeRenglon } from '@gestion/shared';
@@ -20,9 +21,11 @@ export interface RenglonEditable {
   etiqueta?: string;
   /** Datos del bien de uso cuando la cuenta es la de un rubro. */
   bien?: BienRenglon;
+  /** E61: lotes o números de serie de la compra directa. */
+  lotesRenglon?: LotesDeRenglon;
 }
 
-export interface ArticuloGrilla { id: string; codigo: string; descripcion: string; alicuotaIva: string | number }
+export interface ArticuloGrilla { id: string; codigo: string; descripcion: string; alicuotaIva: string | number; controlLote?: ControlLote }
 
 export const renglonVacio = (): RenglonEditable => ({ descripcion: '', cantidad: '1', precioUnitario: '0', bonificacionPct: '0', alicuotaIva: '21' });
 
@@ -59,10 +62,12 @@ export interface PropsGrilla {
   extrasTotales?: ExtrasTotales;
   /** Rubros de bienes de uso: un renglón a su cuenta pide los datos del bien. */
   rubros?: Rubro[];
+  /** E61: botón Lotes en los renglones directos de artículos con lote o serie. */
+  lotes?: { fecha: string };
 }
 
 export function GrillaRenglones({
-  renglones, onChange, discriminaIva, articulos, centrosCosto, cuentas = [], mostrarCuenta, moneda = 'ARS', permitirAgregar = true, extrasTotales, rubros = [],
+  renglones, onChange, discriminaIva, articulos, centrosCosto, cuentas = [], mostrarCuenta, moneda = 'ARS', permitirAgregar = true, extrasTotales, rubros = [], lotes,
 }: PropsGrilla) {
   const rubroDe = (r: RenglonEditable) => (mostrarCuenta && r.cuentaContableId ? rubros.find((x) => x.cuentaOrigenId === r.cuentaContableId) : undefined);
   const cambiar = (i: number, cambios: Partial<RenglonEditable>) => onChange(renglones.map((r, j) => (j === i ? { ...r, ...cambios } : r)));
@@ -107,7 +112,12 @@ export function GrillaRenglones({
                     />
                   </Table.Td>
                   <Table.Td><TextInput size="xs" aria-label="Descripción" value={r.descripcion} onChange={(e) => cambiar(i, { descripcion: e.currentTarget.value })} /></Table.Td>
-                  <Table.Td><TextInput size="xs" aria-label="Cantidad" inputMode="decimal" value={r.cantidad} disabled={bloqueado(r, 'cantidad')} onChange={(e) => cambiar(i, { cantidad: limpiar(e.currentTarget.value) })} /></Table.Td>
+                  <Table.Td>
+                    <TextInput size="xs" aria-label="Cantidad" inputMode="decimal" value={r.cantidad} disabled={bloqueado(r, 'cantidad')} onChange={(e) => cambiar(i, { cantidad: limpiar(e.currentTarget.value) })} />
+                    {lotes && r.articuloId && !r.origen && (
+                      <BotonLotes control={articulos.find((a) => a.id === r.articuloId)?.controlLote} modo="entrada" codigo={r.descripcion} articuloId={r.articuloId} fecha={lotes.fecha} cantidad={Number(r.cantidad) || 0} valor={r.lotesRenglon ?? {}} onChange={(v) => cambiar(i, { lotesRenglon: v })} />
+                    )}
+                  </Table.Td>
                   <Table.Td><TextInput size="xs" aria-label="Precio unitario" inputMode="decimal" value={r.precioUnitario} disabled={bloqueado(r, 'precioUnitario')} onChange={(e) => cambiar(i, { precioUnitario: limpiar(e.currentTarget.value) })} /></Table.Td>
                   <Table.Td><TextInput size="xs" aria-label="Bonificación" inputMode="decimal" value={r.bonificacionPct} onChange={(e) => cambiar(i, { bonificacionPct: limpiar(e.currentTarget.value) })} /></Table.Td>
                   <Table.Td><Select size="xs" aria-label="Alícuota IVA" data={ALICUOTAS} value={String(Number(r.alicuotaIva))} onChange={(v) => v && cambiar(i, { alicuotaIva: v })} allowDeselect={false} /></Table.Td>

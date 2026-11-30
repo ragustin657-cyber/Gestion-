@@ -7,11 +7,12 @@ import { useOperacion } from '../tesoreria/comun';
 export function ConfigStockPage() {
   const qc = useQueryClient();
   const op = useOperacion();
-  const q = useQuery({ queryKey: ['/stock/config'], queryFn: () => api<{ stockNegativo: string }>('/stock/config') });
+  const q = useQuery({ queryKey: ['/stock/config'], queryFn: () => api<{ stockNegativo: string; lotesVencidos?: string }>('/stock/config') });
   const [modo, setModo] = useState('BLOQUEAR');
-  useEffect(() => { if (q.data) setModo(q.data.stockNegativo); }, [q.data]);
+  const [vencidos, setVencidos] = useState('AVISAR');
+  useEffect(() => { if (q.data) { setModo(q.data.stockNegativo); setVencidos(q.data.lotesVencidos ?? 'AVISAR'); } }, [q.data]);
   const guardar = async () => {
-    if (await op.ejecutar(() => api('/stock/config', { metodo: 'PUT', body: { stockNegativo: modo } }), () => 'Configuración guardada')) void qc.invalidateQueries({ queryKey: ['/stock/config'] });
+    if (await op.ejecutar(() => api('/stock/config', { metodo: 'PUT', body: { stockNegativo: modo, lotesVencidos: vencidos } }), () => 'Configuración guardada')) void qc.invalidateQueries({ queryKey: ['/stock/config'] });
   };
   return (
     <Paper withBorder p="md" radius="md">
@@ -20,6 +21,12 @@ export function ConfigStockPage() {
         <Stack mt="xs">
           <Radio value="BLOQUEAR" label="Bloquear la operación" />
           <Radio value="AVISAR" label="Permitir con aviso (el stock queda negativo)" />
+        </Stack>
+      </Radio.Group>
+      <Radio.Group mt="md" label="Si se saca un lote vencido" value={vencidos} onChange={setVencidos}>
+        <Stack mt="xs">
+          <Radio value="AVISAR" label="Permitir con aviso" />
+          <Radio value="BLOQUEAR" label="Bloquear la operación" />
         </Stack>
       </Radio.Group>
       {op.alerta}
