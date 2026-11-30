@@ -271,7 +271,7 @@ export class ComprobantesVentaService {
   /** E61: lotes o series de los renglones que salen del stock al emitir (factura sin remito). */
   private async guardarLotes(tx: TxEmpresa, id: string, d: DatosComprobanteVenta) {
     const c = await tx.comprobanteVenta.findUniqueOrThrow({ where: { id }, include: { renglones: { orderBy: { orden: 'asc' } } } });
-    await this.stock.guardarLotes(tx, { id, tipo: c.tipo, depositoId: c.depositoId, fecha: c.fecha }, c.renglones.map((r) => ({ ...r, lotes: d.renglones[r.orden]?.lotes, series: d.renglones[r.orden]?.series })));
+    await this.stock.guardarLotes(tx, { id, tipo: c.tipo, depositoId: c.depositoId, fecha: c.fecha, devuelveMercaderia: c.devuelveMercaderia, comprobanteAsociadoId: c.comprobanteAsociadoId }, c.renglones.map((r) => ({ ...r, lotes: d.renglones[r.orden]?.lotes, series: d.renglones[r.orden]?.series })));
   }
 
   /** Bloquea un comprobante que todavía se puede editar o eliminar. */

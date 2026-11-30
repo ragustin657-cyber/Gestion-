@@ -29,6 +29,12 @@ export class RemitosController {
     return this.remitos.devolvibles(terceroId);
   }
 
+  /** E61b: lo devolvible por lote de un renglón de remito de entrega. */
+  @Get('devolvibles-lotes') @RequierePermiso('venta.ver')
+  devolviblesLotes(@Query('remitoRenglonId', ParseUUIDPipe) remitoRenglonId: string) {
+    return this.remitos.devolviblesLotes(remitoRenglonId);
+  }
+
   /** E54: devoluciones pendientes de acreditar (nota de crédito). */
   @Get('pendientes-acreditar') @RequierePermiso('venta.ver')
   pendientesAcreditar(@Query('terceroId', ParseUUIDPipe) terceroId: string) {

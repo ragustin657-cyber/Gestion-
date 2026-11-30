@@ -269,3 +269,110 @@ export async function conLotesGuardados<R extends { id: string }>(tx: TxEmpresa,
   const codigos = new Map((guardados.length ? await tx.lote.findMany({ where: { id: { in: guardados.map((g) => g.loteId) } } }) : []).map((l) => [l.id, l.codigo]));
   return renglones.map((r) => ({ ...r, lotes: guardados.filter((g) => g.renglonId === r.id).map((g) => ({ loteId: g.loteId, codigo: codigos.get(g.loteId) ?? '', cantidad: new D(g.cantidad).toString() })) }));
 }
+
+export interface FondoLote { loteId: string; codigo: string; vencimiento: Date | null; cantidad: Dec; costoUnitario: Dec }
+
+/**
+ * E61b: lo devolvible por lote de una venta (spec §3–§4). El fondo es lo que salió (remito o factura) menos lo que ya volvió
+ * por remitos de devolución y por notas de crédito con devolución (emitidas o con número reservado). `sinLote`: lo que salió sin lote.
+ */
+export async function devolvibles(tx: TxEmpresa, q: { articuloId: string; remitoRenglonIds?: string[]; facturaId?: string; excluirNc?: string }): Promise<{ lotes: FondoLote[]; sinLote: Dec }> {
+  const rrIds = q.remitoRenglonIds ?? [];
+  const facturaRenglonIds = q.facturaId ? (await tx.comprobanteVentaRenglon.findMany({ where: { comprobanteId: q.facturaId, remitoRenglonId: { not: null } }, select: { remitoRenglonId: true } })).map((x) => x.remitoRenglonId!) : [];
+  const remitoRs = [...new Set([...rrIds, ...facturaRenglonIds])];
+  const salidas = await tx.movimientoStock.findMany({
+    where: { articuloId: q.articuloId, tipo: 'VENTA', OR: [...(remitoRs.length ? [{ origenTipo: 'REMITO', origenRenglonId: { in: remitoRs } }] : []), ...(q.facturaId ? [{ origenTipo: 'VENTA', origenId: q.facturaId }] : [])] },
+    orderBy: [{ creadoEn: 'asc' }, { id: 'asc' }],
+  });
+  const fondo = new Map<string, { cantidad: Dec; importe: Dec }>();
+  let sinLote = cero;
+  for (const m of salidas) {
+    if (!m.loteId) { sinLote = sinLote.plus(new D(m.cantidad).neg()); continue; }
+    const f = fondo.get(m.loteId) ?? { cantidad: cero, importe: cero };
+    fondo.set(m.loteId, { cantidad: f.cantidad.plus(new D(m.cantidad).neg()), importe: f.importe.plus(new D(m.importe).neg()) });
+  }
+  const restar = (loteId: string | null, cantidad: Dec) => {
+    if (!loteId || !fondo.has(loteId)) return;
+    const f = fondo.get(loteId)!;
+    fondo.set(loteId, { ...f, cantidad: f.cantidad.minus(cantidad) });
+  };
+  const costos = new Map([...fondo].map(([id, f]) => [id, f.cantidad.gt(0) ? f.importe.div(f.cantidad).toDecimalPlaces(6) : cero]));
+  // Remitos de devolución de los renglones de origen
+  if (remitoRs.length) {
+    const devRs = await tx.remitoRenglon.findMany({ where: { remitoRenglonOrigenId: { in: remitoRs }, remito: { tipo: 'DEVOLUCION' } }, select: { id: true } });
+    const vueltas = devRs.length ? await tx.movimientoStock.findMany({ where: { articuloId: q.articuloId, tipo: 'DEVOLUCION_VENTA', origenTipo: 'REMITO', origenRenglonId: { in: devRs.map((x) => x.id) } } }) : [];
+    for (const m of vueltas) restar(m.loteId, new D(m.cantidad));
+  }
+  // Notas de crédito con devolución de las facturas involucradas
+  const facturas = [...new Set([...(q.facturaId ? [q.facturaId] : []), ...(remitoRs.length ? (await tx.comprobanteVentaRenglon.findMany({ where: { remitoRenglonId: { in: remitoRs }, comprobante: { tipo: 'FACTURA' } }, select: { comprobanteId: true } })).map((x) => x.comprobanteId) : [])])];
+  if (facturas.length) {
+    const ncs = await tx.comprobanteVenta.findMany({ where: { comprobanteAsociadoId: { in: facturas }, tipo: 'NOTA_CREDITO', devuelveMercaderia: true, id: q.excluirNc ? { not: q.excluirNc } : undefined, OR: [{ estado: 'AUTORIZADO' }, { numeroReservado: { not: null } }] }, include: { renglones: { select: { id: true } } } });
+    for (const nc of ncs) {
+      if (nc.estado === 'AUTORIZADO') {
+        const ms = await tx.movimientoStock.findMany({ where: { articuloId: q.articuloId, tipo: 'DEVOLUCION_VENTA', origenTipo: 'VENTA', origenId: nc.id } });
+        for (const m of ms) restar(m.loteId, new D(m.cantidad));
+      } else {
+        const gs = await tx.comprobanteVentaRenglonLote.findMany({ where: { renglonId: { in: nc.renglones.map((r) => r.id) } } });
+        for (const g of gs) restar(g.loteId, new D(g.cantidad));
+      }
+    }
+  }
+  const lotes = await tx.lote.findMany({ where: { id: { in: [...fondo.keys()] } } });
+  return {
+    lotes: [...fondo].map(([loteId, f]) => {
+      const l = lotes.find((x) => x.id === loteId)!;
+      return { loteId, codigo: l.codigo, vencimiento: l.vencimiento, cantidad: D.max(f.cantidad, cero), costoUnitario: costos.get(loteId)! };
+    }),
+    sinLote,
+  };
+}
+
+/** E61b: movimientos de entrada de una devolución de venta: los lotes indicados (validados contra lo devolvible) o lo que salió, en orden. */
+export async function movimientosDevolucion(tx: TxEmpresa, art: Articulo, base: Movimiento, r: RenglonConLotes, fondo: { lotes: FondoLote[]; sinLote: Dec }, origen: string, tomados: Map<string, Dec> = new Map()): Promise<Movimiento[]> {
+  if (!conControl(art)) return [base];
+  const cantidad = new D(base.cantidad);
+  if (!fondo.lotes.length && fondo.sinLote.gt(0)) throw new BadRequestException(`La salida de ${art.codigo} es anterior al control de lote: regularice con un inventario`);
+  const disponible = (l: FondoLote) => l.cantidad.minus(tomados.get(l.loteId) ?? 0);
+  let pedidos: { lote: FondoLote; cantidad: Dec }[];
+  if (art.controlLote === 'SERIE') {
+    const codigos = r.series?.length ? seriesDe(art, r, cantidad)
+      : (r.lotes ?? []).length ? (r.lotes as LoteSalida[]).map((l) => fondo.lotes.find((x) => x.loteId === l.loteId)?.codigo ?? `#${l.loteId}`)
+        : seriesDe(art, r, cantidad);
+    pedidos = codigos.map((s) => {
+      const l = fondo.lotes.find((x) => x.codigo === s);
+      if (!l) throw new BadRequestException(`El número de serie ${s} de ${art.codigo} no salió en ${origen}`);
+      return { lote: l, cantidad: new D(1) };
+    });
+  } else if (r.lotes?.length) {
+    const ls = r.lotes as LoteSalida[];
+    const suma = ls.reduce((s, l) => s.plus(l.cantidad), cero);
+    if (!suma.eq(cantidad)) throw sumaDistinta(art, suma, cantidad);
+    pedidos = [];
+    for (const x of ls) {
+      const l = fondo.lotes.find((f) => f.loteId === x.loteId);
+      if (!l) {
+        const lote = await tx.lote.findFirst({ where: { id: x.loteId, articuloId: art.id } });
+        if (!lote) throw new BadRequestException(`Lote inexistente para ${art.codigo}`);
+        throw new BadRequestException(`El lote ${lote.codigo} de ${art.codigo} no salió en ${origen}`);
+      }
+      pedidos.push({ lote: l, cantidad: new D(x.cantidad) });
+    }
+  } else {
+    pedidos = [];
+    let resta = cantidad;
+    for (const l of fondo.lotes) {
+      if (resta.lte(0)) break;
+      const t = D.min(D.max(disponible(l), cero), resta);
+      if (t.gt(0)) pedidos.push({ lote: l, cantidad: t });
+      resta = resta.minus(t);
+    }
+    if (resta.gt(0)) throw new BadRequestException(`No hay lotes suficientes de ${art.codigo} para devolver: se pueden devolver ${cantidad.minus(resta).toString()}`);
+  }
+  // Tope por lote (acumulado en el comprobante)
+  for (const p of pedidos) {
+    const disp = disponible(p.lote);
+    if (p.cantidad.gt(disp)) throw new BadRequestException(`Del lote ${p.lote.codigo} de ${art.codigo} se pueden devolver ${D.max(disp, cero).toString()}`);
+    tomados.set(p.lote.loteId, (tomados.get(p.lote.loteId) ?? cero).plus(p.cantidad));
+  }
+  return pedidos.map((p) => ({ ...base, cantidad: p.cantidad, costoUnitario: p.lote.costoUnitario, loteId: p.lote.loteId }));
+}

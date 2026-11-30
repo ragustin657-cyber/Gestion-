@@ -106,16 +106,8 @@ describe('lotes y números de serie: salidas (E61)', () => {
   });
 
   describe('circuitos de la 61b', () => {
-    it('rechazan artículos con lote o serie', async () => {
+    it('rechazan artículos con lote o serie (devolución al proveedor y casilla de compras)', async () => {
       const x = await escenario();
-      // Nota de crédito con devolución de mercadería
-      const f = await x.http.post('/api/ventas/comprobantes', { ...x.datos({ renglones: [x.renglonFactura(1)] }), emitir: true });
-      const nc = await x.http.post('/api/ventas/comprobantes', { ...x.datos({ tipo: 'NOTA_CREDITO', comprobanteAsociadoId: f.body.id, devuelveMercaderia: true, renglones: [x.renglonFactura(1)] }) });
-      expect([nc.status, nc.body.message]).toEqual([400, 'El artículo ART-1 controla lote o serie: la nota de crédito con devolución con lote llega en la entrega 61b']);
-      // Remito de devolución
-      const r = await x.remito([x.renglonRemito(1)]);
-      const dev = await x.http.post('/api/ventas/remitos/devoluciones', { terceroId: x.clienteRI.id, puntoVentaId: x.puntoVenta.id, fecha: '2026-11-04', renglones: [{ remitoRenglonOrigenId: r.body.renglones[0].id, cantidad: 1 }] });
-      expect([dev.status, dev.body.message]).toEqual([400, 'El artículo ART-1 controla lote o serie: el remito de devolución con lote llega en la entrega 61b']);
       // Devolución al proveedor y casilla Devuelve mercadería de compras
       const d = await datosCompras(prisma, x.empresaId);
       const dp = await x.http.post('/api/compras/devoluciones', { terceroId: d.proveedorId, puntoVentaId: x.puntoVenta.id, depositoId: x.deposito.id, fecha: '2026-11-05', renglones: [{ articuloId: x.a.id, cantidad: 1 }] });
