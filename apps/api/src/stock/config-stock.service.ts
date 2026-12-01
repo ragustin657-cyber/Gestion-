@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { ModoStockNegativo } from '@prisma/client';
 import { AuditoriaService } from '../auditoria/auditoria.service';
+import { bloquear } from '../compras/comun';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
 import { hoyEn, ZONA_ARGENTINA } from '@gestion/shared';
 import { ClsService } from 'nestjs-cls';
@@ -60,6 +61,10 @@ export class ConfigStockService {
     const empresaId = this.tenant.empresaId;
     const creadoPor = this.cls.get<ContextoRequest>(CLAVE_CONTEXTO)?.usuarioId ?? 'sistema';
     const fecha = new Date(`${hoyEn(ZONA_ARGENTINA)}T00:00:00Z`);
+    // Revisión E62: bloquea los artículos y sus saldos (mismo orden que el motor) antes de leerlos: no pierde movimientos en curso
+    const ids = [...new Set((await tx.saldoStock.findMany({ select: { articuloId: true } })).map((s) => s.articuloId))].sort();
+    await bloquear(tx, 'Articulo', empresaId, ids);
+    await bloquear(tx, 'SaldoStock', empresaId, (await tx.saldoStock.findMany({ where: { articuloId: { in: ids } }, select: { id: true } })).map((s) => s.id));
     const saldos = await tx.saldoStock.findMany({ orderBy: { id: 'asc' } });
     const articulos = new Map((await tx.articulo.findMany({ where: { id: { in: [...new Set(saldos.map((s) => s.articuloId))] } } })).map((a) => [a.id, a]));
     const porArticulo = new Map<string, typeof saldos>();

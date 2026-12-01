@@ -150,7 +150,8 @@ export class MotorStock {
     const qa = saldoDep ? saldoDep.s0 : q0;
     const qb = qa.plus(cant);
     const vb = (saldoDep ? saldoDep.v0 : v0).plus(importe);
-    const objetivo = m.regularizar === false || (porDep && cant.isZero()) ? null
+    // Revisión E62: un movimiento de solo importe que deja un depósito sin cantidad con valor también regulariza
+    const objetivo = m.regularizar === false ? null
       : cant.gt(0) && qa.lt(0) && qb.gte(0) ? r2(qb.times(costoUnitario))
       : qb.isZero() && !vb.isZero() ? cero // sin cantidad no queda valor: el resto va al costo de lo vendido
       : null;

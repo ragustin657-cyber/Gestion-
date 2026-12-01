@@ -178,4 +178,32 @@ describe('costo por depósito (E62)', () => {
       expect(ex.body.filas[0].depositos[0].valor).toBeNull();
     });
   });
+  describe('revisión E62', () => {
+    it('un ajuste que vuelve a un depósito sin stock va al costo de lo vendido (no queda valor sin cantidad)', async () => {
+      const x = await escenario();
+      await x.encender();
+      const prov = await prisma.tercero.create({ data: { empresaId: x.s.empresaId, codigo: 78, razonSocial: 'Proveedor Y', cuit: '30700123452', condicionIva: 'RESPONSABLE_INSCRIPTO', esProveedor: true, diasPago: 30 } });
+      const d = { proveedorId: prov.id, articuloId: x.a.id };
+      const oc = await ocAprobada(x.s.http, prisma, x.s.empresaId, d, 10, 10);
+      const ir = await x.s.http.post('/api/compras/recepciones', { terceroId: d.proveedorId, fecha: '2026-11-05', depositoId: x.deposito.id, remitoNumero: '0001-00008888', renglones: [{ ordenCompraRenglonId: oc.renglones[0].id, cantidad: 10 }] });
+      const f = await x.s.http.post('/api/compras/comprobantes', {
+        terceroId: d.proveedorId, tipo: 'FACTURA', letra: 'A', puntoVenta: 1, numero: 5555, fechaEmision: '2026-11-05', fechaContable: '2026-11-05', monedaCodigo: 'ARS',
+        totalDeclarado: 157.3, aceptoDiferencias: true, renglones: [{ origen: 'RECEPCION', informeRecepcionRenglonId: ir.body.renglones[0].id, descripcion: 'X', cantidad: 10, precioUnitario: 13, alicuotaIva: 21 }],
+      });
+      expect(f.status).toBe(201);
+      await x.salida(x.a.id, 10);
+      expect(await x.valores()).toEqual({ A: '0' });
+      await x.s.http.post(`/api/compras/comprobantes/${f.body.id}/anular`, { motivo: 'X' });
+      expect(await x.valores()).toEqual({ A: '0' });
+      expect(await x.estado(x.a.id)).toMatchObject({ cantidad: '0', valor: '0' });
+    });
+
+    it('encender con salidas simultáneas no descuadra la suma por depósito', async () => {
+      const x = await escenario();
+      await x.inicial(x.a.id, 50, 10);
+      await x.inicial(x.a.id, 50, 20, { depositoId: x.deposito2.id });
+      await Promise.all([x.encender(), ...Array.from({ length: 6 }, (_, i) => x.salida(x.a.id, 1, i % 2 ? { depositoId: x.deposito2.id } : {}))]);
+      await x.invariante();
+    });
+  });
 });
