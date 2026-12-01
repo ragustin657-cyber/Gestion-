@@ -1954,6 +1954,8 @@ model SaldoStock {
   articuloId String  @db.Uuid
   depositoId String  @db.Uuid
   cantidad   Decimal @default(0) @db.Decimal(18, 4)
+  /// E62: valor en el depósito (solo con el costo por depósito encendido)
+  valor      Decimal @default(0) @db.Decimal(18, 2)
 
   @@unique([empresaId, articuloId, depositoId])
 }
@@ -2022,6 +2024,8 @@ model ConfigStock {
   stockNegativo ModoStockNegativo @default(BLOQUEAR)
   /// E61: salida de un lote vencido
   lotesVencidos ModoStockNegativo @default(AVISAR)
+  /// E62: costo promedio propio de cada depósito
+  costoPorDeposito Boolean @default(false)
 }
 
 /// E61: control de lote del artículo

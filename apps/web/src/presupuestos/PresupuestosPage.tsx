@@ -1,3 +1,4 @@
+import { ejercicioPorDefecto } from '../contabilidad/comun';
 import { Alert, Badge, Button, FileButton, Group, Modal, NumberInput, Paper, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconDownload, IconUpload } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -70,7 +71,7 @@ export function PresupuestosPage() {
   const [ejercicioId, setEjercicioId] = useState<string | null>(null);
   const [nuevo, setNuevo] = useState<{ nombre: string; copiarDeId: string | null } | null>(null);
   const op = useOperacion();
-  useEffect(() => { if (!ejercicioId && ejercicios.data?.length) setEjercicioId((ejercicios.data.find((e) => e.estado === 'ABIERTO') ?? ejercicios.data[0]).id); }, [ejercicios.data, ejercicioId]);
+  useEffect(() => { if (!ejercicioId && ejercicios.data?.length) setEjercicioId(ejercicioPorDefecto(ejercicios.data)!.id); }, [ejercicios.data, ejercicioId]);
   const lista = useQuery({ queryKey: ['/presupuestos', ejercicioId], queryFn: () => api<PresupuestoLista[]>('/presupuestos', { query: { ejercicioId: ejercicioId! } }), enabled: !!ejercicioId });
   const refrescar = () => void qc.invalidateQueries({ predicate: (x) => String(x.queryKey[0]).startsWith('/presupuestos') });
   const crear = async () => {

@@ -6,6 +6,7 @@ import { fechaQuery } from '../../compras/consultas/consultas.service';
 import { ConfigComprasService } from '../../compras/config/config-compras.service';
 import { D, Dec, ejercicioDe, saldosPorCuenta } from '../../contabilidad/consultas/saldos';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
+import { ConfigStockService } from '../config-stock.service';
 
 const cero = new D(0);
 const ETIQUETA_VENTA: Record<string, string> = { FACTURA: 'Factura', NOTA_CREDITO: 'Nota de crédito', NOTA_DEBITO: 'Nota de débito' };
@@ -20,6 +21,7 @@ export class ConsultasStockService {
   constructor(
     private readonly tenant: TenantPrisma,
     private readonly conceptos: ConfigComprasService,
+    private readonly config: ConfigStockService,
   ) {}
 
   async existencias(q: { depositoId?: string; articuloId?: string; soloConStock?: string }) {
@@ -29,19 +31,35 @@ export class ConsultasStockService {
     const depositos = new Map((await db.deposito.findMany()).map((d) => [d.id, d]));
     // E53: reservado por los pedidos pendientes y disponible (con el filtro de depósito, solo ese depósito)
     const reservas = await reservado(db, { articuloIds: articulos.map((a) => a.id), depositoId: q.depositoId || undefined });
+    // E62: con el costo por depósito, valor y costo de cada depósito
+    const costoDep = await this.config.porDeposito(db);
+    const deDep = (s: { cantidad: unknown; valor: unknown } | undefined, a: { costoPromedio: unknown }) => ({
+      valor: new D((s?.valor as string) ?? 0), costo: s && new D(s.cantidad as string).gt(0) ? new D(s.valor as string).div(s.cantidad as string).toDecimalPlaces(6) : new D(a.costoPromedio as string),
+    });
     const filas = articulos.map((a) => {
       const deps = new Set([...saldos.filter((s) => s.articuloId === a.id && !new D(s.cantidad).isZero()).map((s) => s.depositoId), ...reservas.filter((r) => r.articuloId === a.id).map((r) => r.depositoId)]);
       const porDep = [...deps].map((depositoId) => {
-        const cantidad = new D(saldos.find((s) => s.articuloId === a.id && s.depositoId === depositoId)?.cantidad ?? 0);
+        const s = saldos.find((x) => x.articuloId === a.id && x.depositoId === depositoId);
+        const cantidad = new D(s?.cantidad ?? 0);
         const res = totalReservado(reservas, a.id, depositoId);
-        return { depositoId, nombre: depositos.get(depositoId)?.nombre ?? '', cantidad: cantidad.toString(), reservado: res.toString(), disponible: cantidad.minus(res).toString() };
+        const dep = costoDep ? deDep(s, a) : null;
+        return {
+          depositoId, nombre: depositos.get(depositoId)?.nombre ?? '', cantidad: cantidad.toString(), reservado: res.toString(), disponible: cantidad.minus(res).toString(),
+          valor: dep ? dep.valor.toFixed(2) : null, costoPromedio: dep ? dep.costo.toString() : null,
+        };
       }).sort((x, y) => x.nombre.localeCompare(y.nombre));
       const stock = q.depositoId ? new D(saldos.find((s) => s.articuloId === a.id && s.depositoId === q.depositoId)?.cantidad ?? 0) : new D(a.stockCantidad);
       const res = reservas.filter((r) => r.articuloId === a.id).reduce((s, r) => s.plus(r.cantidad), new D(0));
       return {
         articuloId: a.id, codigo: a.codigo, descripcion: a.descripcion, unidad: a.unidad, depositos: porDep, control: a.controlLote,
         // Revisión E53: con el filtro de depósito, la cantidad y el valor son de ese depósito (al costo promedio)
-        cantidad: stock.toString(), costoPromedio: new D(a.costoPromedio).toString(), valor: (q.depositoId ? stock.times(a.costoPromedio) : new D(a.stockValor)).toFixed(2),
+        ...(() => {
+          if (q.depositoId && costoDep) {
+            const d = deDep(saldos.find((s) => s.articuloId === a.id && s.depositoId === q.depositoId), a);
+            return { cantidad: stock.toString(), costoPromedio: d.costo.toString(), valor: d.valor.toFixed(2) };
+          }
+          return { cantidad: stock.toString(), costoPromedio: new D(a.costoPromedio).toString(), valor: (q.depositoId ? stock.times(a.costoPromedio) : new D(a.stockValor)).toFixed(2) };
+        })(),
         reservado: res.toString(), disponible: stock.minus(res).toString(),
       };
     }).filter((f) => q.soloConStock !== 'true' || f.depositos.some((d) => !new D(d.cantidad).isZero()));
@@ -158,6 +176,8 @@ export class ConsultasStockService {
     const desde = fechaQuery(q.desde);
     const hasta = fechaQuery(q.hasta);
     const depositoId = q.depositoId || undefined;
+    // E62: con el costo por depósito, el kardex del depósito tiene saldo de valor
+    const porDep = await this.config.porDeposito(db);
     // Con filtro de depósito, los movimientos de solo importe no cuentan
     const where = { articuloId: q.articuloId, ...(depositoId ? { depositoId } : {}) };
     const previo = desde ? await db.movimientoStock.aggregate({ where: { ...where, fecha: { lt: desde } }, _sum: { cantidad: true, importe: true } }) : null;
@@ -169,7 +189,7 @@ export class ConsultasStockService {
     const saldoInicial = { cantidad: cantidad.toString(), valor: valor.toFixed(2) };
     return {
       articulo: { id: articulo.id, codigo: articulo.codigo, descripcion: articulo.descripcion, unidad: articulo.unidad },
-      saldoInicial: depositoId ? { cantidad: saldoInicial.cantidad, valor: null } : saldoInicial,
+      saldoInicial: depositoId && !porDep ? { cantidad: saldoInicial.cantidad, valor: null } : saldoInicial,
       movimientos: movs.map((m) => {
         const q0 = new D(m.cantidad);
         cantidad = cantidad.plus(q0);
@@ -177,7 +197,7 @@ export class ConsultasStockService {
         return {
           id: m.id, fecha: m.fecha.toISOString().slice(0, 10), tipo: m.tipo, documento: docs.get(m.origenId) ?? m.origenTipo, anulacion: !!m.anulaAId, lote: m.loteId ? (codigosLote.get(m.loteId) ?? null) : null,
           entrada: q0.gt(0) ? q0.toString() : null, salida: q0.lt(0) ? q0.neg().toString() : null, saldoCantidad: cantidad.toString(),
-          costoUnitario: new D(m.costoUnitario).toString(), importe: new D(m.importe).toFixed(2), saldoValor: depositoId ? null : valor.toFixed(2),
+          costoUnitario: new D(m.costoUnitario).toString(), importe: new D(m.importe).toFixed(2), saldoValor: depositoId && !porDep ? null : valor.toFixed(2),
         };
       }),
     };
@@ -206,6 +226,12 @@ export class ConsultasStockService {
     } catch (e) {
       if (!(e instanceof BadRequestException)) throw e;
     }
-    return { fecha: fecha.toISOString().slice(0, 10), filas, total: total.toFixed(2), mayor: mayor.toFixed(2), control: total.minus(mayor).toFixed(2), ajusteInflacion: ajusteInflacion.toFixed(2) };
+    // E62: apertura por depósito (los movimientos sin depósito, en una fila aparte)
+    const porDeposito = await db.movimientoStock.groupBy({ by: ['depositoId'], where: { fecha: { lte: fecha } }, _sum: { importe: true } });
+    const nombres = new Map((await db.deposito.findMany()).map((d) => [d.id, d.nombre]));
+    const depositos = porDeposito.filter((x) => !new D(x._sum.importe ?? 0).isZero())
+      .map((x) => ({ depositoId: x.depositoId, deposito: x.depositoId ? (nombres.get(x.depositoId) ?? '') : 'Sin depósito', valor: new D(x._sum.importe ?? 0).toFixed(2) }))
+      .sort((a, b) => (a.depositoId ? 0 : 1) - (b.depositoId ? 0 : 1) || a.deposito.localeCompare(b.deposito));
+    return { fecha: fecha.toISOString().slice(0, 10), filas, total: total.toFixed(2), mayor: mayor.toFixed(2), control: total.minus(mayor).toFixed(2), ajusteInflacion: ajusteInflacion.toFixed(2), depositos };
   }
 }

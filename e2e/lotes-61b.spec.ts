@@ -31,7 +31,7 @@ test('lotes 61b: transferencia de un artículo con lote entre depósitos', async
   const cuentas = (await apiDesde(page, 'GET', '/plan-cuentas/imputables')).body as { id: string; codigo: string }[];
   const depositos = (await apiDesde(page, 'GET', '/depositos')).body as { id: string; codigo: string }[];
   const ini = await apiDesde(page, 'POST', '/stock/documentos', {
-    tipo: 'INICIAL', fecha: '2026-11-02', depositoId: depositos.find((d) => d.codigo === 'CEN')!.id, conAsiento: true, cuentaContableId: cuentas.find((c) => c.codigo === '3.2.01')!.id,
+    tipo: 'INICIAL', fecha: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date()), depositoId: depositos.find((d) => d.codigo === 'CEN')!.id, conAsiento: true, cuentaContableId: cuentas.find((c) => c.codigo === '3.2.01')!.id,
     renglones: [{ articuloId: art.body.id, cantidad: 5, costoUnitario: 100, lotes: [{ codigo: 'Q-61B', vencimiento: '2027-05-01', cantidad: 5 }] }],
   });
   expect(ini.status).toBe(201);

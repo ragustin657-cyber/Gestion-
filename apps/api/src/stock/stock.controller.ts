@@ -8,7 +8,7 @@ import { RequierePermiso } from '../auth/requiere-permiso.decorator';
 import { ZodValidationPipe } from '../comun/zod.pipe';
 import { ConfigStockService } from './config-stock.service';
 
-const esquemaConfig = z.object({ stockNegativo: z.nativeEnum(ModoStockNegativo).optional(), lotesVencidos: z.nativeEnum(ModoStockNegativo).optional() });
+const esquemaConfig = z.object({ stockNegativo: z.nativeEnum(ModoStockNegativo).optional(), lotesVencidos: z.nativeEnum(ModoStockNegativo).optional(), costoPorDeposito: z.boolean().optional() });
 
 @Controller('stock')
 export class StockController {

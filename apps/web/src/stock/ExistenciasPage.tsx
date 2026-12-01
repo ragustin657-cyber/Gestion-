@@ -41,7 +41,7 @@ export function ExistenciasPage() {
           {(q.data?.filas ?? []).map((f) => (
             <Table.Tr key={f.articuloId}>
               <Table.Td>{f.codigo} {f.descripcion}</Table.Td>
-              <Table.Td><Text size="sm">{f.depositos.map((d) => `${d.nombre}: ${cantidadTexto(d.cantidad)}`).join(' · ')}</Text></Table.Td>
+              <Table.Td><Text size="sm">{f.depositos.map((d) => `${d.nombre}: ${cantidadTexto(d.cantidad)}${d.valor != null ? ` (${formatoMoneda(d.valor)})` : ''}`).join(' · ')}</Text></Table.Td>
               <Table.Td ta="right">{cantidadTexto(f.cantidad)} {f.unidad}</Table.Td>
               <Table.Td ta="right"><Group gap={2} justify="flex-end" wrap="nowrap">{cantidadTexto(f.reservado ?? '0')}
                 {Number(f.reservado ?? 0) > 0 && <ActionIcon size="sm" variant="subtle" aria-label={`Reservas de ${f.codigo}`} onClick={() => setReservasDe({ articuloId: f.articuloId, codigo: f.codigo })}><IconListDetails size={14} /></ActionIcon>}</Group></Table.Td>

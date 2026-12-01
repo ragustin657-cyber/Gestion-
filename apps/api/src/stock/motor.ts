@@ -77,8 +77,24 @@ export class MotorStock {
     let advertencia: string | undefined;
     let regularizacion = cero;
 
+    // E62: costo promedio propio de cada depósito
+    const porDep = await this.config.porDeposito(tx);
+    let saldoDep: { id: string; s0: Dec; v0: Dec } | null = null;
     if (cant.isZero()) {
       importe = r2(m.importe ?? cero);
+      if (porDep && !importe.isZero()) {
+        if (!m.depositoId) {
+          const partes = await this.partesAjuste(tx, m.articuloId, importe);
+          if (partes) {
+            const res: Resultado[] = [];
+            for (const p of partes) res.push(await this.mover(tx, { ...m, depositoId: p.depositoId, importe: p.importe }));
+            return { id: res[0].id, importe, costoUnitario: cero, regularizacion: res.reduce((s, x) => s.plus(x.regularizacion), cero), advertencia: res.find((x) => x.advertencia)?.advertencia };
+          }
+        } else {
+          const s = await this.saldoBloqueado(tx, m.articuloId, m.depositoId);
+          saldoDep = { id: s.id, s0: new D(s.cantidad), v0: new D(s.valor) };
+        }
+      }
     } else {
       if (!m.depositoId) throw new BadRequestException('Indique el depósito');
       const saldo = await tx.saldoStock.upsert({
@@ -86,7 +102,13 @@ export class MotorStock {
         create: { empresaId, articuloId: m.articuloId, depositoId: m.depositoId }, update: {},
       });
       await bloquear(tx, 'SaldoStock', empresaId, [saldo.id]);
-      const s0 = new D((await tx.saldoStock.findUniqueOrThrow({ where: { id: saldo.id } })).cantidad);
+      const fila = await tx.saldoStock.findUniqueOrThrow({ where: { id: saldo.id } });
+      const s0 = new D(fila.cantidad);
+      if (porDep) saldoDep = { id: saldo.id, s0, v0: new D(fila.valor) };
+      // Con costo por depósito, la salida se valúa con el saldo del depósito (si no tiene, al promedio general)
+      const qBase = saldoDep ? saldoDep.s0 : q0;
+      const vBase = saldoDep ? saldoDep.v0 : v0;
+      const pBase = saldoDep && saldoDep.s0.gt(0) ? saldoDep.v0.div(saldoDep.s0) : prom;
       if (cant.lt(0)) {
         const c = cant.neg();
         if (s0.minus(c).lt(0)) {
@@ -99,11 +121,11 @@ export class MotorStock {
         }
         if (m.importe) importe = r2(m.importe);
         else if (m.costoUnitario) importe = r2(c.times(m.costoUnitario)).neg();
-        else if (q0.gt(0)) importe = c.gte(q0) ? v0.plus(c.minus(q0).times(prom)).neg() : r2(v0.times(c).div(q0)).neg();
-        else importe = r2(c.times(prom)).neg();
+        else if (qBase.gt(0)) importe = c.gte(qBase) ? vBase.plus(c.minus(qBase).times(pBase)).neg() : r2(vBase.times(c).div(qBase)).neg();
+        else importe = r2(c.times(pBase)).neg();
         importe = r2(importe);
       } else {
-        importe = r2(m.importe ?? cant.times(m.costoUnitario ?? prom));
+        importe = r2(m.importe ?? cant.times(m.costoUnitario ?? pBase));
       }
       await tx.saldoStock.update({ where: { id: saldo.id }, data: { cantidad: s0.plus(cant) } });
     }
@@ -123,26 +145,68 @@ export class MotorStock {
     });
     const q1 = q0.plus(cant);
     let v1 = v0.plus(importe);
-    // Entrada que cubre un saldo negativo: el valor queda al costo de la entrada y la diferencia va al costo de lo vendido
+    // Entrada que cubre un saldo negativo: el valor queda al costo de la entrada y la diferencia va al costo de lo vendido.
+    // E62: con costo por depósito la regla se aplica al saldo del depósito (no al del artículo)
+    const qa = saldoDep ? saldoDep.s0 : q0;
+    const qb = qa.plus(cant);
+    const vb = (saldoDep ? saldoDep.v0 : v0).plus(importe);
+    // Revisión E62: un movimiento de solo importe que deja un depósito sin cantidad con valor también regulariza
     const objetivo = m.regularizar === false ? null
-      : cant.gt(0) && q0.lt(0) && q1.gte(0) ? r2(q1.times(costoUnitario))
-      : q1.isZero() && !v1.isZero() ? cero // sin cantidad no queda valor: el resto va al costo de lo vendido
+      : cant.gt(0) && qa.lt(0) && qb.gte(0) ? r2(qb.times(costoUnitario))
+      : qb.isZero() && !vb.isZero() ? cero // sin cantidad no queda valor: el resto va al costo de lo vendido
       : null;
     if (objetivo) {
-      regularizacion = objetivo.minus(v1);
+      regularizacion = objetivo.minus(vb);
       if (!regularizacion.isZero()) {
         await tx.movimientoStock.create({
           data: {
-            empresaId, fecha: m.fecha, articuloId: m.articuloId, depositoId: null, tipo: 'REGULARIZACION', cantidad: 0, costoUnitario: 0, importe: regularizacion,
+            empresaId, fecha: m.fecha, articuloId: m.articuloId, depositoId: saldoDep ? m.depositoId : null, tipo: 'REGULARIZACION', cantidad: 0, costoUnitario: 0, importe: regularizacion,
             origenTipo: m.origenTipo, origenId: m.origenId, origenRenglonId: m.origenRenglonId ?? null, creadoPor,
           },
         });
-        v1 = objetivo;
+        v1 = v1.plus(regularizacion);
       }
     }
+    if (saldoDep) await tx.saldoStock.update({ where: { id: saldoDep.id }, data: { valor: vb.plus(regularizacion) } });
     const promedio = q1.gt(0) ? v1.div(q1).toDecimalPlaces(6) : prom;
     await tx.articulo.update({ where: { id: m.articuloId }, data: { stockCantidad: q1, stockValor: v1, costoPromedio: promedio } });
     return { id: mov.id, importe, costoUnitario, regularizacion, advertencia };
+  }
+
+  private async saldoBloqueado(tx: TxEmpresa, articuloId: string, depositoId: string) {
+    const empresaId = this.tenant.empresaId;
+    const s = await tx.saldoStock.upsert({ where: { empresaId_articuloId_depositoId: { empresaId, articuloId, depositoId } }, create: { empresaId, articuloId, depositoId }, update: {} });
+    await bloquear(tx, 'SaldoStock', empresaId, [s.id]);
+    return tx.saldoStock.findUniqueOrThrow({ where: { id: s.id } });
+  }
+
+  /**
+   * E62: reparto de un movimiento de solo importe sin depósito: entre los depósitos con cantidad positiva, por cantidad
+   * (el último toma el resto); sin positivos, al de mayor cantidad; sin saldos, null (queda sin depósito como hoy).
+   */
+  private async partesAjuste(tx: TxEmpresa, articuloId: string, importe: Dec): Promise<{ depositoId: string; importe: Dec }[] | null> {
+    const saldos = await tx.saldoStock.findMany({ where: { articuloId }, orderBy: { id: 'asc' } });
+    if (!saldos.length) return null;
+    const positivos = saldos.filter((s) => new D(s.cantidad).gt(0));
+    if (!positivos.length) {
+      const mayor = [...saldos].sort((a, b) => new D(b.cantidad).cmp(a.cantidad) || a.id.localeCompare(b.id))[0];
+      return [{ depositoId: mayor.depositoId, importe }];
+    }
+    const total = positivos.reduce((s, x) => s.plus(x.cantidad), cero);
+    let acumulado = cero;
+    return positivos.map((s, i) => {
+      const parte = i === positivos.length - 1 ? importe.minus(acumulado) : r2(importe.times(s.cantidad).div(total));
+      acumulado = acumulado.plus(parte);
+      return { depositoId: s.depositoId, importe: parte };
+    }).filter((p) => !p.importe.isZero());
+  }
+
+  /** E62: costo promedio de un artículo en un depósito (con la casilla apagada o sin stock, el general). */
+  async costoEn(tx: TxEmpresa, articuloId: string, depositoId: string): Promise<Dec> {
+    const a = await tx.articulo.findUniqueOrThrow({ where: { id: articuloId } });
+    if (!(await this.config.porDeposito(tx))) return new D(a.costoPromedio);
+    const s = await tx.saldoStock.findFirst({ where: { articuloId, depositoId } });
+    return s && new D(s.cantidad).gt(0) ? new D(s.valor).div(s.cantidad).toDecimalPlaces(6) : new D(a.costoPromedio);
   }
 
   /** E61: valida y mueve el saldo del lote (spec §2). Devuelve el lote y el aviso (vencido o negativo con `forzar`). */

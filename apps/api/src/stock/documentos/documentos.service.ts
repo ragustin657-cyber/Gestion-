@@ -171,8 +171,10 @@ export class DocumentosStockService {
       const diferencia = new D(r.cantidadContada!).minus(saldo);
       await tx.documentoStockRenglon.update({ where: { id: r.id }, data: { cantidad: diferencia } });
       if (diferencia.isZero()) continue;
-      if (diferencia.gt(0) && new D(art.costoPromedio).isZero()) throw new BadRequestException(`El artículo ${art.codigo} no tiene costo: cárguelo con inventario inicial`);
-      const m = await this.motor.mover(tx, { ...base, articuloId: r.articuloId, depositoId, cantidad: diferencia, costoUnitario: diferencia.gt(0) ? new D(art.costoPromedio) : undefined, tipo: 'INVENTARIO', origenRenglonId: r.id });
+      // E62: el sobrante entra al promedio del depósito (con el costo por depósito)
+      const costo = await this.motor.costoEn(tx, art.id, depositoId);
+      if (diferencia.gt(0) && costo.isZero()) throw new BadRequestException(`El artículo ${art.codigo} no tiene costo: cárguelo con inventario inicial`);
+      const m = await this.motor.mover(tx, { ...base, articuloId: r.articuloId, depositoId, cantidad: diferencia, costoUnitario: diferencia.gt(0) ? costo : undefined, tipo: 'INVENTARIO', origenRenglonId: r.id });
       await this.contabilizar(tx, p, [m], merc, diferencia.gt(0) ? sobrantes : faltantes);
       res.push(m);
     }
@@ -209,7 +211,7 @@ export class DocumentosStockService {
     }
     const ids = new Set([...saldos.filter((s) => !new D(s.cantidad).isZero()).map((s) => s.loteId), ...porLote.keys()]);
     const res: Resultado[] = [];
-    const prom = new D(art.costoPromedio);
+    const prom = await this.motor.costoEn(tx, art.id, depositoId);
     let total = new D(0);
     const mover = async (m: Movimiento, dif: Dec) => {
       if (dif.gt(0) && prom.isZero()) throw new BadRequestException(`El artículo ${art.codigo} no tiene costo: cárguelo con inventario inicial`);

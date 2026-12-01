@@ -16,9 +16,22 @@ function mesSiguiente(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
+async function apiDesde(page: Page, metodo: string, url: string) {
+  return page.evaluate(async ({ metodo, url }) => {
+    const s = JSON.parse(localStorage.getItem('gestion.sesion') ?? '{}');
+    const r = await fetch(`/api${url}`, { method: metodo, headers: { Authorization: `Bearer ${s.token}`, ...(s.empresaId ? { 'X-Empresa-Id': s.empresaId } : {}) } });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  }, { metodo, url });
+}
+
 test('sueldos: el contador cierra, ve el asiento, paga los netos, descarga el F.931 y paga las cargas sociales', async ({ page }) => {
   const mes = mesSiguiente();
   await ingresar(page, 'contador@demo.com', 'contador1234');
+  // En diciembre el mes siguiente es del ejercicio que viene: se abre (el demo crea solo el del año en curso)
+  if (Number(mes.slice(0, 4)) > new Date().getFullYear()) {
+    const ej = await apiDesde(page, 'POST', '/contabilidad/ejercicios/siguiente');
+    expect([200, 201, 400, 409]).toContain(ej.status);
+  }
   // Empleado
   await page.goto('/sueldos/empleados');
   await page.getByRole('button', { name: 'Nuevo empleado' }).click();
