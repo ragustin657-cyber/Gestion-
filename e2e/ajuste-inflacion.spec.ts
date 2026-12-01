@@ -21,7 +21,8 @@ function csvIndices(hoy: Date) {
   const lineas: string[] = [];
   let anio = hoy.getUTCFullYear() - 1;
   let mes = 12;
-  for (let i = 0; anio < hoy.getUTCFullYear() || mes <= hoy.getUTCMonth() + 1; i++) {
+  // En diciembre `mes <= 12` es siempre cierto: el corte tiene que mirar también el año
+  for (let i = 0; anio < hoy.getUTCFullYear() || (anio === hoy.getUTCFullYear() && mes <= hoy.getUTCMonth() + 1); i++) {
     lineas.push(`${anio}-${String(mes).padStart(2, '0')};${100 + i * 5}`);
     if (mes === 12) { anio++; mes = 1; } else mes++;
   }
