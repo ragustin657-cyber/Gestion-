@@ -61,9 +61,9 @@ describe('stock: maestros y configuración', () => {
 
   it('configuración de stock', async () => {
     const s = await sesionConPlan(app, prisma);
-    expect((await s.http.get('/api/stock/config')).body).toEqual({ stockNegativo: 'BLOQUEAR', lotesVencidos: 'AVISAR' });
+    expect((await s.http.get('/api/stock/config')).body).toEqual({ stockNegativo: 'BLOQUEAR', lotesVencidos: 'AVISAR', costoPorDeposito: false });
     expect((await s.http.put('/api/stock/config', { stockNegativo: 'AVISAR' })).status).toBe(200);
-    expect((await s.http.get('/api/stock/config')).body).toEqual({ stockNegativo: 'AVISAR', lotesVencidos: 'AVISAR' });
+    expect((await s.http.get('/api/stock/config')).body).toEqual({ stockNegativo: 'AVISAR', lotesVencidos: 'AVISAR', costoPorDeposito: false });
     expect((await s.http.put('/api/stock/config', { stockNegativo: 'X' })).status).toBe(400);
     const lector = await otroUsuario(app, prisma, s.empresaId, ['stock.ver']);
     expect((await lector.http.get('/api/stock/config')).status).toBe(200);
