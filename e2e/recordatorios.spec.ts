@@ -34,6 +34,8 @@ function fecha(dias: number) {
 test.use({ timezoneId: 'America/Argentina/Buenos_Aires' });
 
 test('recordatorios: el administrador configura el correo, envía el resumen a un cliente y lo ve como gestión', async ({ page }) => {
+  // El día 1 no puede haber una factura vencida dentro del mes (el anterior lo cierra otra prueba)
+  test.skip(fecha(0).endsWith('-01'), 'El día 1 no hay una factura vencida dentro de un mes abierto');
   test.setTimeout(120000);
   await ingresar(page, 'admin@demo.com', 'admin1234');
 
@@ -62,8 +64,10 @@ test('recordatorios: el administrador configura el correo, envía el resumen a u
   await page.goto('/ventas/comprobante');
   await elegir(page, 'Cliente', nombre);
   await elegir(page, 'Punto de venta', /^0002/);
-  await page.getByLabel('Fecha', { exact: true }).fill(fecha(-2));
-  await page.getByLabel('Vencimiento', { exact: true }).fill(fecha(-1));
+  // La factura tiene que estar vencida y en un mes abierto (otra prueba cierra el mes anterior): fecha y vencimiento dentro del mes
+  const primero = `${fecha(0).slice(0, 8)}01`;
+  await page.getByLabel('Fecha', { exact: true }).fill(fecha(-2) < primero ? primero : fecha(-2));
+  await page.getByLabel('Vencimiento', { exact: true }).fill(fecha(-1) < primero ? primero : fecha(-1));
   await page.getByLabel('Descripción').first().fill('Servicio');
   await page.getByLabel('Precio unitario').first().fill('8000');
   await page.getByRole('button', { name: 'Emitir' }).click();

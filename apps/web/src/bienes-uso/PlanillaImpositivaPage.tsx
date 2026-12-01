@@ -1,3 +1,4 @@
+import { ejercicioPorDefecto } from '../contabilidad/comun';
 import { Alert, Button, Group, Paper, Select, Stack, Table, Text, Title } from '@mantine/core';
 import { IconDownload } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
@@ -61,7 +62,7 @@ export function PlanillaImpositivaPage() {
   const ejercicios = useQuery({ queryKey: ['/contabilidad/ejercicios'], queryFn: () => api<{ id: string; numero: number; desde: string; hasta: string; estado: string }[]>('/contabilidad/ejercicios') });
   const [ejercicioId, setEjercicioId] = useState<string | null>(null);
   useEffect(() => {
-    if (!ejercicioId && ejercicios.data?.length) setEjercicioId((ejercicios.data.find((x) => x.estado === 'ABIERTO') ?? ejercicios.data[0]).id);
+    if (!ejercicioId && ejercicios.data?.length) setEjercicioId(ejercicioPorDefecto(ejercicios.data)!.id);
   }, [ejercicios.data, ejercicioId]);
   const q = useQuery({ queryKey: ['/bienes-uso/planilla-impositiva', ejercicioId], queryFn: () => api<PlanillaImpositiva>('/bienes-uso/planilla-impositiva', { query: { ejercicioId: ejercicioId ?? '' } }), enabled: !!ejercicioId });
   return (

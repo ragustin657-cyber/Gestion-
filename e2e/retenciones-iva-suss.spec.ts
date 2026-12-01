@@ -1,5 +1,15 @@
 import { expect, Page, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+/** La e2e de conciliación concilia la cuenta demo hasta fin del mes del extracto (se genera con el mes en curso): se paga el día siguiente. */
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+function fechaPago() {
+  const [, m, a] = readFileSync(resolve(__dirname, '../apps/api/prisma/demo/extracto-demo-nacion.csv'), 'latin1').trim().split('\n')[1].split(';')[0].split('/');
+  const d = new Date(Date.UTC(Number(a), Number(m), 1));
+  return { iso: d.toISOString().slice(0, 10), mes: MESES[d.getUTCMonth()], anio: String(d.getUTCFullYear()), aaaamm: d.toISOString().slice(0, 7).replace('-', '') };
+}
 
 const PROVEEDOR = 'Servicios Informáticos Pampa S.A.';
 const unico = String(Date.now()).slice(-7);
@@ -70,8 +80,14 @@ test('retenciones de IVA: el administrador configura, paga una factura y descarg
   await page.goto('/pagos/pago');
   await page.getByRole('row', { name: new RegExp(PROVEEDOR) }).filter({ hasText: '121.000' }).first().click();
   const pago = page.getByRole('dialog');
-  // La cuenta bancaria demo quedó conciliada hasta fin de noviembre (e2e de conciliación): se paga el 1/12
-  await pago.getByLabel('Fecha de pago').fill('2026-12-01');
+  // La cuenta bancaria demo quedó conciliada hasta fin del mes del extracto (e2e de conciliación): se paga el día siguiente
+  const fp = fechaPago();
+  if (Number(fp.anio) > new Date().getFullYear()) await page.evaluate(async () => {
+    // En diciembre el pago cae en el ejercicio siguiente: se abre si no existe
+    const s = JSON.parse(localStorage.getItem('gestion.sesion') ?? '{}');
+    await fetch('/api/contabilidad/ejercicios/siguiente', { method: 'POST', headers: { Authorization: `Bearer ${s.token}`, ...(s.empresaId ? { 'X-Empresa-Id': s.empresaId } : {}) } });
+  });
+  await pago.getByLabel('Fecha de pago').fill(fp.iso);
   // IVA 21.000 × 50 % = 10.500
   await expect(pago.getByText(/IVA factura A 00007-/)).toBeVisible();
   await pago.getByRole('button', { name: 'Agregar medio' }).click();
@@ -85,12 +101,12 @@ test('retenciones de IVA: el administrador configura, paga una factura y descarg
   // 6. SIRE IVA del mes
   await page.goto('/impuestos/generar');
   await elegir(page, 'Presentación', 'SIRE IVA (F.2005)');
-  await elegir(page, 'Mes', 'Diciembre');
-  await page.getByLabel('Año').fill('2026');
+  await elegir(page, 'Mes', fechaPago().mes);
+  await page.getByLabel('Año').fill(fechaPago().anio);
   const descarga = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Generar' }).click();
   const d = await descarga;
-  expect(d.suggestedFilename()).toMatch(/^SIRE-F2005_\d{11}_202612\.txt$/);
+  expect(d.suggestedFilename()).toMatch(new RegExp(`^SIRE-F2005_\\d{11}_${fechaPago().aaaamm}\\.txt$`));
   const [primera] = (await readFile((await d.path())!, 'latin1')).split(/\r?\n/);
   expect(primera).toHaveLength(305);
   expect(primera.slice(0, 4)).toBe('0100');

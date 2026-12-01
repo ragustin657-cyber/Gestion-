@@ -22,6 +22,17 @@ export const useCentrosCosto = () =>
   (useQuery({ queryKey: ['/centros-costo', 'opciones'], queryFn: () => api<{ id: string; codigo: string; nombre: string }[]>('/centros-costo') }).data ?? [])
     .map((c) => ({ value: c.id, label: `${c.codigo} ${c.nombre}` }));
 
+/** Fecha de hoy en la Argentina, AAAA-MM-DD. */
+const hoyArgentina = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
+
+/**
+ * Ejercicio que proponen las pantallas: el que contiene la fecha de hoy; si no hay, el primer abierto; si no, el primero.
+ * (Revisión E62: con el ejercicio siguiente abierto, "el primer abierto" era el futuro.)
+ */
+export function ejercicioPorDefecto<T extends { estado: string; desde?: string; hasta: string }>(lista: T[], hoy = hoyArgentina()): T | undefined {
+  return lista.find((e) => e.desde && e.desde.slice(0, 10) <= hoy && e.hasta.slice(0, 10) >= hoy) ?? lista.find((e) => e.estado === 'ABIERTO') ?? lista[0];
+}
+
 export const useEjercicios = () => useQuery({ queryKey: ['/contabilidad/ejercicios'], queryFn: () => api<Ejercicio[]>('/contabilidad/ejercicios') });
 
 /** POST que devuelve un archivo: lo descarga y devuelve los encabezados de la respuesta. */

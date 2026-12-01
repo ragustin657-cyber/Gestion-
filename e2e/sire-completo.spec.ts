@@ -1,5 +1,16 @@
 import { expect, Page, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+/** La e2e de conciliación concilia la cuenta demo hasta fin del mes del extracto (se genera con el mes en curso): se paga el día siguiente. */
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+function fechaPago() {
+  const [, m, a] = readFileSync(resolve(__dirname, '../apps/api/prisma/demo/extracto-demo-nacion.csv'), 'latin1').trim().split('\n')[1].split(';')[0].split('/');
+  const d = new Date(Date.UTC(Number(a), Number(m), 1));
+  const fin = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0));
+  return { iso: d.toISOString().slice(0, 10), fin: fin.toISOString().slice(0, 10), mes: MESES[d.getUTCMonth()], anio: String(d.getUTCFullYear()), aaaamm: d.toISOString().slice(0, 7).replace('-', '') };
+}
 
 const PROVEEDOR = 'Servicios Informáticos Pampa S.A.';
 const unico = String(Date.now()).slice(-7);
@@ -73,7 +84,12 @@ test('Ganancias exterior: el administrador carga el régimen, marca al proveedor
   await page.goto('/pagos/pago');
   await page.getByRole('row', { name: new RegExp(PROVEEDOR) }).filter({ hasText: '121.000' }).first().click();
   const pago = page.getByRole('dialog');
-  await pago.getByLabel('Fecha de pago').fill('2026-12-01');
+  if (Number(fechaPago().anio) > new Date().getFullYear()) await page.evaluate(async () => {
+    // En diciembre el pago cae en el ejercicio siguiente: se abre si no existe
+    const s = JSON.parse(localStorage.getItem('gestion.sesion') ?? '{}');
+    await fetch('/api/contabilidad/ejercicios/siguiente', { method: 'POST', headers: { Authorization: `Bearer ${s.token}`, ...(s.empresaId ? { 'X-Empresa-Id': s.empresaId } : {}) } });
+  });
+  await pago.getByLabel('Fecha de pago').fill(fechaPago().iso);
   await expect(pago.getByText('Ganancias exterior (régimen 160)')).toBeVisible();
   await expect(pago.getByText(/IVA factura/)).toHaveCount(0);
   await pago.getByRole('button', { name: 'Agregar medio' }).click();
@@ -85,8 +101,8 @@ test('Ganancias exterior: el administrador carga el régimen, marca al proveedor
 
   // 5. Retenciones practicadas: el certificado SIRE se carga en la fila
   await page.goto('/pagos/retenciones');
-  await page.getByLabel('Desde').fill('2026-12-01');
-  await page.getByLabel('Hasta').fill('2026-12-31');
+  await page.getByLabel('Desde').fill(fechaPago().iso);
+  await page.getByLabel('Hasta').fill(fechaPago().fin);
   const cert = page.getByLabel(/^Certificado SIRE de RET-GAN-EXT/);
   await cert.fill('SIRE-E2E-1');
   await cert.blur();
@@ -95,12 +111,12 @@ test('Ganancias exterior: el administrador carga el régimen, marca al proveedor
   // 6. F.2003 del mes
   await page.goto('/impuestos/generar');
   await elegir(page, 'Presentación', 'SIRE Ganancias exterior (F.2003)');
-  await elegir(page, 'Mes', 'Diciembre');
-  await page.getByLabel('Año').fill('2026');
+  await elegir(page, 'Mes', fechaPago().mes);
+  await page.getByLabel('Año').fill(fechaPago().anio);
   const descarga = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Generar' }).click();
   const d = await descarga;
-  expect(d.suggestedFilename()).toMatch(/^SIRE-F2003_\d{11}_202612\.txt$/);
+  expect(d.suggestedFilename()).toMatch(new RegExp(`^SIRE-F2003_\\d{11}_${fechaPago().aaaamm}\\.txt$`));
   const [primera] = (await readFile((await d.path())!, 'latin1')).split(/\r?\n/);
   expect(primera).toHaveLength(415);
   expect([primera.slice(0, 4), primera.slice(29, 35)]).toEqual(['2003', '218160']);

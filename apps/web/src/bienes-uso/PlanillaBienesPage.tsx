@@ -1,3 +1,4 @@
+import { ejercicioPorDefecto } from '../contabilidad/comun';
 import { Alert, Button, Checkbox, Group, Paper, Select, Table, TextInput, Title } from '@mantine/core';
 import { IconDownload } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
@@ -33,7 +34,7 @@ export function PlanillaBienesPage() {
   const [reexpresar, setReexpresar] = useState(false);
   useEffect(() => {
     if (!ejercicioId && ejercicios.data?.length) {
-      const e = ejercicios.data.find((x) => x.estado === 'ABIERTO') ?? ejercicios.data[0];
+      const e = ejercicioPorDefecto(ejercicios.data)!;
       setEjercicioId(e.id);
       setFecha(e.hasta.slice(0, 10));
     }

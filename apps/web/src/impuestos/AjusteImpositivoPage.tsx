@@ -1,3 +1,4 @@
+import { ejercicioPorDefecto } from '../contabilidad/comun';
 import { Alert, Badge, Button, Group, Modal, NumberInput, Paper, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconDownload, IconPlus } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -89,11 +90,11 @@ export function AjusteImpositivoPage() {
   const qc = useQueryClient();
   const { puede } = useAuth();
   const op = useOperacion();
-  const ejercicios = useQuery({ queryKey: ['/contabilidad/ejercicios'], queryFn: () => api<{ id: string; numero: number; hasta: string; estado: string }[]>('/contabilidad/ejercicios') });
+  const ejercicios = useQuery({ queryKey: ['/contabilidad/ejercicios'], queryFn: () => api<{ id: string; numero: number; desde: string; hasta: string; estado: string }[]>('/contabilidad/ejercicios') });
   const [ejercicioId, setEjercicioId] = useState<string | null>(null);
   const [edicion, setEdicion] = useState<{ id: string | null; valores: FormValores } | null>(null);
   useEffect(() => {
-    if (!ejercicioId && ejercicios.data?.length) setEjercicioId((ejercicios.data.find((x) => x.estado === 'ABIERTO') ?? ejercicios.data[0]).id);
+    if (!ejercicioId && ejercicios.data?.length) setEjercicioId(ejercicioPorDefecto(ejercicios.data)!.id);
   }, [ejercicios.data, ejercicioId]);
   const q = useQuery({ queryKey: ['/impuestos/ajuste-inflacion', ejercicioId], queryFn: () => api<AjusteImpositivo>('/impuestos/ajuste-inflacion', { query: { ejercicioId: ejercicioId ?? '' } }), enabled: !!ejercicioId });
   const refrescar = () => void qc.invalidateQueries({ queryKey: ['/impuestos/ajuste-inflacion'] });
