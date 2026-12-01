@@ -7,7 +7,7 @@ import { formatoMoneda, hoy } from '../compras/formato';
 import { errorConsulta } from '../tesoreria/comun';
 import { cantidadTexto } from './comun';
 
-export interface Valuacion { fecha: string; filas: { articuloId: string; codigo: string; descripcion: string; cantidad: string; valor: string }[]; total: string; mayor: string; control: string }
+export interface Valuacion { fecha: string; filas: { articuloId: string; codigo: string; descripcion: string; cantidad: string; valor: string }[]; total: string; mayor: string; control: string; depositos?: { depositoId: string | null; deposito: string; valor: string }[] }
 
 export function ControlValuacion({ valuacion }: { valuacion: Valuacion }) {
   return Number(valuacion.control) === 0
@@ -41,6 +41,12 @@ export function ValuacionPage() {
           </Table.Tfoot>
         </Table>
         <ControlValuacion valuacion={q.data} />
+        {(q.data.depositos?.length ?? 0) > 1 && (
+          <Table withTableBorder mt="md" w={420}>
+            <Table.Thead><Table.Tr><Table.Th>Depósito</Table.Th><Table.Th ta="right">Valor</Table.Th></Table.Tr></Table.Thead>
+            <Table.Tbody>{q.data.depositos!.map((d) => <Table.Tr key={d.depositoId ?? 'sin'}><Table.Td>{d.deposito}</Table.Td><Table.Td ta="right">{formatoMoneda(d.valor)}</Table.Td></Table.Tr>)}</Table.Tbody>
+          </Table>
+        )}
       </>}
     </Paper>
   );

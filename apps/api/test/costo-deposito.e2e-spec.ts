@@ -151,4 +151,31 @@ describe('costo por depósito (E62)', () => {
       expect((await movs(sa.body.id))[0].importe.toString()).toBe('-30');
     });
   });
+  describe('consultas', () => {
+    it('existencias, kardex y valuación por depósito', async () => {
+      const x = await escenario();
+      await x.encender();
+      await x.inicial(x.a.id, 10, 10);
+      await x.inicial(x.a.id, 10, 20, { depositoId: x.deposito2.id });
+      await x.salida(x.a.id, 2);
+      const ex = await x.s.http.get(`/api/stock/existencias?articuloId=${x.a.id}`);
+      const deps = ex.body.filas[0].depositos.map((d: { nombre: string; valor: string; costoPromedio: string }) => [d.nombre, d.valor, d.costoPromedio]);
+      expect(deps).toEqual([['Central', '80.00', '10'], ['Sucursal', '200.00', '20']]);
+      const exA = await x.s.http.get(`/api/stock/existencias?articuloId=${x.a.id}&depositoId=${x.deposito2.id}`);
+      expect(exA.body.filas[0]).toMatchObject({ cantidad: '10', valor: '200.00', costoPromedio: '20' });
+      const k = await x.s.http.get(`/api/stock/kardex?articuloId=${x.a.id}&depositoId=${x.deposito.id}`);
+      expect(k.body.movimientos.map((m: { saldoValor: string | null }) => m.saldoValor)).toEqual(['100.00', '80.00']);
+      const v = await x.s.http.get('/api/stock/valuacion?fecha=2026-11-30');
+      expect(v.body.depositos).toEqual([{ depositoId: x.deposito.id, deposito: 'Central', valor: '80.00' }, { depositoId: x.deposito2.id, deposito: 'Sucursal', valor: '200.00' }]);
+    });
+
+    it('con la casilla apagada, existencias y kardex como hoy', async () => {
+      const x = await escenario();
+      await x.inicial(x.a.id, 10, 10);
+      const k = await x.s.http.get(`/api/stock/kardex?articuloId=${x.a.id}&depositoId=${x.deposito.id}`);
+      expect(k.body.movimientos[0].saldoValor).toBeNull();
+      const ex = await x.s.http.get(`/api/stock/existencias?articuloId=${x.a.id}`);
+      expect(ex.body.filas[0].depositos[0].valor).toBeNull();
+    });
+  });
 });
