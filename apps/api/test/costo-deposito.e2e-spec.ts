@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { crearApp, limpiarBase } from './helpers';
+import { crearApp, limpiarBase, ocAprobada } from './helpers';
 import { prepararStock } from './helpers-stock';
 
 describe('costo por depósito (E62)', () => {
@@ -64,6 +64,91 @@ describe('costo por depósito (E62)', () => {
       await x.encender();
       expect(await x.valores()).toEqual({ A: '20.01', B: '10' });
       expect(await x.sumaMovimientos(null)).toBe('0');
+    });
+  });
+  describe('motor', () => {
+    const conDosCostos = async () => {
+      const x = await escenario();
+      await x.encender();
+      await x.inicial(x.a.id, 10, 10);
+      await x.inicial(x.a.id, 10, 20, { depositoId: x.deposito2.id });
+      return x;
+    };
+    const movs = (origenId: string) => prisma.movimientoStock.findMany({ where: { origenId }, orderBy: { creadoEn: 'asc' } });
+
+    it('cada depósito sale a su promedio y el general es el total sobre la cantidad', async () => {
+      const x = await conDosCostos();
+      expect(await x.valores()).toEqual({ A: '100', B: '200' });
+      expect(await x.estado(x.a.id)).toMatchObject({ cantidad: '20', valor: '300', promedio: '15' });
+      const sa = await x.salida(x.a.id, 2);
+      expect((await movs(sa.body.id))[0].importe.toString()).toBe('-20');
+      const sb = await x.salida(x.a.id, 2, { depositoId: x.deposito2.id });
+      expect((await movs(sb.body.id))[0].importe.toString()).toBe('-40');
+      expect(await x.valores()).toEqual({ A: '80', B: '160' });
+      await x.invariante();
+    });
+
+    it('la transferencia lleva el costo del origen y recalcula el destino', async () => {
+      const x = await conDosCostos();
+      await x.documento({ tipo: 'TRANSFERENCIA', depositoId: x.deposito2.id, depositoDestinoId: x.deposito.id, renglones: [{ articuloId: x.a.id, cantidad: 5 }] });
+      expect(await x.valores()).toEqual({ A: '200', B: '100' });
+      // A: 15 unidades por 200 → sale a 13,33
+      const sa = await x.salida(x.a.id, 3);
+      expect((await movs(sa.body.id))[0].importe.toString()).toBe('-40');
+      await x.invariante();
+    });
+
+    it('la salida que agota el depósito lo deja en cero y la entrada que cubre un negativo lo regulariza', async () => {
+      const x = await conDosCostos();
+      await x.modo('AVISAR');
+      await x.salida(x.a.id, 12);
+      // A quedó en −2 con valor −20 (2 al promedio de A)
+      expect(await x.valores()).toMatchObject({ A: '-20' });
+      await x.inicial(x.a.id, 5, 30);
+      // Cubre el negativo: A queda en 3 a 30 = 90
+      expect(await x.valores()).toMatchObject({ A: '90' });
+      await x.invariante();
+      await x.salida(x.a.id, 3);
+      expect(await x.valores()).toMatchObject({ A: '0' });
+      await x.invariante();
+    });
+
+    it('la diferencia de precio de una compra se reparte entre los depósitos y su anulación la revierte', async () => {
+      const x = await conDosCostos();
+      const prov = await prisma.tercero.create({ data: { empresaId: x.s.empresaId, codigo: 77, razonSocial: 'Proveedor X', cuit: '30700123452', condicionIva: 'RESPONSABLE_INSCRIPTO', esProveedor: true, diasPago: 30 } });
+      const d = { proveedorId: prov.id, articuloId: x.a.id };
+      // A: 10 a 10 + 30 recibidas a 10 = 40 por 400; B: 10 por 200
+      const oc = await ocAprobada(x.s.http, prisma, x.s.empresaId, d, 30, 10);
+      const ir = await x.s.http.post('/api/compras/recepciones', { terceroId: d.proveedorId, fecha: '2026-11-05', depositoId: x.deposito.id, remitoNumero: '0001-00009999', renglones: [{ ordenCompraRenglonId: oc.renglones[0].id, cantidad: 30 }] });
+      expect(ir.status).toBe(201);
+      // Factura a 13: 90 de diferencia, repartida por cantidad (A 40, B 10 → 72 / 18)
+      const f = await x.s.http.post('/api/compras/comprobantes', {
+        terceroId: d.proveedorId, tipo: 'FACTURA', letra: 'A', puntoVenta: 1, numero: 4444, fechaEmision: '2026-11-05', fechaContable: '2026-11-05', monedaCodigo: 'ARS',
+        totalDeclarado: 471.9, aceptoDiferencias: true, renglones: [{ origen: 'RECEPCION', informeRecepcionRenglonId: ir.body.renglones[0].id, descripcion: 'X', cantidad: 30, precioUnitario: 13, alicuotaIva: 21 }],
+      });
+      expect(f.status).toBe(201);
+      const ajustes = await prisma.movimientoStock.findMany({ where: { origenId: f.body.id, tipo: 'AJUSTE_COSTO' } });
+      expect(ajustes.map((m) => [m.depositoId === x.deposito.id ? 'A' : 'B', m.importe.toString()]).sort()).toEqual([['A', '72'], ['B', '18']]);
+      const ss = await prisma.saldoStock.findMany({ where: { articuloId: d.articuloId } });
+      expect(ss.map((s) => [s.depositoId === x.deposito.id ? 'A' : 'B', s.valor.toString()]).sort()).toEqual([['A', '472'], ['B', '218']]);
+      await x.s.http.post(`/api/compras/comprobantes/${f.body.id}/anular`, { motivo: 'X' });
+      const ss2 = await prisma.saldoStock.findMany({ where: { articuloId: d.articuloId } });
+      expect(ss2.map((s) => [s.depositoId === x.deposito.id ? 'A' : 'B', s.valor.toString()]).sort()).toEqual([['A', '400'], ['B', '200']]);
+    });
+
+    it('el sobrante de inventario entra al promedio del depósito', async () => {
+      const x = await conDosCostos();
+      const inv = await x.documento({ tipo: 'INVENTARIO', depositoId: x.deposito2.id, renglones: [{ articuloId: x.a.id, cantidadContada: 11 }] });
+      expect(inv.status).toBe(201);
+      expect((await movs(inv.body.id))[0].importe.toString()).toBe('20');
+      await x.invariante();
+    });
+
+    it('con la casilla apagada vuelve al promedio general', async () => {
+      const x = await conDosCostos();
+      await x.encender(false);
+      const sa = await x.salida(x.a.id, 2);
+      expect((await movs(sa.body.id))[0].importe.toString()).toBe('-30');
     });
   });
 });
