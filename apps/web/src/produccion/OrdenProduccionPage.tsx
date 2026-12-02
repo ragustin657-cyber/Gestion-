@@ -6,14 +6,14 @@ import { useParams } from 'react-router-dom';
 import { api, descargar, ErrorApi } from '../api/cliente';
 import { hoy } from '../compras/formato';
 import { BotonLotes, type ControlLote } from '../stock/lotes';
-import { cuerpoTerminar, ETIQUETA_ESTADO_ORDEN, type EstadoOrden, type TerminarForm } from './comun';
+import { consumoTeorico, cuerpoTerminar, ETIQUETA_ESTADO_ORDEN, type EstadoOrden, type TerminarForm } from './comun';
 import { colorEstado } from './OrdenesProduccionPage';
 
 interface Orden {
   id: string; numero: number; fecha: string; articuloId: string; codigo: string; descripcion: string; cantidad: string; cantidadTerminada: string; estado: EstadoOrden;
   depositoInsumosId: string; depositoProductoId: string; costoConversionUnitario: string;
   renglones: { id: string; articuloId: string; codigo: string; descripcion: string; cantidadPorUnidad: string; cantidadPlanificada: string; cantidadConsumida: string }[];
-  partes: { id: string; numero: number; fecha: string; cantidad: string; costoInsumos: string; costoConversion: string; estado: 'VIGENTE' | 'ANULADA' }[];
+  partes: { id: string; numero: number; fecha: string; cantidad: string; costoInsumos: string; costoConversion: string; estado: 'VIGENTE' | 'ANULADA'; lotes: { tipo: 'CONSUMIDO' | 'PRODUCIDO'; articulo: string; lote: string; cantidad: string }[] }[];
 }
 const n = (s: string) => Number(s).toLocaleString('es-AR', { maximumFractionDigits: 4 });
 const pesos = (s: string) => Number(s).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -64,7 +64,7 @@ export function OrdenProduccionPage() {
       </Table>
       <Title order={5} mb="xs">Partes terminadas</Title>
       <Table withTableBorder>
-        <Table.Thead><Table.Tr><Table.Th>Parte</Table.Th><Table.Th>Fecha</Table.Th><Table.Th ta="right">Cantidad</Table.Th><Table.Th ta="right">Insumos</Table.Th><Table.Th ta="right">Conversión</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+        <Table.Thead><Table.Tr><Table.Th>Parte</Table.Th><Table.Th>Fecha</Table.Th><Table.Th ta="right">Cantidad</Table.Th><Table.Th ta="right">Insumos</Table.Th><Table.Th ta="right">Conversión</Table.Th><Table.Th>Lotes</Table.Th><Table.Th /></Table.Tr></Table.Thead>
         <Table.Tbody>
           {o.partes.map((p) => (
             <Table.Tr key={p.id} c={p.estado === 'ANULADA' ? 'dimmed' : undefined}>
@@ -73,6 +73,11 @@ export function OrdenProduccionPage() {
               <Table.Td ta="right">{n(p.cantidad)}</Table.Td>
               <Table.Td ta="right">{pesos(p.costoInsumos)}</Table.Td>
               <Table.Td ta="right">{pesos(p.costoConversion)}</Table.Td>
+              <Table.Td>
+                {(p.lotes ?? []).map((l, i) => (
+                  <Text key={i} size="xs">{`${l.tipo === 'PRODUCIDO' ? 'Producido' : 'Consumido'}: ${l.articulo} ${l.lote} × ${n(l.cantidad)}`}</Text>
+                ))}
+              </Table.Td>
               <Table.Td>{p.estado === 'VIGENTE' && <Button size="compact-xs" variant="subtle" color="red" onClick={() => { setError(''); setAccion({ tipo: 'parte', parteId: p.id }); }}>Anular</Button>}</Table.Td>
             </Table.Tr>
           ))}
@@ -90,7 +95,7 @@ export function OrdenProduccionPage() {
             </Group>
             <Text fw={600} size="sm">Insumos consumidos (vacío: lo de la fórmula)</Text>
             {o.renglones.map((r) => {
-              const teorica = Number(r.cantidadPorUnidad) * (Number(terminar.cantidad) || 0);
+              const teorica = consumoTeorico(r.cantidadPorUnidad, Number(terminar.cantidad) || 0);
               const v = terminar.insumos[r.articuloId] ?? { cantidad: '' };
               return (
                 <Group key={r.id} align="flex-end">

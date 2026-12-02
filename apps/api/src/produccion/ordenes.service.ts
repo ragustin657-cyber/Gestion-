@@ -44,8 +44,14 @@ export class OrdenesProduccionService {
     const o = await tx.ordenProduccion.findUnique({ where: { id }, include: { renglones: { orderBy: { orden: 'asc' } }, partes: { orderBy: { numero: 'asc' } } } });
     if (!o) throw new NotFoundException('Orden de producción no encontrada');
     const arts = new Map((await tx.articulo.findMany({ where: { id: { in: [o.articuloId, ...o.renglones.map((r) => r.articuloId)] } } })).map((a) => [a.id, a]));
+    // Lotes consumidos y producidos de cada parte (spec §1)
+    const movs = o.partes.length ? await tx.movimientoStock.findMany({ where: { origenTipo: ORIGEN_PRODUCCION, origenId: { in: o.partes.map((p) => p.id) }, tipo: { in: ['PRODUCCION_CONSUMO', 'PRODUCCION_ALTA'] }, anulaAId: null, loteId: { not: null } } }) : [];
+    const lotes = new Map((await tx.lote.findMany({ where: { id: { in: movs.map((m) => m.loteId!) } } })).map((l) => [l.id, l.codigo]));
+    const lotesDe = (parteId: string) => movs.filter((m) => m.origenId === parteId)
+      .map((m) => ({ tipo: m.tipo === 'PRODUCCION_ALTA' ? 'PRODUCIDO' : 'CONSUMIDO', articulo: arts.get(m.articuloId)?.codigo ?? '', lote: lotes.get(m.loteId!) ?? '', cantidad: new D(m.cantidad).abs().toString() }))
+      .sort((x, y) => x.tipo.localeCompare(y.tipo) || x.articulo.localeCompare(y.articulo) || x.lote.localeCompare(y.lote));
     return {
-      ...o, codigo: arts.get(o.articuloId)?.codigo ?? '', descripcion: arts.get(o.articuloId)?.descripcion ?? '',
+      ...o, partes: o.partes.map((p) => ({ ...p, lotes: lotesDe(p.id) })), codigo: arts.get(o.articuloId)?.codigo ?? '', descripcion: arts.get(o.articuloId)?.descripcion ?? '',
       renglones: o.renglones.map((r) => ({ ...r, codigo: arts.get(r.articuloId)?.codigo ?? '', descripcion: arts.get(r.articuloId)?.descripcion ?? '' })),
     };
   }
@@ -76,6 +82,11 @@ export class OrdenesProduccionService {
         const a = arts.get(id);
         if (!a) throw new BadRequestException('Artículo inexistente');
         if (!a.controlaStock) throw new BadRequestException(`El artículo ${a.codigo} no controla stock`);
+      }
+      const vistos = new Set<string>();
+      for (const r of renglones) {
+        if (vistos.has(r.articuloId)) throw new BadRequestException(`El insumo ${arts.get(r.articuloId)!.codigo} está repetido`);
+        vistos.add(r.articuloId);
       }
       if (renglones.some((r) => r.articuloId === d.articuloId)) throw new BadRequestException('El producto no puede ser insumo de su propia fórmula');
       // El costo de conversión se copia de la fórmula (spec §3)
@@ -135,6 +146,8 @@ export class OrdenesProduccionService {
       const empresaId = this.tenant.empresaId;
       const o = await this.bloqueada(tx, id);
       if (o.estado === 'CERRADA' || o.estado === 'ANULADA') throw new BadRequestException(`La orden está ${ETIQUETA_ESTADO_ORDEN[o.estado]}`);
+      // Insumos y producto se mueven en dos tandas: se bloquean todos juntos antes, en orden de id, para no trabarse con otros documentos
+      await bloquear(tx, 'Articulo', empresaId, [o.articuloId, ...o.renglones.map((r) => r.articuloId)]);
       const arts = new Map((await tx.articulo.findMany({ where: { id: { in: [o.articuloId, ...o.renglones.map((r) => r.articuloId)] } } })).map((a) => [a.id, a]));
       const cantidad = new D(d.cantidad);
       // Cantidades de cada insumo: la real indicada o la teórica (4 decimales)

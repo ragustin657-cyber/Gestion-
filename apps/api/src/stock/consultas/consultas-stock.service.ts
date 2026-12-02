@@ -151,7 +151,9 @@ export class ConsultasStockService {
       db.deposito.findMany(),
     ]);
     // E63: lotes de insumos consumidos en las partes de producción que produjeron este lote
-    const partesProd = [...new Set(movs.filter((m) => m.origenTipo === 'PRODUCCION' && m.tipo === 'PRODUCCION_ALTA' && !m.anulaAId).map((m) => m.origenId))];
+    const altas = [...new Set(movs.filter((m) => m.origenTipo === 'PRODUCCION' && m.tipo === 'PRODUCCION_ALTA' && !m.anulaAId).map((m) => m.origenId))];
+    // Las partes anuladas no cuentan (sus movimientos originales no llevan anulaAId)
+    const partesProd = altas.length ? (await db.parteProduccion.findMany({ where: { id: { in: altas }, estado: 'VIGENTE' }, select: { id: true } })).map((p) => p.id) : [];
     const consumos = partesProd.length ? await db.movimientoStock.findMany({ where: { origenTipo: 'PRODUCCION', origenId: { in: partesProd }, tipo: 'PRODUCCION_CONSUMO', anulaAId: null } }) : [];
     const [artsIns, lotesIns] = await Promise.all([
       db.articulo.findMany({ where: { id: { in: [...new Set(consumos.map((m) => m.articuloId))] } } }),

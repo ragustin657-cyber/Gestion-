@@ -128,4 +128,47 @@ describe('producción: terminación en partes (E63)', () => {
     // A: 2 a 40 (depósito 2, no el promedio general) + B: 1 a 30
     expect(p.body.partes[0].costoInsumos).toBe('110');
   });
+  describe('revisión E63', () => {
+    it('terminar no se traba con otro documento que mueve los mismos artículos (bloqueo en orden de id)', async () => {
+      const e = await prepararPedidos(app, prisma);
+      const [p, ins] = [await e.articulo(true, 'R-1'), await e.articulo(true, 'R-2')].sort((x, y) => x.id.localeCompare(y.id));
+      await e.inicial(ins.id, 1000, 10);
+      await e.inicial(p.id, 1000, 10);
+      await e.http.post('/api/produccion/formulas', { articuloId: p.id, renglones: [{ articuloId: ins.id, cantidad: 1 }] });
+      const o = (await e.http.post('/api/produccion/ordenes', { articuloId: p.id, cantidad: 100, fecha: '2026-11-05', depositoInsumosId: e.deposito.id })).body;
+      const terminar = () => e.http.post(`/api/produccion/ordenes/${o.id}/terminar`, { fecha: '2026-11-06', cantidad: 1 });
+      const salida = () => e.salida(p.id, 1, { renglones: [{ articuloId: p.id, cantidad: 1 }, { articuloId: ins.id, cantidad: 1 }] });
+      const res = await Promise.all(Array.from({ length: 16 }, (_, i) => (i % 2 ? salida() : terminar())));
+      expect(res.map((r) => r.status).filter((s) => s >= 500)).toEqual([]);
+    });
+
+    it('el detalle muestra los lotes consumidos y producidos de cada parte', async () => {
+      const x = await escenario('LOTE');
+      const l = await x.articulo(true, 'INS-L');
+      await x.http.patch(`/api/articulos/${l.id}`, { controlLote: 'LOTE' });
+      await x.inicial(l.id, 10, 10, { renglones: [{ articuloId: l.id, cantidad: 10, costoUnitario: 10, lotes: [{ codigo: 'A-1', cantidad: 10 }] }] });
+      const o = (await x.http.post('/api/produccion/ordenes', { articuloId: x.producto.id, cantidad: 2, fecha: '2026-11-05', depositoInsumosId: x.deposito.id, renglones: [{ articuloId: l.id, cantidadPorUnidad: 2 }] })).body;
+      const p = await x.terminar(2, { lotes: [{ codigo: 'P-01', cantidad: 2 }] }, o.id);
+      expect(p.status).toBe(201);
+      expect(p.body.partes[0].lotes).toEqual([
+        { tipo: 'CONSUMIDO', articulo: 'INS-L', lote: 'A-1', cantidad: '4' },
+        { tipo: 'PRODUCIDO', articulo: 'PROD', lote: 'P-01', cantidad: '2' },
+      ]);
+    });
+
+    it('un insumo repetido en la orden manual da error', async () => {
+      const x = await escenario();
+      const r = await x.http.post('/api/produccion/ordenes', { articuloId: x.producto.id, cantidad: 1, fecha: '2026-11-05', depositoInsumosId: x.deposito.id, renglones: [{ articuloId: x.a.id, cantidadPorUnidad: 1 }, { articuloId: x.a.id, cantidadPorUnidad: 2 }] });
+      expect([r.status, r.body.message]).toEqual([400, 'El insumo INS-A está repetido']);
+    });
+
+    it('la trazabilidad no muestra los insumos de una parte anulada', async () => {
+      const x = await escenario('LOTE');
+      const p = await x.terminar(4, { lotes: [{ codigo: 'P-01', cantidad: 4 }] });
+      await x.http.post(`/api/produccion/ordenes/${x.orden.id}/partes/${p.body.partes[0].id}/anular`, { motivo: 'X' });
+      const lote = await prisma.lote.findFirstOrThrow({ where: { articuloId: x.producto.id, codigo: 'P-01' } });
+      const t = await x.http.get(`/api/stock/lotes/${lote.id}/trazabilidad`);
+      expect(t.body.insumos).toEqual([]);
+    });
+  });
 });

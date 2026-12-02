@@ -22,6 +22,9 @@ export const insumosDeFormula = (f: { cantidadBase: string; renglones: { articul
     return { articuloId: r.articuloId, cantidadPorUnidad: porUnidad, planificada: redondear(porUnidad * cantidad, 4) };
   });
 
+/** Consumo teórico de un insumo en una parte: 4 decimales, como lo calcula el servidor (si no, los lotes propuestos no cierran). */
+export const consumoTeorico = (cantidadPorUnidad: string, cantidad: number) => redondear(Number(cantidadPorUnidad) * cantidad, 4);
+
 export interface TerminarForm { fecha: string; cantidad: string; insumos: Record<string, { cantidad: string; lotes?: LotesDeRenglon }>; producto?: LotesDeRenglon }
 
 /** Cuerpo de *Terminar*: sin cantidad real, la teórica (la calcula el servidor). */

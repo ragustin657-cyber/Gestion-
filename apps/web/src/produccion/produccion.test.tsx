@@ -1,6 +1,6 @@
 import { filtrarMenu, MENU, NodoMenu } from '../layout/menu';
 import { RUTAS_PAGINAS } from '../paginas/rutas';
-import { cuerpoFormula, cuerpoTerminar, ETIQUETA_ESTADO_ORDEN, insumosDeFormula } from './comun';
+import { consumoTeorico, cuerpoFormula, cuerpoTerminar, ETIQUETA_ESTADO_ORDEN, insumosDeFormula } from './comun';
 
 describe('producción (web, E63)', () => {
   it('arma el cuerpo de la fórmula', () => {
@@ -27,5 +27,12 @@ describe('producción (web, E63)', () => {
     const rutas = (m: NodoMenu[]): string[] => m.flatMap((n) => [n.ruta ?? '', ...rutas(n.hijos ?? [])]);
     expect(rutas(filtrarMenu(MENU, ['stock.ver']))).toEqual(expect.arrayContaining(['/produccion/formulas', '/produccion/ordenes']));
     expect(RUTAS_PAGINAS.map((r) => r.ruta)).toEqual(expect.arrayContaining(['/produccion/formulas', '/produccion/ordenes', '/produccion/ordenes/:id']));
+  });
+});
+
+describe('consumoTeorico (revisión E63)', () => {
+  it('redondea a 4 decimales, como el servidor', () => {
+    expect(consumoTeorico('1.466667', 3)).toBe(4.4);
+    expect(consumoTeorico('2', 0)).toBe(0);
   });
 });
