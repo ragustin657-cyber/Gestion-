@@ -165,7 +165,7 @@ export class ConsultasStockService {
       agrupado.set(k, g);
     }
     return {
-      insumos: [...agrupado.values()].map((g) => ({ ...g, cantidad: g.cantidad.toString() })),
+      insumos: [...agrupado.values()].sort((x, y) => x.parte.localeCompare(y.parte) || x.articulo.localeCompare(y.articulo) || (x.lote ?? '').localeCompare(y.lote ?? '')).map((g) => ({ ...g, cantidad: g.cantidad.toString() })),
       lote: { id: l.id, codigo: l.codigo, vencimiento: l.vencimiento?.toISOString().slice(0, 10) ?? null, articuloId: a.id, articulo: a.codigo, descripcion: a.descripcion, control: a.controlLote },
       movimientos: movs.map((m) => {
         const o = org.get(m.origenId);
