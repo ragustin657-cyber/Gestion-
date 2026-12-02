@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { zFecha } from '../compras/comun';
+import { zLotesEntrada, zLotesSalida, zSeries } from '../stock/documentos/dto';
 
 const positivo = (msj: string) => z.number().positive(msj);
 
@@ -31,3 +32,13 @@ export const esquemaOrden = z.object({
 });
 export type DatosOrden = z.infer<typeof esquemaOrden>;
 export const esquemaMotivo = z.object({ motivo: z.string().trim().min(1, 'Indique el motivo') });
+
+/** E63: terminación de una parte (spec §3). */
+export const esquemaTerminar = z.object({
+  fecha: zFecha,
+  cantidad: positivo('La cantidad debe ser mayor que cero'),
+  insumos: z.array(z.object({ articuloId: z.string().uuid('Valor inválido'), cantidad: z.number().min(0).nullish(), lotes: zLotesSalida, series: zSeries })).nullish(),
+  lotes: zLotesEntrada,
+  series: zSeries,
+});
+export type DatosTerminar = z.infer<typeof esquemaTerminar>;

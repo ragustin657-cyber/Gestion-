@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Res, Streamab
 import type { Response } from 'express';
 import { RequierePermiso } from '../auth/requiere-permiso.decorator';
 import { ZodValidationPipe } from '../comun/zod.pipe';
-import { DatosOrden, esquemaMotivo, esquemaOrden } from './dto';
+import { DatosOrden, DatosTerminar, esquemaMotivo, esquemaOrden, esquemaTerminar } from './dto';
 import { OrdenesProduccionService } from './ordenes.service';
 
 /** E63: órdenes de producción. */
@@ -25,6 +25,14 @@ export class OrdenesProduccionController {
 
   @Post() @RequierePermiso('stock.operar')
   crear(@Body(new ZodValidationPipe(esquemaOrden)) d: DatosOrden) { return this.ordenes.crear(d); }
+
+  @Post(':id/terminar') @RequierePermiso('stock.operar')
+  terminar(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(esquemaTerminar)) d: DatosTerminar) { return this.ordenes.terminar(id, d); }
+
+  @Post(':id/partes/:parteId/anular') @RequierePermiso('stock.operar')
+  anularParte(@Param('id', ParseUUIDPipe) id: string, @Param('parteId', ParseUUIDPipe) parteId: string, @Body(new ZodValidationPipe(esquemaMotivo)) d: { motivo: string }) {
+    return this.ordenes.anularParte(id, parteId, d.motivo);
+  }
 
   @Post(':id/cerrar') @RequierePermiso('stock.operar')
   cerrar(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(esquemaMotivo)) d: { motivo: string }) { return this.ordenes.cerrar(id, d.motivo); }

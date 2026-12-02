@@ -89,6 +89,7 @@ export class ConsultasStockService {
   /** Documento y tercero (proveedor o cliente) del origen de cada movimiento. */
   private async origenes(tx: TxEmpresa, movs: MovimientoStock[]) {
     const ids = (...tipos: string[]) => [...new Set(movs.filter((m) => tipos.includes(m.origenTipo)).map((m) => m.origenId))];
+    const partes = await tx.parteProduccion.findMany({ where: { id: { in: ids('PRODUCCION') } }, include: { ordenProduccion: true } });
     const [irs, compras, ventas, docs, remitos] = await Promise.all([
       tx.informeRecepcion.findMany({ where: { id: { in: ids('RECEPCION') } } }),
       tx.comprobanteCompra.findMany({ where: { id: { in: ids('COMPRA') } } }),
@@ -103,6 +104,8 @@ export class ConsultasStockService {
     docs.forEach((x) => r.set(x.id, { documento: `${ETIQUETA_DOC[x.tipo]} N° ${x.numero}`, terceroId: null }));
     // E61: remitos (entrega, devolución y devolución al proveedor)
     remitos.forEach((x) => r.set(x.id, { documento: `${ETIQUETA_REMITO[x.tipo]} ${numeroRemito(x.puntoVenta, x.numero)}`, terceroId: x.terceroId }));
+    // E63: producción
+    partes.forEach((x) => r.set(x.id, { documento: `Producción N° ${x.ordenProduccion.numero}-${x.numero}`, terceroId: null }));
     return r;
   }
 
@@ -147,7 +150,22 @@ export class ConsultasStockService {
       db.tercero.findMany({ where: { id: { in: [...new Set([...org.values()].map((o) => o.terceroId).filter((x): x is string => !!x))] } } }),
       db.deposito.findMany(),
     ]);
+    // E63: lotes de insumos consumidos en las partes de producción que produjeron este lote
+    const partesProd = [...new Set(movs.filter((m) => m.origenTipo === 'PRODUCCION' && m.tipo === 'PRODUCCION_ALTA' && !m.anulaAId).map((m) => m.origenId))];
+    const consumos = partesProd.length ? await db.movimientoStock.findMany({ where: { origenTipo: 'PRODUCCION', origenId: { in: partesProd }, tipo: 'PRODUCCION_CONSUMO', anulaAId: null } }) : [];
+    const [artsIns, lotesIns] = await Promise.all([
+      db.articulo.findMany({ where: { id: { in: [...new Set(consumos.map((m) => m.articuloId))] } } }),
+      db.lote.findMany({ where: { id: { in: consumos.map((m) => m.loteId).filter((x): x is string => !!x) } } }),
+    ]);
+    const agrupado = new Map<string, { parte: string; articulo: string; lote: string | null; cantidad: Dec }>();
+    for (const m of consumos) {
+      const k = `${m.origenId}|${m.articuloId}|${m.loteId ?? ''}`;
+      const g = agrupado.get(k) ?? { parte: org.get(m.origenId)?.documento ?? '', articulo: artsIns.find((x) => x.id === m.articuloId)?.codigo ?? '', lote: lotesIns.find((x) => x.id === m.loteId)?.codigo ?? null, cantidad: new D(0) };
+      g.cantidad = g.cantidad.plus(new D(m.cantidad).neg());
+      agrupado.set(k, g);
+    }
     return {
+      insumos: [...agrupado.values()].map((g) => ({ ...g, cantidad: g.cantidad.toString() })),
       lote: { id: l.id, codigo: l.codigo, vencimiento: l.vencimiento?.toISOString().slice(0, 10) ?? null, articuloId: a.id, articulo: a.codigo, descripcion: a.descripcion, control: a.controlLote },
       movimientos: movs.map((m) => {
         const o = org.get(m.origenId);

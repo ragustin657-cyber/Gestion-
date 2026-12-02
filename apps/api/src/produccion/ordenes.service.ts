@@ -9,7 +9,17 @@ import { D } from '../contabilidad/consultas/saldos';
 import { NumeracionService } from '../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
 import { pdfDocumento } from '../ventas/pedidos/pdf-pedido';
-import type { DatosOrden } from './dto';
+import type { DatosOrden, DatosTerminar } from './dto';
+import { hoyEn, ZONA_ARGENTINA } from '@gestion/shared';
+import { AsientosService } from '../contabilidad/asientos/asientos.service';
+import { ConfigComprasService } from '../compras/config/config-compras.service';
+import { ConfigStockService } from '../stock/config-stock.service';
+import { contabilizarRegularizacion, Partida, revertirOrigen } from '../stock/documentos/documentos.service';
+import { movimientosEntrada, movimientosSalida } from '../stock/lotes/lotes';
+import { Movimiento, MotorStock } from '../stock/motor';
+import type { Dec } from '../contabilidad/consultas/saldos';
+
+export const ORIGEN_PRODUCCION = 'PRODUCCION';
 import { FormulasService } from './formulas.service';
 
 export const ETIQUETA_ESTADO_ORDEN: Record<EstadoOrdenProduccion, string> = { PENDIENTE: 'pendiente', EN_CURSO: 'en curso', TERMINADA: 'terminada', CERRADA: 'cerrada', ANULADA: 'anulada' };
@@ -24,6 +34,10 @@ export class OrdenesProduccionService {
     protected readonly numeracion: NumeracionService,
     protected readonly formulas: FormulasService,
     protected readonly cls: ClsService,
+    private readonly motor: MotorStock,
+    private readonly asientos: AsientosService,
+    private readonly conceptos: ConfigComprasService,
+    private readonly configStock: ConfigStockService,
   ) {}
 
   async obtener(id: string, tx: TxEmpresa = this.tenant.db) {
@@ -104,6 +118,95 @@ export class OrdenesProduccionService {
       if (o.partes.some((p) => p.estado === 'VIGENTE')) throw new BadRequestException('La orden tiene partes terminadas: anúlelas primero');
       await tx.ordenProduccion.update({ where: { id }, data: { estado: 'ANULADA', motivoAnulacion: motivo } });
       await this.auditoria.registrar(tx, { entidad: 'OrdenProduccion', entidadId: id, accion: 'ANULAR', datos: { motivo } });
+      return this.obtener(id, tx);
+    });
+  }
+
+  /** Estado según lo terminado (una orden cerrada sigue cerrada). */
+  private estadoSegun(o: { estado: EstadoOrdenProduccion; cantidad: unknown }, terminada: Dec): EstadoOrdenProduccion {
+    if (o.estado === 'CERRADA') return 'CERRADA';
+    if (terminada.lte(0)) return 'PENDIENTE';
+    return terminada.gte(o.cantidad as string) ? 'TERMINADA' : 'EN_CURSO';
+  }
+
+  /** Terminación de una parte (spec §3): consume los insumos y da de alta el producto al costo de los insumos más la conversión. */
+  terminar(id: string, d: DatosTerminar) {
+    return this.tenant.transaccion(async (tx) => {
+      const empresaId = this.tenant.empresaId;
+      const o = await this.bloqueada(tx, id);
+      if (o.estado === 'CERRADA' || o.estado === 'ANULADA') throw new BadRequestException(`La orden está ${ETIQUETA_ESTADO_ORDEN[o.estado]}`);
+      const arts = new Map((await tx.articulo.findMany({ where: { id: { in: [o.articuloId, ...o.renglones.map((r) => r.articuloId)] } } })).map((a) => [a.id, a]));
+      const cantidad = new D(d.cantidad);
+      // Cantidades de cada insumo: la real indicada o la teórica (4 decimales)
+      const consumos = o.renglones.map((r) => {
+        const dato = d.insumos?.find((x) => x.articuloId === r.articuloId);
+        const q = dato?.cantidad != null ? new D(dato.cantidad) : new D(r.cantidadPorUnidad).times(cantidad).toDecimalPlaces(4);
+        const art = arts.get(r.articuloId)!;
+        if (art.controlLote === 'SERIE' && !q.isInteger()) throw new BadRequestException(`El insumo ${art.codigo} lleva número de serie: indique una cantidad entera`);
+        return { r, q, art, lotes: dato?.lotes, series: dato?.series };
+      });
+      const numero = (o.partes.reduce((m, p) => Math.max(m, p.numero), 0)) + 1;
+      const parte = await tx.parteProduccion.create({ data: { empresaId, ordenId: id, numero, fecha: d.fecha, cantidad, creadoPor: this.cls.get<ContextoRequest>(CLAVE_CONTEXTO).usuarioId } });
+      const base = { fecha: d.fecha, origenTipo: ORIGEN_PRODUCCION, origenId: parte.id };
+      // 1. Insumos (con lote o serie: los indicados o la propuesta FEFO)
+      const vencidos = (await this.configStock.modoVencidos(tx)) === 'AVISAR';
+      const tomados = new Map<string, Dec>();
+      const salidas: Movimiento[] = [];
+      for (const c of consumos.filter((x) => x.q.gt(0)))
+        salidas.push(...(await movimientosSalida(tx, empresaId, c.art, { ...base, articuloId: c.art.id, depositoId: o.depositoInsumosId, cantidad: c.q.neg(), tipo: 'PRODUCCION_CONSUMO', origenRenglonId: c.r.id }, { lotes: c.lotes, series: c.series }, vencidos, tomados)));
+      const resInsumos = await this.motor.moverVarios(tx, salidas);
+      const costoInsumos = resInsumos.reduce((s, x) => s.plus(x.importe), new D(0)).neg();
+      const costoConversion = new D(o.costoConversionUnitario).times(cantidad).toDecimalPlaces(2);
+      // 2. Producto (con lote o serie: obligatorios)
+      const prod = arts.get(o.articuloId)!;
+      const importe = costoInsumos.plus(costoConversion);
+      const alta: Movimiento = { ...base, articuloId: prod.id, depositoId: o.depositoProductoId, cantidad, importe, costoUnitario: cantidad.gt(0) ? importe.div(cantidad).toDecimalPlaces(6) : new D(0), tipo: 'PRODUCCION_ALTA', origenRenglonId: null };
+      const resAlta = await this.motor.moverVarios(tx, movimientosEntrada(prod, alta, { lotes: d.lotes, series: d.series }));
+      // 3. Asiento: conversión contra Mercaderías (insumos y producto se compensan) y regularizaciones
+      const [merc, cmv] = await Promise.all([this.conceptos.cuenta(tx, 'MERCADERIAS'), this.conceptos.cuenta(tx, 'COSTO_MERCADERIAS_VENDIDAS')]);
+      const p = new Partida();
+      if (!costoConversion.isZero()) {
+        if (!o.cuentaConversionId) throw new BadRequestException('Indique la cuenta del costo de conversión');
+        p.agregar(merc, costoConversion);
+        p.agregar(o.cuentaConversionId, costoConversion.neg());
+      }
+      const regularizacion = [...resInsumos, ...resAlta].reduce((s, x) => s.plus(x.regularizacion), new D(0));
+      p.agregar(merc, regularizacion);
+      p.agregar(cmv, regularizacion.neg());
+      const rs = p.renglones();
+      const asientoId = rs.length ? (await this.asientos.generar(tx, { fecha: d.fecha, descripcion: `Producción N° ${o.numero}-${numero} - ${prod.codigo}`, origenTipo: ORIGEN_PRODUCCION, origenId: parte.id, renglones: rs })).id : null;
+      await tx.parteProduccion.update({ where: { id: parte.id }, data: { costoInsumos, costoConversion, asientoId } });
+      // 4. Cantidades y estado
+      for (const c of consumos) await tx.ordenProduccionRenglon.update({ where: { id: c.r.id }, data: { cantidadConsumida: { increment: c.q } } });
+      const terminada = new D(o.cantidadTerminada).plus(cantidad);
+      await tx.ordenProduccion.update({ where: { id }, data: { cantidadTerminada: terminada, estado: this.estadoSegun(o, terminada) } });
+      await this.auditoria.registrar(tx, { entidad: 'OrdenProduccion', entidadId: id, accion: 'MODIFICAR', datos: { parte: numero, cantidad: d.cantidad } });
+      const avisos = [...resInsumos, ...resAlta].map((x) => x.advertencia).filter((x): x is string => !!x);
+      if (terminada.gt(o.cantidad)) avisos.push(`Se terminaron ${terminada.toString()} de ${new D(o.cantidad).toString()} planificadas`);
+      return { ...(await this.obtener(id, tx)), advertencias: avisos };
+    });
+  }
+
+  /** Anula una parte (spec §3): revierte sus movimientos y su asiento, y recalcula cantidades y estado. */
+  anularParte(id: string, parteId: string, motivo: string) {
+    return this.tenant.transaccion(async (tx) => {
+      const o = await this.bloqueada(tx, id);
+      const parte = o.partes.find((p) => p.id === parteId);
+      if (!parte) throw new NotFoundException('Parte no encontrada');
+      if (parte.estado === 'ANULADA') throw new BadRequestException('La parte ya está anulada');
+      const hoy = new Date(`${hoyEn(ZONA_ARGENTINA)}T00:00:00Z`);
+      const consumidos = await tx.movimientoStock.findMany({ where: { origenTipo: ORIGEN_PRODUCCION, origenId: parteId, tipo: 'PRODUCCION_CONSUMO', anulaAId: null } });
+      const res = await revertirOrigen(tx, this.motor, ORIGEN_PRODUCCION, parteId, hoy);
+      const contra = parte.asientoId ? await this.asientos.contraasiento(tx, parte.asientoId, hoy, `Anulación de la parte ${o.numero}-${parte.numero}: ${motivo}`) : null;
+      await contabilizarRegularizacion(tx, this.asientos, this.conceptos, res, { fecha: hoy, descripcion: `Regularización de stock - anulación de la parte ${o.numero}-${parte.numero}`, origenTipo: ORIGEN_PRODUCCION, origenId: parteId });
+      for (const r of o.renglones) {
+        const q = consumidos.filter((m) => m.origenRenglonId === r.id).reduce((s, m) => s.plus(new D(m.cantidad).neg()), new D(0));
+        if (!q.isZero()) await tx.ordenProduccionRenglon.update({ where: { id: r.id }, data: { cantidadConsumida: { decrement: q } } });
+      }
+      await tx.parteProduccion.update({ where: { id: parteId }, data: { estado: 'ANULADA', motivoAnulacion: motivo, asientoAnulacionId: contra?.id ?? null } });
+      const terminada = new D(o.cantidadTerminada).minus(parte.cantidad);
+      await tx.ordenProduccion.update({ where: { id }, data: { cantidadTerminada: terminada, estado: this.estadoSegun(o, terminada) } });
+      await this.auditoria.registrar(tx, { entidad: 'OrdenProduccion', entidadId: id, accion: 'ANULAR', datos: { parte: parte.numero, motivo } });
       return this.obtener(id, tx);
     });
   }
