@@ -142,6 +142,8 @@ export const MENU: NodoMenu[] = [
           { titulo: 'Kardex', ruta: '/stock/kardex', permiso: 'stock.ver' },
           { titulo: 'Lotes y vencimientos', ruta: '/stock/lotes', permiso: 'stock.ver' },
           { titulo: 'Trazabilidad', ruta: '/stock/trazabilidad', permiso: 'stock.ver' },
+          { titulo: 'Fórmulas de producción', ruta: '/produccion/formulas', permiso: 'stock.ver' },
+          { titulo: 'Órdenes de producción', ruta: '/produccion/ordenes', permiso: 'stock.ver' },
           { titulo: 'Valuación', ruta: '/stock/valuacion', permiso: 'stock.ver' },
           { titulo: 'Documentos de stock', ruta: '/stock/documentos', permiso: 'stock.ver' },
         ],

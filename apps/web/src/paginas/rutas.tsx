@@ -109,10 +109,16 @@ import { UsuariosPage } from './UsuariosPage';
 
 /** Rutas de las páginas del menú (deben coincidir con MENU). */
 import { LotesVencimientosPage, TrazabilidadPage } from '../stock/lotes';
+import { FormulasPage } from '../produccion/FormulasPage';
+import { OrdenesProduccionPage } from '../produccion/OrdenesProduccionPage';
+import { OrdenProduccionPage } from '../produccion/OrdenProduccionPage';
 
 export const RUTAS_PAGINAS: { ruta: string; elemento: ReactNode }[] = [
   { ruta: '/stock/lotes', elemento: <LotesVencimientosPage /> },
   { ruta: '/stock/trazabilidad', elemento: <TrazabilidadPage /> },
+  { ruta: '/produccion/formulas', elemento: <FormulasPage /> },
+  { ruta: '/produccion/ordenes', elemento: <OrdenesProduccionPage /> },
+  { ruta: '/produccion/ordenes/:id', elemento: <OrdenProduccionPage /> },
   { ruta: '/maestros/terceros', elemento: <TercerosPage /> },
   { ruta: '/maestros/articulos', elemento: <ArticulosPage /> },
   { ruta: '/maestros/rubros-articulos', elemento: <RubrosArticulosPage /> },
