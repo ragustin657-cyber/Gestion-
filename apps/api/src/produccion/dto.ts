@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { zFecha } from '../compras/comun';
 
 const positivo = (msj: string) => z.number().positive(msj);
 
@@ -17,3 +18,16 @@ export const esquemaFormula = z.object({
 });
 export type DatosFormula = z.infer<typeof esquemaFormula>;
 export const esquemaActiva = z.object({ activa: z.boolean() });
+
+/** E63: orden de producción (spec §3). */
+export const esquemaOrden = z.object({
+  articuloId: z.string().uuid('Indique el producto'),
+  cantidad: positivo('La cantidad debe ser mayor que cero'),
+  fecha: zFecha,
+  depositoInsumosId: z.string().uuid('Indique el depósito de los insumos'),
+  depositoProductoId: z.string().uuid('Valor inválido').nullish(),
+  observaciones: z.string().trim().max(500).nullish(),
+  renglones: z.array(z.object({ articuloId: z.string().uuid('Indique el insumo'), cantidadPorUnidad: positivo('La cantidad debe ser mayor que cero') })).nullish(),
+});
+export type DatosOrden = z.infer<typeof esquemaOrden>;
+export const esquemaMotivo = z.object({ motivo: z.string().trim().min(1, 'Indique el motivo') });
