@@ -1929,6 +1929,9 @@ enum TipoMovimientoStock {
   SALIDA_MANUAL
   REGULARIZACION
   DEVOLUCION_COMPRA
+  /// E63: producción
+  PRODUCCION_CONSUMO
+  PRODUCCION_ALTA
 }
 
 enum TipoDocumentoStock {
@@ -3554,4 +3557,101 @@ model ComprobanteVentaPermiso {
   comprobante   ComprobanteVenta @relation(fields: [comprobanteId], references: [id], onDelete: Cascade)
   numero        String
   paisDestino   Int
+}
+
+/// E63: producción
+enum EstadoOrdenProduccion {
+  PENDIENTE
+  EN_CURSO
+  TERMINADA
+  CERRADA
+  ANULADA
+}
+
+enum EstadoParteProduccion {
+  VIGENTE
+  ANULADA
+}
+
+/// E63: fórmula (lista de insumos) de un producto
+model Formula {
+  id                 String           @id @default(uuid()) @db.Uuid
+  empresaId          String           @db.Uuid
+  articuloId         String           @db.Uuid
+  cantidadBase       Decimal          @default(1) @db.Decimal(18, 4)
+  costoConversion    Decimal          @default(0) @db.Decimal(18, 6)
+  cuentaConversionId String?          @db.Uuid
+  activa             Boolean          @default(true)
+  observaciones      String?
+  creadoEn           DateTime         @default(now())
+  renglones          FormulaRenglon[]
+
+  @@unique([empresaId, articuloId])
+}
+
+model FormulaRenglon {
+  id         String  @id @default(uuid()) @db.Uuid
+  empresaId  String  @db.Uuid
+  formulaId  String  @db.Uuid
+  orden      Int
+  articuloId String  @db.Uuid
+  cantidad   Decimal @db.Decimal(18, 4)
+  mermaPct   Decimal @default(0) @db.Decimal(9, 4)
+  formula    Formula @relation(fields: [formulaId], references: [id], onDelete: Cascade)
+}
+
+/// E63: orden de producción
+model OrdenProduccion {
+  id                      String                   @id @default(uuid()) @db.Uuid
+  empresaId               String                   @db.Uuid
+  numero                  Int
+  fecha                   DateTime                 @db.Date
+  articuloId              String                   @db.Uuid
+  cantidad                Decimal                  @db.Decimal(18, 4)
+  cantidadTerminada       Decimal                  @default(0) @db.Decimal(18, 4)
+  depositoInsumosId       String                   @db.Uuid
+  depositoProductoId      String                   @db.Uuid
+  costoConversionUnitario Decimal                  @default(0) @db.Decimal(18, 6)
+  cuentaConversionId      String?                  @db.Uuid
+  estado                  EstadoOrdenProduccion    @default(PENDIENTE)
+  observaciones           String?
+  motivoAnulacion         String?
+  creadoPor               String
+  creadoEn                DateTime                 @default(now())
+  renglones               OrdenProduccionRenglon[]
+  partes                  ParteProduccion[]
+
+  @@unique([empresaId, numero])
+}
+
+model OrdenProduccionRenglon {
+  id                  String          @id @default(uuid()) @db.Uuid
+  empresaId           String          @db.Uuid
+  ordenId             String          @db.Uuid
+  orden               Int
+  articuloId          String          @db.Uuid
+  cantidadPorUnidad   Decimal         @db.Decimal(18, 6)
+  cantidadPlanificada Decimal         @db.Decimal(18, 4)
+  cantidadConsumida   Decimal         @default(0) @db.Decimal(18, 4)
+  ordenProduccion     OrdenProduccion @relation(fields: [ordenId], references: [id], onDelete: Cascade)
+}
+
+model ParteProduccion {
+  id                 String                @id @default(uuid()) @db.Uuid
+  empresaId          String                @db.Uuid
+  ordenId            String                @db.Uuid
+  numero             Int
+  fecha              DateTime              @db.Date
+  cantidad           Decimal               @db.Decimal(18, 4)
+  costoInsumos       Decimal               @default(0) @db.Decimal(18, 2)
+  costoConversion    Decimal               @default(0) @db.Decimal(18, 2)
+  estado             EstadoParteProduccion @default(VIGENTE)
+  motivoAnulacion    String?
+  asientoId          String?               @db.Uuid
+  asientoAnulacionId String?               @db.Uuid
+  creadoPor          String
+  creadoEn           DateTime              @default(now())
+  ordenProduccion    OrdenProduccion       @relation(fields: [ordenId], references: [id])
+
+  @@unique([ordenId, numero])
 }

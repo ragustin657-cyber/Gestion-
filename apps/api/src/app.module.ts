@@ -1,3 +1,4 @@
+import { ProduccionModule } from './produccion/produccion.module';
 import { CorreoModule } from './correo/correo.module';
 import { Module } from '@nestjs/common';
 import { ClsModule } from 'nestjs-cls';
@@ -65,6 +66,7 @@ import { UsuariosModule } from './usuarios/usuarios.module';
     BienesUsoModule,
     PresupuestosModule,
     SueldosModule,
+    ProduccionModule,
   ],
   controllers: [SaludController],
 })
