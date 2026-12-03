@@ -43,13 +43,14 @@ export class ConsultasPagosService {
     });
     const terceros = await this.tenant.db.tercero.findMany({ where: { id: { in: [...new Set(movs.map((m) => m.terceroId))] } }, select: { id: true, razonSocial: true } });
     const desc = await describirMovimientos(this.tenant.db, movs);
-    const ops = await this.tenant.db.ordenPago.findMany({ where: { estado: 'APROBADA' }, include: { tercero: { select: { razonSocial: true } } }, orderBy: { fecha: 'asc' } });
+    // E65: la enviada al banco sigue pendiente hasta confirmar el lote, en la fecha de pago del lote
+    const ops = await this.tenant.db.ordenPago.findMany({ where: { estado: { in: ['APROBADA', 'ENVIADA_BANCO'] } }, include: { tercero: { select: { razonSocial: true } } }, orderBy: { fecha: 'asc' } });
     return {
       comprobantes: movs.map((m) => ({
         terceroId: m.terceroId, razonSocial: terceros.find((t) => t.id === m.terceroId)?.razonSocial ?? '', movimientoId: m.id, comprobante: desc.get(m.id),
         fechaVencimiento: m.fechaVencimiento, monedaCodigo: m.monedaCodigo, saldo: m.saldo, saldoPesos: m.saldoPesos, vencido: m.fechaVencimiento < corte,
       })),
-      ordenesAprobadas: ops.map((o) => ({ id: o.id, numero: o.numero, razonSocial: o.tercero.razonSocial, netoPagar: o.netoPagar, fecha: o.fecha })),
+      ordenesAprobadas: ops.map((o) => ({ id: o.id, numero: o.numero, razonSocial: o.tercero.razonSocial, netoPagar: o.netoPagar, fecha: o.fechaPago ?? o.fecha, estado: o.estado })),
     };
   }
 

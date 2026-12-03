@@ -10,11 +10,15 @@ import { PagoService } from './ordenes/pago.service';
 import { AnulacionPagoService } from './ordenes/anulacion.service';
 import { ConsultasPagosController } from './consultas/consultas-pagos.controller';
 import { ConsultasPagosService } from './consultas/consultas-pagos.service';
+import { FormatosPagoController } from './lotes/formatos-pago.controller';
+import { FormatosPagoService } from './lotes/formatos-pago.service';
+import { LotesPagoController } from './lotes/lotes.controller';
+import { LotesPagoService } from './lotes/lotes.service';
 
 @Global()
 @Module({
-  controllers: [ConfigPagosController, PadronController, OrdenesPagoController, ConsultasPagosController],
-  providers: [ConfigPagosService, PadronService, RetencionesService, OrdenesPagoService, PagoService, AnulacionPagoService, ConsultasPagosService],
+  controllers: [ConfigPagosController, PadronController, OrdenesPagoController, ConsultasPagosController, FormatosPagoController, LotesPagoController],
+  providers: [ConfigPagosService, PadronService, RetencionesService, OrdenesPagoService, PagoService, AnulacionPagoService, ConsultasPagosService, FormatosPagoService, LotesPagoService],
   exports: [ConfigPagosService, PadronService, RetencionesService, OrdenesPagoService],
 })
 export class PagosModule {}

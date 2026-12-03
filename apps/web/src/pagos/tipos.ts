@@ -11,6 +11,8 @@ export interface OrdenPago {
   imputaciones: { id: string; movimientoId: string; importe: string; importePesos: string; comprobante: string; monedaCodigo: string; fechaVencimiento: string }[];
   anticipo: { monedaCodigo: string; importe: string } | null;
   retenciones: RetencionOP[];
+  /** E65: lote de pago que la incluye (pendiente o confirmado). */
+  lote?: { id: string; numero: number; estado: string } | null;
   medios: { id: string; tipo: string; monedaCodigo: string; importe: string; importePesos: string; chequeNumero: string | null; chequeFechaPago: string | null; referencia: string | null }[];
 }
 
@@ -18,6 +20,7 @@ export const ESTADOS_OP: Record<string, { etiqueta: string; color: string }> = {
   BORRADOR: { etiqueta: 'Borrador', color: 'gray' },
   PENDIENTE_APROBACION: { etiqueta: 'Pendiente de aprobación', color: 'yellow' },
   APROBADA: { etiqueta: 'Aprobada', color: 'blue' },
+  ENVIADA_BANCO: { etiqueta: 'Enviada al banco', color: 'grape' },
   PAGADA: { etiqueta: 'Pagada', color: 'green' },
   ANULADA: { etiqueta: 'Anulada', color: 'red' },
 };

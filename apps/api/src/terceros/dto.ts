@@ -1,5 +1,5 @@
 import { CondicionIva, SituacionIibb, TipoDocumento } from '@prisma/client';
-import { esProvinciaArba, validarCuit, normalizarCuit } from '@gestion/shared';
+import { esProvinciaArba, validarCbu, validarCuit, normalizarCuit } from '@gestion/shared';
 import { z } from 'zod';
 import { zTexto, zTextoOpcional } from '../comun/esquemas';
 
@@ -52,6 +52,19 @@ const base = z.object({
   listaPreciosId: z.string().uuid('Valor inválido').nullish(),
   vendedorId: z.string().uuid('Valor inválido').nullish(),
   sinIntereses: z.boolean().optional(),
+  // E65: datos para transferencias (pagos masivos)
+  cbu: z
+    .string()
+    .transform((v) => v.replace(/\s/g, ''))
+    .refine((v) => v === '' || validarCbu(v), 'El CBU no es válido')
+    .transform((v) => v || null)
+    .nullish(),
+  alias: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || /^[A-Za-z0-9.-]{6,20}$/.test(v), 'El alias debe tener de 6 a 20 letras, números, puntos o guiones')
+    .transform((v) => v || null)
+    .nullish(),
 });
 
 const tipo = (t: { esProveedor?: boolean; esCliente?: boolean }) => t.esProveedor || t.esCliente;

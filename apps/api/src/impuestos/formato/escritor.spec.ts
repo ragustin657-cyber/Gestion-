@@ -1,4 +1,4 @@
-import { archivo, ErrorFormato, linea } from './escritor';
+import { archivo, ErrorFormato, linea, lineaSeparada } from './escritor';
 import type { Campo } from './campos';
 
 const una = (c: Campo, v: unknown, registro?: number) => linea([c], { [c.nombre]: v as never }, registro);
@@ -40,5 +40,25 @@ describe('escritor de ancho fijo', () => {
     const b = archivo(['ab', 'cd']);
     expect(b.toString('latin1')).toBe('ab\r\ncd\r\n');
     expect(archivo([]).length).toBe(0);
+  });
+});
+
+describe('escritor separado (E65)', () => {
+  it('une por separador, sin relleno, y reemplaza el separador en los textos', () => {
+    const r = lineaSeparada(
+      [{ nombre: 'a', tipo: 'TXT' }, { nombre: 'b', tipo: 'IMPORTE', separador: ',', decimales: 2 }, { nombre: 'c', tipo: 'FECHA', formato: 'DDMMAAAA' }, { nombre: 'd', tipo: 'NUM' }, { nombre: 'e', tipo: 'FIJO', valor: 'X' }],
+      { a: 'Pérez; SA', b: '1234.5', c: '2026-12-05', d: '20-12345678-6' },
+      ';',
+    );
+    expect(r.texto).toBe('Perez  SA;1234,50;05122026;20123456786;X');
+    expect(r.advertencias).toEqual([]);
+  });
+  it('con largo, rellena y recorta como el ancho fijo', () => {
+    const r = lineaSeparada([{ nombre: 'a', tipo: 'TXT', largo: 5 }, { nombre: 'n', tipo: 'NUM', largo: 4 }], { a: 'Pérez SA', n: 7 }, '|', 2);
+    expect(r.texto).toBe('Perez|0007');
+    expect(r.advertencias).toEqual(['El campo a (5) del registro 2 se recortó']);
+  });
+  it('ancho fijo admite la fecha DDMMAAAA', () => {
+    expect(una({ nombre: 'f', largo: 8, tipo: 'FECHA', formato: 'DDMMAAAA' }, '2026-12-05').texto).toBe('05122026');
   });
 });

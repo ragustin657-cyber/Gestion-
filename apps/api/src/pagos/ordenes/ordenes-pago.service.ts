@@ -16,7 +16,7 @@ import { DatosOP } from './dto';
 
 const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
-export const ESTADOS_ABIERTOS: EstadoOP[] = ['BORRADOR', 'PENDIENTE_APROBACION', 'APROBADA'];
+export const ESTADOS_ABIERTOS: EstadoOP[] = ['BORRADOR', 'PENDIENTE_APROBACION', 'APROBADA', 'ENVIADA_BANCO'];
 const fmt = (d: Dec) => {
   const [e, c] = d.abs().toFixed(2).split('.');
   return `${d.isNegative() ? '-' : ''}${e.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${c}`;
@@ -90,8 +90,14 @@ export class OrdenesPagoService {
     if (!op) throw new NotFoundException('Orden de pago no encontrada');
     const movs = await tx.movimientoCuentaCorriente.findMany({ where: { id: { in: op.imputaciones.map((i) => i.movimientoId) } } });
     const desc = await describirMovimientos(tx, movs);
+    // E65: último lote de pago no anulado que la incluye (salvo que el banco la haya rechazado)
+    const enLote = await tx.lotePagoOrden.findFirst({
+      where: { ordenPagoId: id, OR: [{ resultado: null }, { resultado: 'PAGADA' }], lote: { estado: { not: 'ANULADO' } } },
+      include: { lote: { select: { id: true, numero: true, estado: true } } }, orderBy: { lote: { numero: 'desc' } },
+    });
     return {
       ...op,
+      lote: enLote?.lote ?? null,
       imputaciones: op.imputaciones.map((i) => {
         const m = movs.find((x) => x.id === i.movimientoId);
         return { ...i, comprobante: desc.get(i.movimientoId), monedaCodigo: m?.monedaCodigo, fechaVencimiento: m?.fechaVencimiento };
@@ -149,6 +155,7 @@ export class OrdenesPagoService {
   modificar(id: string, d: DatosOP) {
     return this.tenant.transaccion(async (tx) => {
       await this.obtener(id, tx);
+      await this.verificarFueraDeLote(tx, id);
       const p = await this.preparar(tx, d, id);
       const r = await tx.ordenPago.updateMany({
         where: { id, estado: 'BORRADOR' },
@@ -240,6 +247,26 @@ export class OrdenesPagoService {
     return { totalRetenciones: totalRet, netoPagar: total.minus(totalRet) };
   }
 
+  /** Lote de pago generado (pendiente de confirmar) que contiene la orden (E65). */
+  async loteEnCurso(tx: TxEmpresa, opId: string): Promise<{ id: string; numero: number } | null> {
+    const r = await tx.lotePagoOrden.findFirst({ where: { ordenPagoId: opId, lote: { estado: 'GENERADO' } }, include: { lote: { select: { id: true, numero: true } } } });
+    return r?.lote ?? null;
+  }
+
+  /** Una orden en un lote pendiente solo se opera desde el lote. */
+  async verificarFueraDeLote(tx: TxEmpresa, opId: string) {
+    const lote = await this.loteEnCurso(tx, opId);
+    if (lote) throw new BadRequestException(`La orden está en el lote de pago ${lote.numero}`);
+  }
+
+  /** Saca la orden del lote: vuelve a aprobada con las retenciones a la fecha de la orden, como al confirmarla (E65). */
+  async volverAAprobada(tx: TxEmpresa, opId: string) {
+    const op = await tx.ordenPago.findUniqueOrThrow({ where: { id: opId } });
+    const rets = await this.calcularRetenciones(tx, opId, op.fecha);
+    const { totalRetenciones, netoPagar } = await this.guardarRetenciones(tx, opId, rets, op.totalCancelarPesos);
+    await tx.ordenPago.update({ where: { id: opId }, data: { estado: 'APROBADA', fechaPago: null, totalRetenciones, netoPagar, version: { increment: 1 } } });
+  }
+
   private async transicion(tx: TxEmpresa, id: string, version: number, desde: EstadoOP[], data: Prisma.OrdenPagoUpdateManyMutationInput, mensaje: string) {
     const r = await tx.ordenPago.updateMany({ where: { id, version, estado: { in: desde } }, data: { ...data, version: { increment: 1 } } });
     if (!r.count) errorTransicion(await tx.ordenPago.findUnique({ where: { id }, select: { version: true } }), version, mensaje);
@@ -282,6 +309,7 @@ export class OrdenesPagoService {
 
   rechazar(id: string, version: number, motivo: string) {
     return this.tenant.transaccion(async (tx) => {
+      await this.verificarFueraDeLote(tx, id);
       await this.transicion(tx, id, version, ['PENDIENTE_APROBACION'], { estado: 'BORRADOR', motivoRechazo: motivo }, 'La orden no está pendiente de aprobación');
       await this.auditoria.registrar(tx, { entidad: 'OrdenPago', entidadId: id, accion: 'MODIFICAR', datos: { rechazo: motivo } });
       return this.obtener(id, tx);
@@ -291,6 +319,7 @@ export class OrdenesPagoService {
   /** Anula una OP no pagada (las pagadas las anula AnulacionPagoService). */
   anularNoPagada(id: string, version: number, motivo: string) {
     return this.tenant.transaccion(async (tx) => {
+      await this.verificarFueraDeLote(tx, id);
       await this.transicion(tx, id, version, ['PENDIENTE_APROBACION', 'APROBADA'], { estado: 'ANULADA', motivoAnulacion: motivo }, 'La orden no se puede anular en su estado actual');
       await this.auditoria.registrar(tx, { entidad: 'OrdenPago', entidadId: id, accion: 'ANULAR', datos: { motivo } });
       return this.obtener(id, tx);

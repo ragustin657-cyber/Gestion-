@@ -2,7 +2,7 @@ import { Alert, Badge, Button, Group, Loader, Modal, Stack, Table, Text, Textare
 import { notifications } from '@mantine/notifications';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api, descargar, ErrorApi } from '../api/cliente';
 import { useAuth } from '../auth/AuthContext';
 import { formatoFecha, formatoMoneda } from '../compras/formato';
@@ -51,7 +51,8 @@ export function DetalleOrdenPago({ id, alCerrar }: { id: string; alCerrar: () =>
       <Group justify="space-between">
         <div>
           <Text fw={700}>{op.tercero.razonSocial}</Text>
-          <Text size="sm" c="dimmed">OP {numeroOP(op.numero)} · {formatoFecha(op.fecha)}{op.fechaPago ? ` · Pagada el ${formatoFecha(op.fechaPago)}` : ''}</Text>
+          <Text size="sm" c="dimmed">OP {numeroOP(op.numero)} · {formatoFecha(op.fecha)}{op.fechaPago ? ` · ${op.estado === 'ENVIADA_BANCO' ? 'Pago previsto el' : 'Pagada el'} ${formatoFecha(op.fechaPago)}` : ''}</Text>
+          {op.lote && <Text size="sm"><Link to={`/pagos/lotes/${op.lote.id}`} onClick={alCerrar}>Lote de pago {op.lote.numero}</Link></Text>}
         </div>
         <Badge variant="light" color={ESTADOS_OP[op.estado].color}>{ESTADOS_OP[op.estado].etiqueta}</Badge>
       </Group>

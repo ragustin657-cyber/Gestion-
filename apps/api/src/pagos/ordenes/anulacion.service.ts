@@ -23,6 +23,7 @@ export class AnulacionPagoService {
     const op = await this.tenant.db.ordenPago.findUnique({ where: { id } });
     if (!op) throw new NotFoundException('Orden de pago no encontrada');
     if (op.estado === 'ANULADA') throw new ConflictException('La orden de pago ya está anulada');
+    await this.ordenes.verificarFueraDeLote(this.tenant.db, id);
     if (op.estado !== 'PAGADA') return this.ordenes.anularNoPagada(id, version, motivo);
 
     return this.tenant.transaccion(async (tx) => {

@@ -49,13 +49,16 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 
 ### 1.4 Compras, pagos y tesorería
 
-25. **Pagos masivos** y **pago por archivo bancario** (interbanking).
+25. ~~**Pagos masivos** y **pago por archivo bancario** (interbanking).~~ Hecho en la entrega 65: lote de órdenes aprobadas con archivo de transferencias de formato configurable por cuenta (ancho fijo o separado, ejemplo genérico), órdenes *Enviadas al banco* y confirmación con pagadas y rechazadas. Quedan los ítems 55 y 56.
 26. **e-cheq y extractos por API bancaria.** Hoy los extractos se importan en CSV o XLSX.
 27. **Extractos en PDF** para la conciliación.
 28. **Conciliación de cajas**, y conciliación con conversión entre monedas.
 29. **Fondos fijos con rendición formal.**
 30. **Aprobación multinivel** de órdenes de compra y de pago.
 31. **Validación de CAE de comprobantes de compra contra ARCA.**
+
+55. **Formatos reales de archivo de pagos** de cada banco (Interbanking, Galicia, Nación, etc.): se cargan con la pantalla de formatos cuando haya un banco elegido y su diseño de registro.
+56. **Respuesta del banco a un lote de pagos:** leer el archivo de resultados para marcar pagadas y rechazadas automáticamente; también transferencias en dólares y un asiento único por lote.
 
 ### 1.5 Contabilidad y gestión
 

@@ -119,6 +119,7 @@ export const MENU: NodoMenu[] = [
         hijos: [
           { titulo: 'Órdenes de pago', ruta: '/pagos/op', permiso: 'op.ver' },
           { titulo: 'Pagos a realizar', ruta: '/pagos/a-realizar', permiso: 'op.ver' },
+          { titulo: 'Pagos masivos', ruta: '/pagos/lotes', permiso: 'pago.ejecutar' },
           { titulo: 'Retenciones practicadas', ruta: '/pagos/retenciones', permiso: 'op.ver' },
         ],
       },
