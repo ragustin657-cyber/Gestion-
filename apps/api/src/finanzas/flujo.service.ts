@@ -66,14 +66,15 @@ export class FlujoService {
       items.push({ concepto: 'transferencias', fecha: inicio, descripcion: 'Transferencia a acreditar', tercero: '', importe: await pesos(t.monedaCodigo, new D(t.importe)) });
     for (const c of await db.chequePropio.findMany({ where: { estado: 'EMITIDO' }, orderBy: { fechaPago: 'asc' } }))
       if (c.fechaPago > c.fechaEmision) items.push({ concepto: 'chequesPropios', fecha: desdeHoy(c.fechaPago), descripcion: `Cheque propio N° ${c.numero}`, tercero: '', importe: await pesos(c.monedaCodigo, new D(c.importe)) });
-    const ops = await db.ordenPago.findMany({ where: { estado: 'APROBADA' }, include: { tercero: { select: { razonSocial: true } } } });
-    for (const op of ops) items.push({ concepto: 'ordenesPago', fecha: inicio, descripcion: `OP N° ${op.numero ?? ''}`.trim(), tercero: op.tercero.razonSocial, importe: new D(op.netoPagar) });
+    // E65: la enviada al banco sale en la fecha de pago del lote
+    const ops = await db.ordenPago.findMany({ where: { estado: { in: ['APROBADA', 'ENVIADA_BANCO'] } }, include: { tercero: { select: { razonSocial: true } } } });
+    for (const op of ops) items.push({ concepto: 'ordenesPago', fecha: op.estado === 'ENVIADA_BANCO' && op.fechaPago ? desdeHoy(op.fechaPago) : inicio, descripcion: `OP N° ${op.numero ?? ''}`.trim(), tercero: op.tercero.razonSocial, importe: new D(op.netoPagar) });
 
     // Cuentas corrientes: saldo pendiente (incluidos los comprobantes con fecha futura) por vencimiento.
     // Lo imputado en OP aprobadas ya está en "OP aprobadas": se descuenta en pesos históricos (importe × saldo en pesos / saldo)
     const todo = new Date(Date.UTC(9999, 11, 31));
     const [clientes, proveedores] = await Promise.all([saldosAFecha(db, 'clientes', todo), saldosAFecha(db, 'proveedores', todo)]);
-    const imputado = await db.ordenPagoImputacion.groupBy({ by: ['movimientoId'], where: { ordenPago: { estado: 'APROBADA' } }, _sum: { importe: true } });
+    const imputado = await db.ordenPagoImputacion.groupBy({ by: ['movimientoId'], where: { ordenPago: { estado: { in: ['APROBADA', 'ENVIADA_BANCO'] } } }, _sum: { importe: true } });
     const actuales = new Map((await db.movimientoCuentaCorriente.findMany({ where: { id: { in: imputado.map((g) => g.movimientoId) } }, select: { id: true, saldo: true, saldoPesos: true } })).map((m) => [m.id, m]));
     const enOp = new Map(imputado.map((g) => {
       const m = actuales.get(g.movimientoId);

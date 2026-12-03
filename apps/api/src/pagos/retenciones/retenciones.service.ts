@@ -48,7 +48,7 @@ export class RetencionesService {
     const filas = await tx.ordenPagoRetencion.findMany({
       where: {
         impuesto: 'GANANCIAS', regimen, anulada: false,
-        ordenPago: { terceroId, estado: 'PAGADA', fechaPago: { gte: desde, lte: hasta }, id: excluirOrdenPagoId ? { not: excluirOrdenPagoId } : undefined },
+        ordenPago: { terceroId, estado: { in: ['PAGADA', 'ENVIADA_BANCO'] }, fechaPago: { gte: desde, lte: hasta }, id: excluirOrdenPagoId ? { not: excluirOrdenPagoId } : undefined },
       },
     });
     let base = new D(0), retenido = new D(0);
