@@ -1,7 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
 import type { DatosFormula } from './dto';
+import { insumoEnCero, porUnidad } from './calculo';
 
 /** E63: fórmulas de producción (spec §2). */
 @Injectable()
@@ -41,8 +43,11 @@ export class FormulasService {
       if (vistos.has(r.articuloId)) throw new BadRequestException(`El insumo ${arts.get(r.articuloId)!.codigo} está repetido`);
       vistos.add(r.articuloId);
     }
-    if (d.costoConversion > 0) {
-      if (!d.cuentaConversionId) throw new BadRequestException('Indique la cuenta del costo de conversión');
+    // E64: insumos que darían 0 por unidad
+    for (const r of d.renglones) if (porUnidad(r.cantidad, r.mermaPct, d.cantidadBase).isZero()) throw new BadRequestException(insumoEnCero(arts.get(r.articuloId)!.codigo));
+    if (d.costoConversion > 0 && !d.cuentaConversionId) throw new BadRequestException('Indique la cuenta del costo de conversión');
+    // E64: la cuenta se valida siempre que venga (aunque el costo sea 0)
+    if (d.cuentaConversionId) {
       const c = await tx.cuentaContable.findUnique({ where: { id: d.cuentaConversionId } });
       if (!c || !c.imputable) throw new BadRequestException('La cuenta contable debe ser imputable');
     }
@@ -54,7 +59,17 @@ export class FormulasService {
     return d.renglones.map((r, i) => ({ empresaId: this.tenant.empresaId, orden: i, articuloId: r.articuloId, cantidad: r.cantidad, mermaPct: r.mermaPct }));
   }
 
-  crear(d: DatosFormula) {
+  async crear(d: DatosFormula) {
+    try {
+      return await this.crearEnTx(d);
+    } catch (e) {
+      // E64: dos altas simultáneas del mismo producto: la segunda choca con el índice único
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new BadRequestException('El producto ya tiene fórmula');
+      throw e;
+    }
+  }
+
+  private crearEnTx(d: DatosFormula) {
     return this.tenant.transaccion(async (tx) => {
       await this.validar(tx, d);
       const f = await tx.formula.create({

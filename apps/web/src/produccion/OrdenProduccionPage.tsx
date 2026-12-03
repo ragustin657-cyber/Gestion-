@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api, descargar, ErrorApi } from '../api/cliente';
+import { useAuth } from '../auth/AuthContext';
 import { hoy } from '../compras/formato';
 import { BotonLotes, type ControlLote } from '../stock/lotes';
 import { consumoTeorico, cuerpoTerminar, ETIQUETA_ESTADO_ORDEN, type EstadoOrden, type TerminarForm } from './comun';
@@ -11,7 +12,7 @@ import { colorEstado } from './OrdenesProduccionPage';
 
 interface Orden {
   id: string; numero: number; fecha: string; articuloId: string; codigo: string; descripcion: string; cantidad: string; cantidadTerminada: string; estado: EstadoOrden;
-  depositoInsumosId: string; depositoProductoId: string; costoConversionUnitario: string;
+  depositoInsumosId: string; depositoProductoId: string; costoConversionUnitario: string; motivoCierre?: string | null; motivoAnulacion?: string | null;
   renglones: { id: string; articuloId: string; codigo: string; descripcion: string; cantidadPorUnidad: string; cantidadPlanificada: string; cantidadConsumida: string }[];
   partes: { id: string; numero: number; fecha: string; cantidad: string; costoInsumos: string; costoConversion: string; estado: 'VIGENTE' | 'ANULADA'; lotes: { tipo: 'CONSUMIDO' | 'PRODUCIDO'; articulo: string; lote: string; cantidad: string }[] }[];
 }
@@ -21,6 +22,7 @@ const pesos = (s: string) => Number(s).toLocaleString('es-AR', { minimumFraction
 export function OrdenProduccionPage() {
   const { id } = useParams();
   const qc = useQueryClient();
+  const opera = useAuth().puede('stock.operar');
   const q = useQuery({ queryKey: ['/produccion/ordenes', id], queryFn: () => api<Orden>(`/produccion/ordenes/${id}`), enabled: !!id });
   const controles = Object.fromEntries((useQuery({ queryKey: ['/articulos', 'produccion-control'], queryFn: () => api<{ items: { id: string; controlLote?: ControlLote }[] }>('/articulos', { query: { porPagina: 200 } }) }).data?.items ?? []).map((a) => [a.id, a.controlLote]));
   const [terminar, setTerminar] = useState<TerminarForm | null>(null);
@@ -39,19 +41,21 @@ export function OrdenProduccionPage() {
     } catch (e) { setError(e instanceof ErrorApi ? e.mensaje : 'Error inesperado'); }
   };
   if (!o) return null;
-  const abierta = o.estado !== 'CERRADA' && o.estado !== 'ANULADA';
+  const abierta = opera && o.estado !== 'CERRADA' && o.estado !== 'ANULADA';
   return (
     <Paper withBorder p="md" radius="md">
       <Group justify="space-between" mb="md">
         <Title order={3}>{`Orden de producción N° ${o.numero}`} <Badge color={colorEstado(o.estado)} ml="xs">{ETIQUETA_ESTADO_ORDEN[o.estado]}</Badge></Title>
         <Group gap="xs">
           {abierta && <Button onClick={() => { setError(''); setTerminar({ fecha: hoy(), cantidad: '', insumos: Object.fromEntries(o.renglones.map((r) => [r.articuloId, { cantidad: '' }])) }); }}>Terminar</Button>}
-          {(o.estado === 'PENDIENTE' || o.estado === 'EN_CURSO') && <Button variant="light" onClick={() => { setError(''); setAccion({ tipo: 'cerrar' }); }}>Cerrar</Button>}
-          {o.estado !== 'ANULADA' && <Button variant="subtle" color="red" onClick={() => { setError(''); setAccion({ tipo: 'anular' }); }}>Anular</Button>}
+          {opera && (o.estado === 'PENDIENTE' || o.estado === 'EN_CURSO') && <Button variant="light" onClick={() => { setError(''); setAccion({ tipo: 'cerrar' }); }}>Cerrar</Button>}
+          {opera && o.estado !== 'ANULADA' && <Button variant="subtle" color="red" onClick={() => { setError(''); setAccion({ tipo: 'anular' }); }}>Anular</Button>}
           <Button variant="subtle" onClick={() => void descargar(`/produccion/ordenes/${o.id}/pdf`, {}, `orden-produccion-${o.numero}.pdf`)}>PDF</Button>
         </Group>
       </Group>
       <Text mb="sm">{`${o.codigo} ${o.descripcion} · terminado ${n(o.cantidadTerminada)} de ${n(o.cantidad)}`}</Text>
+      {o.motivoCierre && <Text size="sm" c="dimmed">{`Motivo de cierre: ${o.motivoCierre}`}</Text>}
+      {o.motivoAnulacion && <Text size="sm" c="dimmed">{`Motivo de anulación: ${o.motivoAnulacion}`}</Text>}
       {error && !terminar && !accion && <Alert color="red" mb="sm">{error}</Alert>}
       <Title order={5} mb="xs">Insumos</Title>
       <Table withTableBorder mb="md">
@@ -78,7 +82,7 @@ export function OrdenProduccionPage() {
                   <Text key={i} size="xs">{`${l.tipo === 'PRODUCIDO' ? 'Producido' : 'Consumido'}: ${l.articulo} ${l.lote} × ${n(l.cantidad)}`}</Text>
                 ))}
               </Table.Td>
-              <Table.Td>{p.estado === 'VIGENTE' && <Button size="compact-xs" variant="subtle" color="red" onClick={() => { setError(''); setAccion({ tipo: 'parte', parteId: p.id }); }}>Anular</Button>}</Table.Td>
+              <Table.Td>{opera && p.estado === 'VIGENTE' && <Button size="compact-xs" variant="subtle" color="red" onClick={() => { setError(''); setAccion({ tipo: 'parte', parteId: p.id }); }}>Anular</Button>}</Table.Td>
             </Table.Tr>
           ))}
         </Table.Tbody>

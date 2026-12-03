@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, ErrorApi } from '../api/cliente';
+import { useAuth } from '../auth/AuthContext';
 import { hoy } from '../compras/formato';
 import { useDepositos } from '../stock/comun';
 import { ETIQUETA_ESTADO_ORDEN, insumosDeFormula, type EstadoOrden } from './comun';
@@ -17,6 +18,7 @@ export const colorEstado = (e: EstadoOrden) => ({ PENDIENTE: 'gray', EN_CURSO: '
 export function OrdenesProduccionPage() {
   const qc = useQueryClient();
   const navegar = useNavigate();
+  const opera = useAuth().puede('stock.operar');
   const articulos = useArticulosStock();
   const depositos = (useDepositos().data ?? []).map((d) => ({ value: d.id, label: d.nombre }));
   const formulas = useQuery({ queryKey: ['/produccion/formulas'], queryFn: () => api<FormulaApi[]>('/produccion/formulas') }).data ?? [];
@@ -48,7 +50,7 @@ export function OrdenesProduccionPage() {
     <Paper withBorder p="md" radius="md">
       <Group justify="space-between" mb="md">
         <Title order={3}>Órdenes de producción</Title>
-        <Button leftSection={<IconPlus size={14} />} onClick={() => { setError(''); setNueva({ articuloId: null, cantidad: '', fecha: hoy(), depositoInsumosId: null, depositoProductoId: null, insumos: [] }); }}>Nueva orden</Button>
+        {opera && <Button leftSection={<IconPlus size={14} />} onClick={() => { setError(''); setNueva({ articuloId: null, cantidad: '', fecha: hoy(), depositoInsumosId: null, depositoProductoId: null, insumos: [] }); }}>Nueva orden</Button>}
       </Group>
       <Select label="Estado" w={200} mb="md" clearable data={Object.entries(ETIQUETA_ESTADO_ORDEN).map(([value, label]) => ({ value, label }))} value={estado} onChange={setEstado} />
       <Table withTableBorder striped highlightOnHover>

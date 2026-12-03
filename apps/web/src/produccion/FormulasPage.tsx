@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useCuentasImputables } from '../abm/opciones';
 import { api, ErrorApi } from '../api/cliente';
+import { useAuth } from '../auth/AuthContext';
 import { cuerpoFormula, type FormulaForm } from './comun';
 
 interface Formula { id: string; articuloId: string; codigo: string; descripcion: string; cantidadBase: string; costoConversion: string; cuentaConversionId: string | null; activa: boolean; renglones: { articuloId: string; cantidad: string; mermaPct: string }[] }
@@ -17,6 +18,7 @@ const vacia = (): FormulaForm => ({ articuloId: null, cantidadBase: '1', costoCo
 
 export function FormulasPage() {
   const qc = useQueryClient();
+  const opera = useAuth().puede('stock.operar');
   const articulos = useArticulosStock();
   const cuentas = useCuentasImputables();
   const q = useQuery({ queryKey: ['/produccion/formulas'], queryFn: () => api<Formula[]>('/produccion/formulas') });
@@ -34,15 +36,19 @@ export function FormulasPage() {
     } catch (e) { setError(e instanceof ErrorApi ? e.mensaje : 'Error inesperado'); }
   };
   const activar = async (f: Formula) => {
-    await api(`/produccion/formulas/${f.id}/activa`, { metodo: 'PATCH', body: { activa: !f.activa } });
-    void qc.invalidateQueries({ queryKey: ['/produccion/formulas'] });
+    try {
+      await api(`/produccion/formulas/${f.id}/activa`, { metodo: 'PATCH', body: { activa: !f.activa } });
+      void qc.invalidateQueries({ queryKey: ['/produccion/formulas'] });
+    } catch (e) {
+      notifications.show({ color: 'red', message: e instanceof ErrorApi ? e.mensaje : 'Error inesperado' });
+    }
   };
   const set = (c: Partial<FormulaForm>) => editar && setEditar({ ...editar, f: { ...editar.f, ...c } });
   return (
     <Paper withBorder p="md" radius="md">
       <Group justify="space-between" mb="md">
         <Title order={3}>Fórmulas</Title>
-        <Button leftSection={<IconPlus size={14} />} onClick={() => { setError(''); setEditar({ f: vacia() }); }}>Nueva fórmula</Button>
+        {opera && <Button leftSection={<IconPlus size={14} />} onClick={() => { setError(''); setEditar({ f: vacia() }); }}>Nueva fórmula</Button>}
       </Group>
       <Table withTableBorder striped>
         <Table.Thead><Table.Tr><Table.Th>Producto</Table.Th><Table.Th ta="right">Rinde</Table.Th><Table.Th ta="right">Insumos</Table.Th><Table.Th ta="right">Conversión por unidad</Table.Th><Table.Th>Estado</Table.Th><Table.Th /></Table.Tr></Table.Thead>
@@ -55,10 +61,10 @@ export function FormulasPage() {
               <Table.Td ta="right">{Number(f.costoConversion).toLocaleString('es-AR', { minimumFractionDigits: 2 })}</Table.Td>
               <Table.Td>{f.activa ? <Badge color="green">Activa</Badge> : <Badge color="gray">Inactiva</Badge>}</Table.Td>
               <Table.Td>
-                <Group gap={4}>
+                {opera && <Group gap={4}>
                   <Button size="compact-xs" variant="light" onClick={() => { setError(''); setEditar({ id: f.id, f: { articuloId: f.articuloId, cantidadBase: String(Number(f.cantidadBase)), costoConversion: String(Number(f.costoConversion)), cuentaConversionId: f.cuentaConversionId, renglones: f.renglones.map((r) => ({ articuloId: r.articuloId, cantidad: String(Number(r.cantidad)), mermaPct: String(Number(r.mermaPct)) })) } }); }}>Editar</Button>
                   <Button size="compact-xs" variant="subtle" onClick={() => void activar(f)}>{f.activa ? 'Desactivar' : 'Activar'}</Button>
-                </Group>
+                </Group>}
               </Table.Td>
             </Table.Tr>
           ))}
