@@ -17,8 +17,4 @@ export const useExistencias = (query: Record<string, string | undefined> = {}) =
   useQuery({ queryKey: ['/stock/existencias', query], queryFn: () => api<Existencias>('/stock/existencias', { query }) });
 
 export const NOMBRE_DOCUMENTO: Record<string, string> = { TRANSFERENCIA: 'Transferencia', INVENTARIO: 'Inventario físico', INICIAL: 'Inventario inicial', SALIDA: 'Salida manual' };
-export const NOMBRE_MOVIMIENTO: Record<string, string> = {
-  RECEPCION: 'Recepción', COMPRA: 'Compra', AJUSTE_COSTO: 'Ajuste de costo', VENTA: 'Venta', DEVOLUCION_VENTA: 'Devolución de venta',
-  TRANSFERENCIA: 'Transferencia', INVENTARIO: 'Inventario', INICIAL: 'Inicial', SALIDA_MANUAL: 'Salida manual', REGULARIZACION: 'Regularización',
-};
 export const cantidadTexto = (s: string | null | undefined) => (s === null || s === undefined ? '' : Number(s).toLocaleString('es-AR', { maximumFractionDigits: 4 }));

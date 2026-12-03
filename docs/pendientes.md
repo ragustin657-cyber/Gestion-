@@ -108,6 +108,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 
 52. **Monedas además de ARS y USD.**
 53. **App móvil.**
+54. **Selector de artículos con búsqueda.** Varias pantallas cargan hasta 200 artículos (remito de devolución, producción, compras y otras): con más, los que faltan no se pueden elegir ni cargarles lotes. Va un selector que busque en el servidor (entrega 64).
 
 ---
 
@@ -433,3 +434,10 @@ Son casos aceptados a propósito en las entregas.
   - una final de abril cerrada antes de la anual queda con un aviso, y el saldo se maneja fuera del sistema;
   - la tabla 5 de ARCA se reproduce con una tolerancia de un centavo.
 - **Comisiones:** un rechazo puede descontarse un mes antes que su cobro, y se compensa solo.
+- **Stock, lotes y producción (entregas 61 a 64):**
+  - la propuesta de lotes se calcula antes de bloquear el artículo: con dos remitos simultáneos, el segundo da error y se reintenta (no corrompe datos);
+  - la devolución de una factura mixta (renglones directos y desde remito) también se descuenta del renglón de remito (criterio conservador);
+  - una serie que quedó en −1 en un depósito se regulariza inventariando primero el otro depósito;
+  - un documento anterior a activar el control de lote no se anula (se regulariza con un inventario);
+  - al encender el costo por depósito, la reclasificación lleva la fecha del día;
+  - con insumos manuales y fórmula activa, la orden de producción copia el costo de conversión de la fórmula.
