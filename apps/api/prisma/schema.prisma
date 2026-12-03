@@ -138,6 +138,9 @@ model Tercero {
   vendedorId              String?             @db.Uuid
   /// Exceptuado de los intereses por mora (Entrega 27).
   sinIntereses            Boolean             @default(false)
+  /// Datos para transferencias (E65)
+  cbu                     String?
+  alias                   String?
   domicilio               String?
   localidad               String?
   provincia               String?
@@ -804,6 +807,8 @@ enum EstadoOP {
   BORRADOR
   PENDIENTE_APROBACION
   APROBADA
+  /// En un lote de pago generado, esperando la confirmación del banco (E65)
+  ENVIADA_BANCO
   PAGADA
   ANULADA
 }
@@ -3656,4 +3661,72 @@ model ParteProduccion {
   ordenProduccion    OrdenProduccion       @relation(fields: [ordenId], references: [id])
 
   @@unique([ordenId, numero])
+}
+
+/// Formato del archivo de pagos por cuenta bancaria propia (E65)
+enum TipoFormatoPago {
+  ANCHO_FIJO
+  SEPARADO
+}
+
+model FormatoPagoBanco {
+  id               String          @id @default(uuid()) @db.Uuid
+  empresaId        String          @db.Uuid
+  cuentaBancariaId String          @unique @db.Uuid
+  tipo             TipoFormatoPago
+  separador        String?
+  extension        String
+  cabecera         Json
+  detalle          Json
+  pie              Json
+}
+
+enum EstadoLotePago {
+  GENERADO
+  CONFIRMADO
+  ANULADO
+}
+
+enum ResultadoLotePago {
+  PAGADA
+  RECHAZADA
+}
+
+/// Lote de pagos por archivo bancario (E65)
+model LotePago {
+  id               String          @id @default(uuid()) @db.Uuid
+  empresaId        String          @db.Uuid
+  numero           Int
+  cuentaBancariaId String          @db.Uuid
+  fechaPago        DateTime        @db.Date
+  estado           EstadoLotePago  @default(GENERADO)
+  cantidad         Int
+  total            Decimal         @db.Decimal(18, 2)
+  nombreArchivo    String
+  archivo          Bytes
+  creadoPor        String
+  creadoEn         DateTime        @default(now())
+  confirmadoPor    String?
+  confirmadoEn     DateTime?
+  motivoAnulacion  String?
+  version          Int             @default(0)
+  ordenes          LotePagoOrden[]
+
+  @@unique([empresaId, numero])
+}
+
+model LotePagoOrden {
+  id            String             @id @default(uuid()) @db.Uuid
+  empresaId     String             @db.Uuid
+  lotePagoId    String             @db.Uuid
+  ordenPagoId   String             @db.Uuid
+  importe       Decimal            @db.Decimal(18, 2)
+  cbu           String
+  cuit          String
+  razonSocial   String
+  resultado     ResultadoLotePago?
+  motivoRechazo String?
+  lote          LotePago           @relation(fields: [lotePagoId], references: [id], onDelete: Cascade)
+
+  @@index([ordenPagoId])
 }
