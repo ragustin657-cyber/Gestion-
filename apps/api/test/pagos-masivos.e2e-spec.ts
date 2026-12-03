@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { crearApp, facturaPendiente, limpiarBase, otroUsuario } from './helpers';
+import { conToken, crearApp, facturaPendiente, limpiarBase, loginComo, otroUsuario } from './helpers';
 import { FORMATO_EJEMPLO } from '../src/pagos/lotes/formato-pago';
 import { prepararPagos } from './helpers-pagos';
 
@@ -300,6 +300,61 @@ describe('pagos masivos (E65)', () => {
       expect((await p.http.post(`/api/pagos/lotes/${g2.body.lote.id}/confirmar`, { version: g2.body.lote.version, rechazadas: [] })).status).toBe(200);
       expect((await p.http.post(`/api/pagos/lotes/${g2.body.lote.id}/confirmar`, { version: g2.body.lote.version, rechazadas: [] })).status).toBe(409);
       expect((await sinPermiso.http.post('/api/pagos/lotes', { cuentaBancariaId: p.ars.id, fechaPago: '2026-11-20', ordenes: [{ id: op.id, version: 0 }] })).status).toBe(403);
+    });
+    describe('revisión E65', () => {
+      it('un usuario de sucursal no ve, baja, confirma ni anula lotes', async () => {
+        const p = await armar();
+        const f = await facturaPendiente(p.http, prisma, { proveedorId: p.proveedorId, neto: 1000 });
+        const op = await p.opAprobada([{ movimientoId: f.movimientoId, importe: 1210 }]);
+        const lote = (await generar(p, [op])).body.lote;
+        const suc = (await p.http.get('/api/tesoreria/sucursales')).body[0];
+        const u = await otroUsuario(app, prisma, p.empresaId, ['op.ver', 'pago.ejecutar']);
+        await prisma.usuarioEmpresa.update({ where: { usuarioId_empresaId: { usuarioId: u.usuario.id, empresaId: p.empresaId } }, data: { sucursalId: suc.id } });
+        const h = conToken(app, await loginComo(app, u.usuario.email, 'clave-segura-123', p.empresaId));
+        expect((await h.get('/api/pagos/lotes')).body).toEqual([]);
+        for (const r of [
+          await h.get(`/api/pagos/lotes/${lote.id}`),
+          await h.get(`/api/pagos/lotes/${lote.id}/archivo`),
+          await h.post(`/api/pagos/lotes/${lote.id}/confirmar`, { version: lote.version, rechazadas: [] }),
+          await h.post(`/api/pagos/lotes/${lote.id}/anular`, { version: lote.version, motivo: 'x' }),
+        ]) expect([r.status, r.body.message]).toEqual([404, 'Lote de pago no encontrado']);
+        expect((await prisma.lotePago.findUniqueOrThrow({ where: { id: lote.id } })).estado).toBe('GENERADO');
+      });
+
+      it('si una orden falla al confirmar, el error dice cuál', async () => {
+        const p = await armar();
+        const f = await facturaPendiente(p.http, prisma, { proveedorId: p.proveedorId, neto: 1000 });
+        const op = await p.opAprobada([{ movimientoId: f.movimientoId, importe: 1210 }]);
+        const lote = (await generar(p, [op])).body.lote;
+        // El saldo del comprobante cambia entre la generación y la confirmación
+        await prisma.movimientoCuentaCorriente.update({ where: { id: f.movimientoId }, data: { saldo: 100, saldoPesos: 100 } });
+        const r = await p.http.post(`/api/pagos/lotes/${lote.id}/confirmar`, { version: lote.version, rechazadas: [] });
+        expect(r.status).toBe(400);
+        const num = (await prisma.ordenPago.findUniqueOrThrow({ where: { id: op.id } })).numero!;
+        expect(r.body.message).toBe(`OP 0001-${String(num).padStart(8, '0')}: El saldo de un comprobante cambió: revise la orden de pago`);
+      });
+
+      it('no se genera un lote con fecha conciliada', async () => {
+        const p = await armar();
+        const f = await facturaPendiente(p.http, prisma, { proveedorId: p.proveedorId, neto: 1000 });
+        const op = await p.opAprobada([{ movimientoId: f.movimientoId, importe: 1210 }]);
+        await prisma.conciliacion.create({
+          data: { empresaId: p.empresaId, cuentaBancariaId: p.ars.id, desde: new Date('2026-11-01T00:00:00Z'), hasta: new Date('2026-11-25T00:00:00Z'), estado: 'CERRADA', saldoInicial: 0, saldoFinal: 0, creadoPor: '00000000-0000-4000-8000-000000000000' } as never,
+        });
+        const g = await generar(p, [op]);
+        expect([g.status, g.body.message]).toEqual([400, 'La cuenta está conciliada hasta 25/11/2026']);
+        expect(await estado(op.id)).toBe('APROBADA');
+      });
+
+      it('el error de formato nombra la orden', async () => {
+        const p = await armar();
+        await p.http.put(`/api/tesoreria/formatos-pago/${p.ars.id}`, { ...FORMATO_EJEMPLO, detalle: [{ dato: 'IMPORTE', tipo: 'IMPORTE', largo: 3 }] });
+        const f = await facturaPendiente(p.http, prisma, { proveedorId: p.proveedorId, neto: 1000 });
+        const op = await p.opAprobada([{ movimientoId: f.movimientoId, importe: 1210 }]);
+        const g = await generar(p, [op]);
+        const num = (await prisma.ordenPago.findUniqueOrThrow({ where: { id: op.id } })).numero!;
+        expect(g.body.message).toContain(`(OP 0001-${String(num).padStart(8, '0')})`);
+      });
     });
   });
 });

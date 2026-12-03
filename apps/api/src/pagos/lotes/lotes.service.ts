@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
 import { AuditoriaService } from '../../auditoria/auditoria.service';
@@ -7,6 +7,8 @@ import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
 import { ErrorFormato } from '../../impuestos/formato/escritor';
 import { NumeracionService } from '../../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
+import { periodoAbierto } from '../../contabilidad/periodos/control';
+import { verificarFechaAbierta } from '../../conciliacion/bloqueo';
 import { AlcanceSucursalService } from '../../tesoreria/sucursales/alcance.service';
 import { OrdenesPagoService } from '../ordenes/ordenes-pago.service';
 import { PagoService } from '../ordenes/pago.service';
@@ -16,6 +18,20 @@ import { FormatosPagoService } from './formatos-pago.service';
 
 const D = Prisma.Decimal;
 const numeroOp = (n: number | null) => `0001-${String(n ?? 0).padStart(8, '0')}`;
+const NO_ENCONTRADO = 'Lote de pago no encontrado';
+/** Un error de negocio al operar una orden del lote lleva el número de la orden (revisión E65). */
+async function conOrden<T>(numero: number | null, f: () => Promise<T>): Promise<T> {
+  try {
+    return await f();
+  } catch (e) {
+    if (e instanceof BadRequestException || e instanceof ConflictException) {
+      const m = (e.getResponse() as { message?: unknown }).message;
+      const texto = `OP ${numeroOp(numero)}: ${Array.isArray(m) ? m.join(', ') : String(m ?? e.message)}`;
+      throw new HttpException({ statusCode: e.getStatus(), message: texto }, e.getStatus());
+    }
+    throw e;
+  }
+}
 const aaaammdd = (f: Date) => f.toISOString().slice(0, 10).replace(/-/g, '');
 
 /** Lotes de pago por archivo bancario (E65): generar (órdenes enviadas al banco) y confirmar (pagadas o rechazadas). */
@@ -86,6 +102,10 @@ export class LotesPagoService {
         if (!op.tercero.cbu) throw new BadRequestException(`El proveedor ${op.tercero.razonSocial} no tiene CBU`);
       }
 
+      // Fecha de pago abierta en la conciliación y en la contabilidad: si no, el lote no se podría confirmar (revisión E65)
+      await verificarFechaAbierta(tx, cuenta.id, d.fechaPago);
+      await periodoAbierto(tx, empresaId, d.fechaPago);
+
       // Una después de la otra, por número: cada una ve a las anteriores (enviadas) en el acumulado de Ganancias
       const ordenadas = [...ops].sort((a, b) => (a.numero ?? 0) - (b.numero ?? 0));
       const renglones = [];
@@ -110,7 +130,11 @@ export class LotesPagoService {
           })),
         });
       } catch (e) {
-        if (e instanceof ErrorFormato) throw new BadRequestException(e.message);
+        if (e instanceof ErrorFormato) {
+          const registro = /del registro (\d+)/.exec(e.message);
+          const op = registro ? renglones[Number(registro[1]) - 1]?.op : undefined;
+          throw new BadRequestException(op ? `${e.message} (OP ${numeroOp(op.numero)})` : e.message);
+        }
         throw e;
       }
       const total = renglones.reduce((s, r) => s.plus(r.importe), new D(0));
@@ -129,6 +153,7 @@ export class LotesPagoService {
   }
 
   async listar() {
+    if (this.alcance.sucursalUsuario()) return [];
     const lotes = await this.tenant.db.lotePago.findMany({ orderBy: { numero: 'desc' }, omit: { archivo: true } });
     const cuentas = await this.tenant.db.cuentaBancaria.findMany({ where: { id: { in: [...new Set(lotes.map((l) => l.cuentaBancariaId))] } }, include: { banco: true } });
     return lotes.map((l) => {
@@ -138,8 +163,8 @@ export class LotesPagoService {
   }
 
   async obtener(id: string, tx: TxEmpresa = this.tenant.db) {
-    const l = await tx.lotePago.findUnique({ where: { id }, omit: { archivo: true }, include: { ordenes: true } });
-    if (!l) throw new NotFoundException('Lote de pago no encontrado');
+    const l = this.alcance.sucursalUsuario() ? null : await tx.lotePago.findUnique({ where: { id }, omit: { archivo: true }, include: { ordenes: true } });
+    if (!l) throw new NotFoundException(NO_ENCONTRADO);
     const c = await tx.cuentaBancaria.findUnique({ where: { id: l.cuentaBancariaId }, include: { banco: true } });
     const ops = await tx.ordenPago.findMany({ where: { id: { in: l.ordenes.map((o) => o.ordenPagoId) } }, select: { id: true, numero: true, estado: true } });
     const { ordenes, ...resto } = l;
@@ -156,16 +181,18 @@ export class LotesPagoService {
   }
 
   async archivo(id: string) {
-    const l = await this.tenant.db.lotePago.findUnique({ where: { id }, select: { nombreArchivo: true, archivo: true } });
-    if (!l) throw new NotFoundException('Lote de pago no encontrado');
+    const l = this.alcance.sucursalUsuario() ? null : await this.tenant.db.lotePago.findUnique({ where: { id }, select: { nombreArchivo: true, archivo: true } });
+    if (!l) throw new NotFoundException(NO_ENCONTRADO);
     return l;
   }
 
   /** Bloquea el lote y verifica versión y estado generado. */
   private async loteGenerado(tx: TxEmpresa, id: string, version: number) {
+    // Los usuarios de sucursal no operan bancos (404, como las cuentas)
+    if (this.alcance.sucursalUsuario()) throw new NotFoundException(NO_ENCONTRADO);
     await bloquear(tx, 'LotePago', this.tenant.empresaId, [id]);
     const l = await tx.lotePago.findUnique({ where: { id }, include: { ordenes: true }, omit: { archivo: true } });
-    if (!l) throw new NotFoundException('Lote de pago no encontrado');
+    if (!l) throw new NotFoundException(NO_ENCONTRADO);
     if (l.version !== version) throw new ConflictException(MODIFICADO);
     if (l.estado !== 'GENERADO') throw new BadRequestException('El lote no está generado');
     return l;
@@ -180,16 +207,19 @@ export class LotesPagoService {
       const ordenados = [...lote.ordenes].sort((a, b) => (ops.find((o) => o.id === a.ordenPagoId)?.numero ?? 0) - (ops.find((o) => o.id === b.ordenPagoId)?.numero ?? 0));
       for (const r of ordenados) {
         const rechazo = d.rechazadas.find((x) => x.ordenPagoId === r.ordenPagoId);
+        const numero = ops.find((o) => o.id === r.ordenPagoId)?.numero ?? null;
         if (rechazo) {
-          await this.ordenes.volverAAprobada(tx, r.ordenPagoId);
+          await conOrden(numero, () => this.ordenes.volverAAprobada(tx, r.ordenPagoId));
           await tx.lotePagoOrden.update({ where: { id: r.id }, data: { resultado: 'RECHAZADA', motivoRechazo: rechazo.motivo } });
           continue;
         }
         const op = await tx.ordenPago.findUniqueOrThrow({ where: { id: r.ordenPagoId } });
-        await this.pago.pagarEnTx(
-          tx, op.id, op.version, lote.fechaPago,
-          [{ tipo: 'TRANSFERENCIA', monedaCodigo: 'ARS', importe: r.importe.toNumber(), cuentaBancariaId: lote.cuentaBancariaId, referencia: `Lote de pago ${lote.numero}` }],
-          { lote: true },
+        await conOrden(numero, () =>
+          this.pago.pagarEnTx(
+            tx, op.id, op.version, lote.fechaPago,
+            [{ tipo: 'TRANSFERENCIA', monedaCodigo: 'ARS', importe: r.importe.toNumber(), cuentaBancariaId: lote.cuentaBancariaId, referencia: `Lote de pago ${lote.numero}` }],
+            { lote: true },
+          ),
         );
         await tx.lotePagoOrden.update({ where: { id: r.id }, data: { resultado: 'PAGADA' } });
       }
@@ -202,8 +232,8 @@ export class LotesPagoService {
   anular(id: string, version: number, motivo: string) {
     return this.tenant.transaccion(async (tx) => {
       const lote = await this.loteGenerado(tx, id, version);
-      await this.bloquearOrdenes(tx, lote.ordenes.map((o) => o.ordenPagoId));
-      for (const r of lote.ordenes) await this.ordenes.volverAAprobada(tx, r.ordenPagoId);
+      const ops = await this.bloquearOrdenes(tx, lote.ordenes.map((o) => o.ordenPagoId));
+      for (const r of lote.ordenes) await conOrden(ops.find((o) => o.id === r.ordenPagoId)?.numero ?? null, () => this.ordenes.volverAAprobada(tx, r.ordenPagoId));
       await tx.lotePago.update({ where: { id }, data: { estado: 'ANULADO', motivoAnulacion: motivo, version: { increment: 1 } } });
       await this.auditoria.registrar(tx, { entidad: 'LotePago', entidadId: id, accion: 'ANULAR', datos: { motivo } });
       return this.obtener(id, tx);
