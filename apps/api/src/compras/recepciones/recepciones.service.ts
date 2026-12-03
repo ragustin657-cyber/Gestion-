@@ -124,8 +124,12 @@ export class RecepcionesService {
       include: { informeRecepcion: true, ordenCompraRenglon: { include: { ordenCompra: { select: { numero: true } } } } },
       orderBy: { informeRecepcion: { numero: 'asc' } },
     });
-    return filas
-      .filter((f) => f.cantidad.gt(f.cantidadFacturada))
+    // E64: si la recepción movió stock (si no, la factura da de alta el stock y puede llevar lotes)
+    const pendientes = filas.filter((f) => f.cantidad.gt(f.cantidadFacturada));
+    const conStock = new Set((await this.tenant.db.movimientoStock.findMany({
+      where: { origenTipo: 'RECEPCION', anulaAId: null, origenRenglonId: { in: pendientes.map((f) => f.id) } }, select: { origenRenglonId: true }, distinct: ['origenRenglonId'],
+    })).map((m) => m.origenRenglonId));
+    return pendientes
       .map((f) => ({
         informeRecepcionRenglonId: f.id, informeRecepcionId: f.informeRecepcionId, irNumero: f.informeRecepcion.numero,
         remitoNumero: f.informeRecepcion.remitoNumero, terceroId: f.informeRecepcion.terceroId,
@@ -133,7 +137,7 @@ export class RecepcionesService {
         articuloId: f.ordenCompraRenglon.articuloId, descripcion: f.ordenCompraRenglon.descripcion,
         precioUnitario: f.ordenCompraRenglon.precioUnitario, bonificacionPct: f.ordenCompraRenglon.bonificacionPct,
         alicuotaIva: f.ordenCompraRenglon.alicuotaIva, centroCostoId: f.ordenCompraRenglon.centroCostoId,
-        recibido: f.cantidad, facturado: f.cantidadFacturada, pendiente: f.cantidad.minus(f.cantidadFacturada),
+        recibido: f.cantidad, facturado: f.cantidadFacturada, pendiente: f.cantidad.minus(f.cantidadFacturada), movioStock: conStock.has(f.id),
       }));
   }
 }

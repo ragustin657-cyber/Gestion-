@@ -246,8 +246,8 @@ export class ConsultasStockService {
     } catch (e) {
       if (!(e instanceof BadRequestException)) throw e;
     }
-    // E62: apertura por depósito (los movimientos sin depósito, en una fila aparte)
-    const porDeposito = await db.movimientoStock.groupBy({ by: ['depositoId'], where: { fecha: { lte: fecha } }, _sum: { importe: true } });
+    // E62: apertura por depósito (los movimientos sin depósito, en una fila aparte); E64: solo con el costo por depósito
+    const porDeposito = !(await this.config.porDeposito(db)) ? [] : await db.movimientoStock.groupBy({ by: ['depositoId'], where: { fecha: { lte: fecha } }, _sum: { importe: true } });
     const nombres = new Map((await db.deposito.findMany()).map((d) => [d.id, d.nombre]));
     const depositos = porDeposito.filter((x) => !new D(x._sum.importe ?? 0).isZero())
       .map((x) => ({ depositoId: x.depositoId, deposito: x.depositoId ? (nombres.get(x.depositoId) ?? '') : 'Sin depósito', valor: new D(x._sum.importe ?? 0).toFixed(2) }))

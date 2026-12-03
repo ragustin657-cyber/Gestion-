@@ -11,7 +11,7 @@ import { useCuentasImputables } from '../abm/opciones';
 import { useMaestrosCompras } from './datos';
 import { formatoMoneda, hoy, numeroInterno } from './formato';
 import { bienParaApi, useRubros } from '../bienes-uso/comun';
-import { GrillaRenglones, RenglonEditable, renglonVacio, totalesGrilla } from './GrillaRenglones';
+import { GrillaRenglones, muestraLotes, RenglonEditable, renglonVacio, totalesGrilla } from './GrillaRenglones';
 import { GuardarComprobante } from './GuardarComprobante';
 import { SelectorDestinoIva, useProrrateoActivo } from './destino-iva';
 import { Seleccion, SelectorPendientes } from './SelectorPendientes';
@@ -19,7 +19,7 @@ import { avisosAltaComprobante, columnasPendienteDevolucion, renglonDeDevolucion
 
 interface PendienteIR {
   informeRecepcionRenglonId: string; irNumero: number; remitoNumero: string; ocNumero: number; articuloId: string | null; descripcion: string;
-  precioUnitario: string; bonificacionPct: string; alicuotaIva: string; centroCostoId: string | null; pendiente: string;
+  precioUnitario: string; bonificacionPct: string; alicuotaIva: string; centroCostoId: string | null; pendiente: string; movioStock?: boolean;
 }
 interface PendienteOC {
   ordenCompraRenglonId: string; ocNumero: number; articuloId: string | null; descripcion: string; precioUnitario: string; bonificacionPct: string;
@@ -106,7 +106,7 @@ export function FacturaProveedorPage() {
       return {
         articuloId: p.articuloId, descripcion: p.descripcion, cantidad, precioUnitario: String(Number(p.precioUnitario)),
         bonificacionPct: String(Number(p.bonificacionPct)), alicuotaIva: String(Number(p.alicuotaIva)), centroCostoId: p.centroCostoId,
-        soloLectura: ['articuloId'], origen,
+        soloLectura: ['articuloId'], origen, ...('movioStock' in p ? { movioStock: p.movioStock } : {}),
         etiqueta: 'irNumero' in p ? `IR ${numeroInterno(p.irNumero)} · OC ${numeroInterno(p.ocNumero)}` : `OC ${numeroInterno(p.ocNumero)}`,
       };
     });
@@ -127,7 +127,7 @@ export function FacturaProveedorPage() {
       articuloId: r.articuloId || null, descripcion: r.descripcion, cantidad: Number(r.cantidad), precioUnitario: Number(r.precioUnitario),
       bonificacionPct: n(r.bonificacionPct), alicuotaIva: Number(r.alicuotaIva), centroCostoId: r.centroCostoId || null,
       cuentaContableId: r.origen ? null : r.cuentaContableId || null,
-      ...(!r.origen && r.lotesRenglon ? lotesParaApi(r.lotesRenglon, cab.tipo === 'NOTA_CREDITO' && devuelve ? 'salida' : 'entrada') : {}),
+      ...(muestraLotes(r) && r.lotesRenglon ? lotesParaApi(r.lotesRenglon, cab.tipo === 'NOTA_CREDITO' && devuelve ? 'salida' : 'entrada') : {}),
       ...(!r.origen && r.cuentaContableId && rubros.some((x) => x.cuentaOrigenId === r.cuentaContableId) ? { bien: bienParaApi(r.bien ?? { descripcion: r.descripcion, vidaUtilMeses: '', valorResidual: '' }) } : {}),
     })),
   });

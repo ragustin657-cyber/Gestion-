@@ -183,19 +183,26 @@ export class DocumentosStockService {
 
   /** E61b: inventario por lote o serie: diferencia de cada lote (los que tienen saldo y no se contaron valen cero). */
   private async inventariarLotes(
-    tx: TxEmpresa, art: Articulo, r: { id: string; lotes?: LoteContado[] | null; series?: string[] | null }, base: Pick<Movimiento, 'fecha' | 'origenTipo' | 'origenId'>,
+    tx: TxEmpresa, art: Articulo, r: { id: string; cantidadContada?: Dec | number | null; lotes?: LoteContado[] | null; series?: string[] | null }, base: Pick<Movimiento, 'fecha' | 'origenTipo' | 'origenId'>,
     depositoId: string, p: Partida, merc: string, sobrantes: string, faltantes: string,
   ) {
     const empresaId = this.tenant.empresaId;
     let contados: LoteContado[];
     if (art.controlLote === 'SERIE') {
       if (r.series == null && !r.lotes?.length) throw new BadRequestException(`Indique los lotes contados de ${art.codigo}`);
-      verificarSeriesUnicas([{ series: r.series }]);
-      contados = (r.series ?? []).map((codigo) => ({ codigo, cantidadContada: 1 }));
+      // E64: las series también pueden llegar como lotes contados (0 o 1 cada una)
+      if (r.series == null) contados = r.lotes!;
+      else {
+        verificarSeriesUnicas([{ series: r.series }]);
+        contados = r.series.map((codigo) => ({ codigo, cantidadContada: 1 }));
+      }
     } else {
       if (!r.lotes?.length) throw new BadRequestException(`Indique los lotes contados de ${art.codigo}`);
       contados = r.lotes;
     }
+    // E64: la cantidad contada del renglón tiene que coincidir con la suma de los lotes contados
+    const suma = contados.reduce((s, c) => s.plus(c.cantidadContada), new D(0));
+    if (r.cantidadContada != null && !suma.eq(r.cantidadContada)) throw new BadRequestException(`Los lotes de ${art.codigo} suman ${suma.toString()} y el renglón ${new D(r.cantidadContada).toString()}`);
     const saldos = await tx.saldoLote.findMany({ where: { articuloId: art.id, depositoId } });
     const existentes = await tx.lote.findMany({ where: { articuloId: art.id, OR: [{ id: { in: contados.map((c) => c.loteId).filter((x): x is string => !!x) } }, { codigo: { in: contados.map((c) => c.codigo?.trim()).filter((x): x is string => !!x) } }] } });
     // Contado por lote existente; los códigos nuevos entran como lote nuevo

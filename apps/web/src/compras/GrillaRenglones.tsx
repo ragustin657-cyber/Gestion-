@@ -23,7 +23,13 @@ export interface RenglonEditable {
   bien?: BienRenglon;
   /** E61: lotes o números de serie de la compra directa. */
   lotesRenglon?: LotesDeRenglon;
+  /** E64: si la recepción de origen movió stock (si no, la factura da el alta y lleva lotes). */
+  movioStock?: boolean;
 }
+
+/** E64: el renglón lleva lotes si es directo, o si viene de una recepción que no movió stock. */
+export const muestraLotes = (r: Pick<RenglonEditable, 'articuloId' | 'origen' | 'movioStock'>) =>
+  !!r.articuloId && (!r.origen || ((r.origen as { origen?: string }).origen === 'RECEPCION' && r.movioStock === false));
 
 export interface ArticuloGrilla { id: string; codigo: string; descripcion: string; alicuotaIva: string | number; controlLote?: ControlLote }
 
@@ -114,8 +120,8 @@ export function GrillaRenglones({
                   <Table.Td><TextInput size="xs" aria-label="Descripción" value={r.descripcion} onChange={(e) => cambiar(i, { descripcion: e.currentTarget.value })} /></Table.Td>
                   <Table.Td>
                     <TextInput size="xs" aria-label="Cantidad" inputMode="decimal" value={r.cantidad} disabled={bloqueado(r, 'cantidad')} onChange={(e) => cambiar(i, { cantidad: limpiar(e.currentTarget.value) })} />
-                    {lotes && r.articuloId && !r.origen && (
-                      <BotonLotes control={articulos.find((a) => a.id === r.articuloId)?.controlLote} modo={lotes.modo ?? 'entrada'} depositoId={lotes.depositoId} codigo={r.descripcion} articuloId={r.articuloId} fecha={lotes.fecha} cantidad={Number(r.cantidad) || 0} valor={r.lotesRenglon ?? {}} onChange={(v) => cambiar(i, { lotesRenglon: v })} />
+                    {lotes && muestraLotes(r) && (
+                      <BotonLotes control={articulos.find((a) => a.id === r.articuloId)?.controlLote} modo={lotes.modo ?? 'entrada'} depositoId={lotes.depositoId} codigo={articulos.find((a) => a.id === r.articuloId)?.codigo ?? r.descripcion} articuloId={r.articuloId!} fecha={lotes.fecha} cantidad={Number(r.cantidad) || 0} valor={r.lotesRenglon ?? {}} onChange={(v) => cambiar(i, { lotesRenglon: v })} />
                     )}
                   </Table.Td>
                   <Table.Td><TextInput size="xs" aria-label="Precio unitario" inputMode="decimal" value={r.precioUnitario} disabled={bloqueado(r, 'precioUnitario')} onChange={(e) => cambiar(i, { precioUnitario: limpiar(e.currentTarget.value) })} /></Table.Td>

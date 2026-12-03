@@ -8,6 +8,12 @@ import type { Movimiento } from '../motor';
 
 export interface LoteEntrada { codigo: string; vencimiento?: Date | null; cantidad: number }
 export interface LoteSalida { loteId: string; cantidad: number }
+
+/** E64: "El lote" o "El número de serie" según el control del artículo (con mayúscula inicial si `inicial`). */
+export const nombreLote = (art: { controlLote: string }, inicial = false) => {
+  const n = art.controlLote === 'SERIE' ? 'el número de serie' : 'el lote';
+  return inicial ? n[0].toUpperCase() + n.slice(1) : n;
+};
 export interface RenglonConLotes { lotes?: (LoteEntrada | LoteSalida)[] | null; series?: string[] | null }
 
 export const fechaAR = (d: Date) => d.toISOString().slice(0, 10).split('-').reverse().join('/');
@@ -158,6 +164,7 @@ async function salidasDeRenglon(tx: TxEmpresa, empresaId: string, art: Articulo,
     }
     ls = p.lotes.map((l) => ({ loteId: l.loteId, cantidad: Number(l.cantidad) }));
   } else {
+    if (ls.some((x) => !x.loteId)) throw new BadRequestException(`Indique el lote de ${art.codigo}`);
     const suma = ls.reduce((s, l) => s.plus(l.cantidad), cero);
     if (!suma.eq(cantidad)) throw sumaDistinta(art, suma, cantidad);
     const validos = await tx.lote.count({ where: { id: { in: ls.map((l) => l.loteId) }, articuloId: art.id, empresaId } });
@@ -174,7 +181,7 @@ export async function verificarDisponibles(tx: TxEmpresa, depositoId: string, fe
     const saldo = new D((await tx.saldoLote.findFirst({ where: { loteId, depositoId } }))?.cantidad ?? 0);
     if (saldo.lt(q)) {
       const dep = await tx.deposito.findUniqueOrThrow({ where: { id: depositoId } });
-      throw new BadRequestException(`El lote ${lote.codigo} de ${art.codigo} tiene ${saldo.toString()} en ${dep.nombre}`);
+      throw new BadRequestException(`${nombreLote(art, true)} ${lote.codigo} de ${art.codigo} tiene ${saldo.toString()} en ${dep.nombre}`);
     }
     if (bloquearVencidos && lote.vencimiento && lote.vencimiento < fecha) throw new BadRequestException(`El lote ${lote.codigo} de ${art.codigo} está vencido (${fechaAR(lote.vencimiento)})`);
   }
@@ -226,7 +233,10 @@ export async function asignarParaEmitir(tx: TxEmpresa, art: Articulo, depositoId
     tomar(ultimo, resta);
   }
   const lotes = [...asignados].map(([loteId, q]) => ({ loteId, cantidad: q }));
-  const igual = guardados.length === lotes.length && guardados.every((g) => asignados.get(g.loteId)?.eq(g.cantidad));
+  // E64: un lote guardado dos veces en el renglón se suma antes de comparar
+  const porLote = new Map<string, Dec>();
+  for (const g of guardados) porLote.set(g.loteId, (porLote.get(g.loteId) ?? cero).plus(g.cantidad));
+  const igual = porLote.size === lotes.length && [...porLote].every(([id, q]) => asignados.get(id)?.eq(q));
   let aviso: string | undefined;
   if (guardados.length && !igual) {
     const codigos = new Map((await tx.lote.findMany({ where: { id: { in: lotes.map((l) => l.loteId) } } })).map((l) => [l.id, l.codigo]));

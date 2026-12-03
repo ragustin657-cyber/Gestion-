@@ -177,6 +177,15 @@ describe('costo por depósito (E62)', () => {
       const ex = await x.s.http.get(`/api/stock/existencias?articuloId=${x.a.id}`);
       expect(ex.body.filas[0].depositos[0].valor).toBeNull();
     });
+
+    it('E64 §12: la apertura por depósito de la valuación solo con la casilla encendida', async () => {
+      const x = await escenario();
+      await x.inicial(x.a.id, 10, 10);
+      expect((await x.s.http.get('/api/stock/valuacion?fecha=2026-11-30')).body.depositos).toEqual([]);
+      await x.encender();
+      const v = (await x.s.http.get('/api/stock/valuacion?fecha=2026-11-30')).body;
+      expect(v.depositos.map((d: { valor: string }) => d.valor)).toEqual(['100.00']);
+    });
   });
   describe('revisión E62', () => {
     it('un ajuste que vuelve a un depósito sin stock va al costo de lo vendido (no queda valor sin cantidad)', async () => {

@@ -401,6 +401,9 @@ export class ComprobantesVentaService {
   eliminar(id: string) {
     return this.tenant.transaccion(async (tx) => {
       const c = await this.editable(tx, id);
+      // E64: los lotes guardados del borrador no tienen clave foránea: se borran a mano
+      const renglones = await tx.comprobanteVentaRenglon.findMany({ where: { comprobanteId: id }, select: { id: true } });
+      await tx.comprobanteVentaRenglonLote.deleteMany({ where: { renglonId: { in: renglones.map((x) => x.id) } } });
       await tx.comprobanteVenta.delete({ where: { id } });
       await this.auditoria.registrar(tx, { entidad: 'ComprobanteVenta', entidadId: id, accion: 'ELIMINAR', datos: { numeroInterno: c.numeroInterno, total: c.total } });
       return { ok: true };

@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Res, Streamab
 import type { Response } from 'express';
 import { RequierePermiso } from '../auth/requiere-permiso.decorator';
 import { ZodValidationPipe } from '../comun/zod.pipe';
-import { DatosOrden, DatosTerminar, esquemaMotivo, esquemaOrden, esquemaTerminar } from './dto';
+import { DatosOrden, DatosTerminar, esquemaFiltroOrdenes, esquemaMotivo, esquemaOrden, esquemaTerminar } from './dto';
 import { OrdenesProduccionService } from './ordenes.service';
 
 /** E63: órdenes de producción. */
@@ -11,7 +11,7 @@ export class OrdenesProduccionController {
   constructor(private readonly ordenes: OrdenesProduccionService) {}
 
   @Get() @RequierePermiso('stock.ver')
-  listar(@Query() q: { estado?: string; articuloId?: string }) { return this.ordenes.listar(q); }
+  listar(@Query(new ZodValidationPipe(esquemaFiltroOrdenes)) q: { estado?: string; articuloId?: string }) { return this.ordenes.listar(q); }
 
   @Get(':id') @RequierePermiso('stock.ver')
   obtener(@Param('id', ParseUUIDPipe) id: string) { return this.ordenes.obtener(id); }

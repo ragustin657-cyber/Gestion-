@@ -3616,6 +3616,8 @@ model OrdenProduccion {
   estado                  EstadoOrdenProduccion    @default(PENDIENTE)
   observaciones           String?
   motivoAnulacion         String?
+  /// E64: motivo del cierre (la anulación usa motivoAnulacion)
+  motivoCierre            String?
   creadoPor               String
   creadoEn                DateTime                 @default(now())
   renglones               OrdenProduccionRenglon[]

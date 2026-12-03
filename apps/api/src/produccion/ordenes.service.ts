@@ -21,6 +21,7 @@ import type { Dec } from '../contabilidad/consultas/saldos';
 
 export const ORIGEN_PRODUCCION = 'PRODUCCION';
 import { FormulasService } from './formulas.service';
+import { insumoEnCero, porUnidad } from './calculo';
 
 export const ETIQUETA_ESTADO_ORDEN: Record<EstadoOrdenProduccion, string> = { PENDIENTE: 'pendiente', EN_CURSO: 'en curso', TERMINADA: 'terminada', CERRADA: 'cerrada', ANULADA: 'anulada' };
 const fAR = (d: Date) => d.toISOString().slice(0, 10).split('-').reverse().join('/');
@@ -58,7 +59,7 @@ export class OrdenesProduccionService {
 
   async listar(q: { estado?: string; articuloId?: string }) {
     const db = this.tenant.db;
-    const estado = q.estado && q.estado in ETIQUETA_ESTADO_ORDEN ? (q.estado as EstadoOrdenProduccion) : undefined;
+    const estado = q.estado && Object.hasOwn(ETIQUETA_ESTADO_ORDEN, q.estado) ? (q.estado as EstadoOrdenProduccion) : undefined;
     const os = await db.ordenProduccion.findMany({ where: { estado, articuloId: q.articuloId || undefined }, orderBy: { numero: 'desc' }, take: 300 });
     const arts = new Map((await db.articulo.findMany({ where: { id: { in: os.map((o) => o.articuloId) } } })).map((a) => [a.id, a]));
     return os.map((o) => ({ ...o, codigo: arts.get(o.articuloId)?.codigo ?? '', descripcion: arts.get(o.articuloId)?.descripcion ?? '' }));
@@ -75,7 +76,7 @@ export class OrdenesProduccionService {
       else {
         if (!formula) throw new BadRequestException('El producto no tiene fórmula: indique los insumos');
         if (!formula.activa) throw new BadRequestException('La fórmula está inactiva');
-        renglones = formula.renglones.map((r) => ({ articuloId: r.articuloId, cantidadPorUnidad: new D(r.cantidad).times(new D(1).plus(new D(r.mermaPct).div(100))).div(formula.cantidadBase).toDecimalPlaces(6) }));
+        renglones = formula.renglones.map((r) => ({ articuloId: r.articuloId, cantidadPorUnidad: porUnidad(r.cantidad, r.mermaPct, formula.cantidadBase) }));
       }
       const arts = new Map((await tx.articulo.findMany({ where: { id: { in: [d.articuloId, ...renglones.map((r) => r.articuloId)] } } })).map((a) => [a.id, a]));
       for (const id of [d.articuloId, ...renglones.map((r) => r.articuloId)]) {
@@ -83,6 +84,7 @@ export class OrdenesProduccionService {
         if (!a) throw new BadRequestException('Artículo inexistente');
         if (!a.controlaStock) throw new BadRequestException(`El artículo ${a.codigo} no controla stock`);
       }
+      for (const r of renglones) if (r.cantidadPorUnidad.isZero()) throw new BadRequestException(insumoEnCero(arts.get(r.articuloId)!.codigo));
       const vistos = new Set<string>();
       for (const r of renglones) {
         if (vistos.has(r.articuloId)) throw new BadRequestException(`El insumo ${arts.get(r.articuloId)!.codigo} está repetido`);
@@ -116,7 +118,7 @@ export class OrdenesProduccionService {
     return this.tenant.transaccion(async (tx) => {
       const o = await this.bloqueada(tx, id);
       if (o.estado !== 'PENDIENTE' && o.estado !== 'EN_CURSO') throw new BadRequestException(`La orden está ${ETIQUETA_ESTADO_ORDEN[o.estado]}`);
-      await tx.ordenProduccion.update({ where: { id }, data: { estado: 'CERRADA', motivoAnulacion: motivo } });
+      await tx.ordenProduccion.update({ where: { id }, data: { estado: 'CERRADA', motivoCierre: motivo } });
       await this.auditoria.registrar(tx, { entidad: 'OrdenProduccion', entidadId: id, accion: 'MODIFICAR', datos: { cierre: motivo } });
       return this.obtener(id, tx);
     });
@@ -150,6 +152,12 @@ export class OrdenesProduccionService {
       await bloquear(tx, 'Articulo', empresaId, [o.articuloId, ...o.renglones.map((r) => r.articuloId)]);
       const arts = new Map((await tx.articulo.findMany({ where: { id: { in: [o.articuloId, ...o.renglones.map((r) => r.articuloId)] } } })).map((a) => [a.id, a]));
       const cantidad = new D(d.cantidad);
+      // E64: un insumo indicado que no es renglón de la orden es un error (no se ignora)
+      const ajeno = (d.insumos ?? []).find((x) => !o.renglones.some((r) => r.articuloId === x.articuloId));
+      if (ajeno) {
+        const a = await tx.articulo.findUnique({ where: { id: ajeno.articuloId } });
+        throw new BadRequestException(`El insumo ${a?.codigo ?? ''} no está en la orden`);
+      }
       // Cantidades de cada insumo: la real indicada o la teórica (4 decimales)
       const consumos = o.renglones.map((r) => {
         const dato = d.insumos?.find((x) => x.articuloId === r.articuloId);

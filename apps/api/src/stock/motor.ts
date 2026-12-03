@@ -6,7 +6,7 @@ import { D, Dec } from '../contabilidad/consultas/saldos';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../contexto/contexto';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
 import { ConfigStockService } from './config-stock.service';
-import { fechaAR, resolverEntrada } from './lotes/lotes';
+import { fechaAR, resolverEntrada, nombreLote } from './lotes/lotes';
 
 export interface Movimiento {
   fecha: Date;
@@ -214,6 +214,8 @@ export class MotorStock {
     const empresaId = this.tenant.empresaId;
     let lote: Lote;
     if (m.loteId) lote = await tx.lote.findUniqueOrThrow({ where: { id: m.loteId } });
+    // E64: la anulación de un movimiento anterior al control de lote no tiene lote del que salir o al que entrar
+    else if (m.anulaAId) throw new BadRequestException(`El documento es anterior al control de lote de ${art.codigo}: no se puede anular. Regularice con un inventario.`);
     else if (cant.gt(0) && m.lote) lote = await resolverEntrada(tx, empresaId, art, m.lote);
     else throw new BadRequestException(art.controlLote === 'SERIE' ? `Indique los números de serie de ${art.codigo}` : `Indique el lote de ${art.codigo}`);
     if (art.controlLote === 'SERIE') {
@@ -232,12 +234,12 @@ export class MotorStock {
     const s0 = new D((await tx.saldoLote.findUniqueOrThrow({ where: { id: saldo.id } })).cantidad);
     let aviso: string | undefined;
     if (cant.lt(0) && s0.plus(cant).lt(0)) {
-      if (m.anulaAId) throw new BadRequestException(`El lote ${lote.codigo} de ${art.codigo} ya tiene salidas: anúlelas primero`);
+      if (m.anulaAId) throw new BadRequestException(`${nombreLote(art, true)} ${lote.codigo} de ${art.codigo} ya tiene salidas: anúlelas primero`);
       if (!m.forzar) {
         const dep = await tx.deposito.findUniqueOrThrow({ where: { id: m.depositoId! } });
-        throw new BadRequestException(`El lote ${lote.codigo} de ${art.codigo} tiene ${s0.toString()} en ${dep.nombre}`);
+        throw new BadRequestException(`${nombreLote(art, true)} ${lote.codigo} de ${art.codigo} tiene ${s0.toString()} en ${dep.nombre}`);
       }
-      aviso = `El lote ${lote.codigo} de ${art.codigo} quedó negativo: regularícelo con un inventario`;
+      aviso = `${nombreLote(art, true)} ${lote.codigo} de ${art.codigo} quedó negativo: regularícelo con un inventario`;
     }
     // E61b: la transferencia y el inventario no controlan el vencimiento
     if (cant.lt(0) && !m.anulaAId && m.tipo !== 'TRANSFERENCIA' && m.tipo !== 'INVENTARIO' && lote.vencimiento && lote.vencimiento < m.fecha) {

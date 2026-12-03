@@ -4,7 +4,7 @@ import { TenantPrisma } from '../prisma/tenant-prisma.service';
 import { propuesta } from './lotes/lotes';
 import { ModoStockNegativo } from '@prisma/client';
 import { z } from 'zod';
-import { RequierePermiso } from '../auth/requiere-permiso.decorator';
+import { RequiereAlguno, RequierePermiso } from '../auth/requiere-permiso.decorator';
 import { ZodValidationPipe } from '../comun/zod.pipe';
 import { ConfigStockService } from './config-stock.service';
 
@@ -16,7 +16,7 @@ export class StockController {
 
   /** E61: propuesta FEFO de lotes para una salida. */
   @Get('lotes/propuesta')
-  @RequierePermiso('stock.ver')
+  @RequiereAlguno('stock.ver', 'stock.operar', 'venta.emitir', 'pedido.gestionar', 'fc.crear')
   async propuesta(@Query('articuloId', ParseUUIDPipe) articuloId: string, @Query('depositoId', ParseUUIDPipe) depositoId: string, @Query('cantidad') cantidad: string, @Query('fecha') fecha?: string) {
     const db = this.tenant.db;
     const f = fecha && /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? new Date(`${fecha}T00:00:00Z`) : new Date(`${hoyEn(ZONA_ARGENTINA)}T00:00:00Z`);
