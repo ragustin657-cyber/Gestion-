@@ -21,6 +21,12 @@ interface Tercero {
 
 const condiciones = Object.values(CondicionIva).map((c) => ({ value: c, label: ETIQUETAS_CONDICION_IVA[c] }));
 
+/** E65: datos para transferencias (pagos masivos por archivo bancario). */
+export const CAMPOS_PAGO: CampoAbm[] = [
+  { nombre: 'cbu', etiqueta: 'CBU', tipo: 'texto', ayuda: 'Para proveedores: 22 dígitos; se usa en los pagos masivos' },
+  { nombre: 'alias', etiqueta: 'Alias CBU', tipo: 'texto' },
+];
+
 const CAMPOS_GENERALES: CampoAbm[] = [
   { nombre: 'razonSocial', etiqueta: 'Razón social', tipo: 'texto', requerido: true, ancho: true },
   { nombre: 'nombreFantasia', etiqueta: 'Nombre de fantasía', tipo: 'texto' },
@@ -28,6 +34,7 @@ const CAMPOS_GENERALES: CampoAbm[] = [
   { nombre: 'cuit', etiqueta: 'CUIT / DNI', tipo: 'texto', requerido: true, ayuda: 'CUIT con dígito verificador, DNI de 7 u 8 dígitos o, en Otro, un texto libre' },
   { nombre: 'condicionIva', etiqueta: 'Condición frente al IVA', tipo: 'select', requerido: true, opciones: condiciones },
   { nombre: 'diasPago', etiqueta: 'Días de pago', tipo: 'numero' },
+  ...CAMPOS_PAGO,
   { nombre: 'listaPreciosId', etiqueta: 'Lista de precios', tipo: 'select', ayuda: 'Para clientes: sin lista se usa la lista por defecto' },
   { nombre: 'vendedorId', etiqueta: 'Vendedor', tipo: 'select', ayuda: 'Para clientes: se propone en pedidos y facturas' },
   { nombre: 'sinIntereses', etiqueta: 'Sin intereses por mora', tipo: 'booleano', ayuda: 'Para clientes: no se le liquidan intereses' },
