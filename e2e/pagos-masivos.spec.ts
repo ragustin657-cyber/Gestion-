@@ -38,11 +38,17 @@ test('pagos masivos: formato de la cuenta, lote con archivo y confirmación', as
   const conf = await apiDesde(page, 'POST', `/pagos/ordenes/${op.body.id}/confirmar`, { version: op.body.version });
   expect(conf.body.estado).toBe('APROBADA');
 
+  // Cuenta bancaria propia del recorrido: la del demo puede estar conciliada por otras pruebas
+  const demo = ((await apiDesde(page, 'GET', '/tesoreria/cuentas-bancarias')).body as { bancoId: string; cuentaContableId: string; banco: { nombre: string }; monedaCodigo: string }[]).find((c) => c.monedaCodigo === 'ARS')!;
+  const cta = await apiDesde(page, 'POST', '/tesoreria/cuentas-bancarias', { bancoId: demo.bancoId, numero: 'E65-1', monedaCodigo: 'ARS', cuentaContableId: demo.cuentaContableId });
+  expect(cta.status).toBe(201);
+  const nombreCuenta = `${demo.banco.nombre} - E65-1`;
+
   // Formato de archivo de la cuenta: el ejemplo genérico
   await page.goto('/maestros/tesoreria');
   await page.getByRole('tab', { name: 'Formatos de archivo de pago' }).click();
   await page.getByRole('textbox', { name: 'Cuenta bancaria' }).click();
-  await page.getByRole('option', { name: /Banco de la Nación Argentina - 1234567\/8/ }).first().click();
+  await page.getByRole('option', { name: new RegExp(nombreCuenta) }).first().click();
   await page.getByRole('button', { name: 'Cargar ejemplo genérico' }).click();
   await expect(page.getByLabel('Dato del detalle 3')).toHaveValue('CBU_PROVEEDOR');
   await page.getByRole('button', { name: 'Vista previa' }).click();
@@ -53,7 +59,7 @@ test('pagos masivos: formato de la cuenta, lote con archivo y confirmación', as
   // Nuevo lote con la orden
   await page.goto('/pagos/lotes');
   await page.getByRole('link', { name: 'Nuevo lote' }).click();
-  await page.getByLabel('Cuenta bancaria').selectOption({ label: 'Banco de la Nación Argentina - 1234567/8 · ARS' });
+  await page.getByLabel('Cuenta bancaria').selectOption({ label: `${nombreCuenta} · ARS` });
   const incluir = page.getByRole('checkbox', { name: `Incluir ${numeroOP(conf.body.numero)}` });
   await incluir.check();
   await expect(page.getByText(/Seleccionadas: 1/)).toBeVisible();
