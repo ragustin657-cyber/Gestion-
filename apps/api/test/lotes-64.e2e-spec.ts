@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { crearApp, datosCompras, limpiarBase, otroUsuario } from './helpers';
+import { crearApp, datosCompras, limpiarBase, ocAprobada, otroUsuario } from './helpers';
 import { prepararPedidos } from './helpers-pedidos';
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-/;
@@ -128,4 +128,38 @@ describe('pulido de lotes (E64)', () => {
     expect(dev.status).toBe(400);
     expect(dev.body.message).not.toMatch(UUID);
   });
+
+  it('§7 un renglón de remito partido en dos lotes toma el costo ponderado en el informe de ventas', async () => {
+    const x = await escenario();
+    const b = await x.articulo(true, 'ART-P');
+    await x.http.patch(`/api/articulos/${b.id}`, { controlLote: 'LOTE' });
+    await x.inicial(b.id, 1, 10, { renglones: [{ articuloId: b.id, cantidad: 1, costoUnitario: 10, lotes: [{ codigo: 'P1', vencimiento: '2027-01-01', cantidad: 1 }] }] });
+    await x.inicial(b.id, 2, 10.5, { renglones: [{ articuloId: b.id, cantidad: 2, costoUnitario: 10.5, lotes: [{ codigo: 'P2', vencimiento: '2027-02-01', cantidad: 2 }] }] });
+    const r = await x.remito([{ articuloId: b.id, descripcion: 'Producto', cantidad: 3 }]);
+    const movs = await prisma.movimientoStock.findMany({ where: { origenId: r.body.id } });
+    const real = movs.reduce((t, m) => t - Number(m.importe), 0).toFixed(2);
+    const f = await x.http.post('/api/ventas/comprobantes', { ...x.datos({ renglones: [{ origen: 'REMITO', remitoRenglonId: r.body.renglones[0].id, descripcion: 'Producto', cantidad: 3, precioUnitario: 100, alicuota: 21 }] }), emitir: true });
+    expect(f.body.estado).toBe('AUTORIZADO');
+    const i = (await x.http.get('/api/informes/ventas?desde=2026-01-01&hasta=2027-12-31&agrupar=articulo')).body;
+    expect(i.filas.find((y: { clave: string }) => y.clave === b.id).costo).toBe(real);
+  });
+
+  it('§3 los pendientes de facturar dicen si la recepción movió stock', async () => {
+    const x = await escenario();
+    const d = await datosCompras(prisma, x.empresaId);
+    const recibir = async (remito: string) => {
+      const oc = await ocAprobada(x.http, prisma, x.empresaId, d, 2, 10);
+      return x.http.post('/api/compras/recepciones', { terceroId: d.proveedorId, fecha: '2026-11-05', depositoId: x.deposito.id, remitoNumero: remito, renglones: [{ ordenCompraRenglonId: oc.renglones[0].id, cantidad: 2 }] });
+    };
+    await prisma.articulo.update({ where: { id: d.articuloId }, data: { controlaStock: false } });
+    const sin = await recibir('0001-00000901');
+    expect(sin.status).toBe(201);
+    await prisma.articulo.update({ where: { id: d.articuloId }, data: { controlaStock: true } });
+    const con = await recibir('0001-00000902');
+    expect(con.status).toBe(201);
+    const p = (await x.http.get(`/api/compras/recepciones/pendientes-facturar?terceroId=${d.proveedorId}`)).body as { informeRecepcionId: string; movioStock: boolean }[];
+    expect(p.find((f) => f.informeRecepcionId === sin.body.id)?.movioStock).toBe(false);
+    expect(p.find((f) => f.informeRecepcionId === con.body.id)?.movioStock).toBe(true);
+  });
 });
+
