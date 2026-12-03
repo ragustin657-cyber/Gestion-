@@ -69,6 +69,6 @@ describe('lotes 61b: devolución al proveedor y casilla Devuelve mercadería', (
     await x.salida(x.a.id, 1, { renglones: [{ articuloId: x.a.id, cantidad: 1, series: ['S1'] }] });
     const fuera = await x.nc({ cantidad: 1, series: ['S1'] });
     expect(fuera.status).toBe(201);
-    expect(fuera.body.advertencias.join(' ')).toContain('El lote S1 de ART-1 quedó negativo');
+    expect(fuera.body.advertencias.join(' ')).toContain('El número de serie S1 de ART-1 quedó negativo');
   });
 });
