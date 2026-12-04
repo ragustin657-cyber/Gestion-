@@ -1,3 +1,4 @@
+import { SelectorTercero } from '../terceros/SelectorTercero';
 import { BotonLotes, lotesParaApi, type LotesDeRenglon } from '../stock/lotes';
 import { cuerpoTraslado, SeccionTraslado, useTransportistas, type Traslado } from './cot';
 import { Alert, Button, Group, NumberInput, Paper, Select, Table, Text, TextInput, Title } from '@mantine/core';
@@ -7,7 +8,7 @@ import { api, descargar } from '../api/cliente';
 import { hoy } from '../compras/formato';
 import { useOperacion } from '../tesoreria/comun';
 import { useArticulosPorId } from '../articulos/SelectorArticulo';
-import { useClientes, usePuntosVenta } from './comun';
+import { usePuntosVenta } from './comun';
 
 /** Remito de devolución (E54): desde renglones de remitos de entrega del cliente. */
 
@@ -49,7 +50,6 @@ export function TablaDevolvibles({ filas, cantidades, onChange, lotes }: {
 export function RemitoDevolucionPage() {
   const qc = useQueryClient();
   const op = useOperacion();
-  const clientes = useClientes();
   const puntos = usePuntosVenta();
   const [terceroId, setTerceroId] = useState<string | null>(null);
   const [puntoVentaId, setPuntoVentaId] = useState<string | null>(null);
@@ -73,7 +73,7 @@ export function RemitoDevolucionPage() {
     <Paper withBorder p="md" radius="md">
       <Title order={3} mb="md">Remito de devolución</Title>
       <Group align="flex-end" mb="md">
-        <Select label="Cliente" w={300} searchable data={clientes.map((c) => ({ value: c.id, label: c.razonSocial }))} value={terceroId} onChange={(v) => { setTerceroId(v); setCantidades({}); setHecho(null); }} />
+        <SelectorTercero tipo="cliente" label="Cliente" w={300} value={terceroId} onChange={(c) => { setTerceroId(c?.id ?? null); setCantidades({}); setHecho(null); }} />
         <Select label="Punto de venta" w={170} data={puntos.map((p) => ({ value: p.id, label: String(p.numero).padStart(4, '0') }))} value={puntoVentaId} onChange={setPuntoVentaId} />
         <TextInput label="Fecha" type="date" value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} />
         <TextInput label="Observaciones" w={300} value={observaciones} onChange={(e) => setObservaciones(e.currentTarget.value)} />

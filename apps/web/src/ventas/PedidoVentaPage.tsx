@@ -1,3 +1,4 @@
+import { SelectorTercero, useTercerosPorId } from '../terceros/SelectorTercero';
 import { SelectorVendedor, useVendedores } from './ComisionesPages';
 import { Alert, Badge, Button, Group, Modal, Paper, Select, Stack, TextInput, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -7,7 +8,7 @@ import { letraVenta, type LetraVenta } from '@gestion/shared';
 import { api, descargar } from '../api/cliente';
 import { hoy } from '../compras/formato';
 import { useOperacion } from '../tesoreria/comun';
-import { numero, useClientes, useEmpresa } from './comun';
+import { numero, useEmpresa } from './comun';
 import { alicuotaDe, GrillaVenta, renglonVacio, type RenglonVentaEditable } from './GrillaVenta';
 import { bonificacionSugerida, precioSugerido } from './precios';
 
@@ -25,7 +26,6 @@ export function PedidoVentaPage() {
   const qc = useQueryClient();
   const op = useOperacion();
   const [params] = useSearchParams();
-  const clientes = useClientes();
   const empresa = useEmpresa();
   const depositos = (useQuery({ queryKey: ['/depositos', 'pedido'], queryFn: () => api<{ id: string; nombre: string }[]>('/depositos') }).data ?? []).map((d) => ({ value: d.id, label: d.nombre }));
   const [actual, setActual] = useState<PedidoVenta | null>(null);
@@ -50,7 +50,8 @@ export function PedidoVentaPage() {
   };
   useEffect(() => { const id = params.get('id'); if (id) void api<PedidoVenta>(`/ventas/pedidos/${id}`).then(cargar); }, [params]);
 
-  const cliente = clientes.find((c) => c.id === terceroId);
+  // E67: datos del cliente elegido, pedidos por id
+  const cliente = useTercerosPorId([terceroId])[terceroId ?? ''];
   let letra: LetraVenta = 'B';
   try { if (empresa && cliente) letra = letraVenta(empresa.condicionIva, cliente.condicionIva); } catch { /* lo informa el servidor */ }
   const editable = !actual || actual.estado === 'PRESUPUESTO';
@@ -77,7 +78,7 @@ export function PedidoVentaPage() {
         {actual && <Badge color={ESTADOS_PEDIDO[actual.estado]?.color}>{ESTADOS_PEDIDO[actual.estado]?.etiqueta}</Badge>}
       </Group>
       <Group align="flex-end" mb="md">
-        <Select label="Cliente" w={300} searchable data={clientes.map((c) => ({ value: c.id, label: c.razonSocial }))} value={terceroId} onChange={(v) => { setTerceroId(v); setVendedor(undefined); }} disabled={!editable} />
+        <SelectorTercero tipo="cliente" label="Cliente" w={300} value={terceroId} onChange={(c) => { setTerceroId(c?.id ?? null); setVendedor(undefined); }} disabled={!editable} />
         <SelectorVendedor vendedores={vendedores} value={vendedor === undefined ? (cliente?.vendedorId ?? null) : vendedor} onChange={setVendedor} disabled={!editable} />
         <TextInput label="Fecha" type="date" value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} disabled={!editable} />
         <TextInput label="Válido hasta" type="date" value={validoHasta} onChange={(e) => setValidoHasta(e.currentTarget.value)} disabled={!editable} />

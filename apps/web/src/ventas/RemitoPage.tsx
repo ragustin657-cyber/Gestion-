@@ -1,3 +1,4 @@
+import { SelectorTercero } from '../terceros/SelectorTercero';
 import { BotonLotes, lotesParaApi, type LotesDeRenglon } from '../stock/lotes';
 import { cuerpoTraslado, SeccionTraslado, useTransportistas, type Traslado } from './cot';
 import { ActionIcon, Alert, Button, Checkbox, Group, NumberInput, Paper, Select, Table, Text, TextInput, Title } from '@mantine/core';
@@ -8,7 +9,7 @@ import { api, descargar } from '../api/cliente';
 import { hoy } from '../compras/formato';
 import { useOperacion } from '../tesoreria/comun';
 import { SelectorArticulo, useArticulosPorId } from '../articulos/SelectorArticulo';
-import { useClientes, usePuntosVenta } from './comun';
+import { usePuntosVenta } from './comun';
 import type { PedidoVenta } from './PedidoVentaPage';
 
 interface Directo { articuloId: string | null; descripcion: string; cantidad: string | number; lotesRenglon?: LotesDeRenglon }
@@ -16,7 +17,6 @@ interface Directo { articuloId: string | null; descripcion: string; cantidad: st
 export function RemitoPage() {
   const qc = useQueryClient();
   const op = useOperacion();
-  const clientes = useClientes();
   const puntos = usePuntosVenta();
   const depositos = (useQuery({ queryKey: ['/depositos', 'remito'], queryFn: () => api<{ id: string; nombre: string }[]>('/depositos') }).data ?? []).map((d) => ({ value: d.id, label: d.nombre }));
   // E61: lotes o series de los renglones de pedido
@@ -56,7 +56,7 @@ export function RemitoPage() {
     <Paper withBorder p="md" radius="md">
       <Title order={3} mb="md">Remito</Title>
       <Group align="flex-end" mb="md">
-        <Select label="Cliente" w={300} searchable data={clientes.map((c) => ({ value: c.id, label: c.razonSocial }))} value={terceroId} onChange={(v) => { setTerceroId(v); setCantidades({}); }} />
+        <SelectorTercero tipo="cliente" label="Cliente" w={300} value={terceroId} onChange={(c) => { setTerceroId(c?.id ?? null); setCantidades({}); }} />
         <Select label="Punto de venta" w={170} data={puntos.map((p) => ({ value: p.id, label: String(p.numero).padStart(4, '0') }))} value={puntoVentaId} onChange={setPuntoVentaId} />
         <TextInput label="Fecha" type="date" value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} />
         <Select label="Depósito" w={200} clearable placeholder="El del punto de venta" data={depositos} value={depositoId} onChange={setDepositoId} />

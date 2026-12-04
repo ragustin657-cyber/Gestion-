@@ -1,3 +1,4 @@
+import { SelectorTercero, useTercerosPorId } from '../terceros/SelectorTercero';
 import { camposExportacion, exentoParaExportacion, exportacionDeAsociado, exportacionVacia, restaurarAlicuotas, SeccionExportacion, type DatosExportacion } from './exportacion';
 import { SelectorVendedor, useVendedores } from './ComisionesPages';
 import { Button, Checkbox, Group, Modal, Paper, Select, Stack, Text, TextInput, Title, Alert } from '@mantine/core';
@@ -9,7 +10,7 @@ import { api, ErrorApi } from '../api/cliente';
 import { articulosPorId } from '../articulos/SelectorArticulo';
 import { useAuth } from '../auth/AuthContext';
 import { formatoMoneda, hoy } from '../compras/formato';
-import { accionesComprobante, NOMBRE_TIPO, numero, numeroVenta, TIPOS_VENTA, useClientes, useEmpresa, useOperacionVentas, usePuntosVenta, type ComprobanteVenta, type TipoVenta } from './comun';
+import { accionesComprobante, NOMBRE_TIPO, numero, numeroVenta, TIPOS_VENTA, useEmpresa, useOperacionVentas, usePuntosVenta, type ComprobanteVenta, type TipoVenta } from './comun';
 import { EstadoEmision } from './EstadoEmision';
 import { TablaPendientes, type Pendiente } from './PedidosRemitosPages';
 import { convertirPrecio, precioSugerido, bonificacionSugerida } from './precios';
@@ -92,7 +93,6 @@ export function elegirDevoluciones(pendientes: PendienteAcreditar[], claves: str
 
 export function ComprobanteVentaPage() {
   const empresa = useEmpresa();
-  const clientes = useClientes();
   const qc = useQueryClient();
   const puntos = usePuntosVenta().filter((p) => p.electronico);
   const op = useOperacionVentas();
@@ -224,7 +224,8 @@ export function ComprobanteVentaPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anularFce]);
 
-  const cliente = clientes.find((c) => c.id === terceroId);
+  // E67: datos del cliente elegido, pedidos por id
+  const cliente = useTercerosPorId([terceroId])[terceroId ?? ''];
   const asociables = useQuery({
     queryKey: ['/ventas/comprobantes', 'asociables', terceroId],
     queryFn: () => api<{ items: ComprobanteVenta[] }>('/ventas/comprobantes', { query: { terceroId, estado: 'AUTORIZADO', porPagina: 200 } }),
@@ -299,8 +300,8 @@ export function ComprobanteVentaPage() {
         </Group>
         <Group align="flex-end" wrap="wrap">
           <Select label="Tipo" w={170} allowDeselect={false} data={TIPOS_VENTA} value={tipo} onChange={(v) => { setTipo((v ?? 'FACTURA') as TipoVenta); setAsociadoId(null); }} disabled={!editable} />
-          <Select label="Cliente" w={300} searchable data={clientes.map((c) => ({ value: c.id, label: c.razonSocial }))} value={terceroId}
-            onChange={(v) => { setTerceroId(v); setAsociadoId(null); setVendedor(undefined); const c = clientes.find((x) => x.id === v); if (c?.diasPago) setFechaVencimiento(sumarDias(fecha, c.diasPago)); const ext = !!c?.residenteExterior; cambiarExportacion(ext, true); }} disabled={!editable} />
+          <SelectorTercero tipo="cliente" label="Cliente" w={300} value={terceroId}
+            onChange={(c) => { setTerceroId(c?.id ?? null); setAsociadoId(null); setVendedor(undefined); if (c?.diasPago) setFechaVencimiento(sumarDias(fecha, c.diasPago)); const ext = !!c?.residenteExterior; cambiarExportacion(ext, true); }} disabled={!editable} />
           <Select label="Punto de venta" w={170} allowDeselect={false} data={puntos.map((p) => ({ value: p.id, label: `${String(p.numero).padStart(4, '0')}${p.descripcion ? ` ${p.descripcion}` : ''}` }))} value={puntoVentaId} onChange={setPuntoVentaId} disabled={!editable} />
           <TextInput label="Fecha" type="date" value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} disabled={!editable} />
           <TextInput label="Vencimiento" type="date" value={fechaVencimiento} onChange={(e) => setFechaVencimiento(e.currentTarget.value)} disabled={!editable} />
