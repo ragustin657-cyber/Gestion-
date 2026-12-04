@@ -1,3 +1,4 @@
+import { SelectorTercero } from '../terceros/SelectorTercero';
 import { Alert, Badge, Button, Group, Loader, Paper, Select, SimpleGrid, Stack, Textarea, TextInput, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useQueryClient } from '@tanstack/react-query';
@@ -120,7 +121,7 @@ export function OrdenCompraPage() {
         )}
         {oc?.motivoRechazo && oc.estado === 'BORRADOR' && <Alert color="yellow">Rechazada: {oc.motivoRechazo}</Alert>}
         <SimpleGrid cols={{ base: 1, sm: 3 }}>
-          <Select label="Proveedor" withAsterisk searchable data={m.opcionesProveedor} value={cab.terceroId || null} disabled={!editable} onChange={(v) => setCab({ ...cab, terceroId: v ?? '' })} />
+          <SelectorTercero tipo="proveedor" soloActivos label="Proveedor" withAsterisk value={cab.terceroId || null} disabled={!editable} onChange={(t) => setCab({ ...cab, terceroId: t?.id ?? '' })} />
           <TextInput label="Fecha" type="date" value={cab.fecha} disabled={!editable} onChange={(e) => setCab({ ...cab, fecha: e.currentTarget.value })} />
           <TextInput label="Fecha de entrega" type="date" value={cab.fechaEntrega} disabled={!editable} onChange={(e) => setCab({ ...cab, fechaEntrega: e.currentTarget.value })} />
           <Select label="Moneda" data={[{ value: 'ARS', label: 'Pesos' }, { value: 'USD', label: 'Dólares' }]} value={cab.monedaCodigo} disabled={!editable} allowDeselect={false} onChange={(v) => setCab({ ...cab, monedaCodigo: v ?? 'ARS' })} />
