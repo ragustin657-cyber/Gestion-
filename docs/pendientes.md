@@ -111,7 +111,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 
 52. **Monedas además de ARS y USD.**
 53. **App móvil.**
-54. **Selector de artículos con búsqueda.** Varias pantallas cargan hasta 200 artículos (remito de devolución, producción, compras y otras): con más, los que faltan no se pueden elegir ni cargarles lotes. Va un selector que busque en el servidor (entrega 64).
+54. ~~**Selector de artículos con búsqueda.**~~ Hecho en la entrega 66: compras, ventas, remitos, listas de precios y producción buscan en el servidor y piden por id los artículos de los renglones. Queda el mismo tope de 200 en el selector de clientes y proveedores.
 
 ---
 

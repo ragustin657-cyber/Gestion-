@@ -13,6 +13,14 @@ async function elegir(page: Page, etiqueta: string | RegExp, opcion: string | Re
   await page.getByRole('option', { name: opcion }).first().click();
 }
 
+/** E66: el selector de artículos busca en el servidor; se escribe el código antes de elegir. */
+async function elegirArticulo(page: Page, etiqueta: string, codigo: string) {
+  const caja = page.getByRole('textbox', { name: etiqueta }).first();
+  await caja.click();
+  await caja.fill(codigo);
+  await page.getByRole('option', { name: new RegExp(`^${codigo} - `) }).first().click();
+}
+
 test('descuentos por cantidad: rubro con escala, artículo del rubro y bonificación sugerida en la factura', async ({ page }) => {
   test.setTimeout(90000);
   await ingresar(page, 'admin@demo.com', 'admin1234');
@@ -38,7 +46,7 @@ test('descuentos por cantidad: rubro con escala, artículo del rubro y bonificac
 
   await page.goto('/ventas/comprobante');
   await elegir(page, 'Cliente', 'Constructora Norte S.R.L.');
-  await elegir(page, 'Artículo', /AZU-1K/);
+  await elegirArticulo(page, 'Artículo', 'AZU-1K');
   await page.getByRole('textbox', { name: 'Cantidad' }).fill('10');
   await expect(page.getByRole('textbox', { name: 'Bonificación %' })).toHaveValue('5');
 });

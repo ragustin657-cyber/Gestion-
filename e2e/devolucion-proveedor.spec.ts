@@ -13,6 +13,14 @@ async function elegir(page: Page, etiqueta: string | RegExp, opcion: string | Re
   await page.getByRole('option', { name: opcion }).first().click();
 }
 
+/** E66: el selector de artículos busca en el servidor; se escribe el código antes de elegir. */
+async function elegirArticulo(page: Page, etiqueta: string, codigo: string) {
+  const caja = page.getByRole('textbox', { name: etiqueta }).first();
+  await caja.click();
+  await caja.fill(codigo);
+  await page.getByRole('option', { name: new RegExp(`^${codigo} - `) }).first().click();
+}
+
 async function apiDesde(page: Page, metodo: string, url: string, body?: unknown) {
   return page.evaluate(async ({ metodo, url, body }) => {
     const s = JSON.parse(localStorage.getItem('gestion.sesion') ?? '{}');
@@ -38,7 +46,7 @@ test('devolución al proveedor: sale del stock y queda pendiente de nota de cré
   await page.goto('/compras/devolucion-proveedor');
   await elegir(page, 'Proveedor', 'Distribuidora Andina S.A.');
   await elegir(page, 'Depósito', /Depósito central/);
-  await elegir(page, 'Artículo 1', /DEV-E60/);
+  await elegirArticulo(page, 'Artículo 1', 'DEV-E60');
   await page.getByRole('textbox', { name: 'Cantidad 1' }).fill('3');
   await page.getByRole('button', { name: 'Confirmar devolución' }).click();
   await expect(page.getByText(/Devolución al proveedor R \d{4}-\d{8} registrada: queda pendiente/)).toBeVisible();
