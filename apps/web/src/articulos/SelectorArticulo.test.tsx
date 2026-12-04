@@ -116,4 +116,29 @@ describe('SelectorArticulo (E66)', () => {
     expect(new URL(pedidos[1], 'http://x').searchParams.get('ids')!.split(',')).toHaveLength(1);
     expect(r.id3.codigo).toBe('A003');
   });
+
+  it('revisión: abrir un comprobante con varios renglones hace un solo pedido por id', async () => {
+    function Grilla() {
+      const ids = ['id1', 'id2', 'id3'];
+      useArticulosPorId(ids);
+      return <>{ids.map((id, i) => <SelectorArticulo key={id} aria-label={`Artículo ${i}`} value={id} onChange={() => {}} />)}</>;
+    }
+    envolver(<Grilla />);
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Artículo 2' })).toHaveValue('A003 - Art 3'));
+    expect(urls.filter((x) => x.includes('ids='))).toHaveLength(1);
+  });
+
+  it('revisión: después de editar en el ABM (invalidar /articulos) se vuelve a pedir el artículo', async () => {
+    const qc = new QueryClient();
+    function ConDatos() {
+      const datos = useArticulosPorId(['id1']);
+      return <span data-testid="lote">{datos.id1?.controlLote ?? ''}</span>;
+    }
+    envolver(<ConDatos />, qc);
+    await waitFor(() => expect(screen.getByTestId('lote').textContent).toBe('NINGUNO'));
+    TODOS[1] = art(1, { controlLote: 'LOTE' });
+    await qc.invalidateQueries({ queryKey: ['/articulos'] });
+    await waitFor(() => expect(screen.getByTestId('lote').textContent).toBe('LOTE'));
+    TODOS[1] = art(1);
+  });
 });

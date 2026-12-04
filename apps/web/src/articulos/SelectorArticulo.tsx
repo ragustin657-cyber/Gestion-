@@ -1,6 +1,6 @@
 import { Select, type MantineSize } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../api/cliente';
 import type { ControlLote } from '../stock/lotes';
@@ -24,37 +24,53 @@ const TANDA = 200;
 const MAS = '__mas';
 const claveId = (id: string) => ['/articulos', 'id', id] as const;
 
-/** Trae por id los artículos que no están en la caché (en tandas de 200) y devuelve el mapa de los pedidos. */
+const FRESCO = 30_000;
+
+/** Revisión E66: junta los ids pedidos en el mismo instante y los trae en un solo pedido (en tandas de 200). */
+type Espera = { resolve: (a: ArticuloElegido | null) => void; reject: (e: unknown) => void };
+const lotes = new WeakMap<QueryClient, Map<string, Espera[]>>();
+function cargar(qc: QueryClient, id: string): Promise<ArticuloElegido | null> {
+  return new Promise((resolve, reject) => {
+    let pendientes = lotes.get(qc);
+    if (!pendientes) {
+      const nuevos = new Map<string, Espera[]>();
+      pendientes = nuevos;
+      lotes.set(qc, nuevos);
+      setTimeout(async () => {
+        lotes.delete(qc);
+        const ids = [...nuevos.keys()];
+        try {
+          for (let i = 0; i < ids.length; i += TANDA) {
+            const tanda = ids.slice(i, i + TANDA);
+            const r = await api<{ items: ArticuloElegido[] }>('/articulos', { query: { ids: tanda.join(',') } });
+            for (const x of tanda) for (const w of nuevos.get(x) ?? []) w.resolve(r.items.find((a) => a.id === x) ?? null);
+          }
+        } catch (e) {
+          for (const x of ids) for (const w of nuevos.get(x) ?? []) w.reject(e);
+        }
+      }, 0);
+    }
+    pendientes.set(id, [...(pendientes.get(id) ?? []), { resolve, reject }]);
+  });
+}
+
+const consultaId = (qc: QueryClient, id: string) => ({ queryKey: claveId(id), queryFn: () => cargar(qc, id), staleTime: FRESCO });
+
+/** Trae por id los artículos (de la caché si están al día; si no, en un solo pedido por tandas de 200). */
 export async function articulosPorId(qc: QueryClient, ids: string[]): Promise<Record<string, ArticuloElegido>> {
   const unicos = [...new Set(ids.filter(Boolean))];
-  const faltantes = unicos.filter((id) => !qc.getQueryData(claveId(id)));
-  for (let i = 0; i < faltantes.length; i += TANDA) {
-    const r = await api<{ items: ArticuloElegido[] }>('/articulos', { query: { ids: faltantes.slice(i, i + TANDA).join(',') } });
-    for (const a of r.items) qc.setQueryData(claveId(a.id), a);
-  }
-  return desdeCache(qc, unicos);
+  const datos = await Promise.all(unicos.map((id) => qc.fetchQuery(consultaId(qc, id))));
+  return Object.fromEntries(datos.filter((a): a is ArticuloElegido => !!a).map((a) => [a.id, a]));
 }
 
-function desdeCache(qc: QueryClient, ids: string[]): Record<string, ArticuloElegido> {
-  const m: Record<string, ArticuloElegido> = {};
-  for (const id of ids) {
-    const a = qc.getQueryData<ArticuloElegido>(claveId(id));
-    if (a) m[id] = a;
-  }
-  return m;
-}
-
-/** Artículos de los renglones de una pantalla, pedidos por id y compartidos con el selector. */
+/** Artículos de los renglones de una pantalla, pedidos por id y compartidos con el selector (una consulta observada por id). */
 export function useArticulosPorId(ids: (string | null | undefined)[]): Record<string, ArticuloElegido> {
   const qc = useQueryClient();
   const unicos = [...new Set(ids.filter((x): x is string => !!x))];
-  const faltantes = unicos.filter((id) => !qc.getQueryData(claveId(id))).sort();
-  useQuery({
-    queryKey: ['/articulos', 'ids', faltantes.join(',')],
-    queryFn: async () => { await articulosPorId(qc, faltantes); return true; },
-    enabled: faltantes.length > 0,
-  });
-  return desdeCache(qc, unicos);
+  const res = useQueries({ queries: unicos.map((id) => consultaId(qc, id)) });
+  const m: Record<string, ArticuloElegido> = {};
+  for (const r of res) if (r.data) m[r.data.id] = r.data;
+  return m;
 }
 
 export interface PropsSelectorArticulo {
