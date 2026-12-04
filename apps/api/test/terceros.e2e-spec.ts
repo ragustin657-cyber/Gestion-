@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { crearApp, limpiarBase, sesion } from './helpers';
+import { crearApp, limpiarBase, sesion, sesionConPlan } from './helpers';
 
 describe('terceros', () => {
   let app: INestApplication;
@@ -124,5 +124,41 @@ describe('terceros: revisión final', () => {
     const r = await http.patch(`/api/terceros/${t.id}`, { diasPago: null, nombreFantasia: null });
     expect(r.status).toBe(200);
     expect(r.body.diasPago).toBe(0);
+  });
+});
+
+describe('terceros por ids (E67)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  beforeAll(async () => {
+    app = await crearApp();
+    prisma = app.get(PrismaService);
+  });
+  beforeEach(async () => limpiarBase(prisma));
+  afterAll(async () => app.close());
+
+  it('E67: ids trae esos terceros sin paginar, aunque estén inactivos o pasen de 200', async () => {
+    const { http, empresaId } = await sesionConPlan(app, prisma);
+    await prisma.tercero.createMany({
+      data: Array.from({ length: 205 }, (_, i) => ({
+        empresaId, codigo: 1000 + i, razonSocial: `C${String(i).padStart(3, '0')}`, cuit: String(20000000000 + i), condicionIva: 'CONSUMIDOR_FINAL' as const, esCliente: true, activo: i !== 204,
+      })),
+    });
+    const todos = await prisma.tercero.findMany({ where: { empresaId } });
+    const idDe = (r: string) => todos.find((t) => t.razonSocial === r)!.id;
+    const r = await http.get(`/api/terceros?ids=${idDe('C204')},${idDe('C000')}`);
+    expect(r.status).toBe(200);
+    expect(r.body.items.map((t: { razonSocial: string }) => t.razonSocial).sort()).toEqual(['C000', 'C204']);
+    expect(r.body.items.find((t: { razonSocial: string }) => t.razonSocial === 'C204').activo).toBe(false);
+  });
+
+  it('E67: ids inválido → 400 "Tercero inválido"; más de 200 → 400 "Hasta 200 terceros por pedido"', async () => {
+    const { http } = await sesionConPlan(app, prisma);
+    const r = await http.get('/api/terceros?ids=xx');
+    expect(r.status).toBe(400);
+    expect(r.body.message).toBe('Tercero inválido');
+    const m = await http.get(`/api/terceros?ids=${Array.from({ length: 201 }, () => '00000000-0000-4000-8000-000000000000').join(',')}`);
+    expect(m.status).toBe(400);
+    expect(m.body.message).toBe('Hasta 200 terceros por pedido');
   });
 });

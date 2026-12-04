@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { RequierePermiso } from '../auth/requiere-permiso.decorator';
+import { esUuid } from '../comun/esquemas';
 import { ZodValidationPipe } from '../comun/zod.pipe';
 import {
   AltaTercero, esquemaAltaTercero, esquemaIibb, esquemaModTercero, IibbTercero, ModTercero,
@@ -12,8 +13,12 @@ export class TercerosController {
 
   @Get()
   @RequierePermiso('tercero.ver')
-  listar(@Query() f: FiltroTerceros) {
-    return this.terceros.listar(f);
+  listar(@Query() f: Omit<FiltroTerceros, 'ids'> & { ids?: string }) {
+    // E67: terceros pedidos por id (los elegidos en las pantallas), hasta 200
+    const ids = f.ids !== undefined ? f.ids.split(',').map((x) => x.trim()).filter(Boolean) : undefined;
+    if (ids?.some((x) => !esUuid(x))) throw new BadRequestException('Tercero inválido');
+    if (ids && ids.length > 200) throw new BadRequestException('Hasta 200 terceros por pedido');
+    return this.terceros.listar({ ...f, ids });
   }
 
   @Get(':id')
