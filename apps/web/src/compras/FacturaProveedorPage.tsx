@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { CondicionIva, discriminaIva, Letra, letrasValidas } from '@gestion/shared';
 import { api } from '../api/cliente';
+import { articulosPorId, type ArticuloElegido } from '../articulos/SelectorArticulo';
 import { useAuth } from '../auth/AuthContext';
 import { useCuentasImputables } from '../abm/opciones';
 import { useMaestrosCompras } from './datos';
@@ -38,6 +39,9 @@ const inicial = () => ({
   monedaCodigo: 'ARS', cotizacion: '', depositoId: '', destinoCreditoIva: '', percepcionIva: '', impuestosInternos: '', noGravado: '', exento: '', totalDeclarado: '',
 });
 const n = (s: string) => (s === '' ? 0 : Number(s));
+
+/** E66: alícuota del artículo pedido por id; sin artículo, 21 %. */
+export const alicuotaDeArticulo = (m: Record<string, Pick<ArticuloElegido, 'alicuotaIva'>>, articuloId: string | null) => String(Number((articuloId && m[articuloId]?.alicuotaIva) || 21));
 
 export function FacturaProveedorPage() {
   const { sesion } = useAuth();
@@ -86,9 +90,10 @@ export function FacturaProveedorPage() {
     setPendientes(await api<(PendienteIR | PendienteOC)[]>(ruta, { query: { terceroId: cab.terceroId } }));
   }
 
-  function agregarSeleccion() {
+  async function agregarSeleccion() {
     if (selector === 'DEVOLUCION') {
-      const alicuota = (articuloId: string | null) => String(Number(m.articulos.find((a) => a.id === articuloId)?.alicuotaIva ?? 21));
+      const arts = await articulosPorId(qc, Object.keys(seleccion).map((c) => devPendientes.find((x) => x.remitoRenglonId === c)?.articuloId).filter((x): x is string => !!x));
+      const alicuota = (articuloId: string | null) => alicuotaDeArticulo(arts, articuloId);
       const nuevos = Object.entries(seleccion).map(([clave, cantidad]) => {
         const p = devPendientes.find((x) => x.remitoRenglonId === clave)!;
         return renglonDeDevolucionProveedor(p, cantidad, alicuota(p.articuloId), cab.monedaCodigo, cab.cotizacion);
@@ -177,7 +182,7 @@ export function FacturaProveedorPage() {
         {devuelve && !cab.depositoId && <Text size="sm" c="orange">Indique el depósito del que sale la mercadería.</Text>}
         {errorSelector && <Alert color="red">{errorSelector}</Alert>}
         {renglones.length > 0 && (
-          <GrillaRenglones lotes={{ fecha: cab.fechaContable || cab.fechaEmision, ...(cab.tipo === 'NOTA_CREDITO' && devuelve ? { modo: 'salida' as const, depositoId: cab.depositoId || null } : {}) }} rubros={rubros} renglones={renglones} onChange={setRenglones} discriminaIva={discrimina} articulos={m.articulos} centrosCosto={m.centros}
+          <GrillaRenglones lotes={{ fecha: cab.fechaContable || cab.fechaEmision, ...(cab.tipo === 'NOTA_CREDITO' && devuelve ? { modo: 'salida' as const, depositoId: cab.depositoId || null } : {}) }} rubros={rubros} renglones={renglones} onChange={setRenglones} discriminaIva={discrimina} centrosCosto={m.centros}
             cuentas={cuentas} mostrarCuenta moneda={cab.monedaCodigo} permitirAgregar={false} extrasTotales={extras} />
         )}
 

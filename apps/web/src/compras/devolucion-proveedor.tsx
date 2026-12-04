@@ -1,4 +1,5 @@
 import { BotonLotes, lotesParaApi, type LotesDeRenglon } from '../stock/lotes';
+import { SelectorArticulo, useArticulosPorId } from '../articulos/SelectorArticulo';
 import { Alert, Button, Group, Modal, NumberInput, Paper, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
@@ -127,7 +128,7 @@ export function DevolucionProveedorPage() {
     }), (x) => `Devolución al proveedor ${x.numeroTexto} registrada`);
     if (r) { setHecho(r); setRenglones([{ articuloId: null, cantidad: '' }]); setTraslado({}); invalidarDevoluciones(qc); }
   };
-  const opcionesArticulo = m.articulos.map((a) => ({ value: a.id, label: `${a.codigo} - ${a.descripcion}` }));
+  const articulos = useArticulosPorId(renglones.map((r) => r.articuloId));
   return (
     <Paper withBorder p="md" radius="md">
       <Title order={3} mb="md">Devolución al proveedor</Title>
@@ -143,11 +144,11 @@ export function DevolucionProveedorPage() {
         <Table.Tbody>
           {renglones.map((r, i) => (
             <Table.Tr key={i}>
-              <Table.Td><Select aria-label={`Artículo ${i + 1}`} searchable data={opcionesArticulo} value={r.articuloId} onChange={(v) => setRenglones(renglones.map((x, j) => (j === i ? { ...x, articuloId: v } : x)))} /></Table.Td>
+              <Table.Td><SelectorArticulo aria-label={`Artículo ${i + 1}`} value={r.articuloId} onChange={(a) => setRenglones(renglones.map((x, j) => (j === i ? { ...x, articuloId: a?.id ?? null } : x)))} /></Table.Td>
               <Table.Td>
                 <NumberInput aria-label={`Cantidad ${i + 1}`} min={0} decimalSeparator="," value={r.cantidad} onChange={(v) => setRenglones(renglones.map((x, j) => (j === i ? { ...x, cantidad: v } : x)))} />
                 {r.articuloId && (() => {
-                  const a = m.articulos.find((x) => x.id === r.articuloId);
+                  const a = articulos[r.articuloId];
                   return <BotonLotes control={a?.controlLote} modo="salida" codigo={a?.codigo ?? ''} articuloId={r.articuloId} depositoId={depositoId} fecha={fecha} cantidad={Number(r.cantidad) || 0} valor={r.lotesRenglon ?? {}} onChange={(v) => setRenglones(renglones.map((x, j) => (j === i ? { ...x, lotesRenglon: v } : x)))} />;
                 })()}
               </Table.Td>

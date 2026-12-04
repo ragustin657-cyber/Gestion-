@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, ErrorApi } from '../api/cliente';
 import { useMaestrosCompras } from './datos';
+import { useArticulosPorId } from '../articulos/SelectorArticulo';
 import { formatoFecha, hoy, numeroInterno } from './formato';
 import { Seleccion, SelectorPendientes } from './SelectorPendientes';
 
@@ -26,6 +27,8 @@ export function RecepcionPage() {
     enabled: !!terceroId,
   });
 
+  // E66: control de lote de los artículos pendientes, pedido por id
+  const articulos = useArticulosPorId((pendientes.data ?? []).map((p) => p.articuloId));
   async function confirmar() {
     setError(null);
     setEnviando(true);
@@ -75,7 +78,7 @@ export function RecepcionPage() {
         )}
         {Object.entries(seleccion).map(([clave, cantidad]) => {
           const p = (pendientes.data ?? []).find((x) => x.ordenCompraRenglonId === clave);
-          const a = p?.articuloId ? m.articulos.find((x) => x.id === p.articuloId) : undefined;
+          const a = p?.articuloId ? articulos[p.articuloId] : undefined;
           if (!p || !a?.controlLote || a.controlLote === 'NINGUNO') return null;
           return (
             <Group key={clave} gap="xs">
