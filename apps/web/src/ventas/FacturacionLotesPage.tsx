@@ -1,10 +1,11 @@
-import { Alert, Badge, Button, Checkbox, Group, MultiSelect, Paper, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { SelectorTerceros } from '../terceros/SelectorTercero';
+import { Alert, Badge, Button, Checkbox, Group, Paper, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useEffect, useState } from 'react';
 import { api, descargar, ErrorApi } from '../api/cliente';
 import { hoy } from '../compras/formato';
 import { useOperacion } from '../tesoreria/comun';
-import { useClientes, usePuntosVenta } from './comun';
+import { usePuntosVenta } from './comun';
 
 /** Facturación por lotes (E55): una factura por cliente con sus remitos pendientes. */
 
@@ -119,7 +120,6 @@ function LotesAnteriores({ onVer }: { onVer: (id: string) => void }) {
 export function FacturacionLotesPage() {
   const qc = useQueryClient();
   const op = useOperacion();
-  const clientes = useClientes();
   const puntos = usePuntosVenta();
   const [hasta, setHasta] = useState(hoy());
   const [fecha, setFecha] = useState(hoy());
@@ -169,7 +169,7 @@ export function FacturacionLotesPage() {
           <TextInput label="Remitos hasta" type="date" value={hasta} onChange={(e) => filtro(setHasta)(e.currentTarget.value)} />
           <Select label="Punto de venta" w={170} data={puntos.map((p) => ({ value: p.id, label: String(p.numero).padStart(4, '0') }))} value={puntoVentaId} onChange={filtro(setPuntoVentaId)} />
           <TextInput label="Fecha de emisión" type="date" value={fecha} onChange={(e) => filtro(setFecha)(e.currentTarget.value)} />
-          <MultiSelect label="Clientes" placeholder={terceroIds.length ? undefined : 'Todos'} w={340} searchable clearable data={clientes.map((c) => ({ value: c.id, label: c.razonSocial }))} value={terceroIds} onChange={filtro(setTerceroIds)} />
+          <SelectorTerceros tipo="cliente" label="Clientes" placeholder={terceroIds.length ? undefined : 'Todos'} w={340} clearable value={terceroIds} onChange={filtro(setTerceroIds)} />
           <Button variant="default" onClick={() => void ver()}>Ver</Button>
         </Group>
         {grupos && <TablaVistaPrevia grupos={grupos} elegidos={elegidos} onChange={setElegidos} />}

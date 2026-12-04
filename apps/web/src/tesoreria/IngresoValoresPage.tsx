@@ -1,3 +1,4 @@
+import { SelectorTercero } from '../terceros/SelectorTercero';
 import { RenglonesCupones, cuponesParaApi, totalCupones, useTarjetas, type CuponEditable } from './TarjetasPages';
 import { ActionIcon, Alert, Button, Group, Modal, Paper, ScrollArea, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
@@ -26,10 +27,6 @@ export function IngresoValoresPage() {
   const cajas = useCajas();
   const cuentas = useCuentasBancarias();
   const imputables = useCuentasImputables();
-  const clientes = useQuery({
-    queryKey: ['/terceros', 'clientes'],
-    queryFn: () => api<{ items: { id: string; razonSocial: string }[] }>('/terceros', { query: { tipo: 'cliente', porPagina: 200 } }),
-  }).data?.items ?? [];
   const ingresos = useQuery({ queryKey: ['/tesoreria/ingresos'], queryFn: () => api<{ items: Ingreso[] }>('/tesoreria/ingresos', { query: { porPagina: 20 } }) });
   const op = useOperacion();
 
@@ -89,7 +86,7 @@ export function IngresoValoresPage() {
           <Select label="Caja" w={320} data={opcionesCajas(cajas)} value={cajaId} onChange={setCajaId} />
           <Select label="Origen" w={160} allowDeselect={false} value={origen} onChange={(v) => setOrigen(v ?? 'CLIENTE')} data={[{ value: 'CLIENTE', label: 'Cobro a cliente' }, { value: 'OTRO', label: 'Otro ingreso' }]} />
           {origen === 'CLIENTE'
-            ? <Select label="Cliente" w={300} searchable data={clientes.map((c) => ({ value: c.id, label: c.razonSocial }))} value={terceroId} onChange={setTerceroId} />
+            ? <SelectorTercero tipo="cliente" label="Cliente" w={300} value={terceroId} onChange={(c) => setTerceroId(c?.id ?? null)} />
             : <Select label="Cuenta contable" w={300} searchable data={imputables} value={cuentaContableId} onChange={setCuentaContableId} />}
           <TextInput label="Concepto" w={260} value={concepto} onChange={(e) => setConcepto(e.currentTarget.value)} />
         </Group>
