@@ -26,10 +26,11 @@ describe('descuentos por cantidad (web, E56)', () => {
   });
 
   it('la grilla sugiere la bonificación al elegir artículo y al cambiar la cantidad; lo escrito a mano queda', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ items: [{ id: 'a', codigo: 'AGUA', descripcion: 'Agua', alicuotaIva: '21', controlaStock: true, unidad: null, activo: true }], total: 1 }), { status: 200 })));
     const sugerir = vi.fn(async (_a: string, c: string) => (Number(c) >= 12 ? '5' : null));
     function Prueba() {
       const [r, setR] = useState<RenglonVentaEditable[]>([{ articuloId: null, descripcion: '', cantidad: '12', precioUnitario: '', alicuota: '21' }]);
-      return <GrillaVenta renglones={r} onChange={setR} letra="A" moneda="ARS" articulos={[{ value: 'a', label: 'AGUA - Agua', descripcion: 'Agua', alicuotaIva: '21' }]} sugerirBonificacion={sugerir} />;
+      return <GrillaVenta renglones={r} onChange={setR} letra="A" moneda="ARS" sugerirBonificacion={sugerir} />;
     }
     envolver(<Prueba />);
     fireEvent.click(screen.getByRole('textbox', { name: 'Artículo' }));
@@ -64,9 +65,10 @@ describe('descuentos por cantidad (web, E56)', () => {
 
   describe('revisión final', () => {
     it('precio y bonificación que llegan juntos: no se pisan', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ items: [{ id: 'a', codigo: 'AGUA', descripcion: 'Agua', alicuotaIva: '21', controlaStock: true, unidad: null, activo: true }], total: 1 }), { status: 200 })));
       function Prueba() {
         const [r, setR] = useState<RenglonVentaEditable[]>([{ articuloId: null, descripcion: '', cantidad: '12', precioUnitario: '', alicuota: '21' }]);
-        return <GrillaVenta renglones={r} onChange={setR} letra="A" moneda="ARS" articulos={[{ value: 'a', label: 'AGUA - Agua', descripcion: 'Agua', alicuotaIva: '21' }]}
+        return <GrillaVenta renglones={r} onChange={setR} letra="A" moneda="ARS"
           sugerirPrecio={async () => '100'} sugerirBonificacion={async () => '5'} />;
       }
       envolver(<Prueba />);

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MantineProvider } from '@mantine/core';
 import { render, screen } from '@testing-library/react';
 import { vi } from 'vitest';
@@ -8,11 +9,11 @@ import { GrillaVenta, etiquetaPercepcion } from './GrillaVenta';
 import { ALICUOTAS_DESPACHO } from '../compras/DespachoImportacionPage';
 import { renglonesCambiaron } from './ComprobanteVentaPage';
 
-const envolver = (n: ReactNode) => render(<MantineProvider>{n}</MantineProvider>);
+const envolver = (n: ReactNode) => render(<MantineProvider><QueryClientProvider client={new QueryClient()}>{n}</QueryClientProvider></MantineProvider>);
 
 describe('percepciones en ventas (web, E39)', () => {
   it('la grilla muestra las percepciones con su origen y el total las incluye', () => {
-    envolver(<GrillaVenta letra="A" moneda="ARS" articulos={[]} onChange={() => undefined}
+    envolver(<GrillaVenta letra="A" moneda="ARS" onChange={() => undefined}
       renglones={[{ articuloId: null, descripcion: 'P', cantidad: '1', precioUnitario: '1000', alicuota: '21' }]}
       percepciones={[{ tipo: 'IIBB', jurisdiccion: '902', alicuota: '3', importe: '30', origenAlicuota: 'PADRON' }]} />);
     expect(screen.getByText('Percepción IIBB 902 Buenos Aires 3 % (padrón)')).toBeInTheDocument();
@@ -36,7 +37,7 @@ describe('percepciones en ventas (web, E39)', () => {
   });
 
   it('pulido E42: con renglones cambiados no suma las percepciones guardadas y avisa', () => {
-    envolver(<GrillaVenta letra="A" moneda="ARS" articulos={[]} onChange={() => undefined} percepcionesDesactualizadas
+    envolver(<GrillaVenta letra="A" moneda="ARS" onChange={() => undefined} percepcionesDesactualizadas
       renglones={[{ articuloId: null, descripcion: 'P', cantidad: '1', precioUnitario: '100', alicuota: '21' }]}
       percepciones={[{ tipo: 'IIBB', jurisdiccion: '902', alicuota: '3', importe: '30', origenAlicuota: 'PADRON' }]} />);
     expect(screen.getByText('Las percepciones se recalculan al guardar')).toBeInTheDocument();
@@ -45,7 +46,7 @@ describe('percepciones en ventas (web, E39)', () => {
 
   it('pulido E42: dos percepciones de IVA con la misma alícuota y distinto tramo no repiten clave', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    envolver(<GrillaVenta letra="A" moneda="ARS" articulos={[]} onChange={() => undefined}
+    envolver(<GrillaVenta letra="A" moneda="ARS" onChange={() => undefined}
       renglones={[{ articuloId: null, descripcion: 'P', cantidad: '1', precioUnitario: '100', alicuota: '21' }]}
       percepciones={[{ tipo: 'IVA', jurisdiccion: null, tramo: 'GENERAL', alicuota: '3', importe: '3', origenAlicuota: 'REGIMEN' }, { tipo: 'IVA', jurisdiccion: null, tramo: 'REDUCIDA', alicuota: '3', importe: '1', origenAlicuota: 'REGIMEN' }]} />);
     expect(error.mock.calls.some((c: unknown[]) => String(c[0]).includes('same key'))).toBe(false);

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MantineProvider } from '@mantine/core';
 import { render, screen } from '@testing-library/react';
 import { GrillaVenta, cuerpoRenglonVenta, renglonVacio } from './GrillaVenta';
@@ -5,8 +6,8 @@ import { renglonDePedido } from './ComprobanteVentaPage';
 
 describe('descuentos y bonificaciones (web, E51)', () => {
   it('la grilla tiene % de bonificación y suma con el descuento general', () => {
-    render(<MantineProvider><GrillaVenta renglones={[{ ...renglonVacio(), descripcion: 'Producto', cantidad: '2', precioUnitario: '1000', bonificacionPct: '10' }]} onChange={() => {}} letra="A" moneda="ARS" articulos={[]}
-      descuentoPct="5" onDescuento={() => {}} /></MantineProvider>);
+    render(<MantineProvider><QueryClientProvider client={new QueryClient()}><GrillaVenta renglones={[{ ...renglonVacio(), descripcion: 'Producto', cantidad: '2', precioUnitario: '1000', bonificacionPct: '10' }]} onChange={() => {}} letra="A" moneda="ARS"
+      descuentoPct="5" onDescuento={() => {}} /></QueryClientProvider></MantineProvider>);
     expect(screen.getByLabelText('Bonificación %')).toHaveValue('10');
     expect(screen.getByLabelText('Descuento general (%)')).toHaveValue('5');
     expect(screen.getByTestId('total-venta')).toHaveTextContent('Total $ 2.069,10');
