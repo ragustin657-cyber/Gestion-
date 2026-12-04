@@ -8,7 +8,7 @@ import { useAuth } from '../auth/AuthContext';
 import { hoy } from '../compras/formato';
 import { useDepositos } from '../stock/comun';
 import { ETIQUETA_ESTADO_ORDEN, insumosDeFormula, type EstadoOrden } from './comun';
-import { useArticulosStock } from './FormulasPage';
+import { SelectorArticulo } from '../articulos/SelectorArticulo';
 
 interface OrdenFila { id: string; numero: number; fecha: string; codigo: string; descripcion: string; cantidad: string; cantidadTerminada: string; estado: EstadoOrden }
 interface FormulaApi { articuloId: string; activa: boolean; cantidadBase: string; renglones: { articuloId: string; cantidad: string; mermaPct: string }[] }
@@ -19,14 +19,12 @@ export function OrdenesProduccionPage() {
   const qc = useQueryClient();
   const navegar = useNavigate();
   const opera = useAuth().puede('stock.operar');
-  const articulos = useArticulosStock();
   const depositos = (useDepositos().data ?? []).map((d) => ({ value: d.id, label: d.nombre }));
   const formulas = useQuery({ queryKey: ['/produccion/formulas'], queryFn: () => api<FormulaApi[]>('/produccion/formulas') }).data ?? [];
   const [estado, setEstado] = useState<string | null>(null);
   const q = useQuery({ queryKey: ['/produccion/ordenes', estado], queryFn: () => api<OrdenFila[]>('/produccion/ordenes', { query: { estado } }) });
   const [nueva, setNueva] = useState<{ articuloId: string | null; cantidad: string; fecha: string; depositoInsumosId: string | null; depositoProductoId: string | null; insumos: { articuloId: string; cantidadPorUnidad: string }[] } | null>(null);
   const [error, setError] = useState('');
-  const opciones = articulos.map((a) => ({ value: a.id, label: `${a.codigo} ${a.descripcion}` }));
   const elegirProducto = (articuloId: string | null) => {
     const f = formulas.find((x) => x.articuloId === articuloId && x.activa);
     setNueva({ ...nueva!, articuloId, insumos: f ? insumosDeFormula(f, 1).map((i) => ({ articuloId: i.articuloId, cantidadPorUnidad: String(i.cantidadPorUnidad) })) : [] });
@@ -72,7 +70,7 @@ export function OrdenesProduccionPage() {
         {nueva && (
           <Stack>
             <Group align="flex-end">
-              <Select label="Producto" w={320} searchable data={opciones} value={nueva.articuloId} onChange={elegirProducto} />
+              <SelectorArticulo label="Producto" w={320} controlaStock soloActivos={false} value={nueva.articuloId} onChange={(a) => elegirProducto(a?.id ?? null)} />
               <TextInput label="Cantidad" w={120} inputMode="decimal" value={nueva.cantidad} onChange={(e) => setNueva({ ...nueva, cantidad: e.currentTarget.value })} />
               <TextInput label="Fecha" type="date" value={nueva.fecha} onChange={(e) => setNueva({ ...nueva, fecha: e.currentTarget.value })} />
             </Group>
@@ -83,7 +81,7 @@ export function OrdenesProduccionPage() {
             <Text fw={600} size="sm">Insumos por unidad</Text>
             {nueva.insumos.map((r, i) => (
               <Group key={i} align="flex-end">
-                <Select aria-label={`Insumo ${i + 1}`} w={320} searchable data={opciones} value={r.articuloId || null} onChange={(v) => setNueva({ ...nueva, insumos: nueva.insumos.map((x, j) => (j === i ? { ...x, articuloId: v ?? '' } : x)) })} />
+                <SelectorArticulo aria-label={`Insumo ${i + 1}`} w={320} controlaStock soloActivos={false} value={r.articuloId || null} onChange={(a) => setNueva({ ...nueva, insumos: nueva.insumos.map((x, j) => (j === i ? { ...x, articuloId: a?.id ?? '' } : x)) })} />
                 <TextInput aria-label={`Cantidad por unidad del insumo ${i + 1}`} w={140} inputMode="decimal" value={r.cantidadPorUnidad} onChange={(e) => setNueva({ ...nueva, insumos: nueva.insumos.map((x, j) => (j === i ? { ...x, cantidadPorUnidad: e.currentTarget.value } : x)) })} />
                 <Text size="xs" c="dimmed" mb={8}>{nueva.cantidad ? `Planificado: ${(Number(r.cantidadPorUnidad) * Number(nueva.cantidad)).toLocaleString('es-AR', { maximumFractionDigits: 4 })}` : ''}</Text>
                 <ActionIcon variant="subtle" color="red" aria-label="Quitar insumo" mb={4} onClick={() => setNueva({ ...nueva, insumos: nueva.insumos.filter((_, j) => j !== i) })}><IconTrash size={14} /></ActionIcon>
