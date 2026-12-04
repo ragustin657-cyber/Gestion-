@@ -1,4 +1,4 @@
-import { BotonLotes, lotesParaApi, type ControlLote, type LotesDeRenglon } from '../stock/lotes';
+import { BotonLotes, lotesParaApi, type LotesDeRenglon } from '../stock/lotes';
 import { nombreJurisdiccion } from '@gestion/shared';
 import { ActionIcon, Button, Group, ScrollArea, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconPlus, IconTrash } from '@tabler/icons-react';

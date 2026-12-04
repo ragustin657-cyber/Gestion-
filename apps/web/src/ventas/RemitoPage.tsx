@@ -1,4 +1,4 @@
-import { BotonLotes, lotesParaApi, type ControlLote, type LotesDeRenglon } from '../stock/lotes';
+import { BotonLotes, lotesParaApi, type LotesDeRenglon } from '../stock/lotes';
 import { cuerpoTraslado, SeccionTraslado, useTransportistas, type Traslado } from './cot';
 import { ActionIcon, Alert, Button, Checkbox, Group, NumberInput, Paper, Select, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { api, descargar } from '../api/cliente';
 import { hoy } from '../compras/formato';
 import { useOperacion } from '../tesoreria/comun';
+import { SelectorArticulo, useArticulosPorId } from '../articulos/SelectorArticulo';
 import { useClientes, usePuntosVenta } from './comun';
 import type { PedidoVenta } from './PedidoVentaPage';
 
@@ -18,8 +19,6 @@ export function RemitoPage() {
   const clientes = useClientes();
   const puntos = usePuntosVenta();
   const depositos = (useQuery({ queryKey: ['/depositos', 'remito'], queryFn: () => api<{ id: string; nombre: string }[]>('/depositos') }).data ?? []).map((d) => ({ value: d.id, label: d.nombre }));
-  const articulos = (useQuery({ queryKey: ['/articulos', 'remito'], queryFn: () => api<{ items: { id: string; codigo: string; descripcion: string; controlLote?: ControlLote }[] }>('/articulos', { query: { porPagina: 500 } }) }).data?.items ?? [])
-    .map((a) => ({ value: a.id, label: `${a.codigo} ${a.descripcion}`, descripcion: a.descripcion, codigo: a.codigo, controlLote: a.controlLote }));
   // E61: lotes o series de los renglones de pedido
   const [lotesPedido, setLotesPedido] = useState<Record<string, LotesDeRenglon>>({});
   const [terceroId, setTerceroId] = useState<string | null>(null);
@@ -35,6 +34,8 @@ export function RemitoPage() {
   useEffect(() => { if (!puntoVentaId && puntos.length) setPuntoVentaId(puntos[0].id); }, [puntos, puntoVentaId]);
   const pedidos = useQuery({ queryKey: ['/ventas/pedidos', 'entregar', terceroId], queryFn: () => api<(PedidoVenta & { cliente: string })[]>('/ventas/pedidos', { query: { terceroId, pendientes: 'entregar' } }), enabled: !!terceroId }).data ?? [];
   const renglonesPedido = pedidos.flatMap((p) => p.renglones.filter((r) => Number(r.pendienteEntregar) > 0).map((r) => ({ ...r, pedido: p.numero })));
+  // E66: control de lote de los artículos de los renglones, pedido por id
+  const articulos = useArticulosPorId([...renglonesPedido.map((r) => r.articuloId), ...directos.map((d) => d.articuloId)]);
   const elegidos = Object.entries(cantidades).filter(([, c]) => Number(c) > 0);
 
   const confirmar = async () => {
@@ -76,7 +77,7 @@ export function RemitoPage() {
                     <Table.Td>
                       <NumberInput size="xs" min={0} max={Number(r.pendienteEntregar)} decimalSeparator="," aria-label={`Cantidad ${r.descripcion}`} value={cantidades[r.id] ?? ''} onChange={(v) => setCantidades({ ...cantidades, [r.id]: v })} />
                       {r.articuloId && Number(cantidades[r.id] ?? 0) > 0 && (() => {
-                        const a = articulos.find((x) => x.value === r.articuloId);
+                        const a = articulos[r.articuloId];
                         return <BotonLotes control={a?.controlLote} modo="salida" codigo={a?.codigo ?? r.descripcion} articuloId={r.articuloId} depositoId={depositoId ?? puntos.find((p) => p.id === puntoVentaId)?.depositoId ?? null} fecha={fecha} cantidad={Number(cantidades[r.id]) || 0} valor={lotesPedido[r.id] ?? {}} onChange={(v) => setLotesPedido({ ...lotesPedido, [r.id]: v })} />;
                       })()}
                     </Table.Td>
@@ -90,12 +91,12 @@ export function RemitoPage() {
       <Title order={5} mb="xs">Renglones sin pedido</Title>
       {directos.map((d, i) => (
         <Group key={i} mb="xs" align="flex-end">
-          <Select size="xs" w={260} searchable clearable placeholder="Texto libre" aria-label="Artículo" data={articulos} value={d.articuloId}
-            onChange={(v) => setDirectos(directos.map((x, j) => (j === i ? { ...x, articuloId: v, descripcion: articulos.find((a) => a.value === v)?.descripcion ?? x.descripcion } : x)))} />
+          <SelectorArticulo size="xs" w={260} soloActivos={false} clearable placeholder="Texto libre" aria-label="Artículo" value={d.articuloId}
+            onChange={(a) => setDirectos(directos.map((x, j) => (j === i ? { ...x, articuloId: a?.id ?? null, descripcion: a?.descripcion ?? x.descripcion } : x)))} />
           <TextInput size="xs" w={260} aria-label="Descripción" value={d.descripcion} onChange={(e) => setDirectos(directos.map((x, j) => (j === i ? { ...x, descripcion: e.currentTarget.value } : x)))} />
           <NumberInput size="xs" w={110} min={0} decimalSeparator="," aria-label="Cantidad" value={d.cantidad} onChange={(v) => setDirectos(directos.map((x, j) => (j === i ? { ...x, cantidad: v } : x)))} />
           {d.articuloId && (() => {
-            const a = articulos.find((x) => x.value === d.articuloId);
+            const a = articulos[d.articuloId];
             return <BotonLotes control={a?.controlLote} modo="salida" codigo={a?.codigo ?? d.descripcion} articuloId={d.articuloId} depositoId={depositoId ?? puntos.find((p) => p.id === puntoVentaId)?.depositoId ?? null} fecha={fecha} cantidad={Number(d.cantidad) || 0} valor={d.lotesRenglon ?? {}} onChange={(v) => setDirectos(directos.map((x, j) => (j === i ? { ...x, lotesRenglon: v } : x)))} />;
           })()}
           <ActionIcon variant="subtle" color="red" aria-label="Quitar" onClick={() => setDirectos(directos.filter((_, j) => j !== i))}><IconTrash size={14} /></ActionIcon>

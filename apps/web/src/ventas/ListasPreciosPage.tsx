@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, subirArchivo } from '../api/cliente';
 import { useAuth } from '../auth/AuthContext';
+import { SelectorArticulo } from '../articulos/SelectorArticulo';
 import { formatoFecha, formatoMoneda } from '../compras/formato';
 import { errorConsulta, useOperacion } from '../tesoreria/comun';
 import { cuerpoAumento, REDONDEOS, vistaPreviaAumento, type Redondeo } from './precios';
@@ -48,7 +49,6 @@ export function ListasPreciosPage() {
   useEffect(() => { if (!listaId && listas.data?.length) setListaId((listas.data.find((l) => l.porDefecto) ?? listas.data[0]).id); }, [listas.data, listaId]);
   const [q, setQ] = useState('');
   const precios = useQuery({ queryKey: ['/ventas/listas/precios', listaId, q], queryFn: () => api<Precio[]>(`/ventas/listas/${listaId}/precios`, { query: { q } }), enabled: !!listaId });
-  const articulos = useQuery({ queryKey: ['/articulos', 'precios'], queryFn: () => api<{ items: { id: string; codigo: string; descripcion: string }[] }>('/articulos', { query: { porPagina: 500 } }), enabled: editable }).data?.items ?? [];
   const [nueva, setNueva] = useState<{ nombre: string; monedaCodigo: string; porDefecto: boolean; regla: ReglaForm } | null>(null);
   const [editarRegla, setEditarRegla] = useState<ReglaForm | null>(null);
   const [recalcular, setRecalcular] = useState(false);
@@ -89,7 +89,7 @@ export function ListasPreciosPage() {
       {op.alerta}
       {editable && lista && (
         <Group align="flex-end" mb="sm">
-          <Select label="Artículo" w={320} searchable data={articulos.map((a) => ({ value: a.id, label: `${a.codigo} ${a.descripcion}` }))} value={agregar.articuloId} onChange={(v) => setAgregar({ ...agregar, articuloId: v })} />
+          <SelectorArticulo label="Artículo" w={320} soloActivos={false} value={agregar.articuloId} onChange={(a) => setAgregar({ ...agregar, articuloId: a?.id ?? null })} />
           <NumberInput label={`Precio (${moneda})`} w={160} decimalScale={4} decimalSeparator="," thousandSeparator="." value={agregar.precio} onChange={(v) => setAgregar({ ...agregar, precio: v })} />
           <Button variant="light" disabled={!agregar.articuloId || !(Number(agregar.precio) > 0)} onClick={async () => { await guardarPrecio(agregar.articuloId!, Number(agregar.precio)); setAgregar({ articuloId: null, precio: '' }); }}>Agregar</Button>
         </Group>
