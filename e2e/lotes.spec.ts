@@ -13,14 +13,6 @@ async function elegir(page: Page, etiqueta: string | RegExp, opcion: string | Re
   await page.getByRole('option', { name: opcion }).first().click();
 }
 
-/** E66: el selector de artículos busca en el servidor; se escribe el código antes de elegir. */
-async function elegirArticulo(page: Page, etiqueta: string, codigo: string) {
-  const caja = page.getByRole('textbox', { name: etiqueta }).first();
-  await caja.click();
-  await caja.fill(codigo);
-  await page.getByRole('option', { name: new RegExp(`^${codigo} - `) }).first().click();
-}
-
 async function apiDesde(page: Page, metodo: string, url: string, body?: unknown) {
   return page.evaluate(async ({ metodo, url, body }) => {
     const s = JSON.parse(localStorage.getItem('gestion.sesion') ?? '{}');
@@ -38,7 +30,7 @@ test('lotes: stock inicial con lotes desde la pantalla, salida con la propuesta 
   await page.goto('/stock/inicial');
   await elegir(page, 'Depósito', 'Depósito central');
   await elegir(page, 'Contrapartida', /3\.2\.01/);
-  await elegirArticulo(page, 'Artículo', 'LOT-E61');
+  await elegir(page, 'Artículo', /LOT-E61/);
   await page.getByRole('button', { name: 'Agregar' }).click();
   await page.getByRole('textbox', { name: 'Cantidad LOT-E61' }).fill('10');
   await page.getByRole('textbox', { name: 'Costo LOT-E61' }).fill('100');
@@ -57,7 +49,7 @@ test('lotes: stock inicial con lotes desde la pantalla, salida con la propuesta 
   await page.goto('/stock/salida');
   await elegir(page, 'Depósito', 'Depósito central');
   await elegir(page, 'Cuenta de la salida', /5\.2\.01/);
-  await elegirArticulo(page, 'Artículo', 'LOT-E61');
+  await elegir(page, 'Artículo', /LOT-E61/);
   await page.getByRole('button', { name: 'Agregar' }).click();
   await page.getByRole('textbox', { name: 'Cantidad LOT-E61' }).fill('2');
   await page.getByRole('button', { name: 'Confirmar' }).click();

@@ -13,14 +13,6 @@ async function elegir(page: Page, etiqueta: string | RegExp, opcion: string | Re
   await page.getByRole('option', { name: opcion }).first().click();
 }
 
-/** E66: el selector de artículos busca en el servidor; se escribe el código antes de elegir. */
-async function elegirArticulo(page: Page, etiqueta: string, codigo: string) {
-  const caja = page.getByRole('textbox', { name: etiqueta }).first();
-  await caja.click();
-  await caja.fill(codigo);
-  await page.getByRole('option', { name: new RegExp(`^${codigo} - `) }).first().click();
-}
-
 async function apiDesde(page: Page, metodo: string, url: string, body?: unknown) {
   return page.evaluate(async ({ metodo, url, body }) => {
     const s = JSON.parse(localStorage.getItem('gestion.sesion') ?? '{}');
@@ -47,7 +39,7 @@ test('lotes 61b: transferencia de un artículo con lote entre depósitos', async
   await page.goto('/stock/transferencia');
   await elegir(page, 'Depósito de origen', 'Depósito central');
   await elegir(page, 'Depósito de destino', 'Depósito norte');
-  await elegirArticulo(page, 'Artículo', 'LOT-61B');
+  await elegir(page, 'Artículo', /LOT-61B/);
   await page.getByRole('button', { name: 'Agregar' }).click();
   await page.getByRole('textbox', { name: 'Cantidad LOT-61B' }).fill('2');
   await page.getByRole('button', { name: 'Confirmar' }).click();
