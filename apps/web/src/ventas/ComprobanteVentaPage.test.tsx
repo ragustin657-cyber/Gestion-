@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MantineProvider } from '@mantine/core';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
@@ -14,7 +15,7 @@ const mixto: RenglonVentaEditable[] = [
 
 function Grilla() {
   const [r, setR] = useState<RenglonVentaEditable[]>(mixto.slice(0, 4));
-  return <MantineProvider><GrillaVenta renglones={r} onChange={setR} letra="A" moneda="ARS" articulos={[]} /></MantineProvider>;
+  return <MantineProvider><QueryClientProvider client={new QueryClient()}><GrillaVenta renglones={r} onChange={setR} letra="A" moneda="ARS" /></QueryClientProvider></MantineProvider>;
 }
 
 describe('comprobante de venta', () => {

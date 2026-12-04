@@ -13,12 +13,20 @@ async function elegir(page: Page, etiqueta: string | RegExp, opcion: string | Re
   await page.getByRole('option', { name: opcion }).first().click();
 }
 
+/** E66: el selector de artículos busca en el servidor; se escribe el código antes de elegir. */
+async function elegirArticulo(page: Page, etiqueta: string, codigo: string) {
+  const caja = page.getByRole('textbox', { name: etiqueta }).first();
+  await caja.click();
+  await caja.fill(codigo);
+  await page.getByRole('option', { name: new RegExp(`^${codigo} - `) }).first().click();
+}
+
 test('reservas de stock: el pedido confirmado reserva y Existencias lo muestra', async ({ page }) => {
   test.setTimeout(90000);
   await ingresar(page, 'admin@demo.com', 'admin1234');
   await page.goto('/ventas/pedido');
   await elegir(page, 'Cliente', 'Supermercados Litoral S.A.');
-  await elegir(page, 'Artículo', /LAM-LED/);
+  await elegirArticulo(page, 'Artículo', 'LAM-LED');
   await page.getByRole('textbox', { name: 'Cantidad' }).fill('3');
   await page.getByRole('button', { name: 'Confirmar' }).click();
   await expect(page.getByText(/Pedido N° \d+ guardado/)).toBeVisible();

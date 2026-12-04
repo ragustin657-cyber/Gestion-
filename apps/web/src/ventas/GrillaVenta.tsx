@@ -1,10 +1,11 @@
-import { BotonLotes, lotesParaApi, type ControlLote, type LotesDeRenglon } from '../stock/lotes';
+import { BotonLotes, lotesParaApi, type LotesDeRenglon } from '../stock/lotes';
 import { nombreJurisdiccion } from '@gestion/shared';
 import { ActionIcon, Button, Group, ScrollArea, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { useRef } from 'react';
 import { calcularVenta, letraVenta, type AlicuotaVenta, type CondicionIva, type LetraVenta } from '@gestion/shared';
 import { formatoMoneda } from '../compras/formato';
+import { SelectorArticulo, useArticulosPorId } from '../articulos/SelectorArticulo';
 import { NOMBRE_TIPO, numero, type TipoVenta } from './comun';
 
 export interface RenglonVentaEditable {
@@ -22,7 +23,6 @@ export interface RenglonVentaEditable {
   /** E61: lotes o números de serie elegidos (factura que mueve stock). */
   lotesRenglon?: LotesDeRenglon;
 }
-export interface ArticuloVenta { value: string; label: string; descripcion: string; alicuotaIva: string; controlLote?: ControlLote }
 
 export const ALICUOTAS_VENTA = [
   { value: '21', label: '21%' }, { value: '10.5', label: '10,5%' }, { value: '27', label: '27%' }, { value: '5', label: '5%' }, { value: '2.5', label: '2,5%' },
@@ -86,10 +86,10 @@ const ORIGEN: Record<string, string> = { PADRON: 'padrón', FICHA: 'ficha', DEFE
 export const etiquetaPercepcion = (p: PercepcionVenta) =>
   `Percepción ${p.tipo === 'IVA' ? 'IVA' : `IIBB ${nombreJurisdiccion(p.jurisdiccion ?? '')}`} ${Number(p.alicuota).toLocaleString('es-AR', { maximumFractionDigits: 4 })} % (${ORIGEN[p.origenAlicuota] ?? p.origenAlicuota})`;
 
-export function GrillaVenta({ renglones, onChange, letra, moneda, articulos, sugerirPrecio, sugerirBonificacion, percepciones, percepcionesDesactualizadas, descuentoPct = '', onDescuento, disabled, lotes }: {
+export function GrillaVenta({ renglones, onChange, letra, moneda, sugerirPrecio, sugerirBonificacion, percepciones, percepcionesDesactualizadas, descuentoPct = '', onDescuento, disabled, lotes }: {
   /** E61: botón Lotes en los renglones directos de artículos con lote o serie (factura que mueve stock). */
   lotes?: { fecha: string; depositoId: string | null; fuente?: (articuloId: string) => string };
-  renglones: RenglonVentaEditable[]; onChange: (r: RenglonVentaEditable[]) => void; letra: LetraVenta; moneda: string; articulos: ArticuloVenta[];
+  renglones: RenglonVentaEditable[]; onChange: (r: RenglonVentaEditable[]) => void; letra: LetraVenta; moneda: string;
   /** Precio de la lista del cliente para el artículo elegido. */
   sugerirPrecio?: (articuloId: string) => Promise<string | null>;
   /** E56: % de la escala de descuento por cantidad (solo pedido y factura). */
@@ -103,6 +103,8 @@ export function GrillaVenta({ renglones, onChange, letra, moneda, articulos, sug
 }) {
   const cambiar = (i: number, c: Partial<RenglonVentaEditable>) => onChange(renglones.map((x, j) => (j === i ? { ...x, ...c } : x)));
   const ultimos = useRef(renglones);
+  // E66: control de lote de los artículos de los renglones, pedido por id
+  const articulos = useArticulosPorId(renglones.map((r) => r.articuloId));
   ultimos.current = renglones;
   /** E56: consulta la escala para el renglón i con ese artículo y cantidad y la aplica si nada cambió. */
   const bonificar = async (i: number, articuloId: string | null, cantidad: string) => {
@@ -127,9 +129,9 @@ export function GrillaVenta({ renglones, onChange, letra, moneda, articulos, sug
               const neto = numero(r.cantidad) * numero(r.precioUnitario) * (1 - (Number.isFinite(b) ? b : 0) / 100);
               return (
                 <Table.Tr key={i}>
-                  <Table.Td>{r.etiqueta ? <Text size="xs" fw={600}>{r.etiqueta}</Text> : <Select size="xs" w={180} aria-label="Artículo" searchable clearable placeholder="Texto libre" data={articulos} value={r.articuloId}
-                    onChange={async (v) => {
-                      const a = articulos.find((x) => x.value === v);
+                  <Table.Td>{r.etiqueta ? <Text size="xs" fw={600}>{r.etiqueta}</Text> : <SelectorArticulo size="xs" w={180} aria-label="Artículo" clearable placeholder="Texto libre" value={r.articuloId}
+                    onChange={async (a) => {
+                      const v = a?.id ?? null;
                       if (!a) return onChange(renglones.map((x, j) => (j === i ? quitarArticulo(x) : x)));
                       const base = { articuloId: v, descripcion: a.descripcion, alicuota: String(Number(a.alicuotaIva)), ...(sugerirPrecio ? { precioUnitario: '' } : {}) };
                       cambiar(i, base);
@@ -145,7 +147,7 @@ export function GrillaVenta({ renglones, onChange, letra, moneda, articulos, sug
                   <Table.Td>
                     <TextInput size="xs" aria-label="Cantidad" inputMode="decimal" value={r.cantidad} onChange={(e) => { const c = e.currentTarget.value; cambiar(i, { cantidad: c }); ultimos.current = ultimos.current.map((x, j) => (j === i ? { ...x, cantidad: c } : x)); void bonificar(i, r.articuloId, c); }} />
                     {lotes && r.articuloId && ((r.origen ?? 'DIRECTO') === 'DIRECTO' || r.origen === 'PEDIDO') && (
-                      <BotonLotes control={articulos.find((a) => a.value === r.articuloId)?.controlLote} modo="salida" codigo={r.descripcion} articuloId={r.articuloId} depositoId={lotes.depositoId} fecha={lotes.fecha} cantidad={numero(r.cantidad) || 0} valor={r.lotesRenglon ?? {}} onChange={(v) => cambiar(i, { lotesRenglon: v })} fuente={lotes.fuente?.(r.articuloId)} />
+                      <BotonLotes control={articulos[r.articuloId]?.controlLote} modo="salida" codigo={r.descripcion} articuloId={r.articuloId} depositoId={lotes.depositoId} fecha={lotes.fecha} cantidad={numero(r.cantidad) || 0} valor={r.lotesRenglon ?? {}} onChange={(v) => cambiar(i, { lotesRenglon: v })} fuente={lotes.fuente?.(r.articuloId)} />
                     )}
                   </Table.Td>
                   <Table.Td><TextInput size="xs" aria-label="Precio unitario" inputMode="decimal" value={r.precioUnitario} onChange={(e) => cambiar(i, { precioUnitario: e.currentTarget.value })} /></Table.Td>

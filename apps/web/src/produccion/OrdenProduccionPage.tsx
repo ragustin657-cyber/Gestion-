@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api, descargar, ErrorApi } from '../api/cliente';
 import { useAuth } from '../auth/AuthContext';
+import { useArticulosPorId } from '../articulos/SelectorArticulo';
 import { hoy } from '../compras/formato';
 import { BotonLotes, type ControlLote } from '../stock/lotes';
 import { consumoTeorico, cuerpoTerminar, ETIQUETA_ESTADO_ORDEN, type EstadoOrden, type TerminarForm } from './comun';
@@ -24,7 +25,9 @@ export function OrdenProduccionPage() {
   const qc = useQueryClient();
   const opera = useAuth().puede('stock.operar');
   const q = useQuery({ queryKey: ['/produccion/ordenes', id], queryFn: () => api<Orden>(`/produccion/ordenes/${id}`), enabled: !!id });
-  const controles = Object.fromEntries((useQuery({ queryKey: ['/articulos', 'produccion-control'], queryFn: () => api<{ items: { id: string; controlLote?: ControlLote }[] }>('/articulos', { query: { porPagina: 200 } }) }).data?.items ?? []).map((a) => [a.id, a.controlLote]));
+  // E66: control de lote del producto y los insumos, pedido por id
+  const arts = useArticulosPorId([q.data?.articuloId, ...(q.data?.renglones ?? []).map((r) => r.articuloId)]);
+  const controles = Object.fromEntries(Object.values(arts).map((a) => [a.id, a.controlLote]));
   const [terminar, setTerminar] = useState<TerminarForm | null>(null);
   const [accion, setAccion] = useState<{ tipo: 'cerrar' | 'anular' | 'parte'; parteId?: string } | null>(null);
   const [motivo, setMotivo] = useState('');

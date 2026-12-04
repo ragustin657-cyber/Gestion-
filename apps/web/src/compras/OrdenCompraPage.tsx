@@ -126,7 +126,7 @@ export function OrdenCompraPage() {
           <Select label="Moneda" data={[{ value: 'ARS', label: 'Pesos' }, { value: 'USD', label: 'Dólares' }]} value={cab.monedaCodigo} disabled={!editable} allowDeselect={false} onChange={(v) => setCab({ ...cab, monedaCodigo: v ?? 'ARS' })} />
           <Select label="Lugar de entrega" clearable data={m.depositos} value={cab.depositoId || null} disabled={!editable} onChange={(v) => setCab({ ...cab, depositoId: v ?? '' })} />
         </SimpleGrid>
-        <GrillaRenglones renglones={renglones} onChange={editable ? setRenglones : () => {}} discriminaIva articulos={m.articulos} centrosCosto={m.centros} moneda={cab.monedaCodigo} permitirAgregar={editable} />
+        <GrillaRenglones renglones={renglones} onChange={editable ? setRenglones : () => {}} discriminaIva centrosCosto={m.centros} moneda={cab.monedaCodigo} permitirAgregar={editable} />
         <Textarea label="Observaciones" value={cab.observaciones} disabled={!editable} onChange={(e) => setCab({ ...cab, observaciones: e.currentTarget.value })} />
         <Group justify="flex-end">
           {oc && <Button variant="default" onClick={() => navegar('/compras/oc')}>Volver a la lista</Button>}

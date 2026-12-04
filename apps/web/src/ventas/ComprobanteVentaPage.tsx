@@ -1,12 +1,12 @@
-import type { ControlLote } from '../stock/lotes';
 import { camposExportacion, exentoParaExportacion, exportacionDeAsociado, exportacionVacia, restaurarAlicuotas, SeccionExportacion, type DatosExportacion } from './exportacion';
 import { SelectorVendedor, useVendedores } from './ComisionesPages';
 import { Button, Checkbox, Group, Modal, Paper, Select, Stack, Text, TextInput, Title, Alert } from '@mantine/core';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { letraVenta, type LetraVenta } from '@gestion/shared';
 import { api, ErrorApi } from '../api/cliente';
+import { articulosPorId } from '../articulos/SelectorArticulo';
 import { useAuth } from '../auth/AuthContext';
 import { formatoMoneda, hoy } from '../compras/formato';
 import { accionesComprobante, NOMBRE_TIPO, numero, numeroVenta, TIPOS_VENTA, useClientes, useEmpresa, useOperacionVentas, usePuntosVenta, type ComprobanteVenta, type TipoVenta } from './comun';
@@ -14,7 +14,7 @@ import { EstadoEmision } from './EstadoEmision';
 import { TablaPendientes, type Pendiente } from './PedidosRemitosPages';
 import { convertirPrecio, precioSugerido, bonificacionSugerida } from './precios';
 import { CamposFce } from './fce';
-import { cuerpoRenglonVenta, GrillaVenta, renglonVacio, totalesVenta, TituloComprobante, type ArticuloVenta, type RenglonVentaEditable } from './GrillaVenta';
+import { cuerpoRenglonVenta, GrillaVenta, renglonVacio, totalesVenta, TituloComprobante, type RenglonVentaEditable } from './GrillaVenta';
 
 const sumarDias = (f: string, d: number) => {
   const x = new Date(`${f}T00:00:00Z`);
@@ -93,9 +93,8 @@ export function elegirDevoluciones(pendientes: PendienteAcreditar[], claves: str
 export function ComprobanteVentaPage() {
   const empresa = useEmpresa();
   const clientes = useClientes();
+  const qc = useQueryClient();
   const puntos = usePuntosVenta().filter((p) => p.electronico);
-  const articulos: ArticuloVenta[] = (useQuery({ queryKey: ['/articulos', 'venta'], queryFn: () => api<{ items: { id: string; codigo: string; descripcion: string; alicuotaIva: string; activo: boolean; controlLote?: ControlLote }[] }>('/articulos', { query: { porPagina: 200 } }) }).data?.items ?? [])
-    .filter((a) => a.activo).map((a) => ({ value: a.id, label: `${a.codigo} ${a.descripcion}`, descripcion: a.descripcion, alicuotaIva: a.alicuotaIva, controlLote: a.controlLote }));
   const op = useOperacionVentas();
 
   const [tipo, setTipo] = useState<TipoVenta>('FACTURA');
@@ -128,7 +127,8 @@ export function ComprobanteVentaPage() {
       if (porCliente && pvExpo) setPuntoVentaId(pvExpo.id);
     } else if (exportacion) {
       setMoneda('ARS');
-      setRenglones(restaurarAlicuotas(renglones, articulos));
+      // E66: alícuotas de los artículos pedidas por id
+      void articulosPorId(qc, renglones.map((r) => r.articuloId).filter((x): x is string => !!x)).then((arts) => setRenglones((rs) => restaurarAlicuotas(rs, arts)));
     }
   };
   // E50: factura de crédito MiPyME
@@ -158,10 +158,12 @@ export function ComprobanteVentaPage() {
   ];
   async function agregarPendientes() {
     const nuevos: RenglonVentaEditable[] = [];
+    // E66: alícuota de los artículos de los remitos, pedida por id
+    const arts = await articulosPorId(qc, Object.keys(seleccionPend).map((id) => pendientesQ?.remitos.find((x) => x.remitoRenglonId === id)?.articuloId).filter((x): x is string => !!x));
     for (const [id, cant] of Object.entries(seleccionPend)) {
       const rem = pendientesQ?.remitos.find((x) => x.remitoRenglonId === id);
       if (rem) {
-        const art = articulos.find((a) => a.value === rem.articuloId);
+        const art = rem.articuloId ? arts[rem.articuloId] : undefined;
         // Precio y alícuota acordados en el pedido (convertidos a la moneda de la factura); sin pedido, el de la lista
         const precio = rem.precioPedido
           ? convertirPrecio(rem.precioPedido, rem.monedaPedido!, moneda, cotizacion ? String(numero(cotizacion)) : '', rem.cotizacionPedido!)
@@ -336,7 +338,7 @@ export function ComprobanteVentaPage() {
         </Group>}
         {cliente?.residenteExterior && tipo === 'FACTURA' && <Checkbox label="Exportación (factura E)" checked={exportacion} disabled={!editable} onChange={(e) => cambiarExportacion(e.currentTarget.checked, false)} />}
         {exportacion && <Paper withBorder p="sm"><SeccionExportacion valor={datosExpo} onChange={setDatosExpo} disabled={!editable || tipo !== 'FACTURA'} /></Paper>}
-        <GrillaVenta lotes={tipo === 'FACTURA' ? { fecha, depositoId: depositoId ?? puntos.find((x) => x.id === puntoVentaId)?.depositoId ?? null } : tipo === 'NOTA_CREDITO' && devuelveMercaderia && asociadoId ? { ...({ fecha, depositoId: depositoId ?? puntos.find((x) => x.id === puntoVentaId)?.depositoId ?? null }), fuente: (a: string) => `/ventas/comprobantes/${asociadoId}/devolvibles-lotes?articuloId=${a}` } : undefined} renglones={renglones} onChange={(r) => setRenglones(exportacion ? exentoParaExportacion(r) : r)} letra={letra} moneda={moneda} articulos={articulos} descuentoPct={descuentoPct} onDescuento={setDescuentoPct} disabled={!editable} percepciones={actual?.percepcionesDetalle} percepcionesDesactualizadas={!!actual && renglonesCambiaron(renglones, actual, descuentoPct)}
+        <GrillaVenta lotes={tipo === 'FACTURA' ? { fecha, depositoId: depositoId ?? puntos.find((x) => x.id === puntoVentaId)?.depositoId ?? null } : tipo === 'NOTA_CREDITO' && devuelveMercaderia && asociadoId ? { ...({ fecha, depositoId: depositoId ?? puntos.find((x) => x.id === puntoVentaId)?.depositoId ?? null }), fuente: (a: string) => `/ventas/comprobantes/${asociadoId}/devolvibles-lotes?articuloId=${a}` } : undefined} renglones={renglones} onChange={(r) => setRenglones(exportacion ? exentoParaExportacion(r) : r)} letra={letra} moneda={moneda} descuentoPct={descuentoPct} onDescuento={setDescuentoPct} disabled={!editable} percepciones={actual?.percepcionesDetalle} percepcionesDesactualizadas={!!actual && renglonesCambiaron(renglones, actual, descuentoPct)}
           sugerirPrecio={(articuloId) => precioSugerido({ terceroId, articuloId, monedaCodigo: moneda, cotizacion: cotizacion ? String(numero(cotizacion)) : '' })}
           sugerirBonificacion={tipo === 'FACTURA' ? bonificacionSugerida : undefined} />
         <Modal opened={selectorDevoluciones} onClose={() => setSelectorDevoluciones(false)} title="Devoluciones pendientes de acreditar" size="xl">

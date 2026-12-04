@@ -6,25 +6,20 @@ import { useState } from 'react';
 import { useCuentasImputables } from '../abm/opciones';
 import { api, ErrorApi } from '../api/cliente';
 import { useAuth } from '../auth/AuthContext';
+import { SelectorArticulo } from '../articulos/SelectorArticulo';
 import { cuerpoFormula, type FormulaForm } from './comun';
 
 interface Formula { id: string; articuloId: string; codigo: string; descripcion: string; cantidadBase: string; costoConversion: string; cuentaConversionId: string | null; activa: boolean; renglones: { articuloId: string; cantidad: string; mermaPct: string }[] }
-interface Articulo { id: string; codigo: string; descripcion: string; controlaStock: boolean }
-
-export const useArticulosStock = () =>
-  (useQuery({ queryKey: ['/articulos', 'produccion'], queryFn: () => api<{ items: Articulo[] }>('/articulos', { query: { porPagina: 200 } }) }).data?.items ?? []).filter((a) => a.controlaStock);
 
 const vacia = (): FormulaForm => ({ articuloId: null, cantidadBase: '1', costoConversion: '', cuentaConversionId: null, renglones: [{ articuloId: '', cantidad: '', mermaPct: '' }] });
 
 export function FormulasPage() {
   const qc = useQueryClient();
   const opera = useAuth().puede('stock.operar');
-  const articulos = useArticulosStock();
   const cuentas = useCuentasImputables();
   const q = useQuery({ queryKey: ['/produccion/formulas'], queryFn: () => api<Formula[]>('/produccion/formulas') });
   const [editar, setEditar] = useState<{ id?: string; f: FormulaForm } | null>(null);
   const [error, setError] = useState('');
-  const opciones = articulos.map((a) => ({ value: a.id, label: `${a.codigo} ${a.descripcion}` }));
   const guardar = async () => {
     if (!editar) return;
     setError('');
@@ -75,13 +70,13 @@ export function FormulasPage() {
         {editar && (
           <Stack>
             <Group align="flex-end">
-              <Select label="Producto" w={320} searchable data={opciones} value={editar.f.articuloId} onChange={(v) => set({ articuloId: v })} />
+              <SelectorArticulo label="Producto" w={320} controlaStock soloActivos={false} value={editar.f.articuloId} onChange={(a) => set({ articuloId: a?.id ?? null })} />
               <TextInput label="Rinde (cantidad base)" w={160} inputMode="decimal" value={editar.f.cantidadBase} onChange={(e) => set({ cantidadBase: e.currentTarget.value })} />
             </Group>
             <Text fw={600} size="sm">Insumos</Text>
             {editar.f.renglones.map((r, i) => (
               <Group key={i} align="flex-end">
-                <Select aria-label={`Insumo ${i + 1}`} w={320} searchable data={opciones} value={r.articuloId || null} onChange={(v) => set({ renglones: editar.f.renglones.map((x, j) => (j === i ? { ...x, articuloId: v ?? '' } : x)) })} />
+                <SelectorArticulo aria-label={`Insumo ${i + 1}`} w={320} controlaStock soloActivos={false} value={r.articuloId || null} onChange={(a) => set({ renglones: editar.f.renglones.map((x, j) => (j === i ? { ...x, articuloId: a?.id ?? '' } : x)) })} />
                 <TextInput aria-label={`Cantidad del insumo ${i + 1}`} placeholder="Cantidad" w={120} inputMode="decimal" value={r.cantidad} onChange={(e) => set({ renglones: editar.f.renglones.map((x, j) => (j === i ? { ...x, cantidad: e.currentTarget.value } : x)) })} />
                 <TextInput aria-label={`Merma del insumo ${i + 1}`} placeholder="Merma %" w={100} inputMode="decimal" value={r.mermaPct} onChange={(e) => set({ renglones: editar.f.renglones.map((x, j) => (j === i ? { ...x, mermaPct: e.currentTarget.value } : x)) })} />
                 <ActionIcon variant="subtle" color="red" aria-label="Quitar insumo" mb={4} onClick={() => set({ renglones: editar.f.renglones.filter((_, j) => j !== i) })}><IconTrash size={14} /></ActionIcon>

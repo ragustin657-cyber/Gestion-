@@ -13,13 +13,21 @@ async function elegir(page: Page, etiqueta: string | RegExp, opcion: string | Re
   await page.getByRole('option', { name: opcion }).first().click();
 }
 
+/** E66: el selector de artículos busca en el servidor; se escribe el código antes de elegir. */
+async function elegirArticulo(page: Page, etiqueta: string, codigo: string) {
+  const caja = page.getByRole('textbox', { name: etiqueta }).first();
+  await caja.click();
+  await caja.fill(codigo);
+  await page.getByRole('option', { name: new RegExp(`^${codigo} - `) }).first().click();
+}
+
 test('ventas: pedido, remito parcial y factura del remito', async ({ page }) => {
   test.setTimeout(90000);
   await ingresar(page, 'facturacion@demo.com', 'facturacion1234');
 
   await page.goto('/ventas/pedido');
   await elegir(page, 'Cliente', 'Constructora Norte S.R.L.');
-  await elegir(page, 'Artículo', /YER-1K/);
+  await elegirArticulo(page, 'Artículo', 'YER-1K');
   await expect(page.getByRole('textbox', { name: 'Precio unitario' })).toHaveValue('4800');
   await page.getByRole('textbox', { name: 'Cantidad' }).fill('30');
   await page.getByRole('button', { name: 'Confirmar' }).click();

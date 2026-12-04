@@ -1,4 +1,5 @@
-import { BotonLotes, type ControlLote, type LotesDeRenglon } from '../stock/lotes';
+import { BotonLotes, type LotesDeRenglon } from '../stock/lotes';
+import { SelectorArticulo, useArticulosPorId } from '../articulos/SelectorArticulo';
 import { ActionIcon, Button, Group, ScrollArea, Select, Stack, Table, Text, TextInput } from '@mantine/core';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { ALICUOTAS_IVA, calcularTotales, EntradaTotales, importeRenglon } from '@gestion/shared';
@@ -31,8 +32,6 @@ export interface RenglonEditable {
 export const muestraLotes = (r: Pick<RenglonEditable, 'articuloId' | 'origen' | 'movioStock'>) =>
   !!r.articuloId && (!r.origen || ((r.origen as { origen?: string }).origen === 'RECEPCION' && r.movioStock === false));
 
-export interface ArticuloGrilla { id: string; codigo: string; descripcion: string; alicuotaIva: string | number; controlLote?: ControlLote }
-
 export const renglonVacio = (): RenglonEditable => ({ descripcion: '', cantidad: '1', precioUnitario: '0', bonificacionPct: '0', alicuotaIva: '21' });
 
 /** Importe del renglón o null si los valores no son válidos. */
@@ -59,7 +58,6 @@ export interface PropsGrilla {
   renglones: RenglonEditable[];
   onChange: (r: RenglonEditable[]) => void;
   discriminaIva: boolean;
-  articulos: ArticuloGrilla[];
   centrosCosto: { id: string; codigo: string; nombre: string }[];
   cuentas?: Opcion[];
   mostrarCuenta?: boolean;
@@ -73,11 +71,12 @@ export interface PropsGrilla {
 }
 
 export function GrillaRenglones({
-  renglones, onChange, discriminaIva, articulos, centrosCosto, cuentas = [], mostrarCuenta, moneda = 'ARS', permitirAgregar = true, extrasTotales, rubros = [], lotes,
+  renglones, onChange, discriminaIva, centrosCosto, cuentas = [], mostrarCuenta, moneda = 'ARS', permitirAgregar = true, extrasTotales, rubros = [], lotes,
 }: PropsGrilla) {
   const rubroDe = (r: RenglonEditable) => (mostrarCuenta && r.cuentaContableId ? rubros.find((x) => x.cuentaOrigenId === r.cuentaContableId) : undefined);
   const cambiar = (i: number, cambios: Partial<RenglonEditable>) => onChange(renglones.map((r, j) => (j === i ? { ...r, ...cambios } : r)));
-  const opcionesArticulo = articulos.map((a) => ({ value: a.id, label: `${a.codigo} - ${a.descripcion}` }));
+  // E66: datos de los artículos de los renglones, pedidos por id
+  const articulos = useArticulosPorId(renglones.map((r) => r.articuloId));
   const opcionesCentro = centrosCosto.map((c) => ({ value: c.id, label: `${c.codigo} - ${c.nombre}` }));
   const tot = totalesGrilla(renglones, discriminaIva, extrasTotales);
   const bloqueado = (r: RenglonEditable, campo: 'cantidad' | 'precioUnitario' | 'articuloId') => !!r.soloLectura?.includes(campo);
@@ -109,19 +108,16 @@ export function GrillaRenglones({
                 <Table.Tr>
                   <Table.Td>
                     {r.etiqueta && <Text size="xs" c="dimmed">{r.etiqueta}</Text>}
-                    <Select
-                      size="xs" aria-label="Artículo" searchable clearable data={opcionesArticulo} value={r.articuloId ?? null} disabled={bloqueado(r, 'articuloId')}
-                      onChange={(id) => {
-                        const a = articulos.find((x) => x.id === id);
-                        cambiar(i, a ? { articuloId: a.id, descripcion: a.descripcion, alicuotaIva: String(Number(a.alicuotaIva)) } : { articuloId: null });
-                      }}
+                    <SelectorArticulo
+                      size="xs" aria-label="Artículo" clearable value={r.articuloId ?? null} disabled={bloqueado(r, 'articuloId')}
+                      onChange={(a) => cambiar(i, a ? { articuloId: a.id, descripcion: a.descripcion, alicuotaIva: String(Number(a.alicuotaIva)) } : { articuloId: null })}
                     />
                   </Table.Td>
                   <Table.Td><TextInput size="xs" aria-label="Descripción" value={r.descripcion} onChange={(e) => cambiar(i, { descripcion: e.currentTarget.value })} /></Table.Td>
                   <Table.Td>
                     <TextInput size="xs" aria-label="Cantidad" inputMode="decimal" value={r.cantidad} disabled={bloqueado(r, 'cantidad')} onChange={(e) => cambiar(i, { cantidad: limpiar(e.currentTarget.value) })} />
                     {lotes && muestraLotes(r) && (
-                      <BotonLotes control={articulos.find((a) => a.id === r.articuloId)?.controlLote} modo={lotes.modo ?? 'entrada'} depositoId={lotes.depositoId} codigo={articulos.find((a) => a.id === r.articuloId)?.codigo ?? r.descripcion} articuloId={r.articuloId!} fecha={lotes.fecha} cantidad={Number(r.cantidad) || 0} valor={r.lotesRenglon ?? {}} onChange={(v) => cambiar(i, { lotesRenglon: v })} />
+                      <BotonLotes control={articulos[r.articuloId!]?.controlLote} modo={lotes.modo ?? 'entrada'} depositoId={lotes.depositoId} codigo={articulos[r.articuloId!]?.codigo ?? r.descripcion} articuloId={r.articuloId!} fecha={lotes.fecha} cantidad={Number(r.cantidad) || 0} valor={r.lotesRenglon ?? {}} onChange={(v) => cambiar(i, { lotesRenglon: v })} />
                     )}
                   </Table.Td>
                   <Table.Td><TextInput size="xs" aria-label="Precio unitario" inputMode="decimal" value={r.precioUnitario} disabled={bloqueado(r, 'precioUnitario')} onChange={(e) => cambiar(i, { precioUnitario: limpiar(e.currentTarget.value) })} /></Table.Td>

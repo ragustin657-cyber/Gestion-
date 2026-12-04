@@ -8,7 +8,7 @@ import { api, descargar } from '../api/cliente';
 import { hoy } from '../compras/formato';
 import { useOperacion } from '../tesoreria/comun';
 import { numero, useClientes, useEmpresa } from './comun';
-import { alicuotaDe, GrillaVenta, renglonVacio, type ArticuloVenta, type RenglonVentaEditable } from './GrillaVenta';
+import { alicuotaDe, GrillaVenta, renglonVacio, type RenglonVentaEditable } from './GrillaVenta';
 import { bonificacionSugerida, precioSugerido } from './precios';
 
 export interface PedidoVenta {
@@ -27,8 +27,6 @@ export function PedidoVentaPage() {
   const [params] = useSearchParams();
   const clientes = useClientes();
   const empresa = useEmpresa();
-  const articulos: ArticuloVenta[] = (useQuery({ queryKey: ['/articulos', 'venta'], queryFn: () => api<{ items: { id: string; codigo: string; descripcion: string; alicuotaIva: string; activo: boolean }[] }>('/articulos', { query: { porPagina: 200 } }) }).data?.items ?? [])
-    .filter((a) => a.activo).map((a) => ({ value: a.id, label: `${a.codigo} ${a.descripcion}`, descripcion: a.descripcion, alicuotaIva: a.alicuotaIva }));
   const depositos = (useQuery({ queryKey: ['/depositos', 'pedido'], queryFn: () => api<{ id: string; nombre: string }[]>('/depositos') }).data ?? []).map((d) => ({ value: d.id, label: d.nombre }));
   const [actual, setActual] = useState<PedidoVenta | null>(null);
   const [terceroId, setTerceroId] = useState<string | null>(null);
@@ -87,7 +85,7 @@ export function PedidoVentaPage() {
         {moneda === 'USD' && <TextInput label="Cotización" w={110} placeholder="Del día" value={cotizacion} onChange={(e) => setCotizacion(e.currentTarget.value)} disabled={!editable} />}
         <Select label="Depósito" w={180} clearable data={depositos} value={depositoId} onChange={setDepositoId} disabled={!editable} />
       </Group>
-      <GrillaVenta renglones={renglones} onChange={setRenglones} letra={letra} moneda={moneda} articulos={articulos}
+      <GrillaVenta renglones={renglones} onChange={setRenglones} letra={letra} moneda={moneda}
         sugerirPrecio={(articuloId) => precioSugerido({ terceroId, articuloId, monedaCodigo: moneda, cotizacion: cotizacion ? String(numero(cotizacion)) : '' })}
         sugerirBonificacion={bonificacionSugerida} />
       <TextInput label="Observaciones" mt="md" value={observaciones} onChange={(e) => setObservaciones(e.currentTarget.value)} disabled={!editable} />

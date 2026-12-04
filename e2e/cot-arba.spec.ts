@@ -13,6 +13,14 @@ async function elegir(page: Page, etiqueta: string | RegExp, opcion: string | Re
   await page.getByRole('option', { name: opcion }).first().click();
 }
 
+/** E66: el selector de artículos busca en el servidor; se escribe el código antes de elegir. */
+async function elegirArticulo(page: Page, etiqueta: string, codigo: string) {
+  const caja = page.getByRole('textbox', { name: etiqueta }).first();
+  await caja.click();
+  await caja.fill(codigo);
+  await page.getByRole('option', { name: new RegExp(`^${codigo} - `) }).first().click();
+}
+
 /** Llamada a la API con la sesión del navegador (para preparar datos maestros). */
 async function apiDesde(page: Page, metodo: string, url: string, body?: unknown) {
   return page.evaluate(async ({ metodo, url, body }) => {
@@ -43,7 +51,7 @@ test('COT de ARBA: configuración, remito con traslado y pedido del COT simulado
   await page.goto('/ventas/remito');
   await elegir(page, 'Cliente', 'Constructora Norte S.R.L.');
   await page.getByRole('button', { name: 'Agregar renglón' }).click();
-  await elegir(page, 'Artículo', /YER-1K/);
+  await elegirArticulo(page, 'Artículo', 'YER-1K');
   await page.getByRole('textbox', { name: 'Calle' }).fill('San Martín');
   await page.getByRole('textbox', { name: 'Número' }).fill('50');
   await page.getByRole('textbox', { name: 'Código postal' }).fill('1900');

@@ -1,4 +1,4 @@
-import { BotonLotes, lotesParaApi, type ControlLote, type LotesDeRenglon } from '../stock/lotes';
+import { BotonLotes, lotesParaApi, type LotesDeRenglon } from '../stock/lotes';
 import { cuerpoTraslado, SeccionTraslado, useTransportistas, type Traslado } from './cot';
 import { Alert, Button, Group, NumberInput, Paper, Select, Table, Text, TextInput, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { api, descargar } from '../api/cliente';
 import { hoy } from '../compras/formato';
 import { useOperacion } from '../tesoreria/comun';
+import { useArticulosPorId } from '../articulos/SelectorArticulo';
 import { useClientes, usePuntosVenta } from './comun';
 
 /** Remito de devolución (E54): desde renglones de remitos de entrega del cliente. */
@@ -15,8 +16,10 @@ export interface Devolvible { remitoRenglonId: string; numero: string; articuloI
 export function TablaDevolvibles({ filas, cantidades, onChange, lotes }: {
   filas: Devolvible[]; cantidades: Record<string, string | number>; onChange: (c: Record<string, string | number>) => void;
   /** E61b: lotes o series de lo que se devuelve (lo que salió en el remito de origen). */
-  lotes?: { fecha: string; controles: Record<string, ControlLote | undefined>; valor: Record<string, LotesDeRenglon>; onChange: (v: Record<string, LotesDeRenglon>) => void };
+  lotes?: { fecha: string; valor: Record<string, LotesDeRenglon>; onChange: (v: Record<string, LotesDeRenglon>) => void };
 }) {
+  // E66: control de lote de los artículos devolvibles, pedido por id
+  const controles = useArticulosPorId(filas.map((f) => f.articuloId));
   if (!filas.length) return <Text size="sm" c="dimmed">El cliente no tiene remitos de entrega con mercadería para devolver.</Text>;
   return (
     <Table withTableBorder>
@@ -32,7 +35,7 @@ export function TablaDevolvibles({ filas, cantidades, onChange, lotes }: {
             <Table.Td>
               <NumberInput size="xs" min={0} max={Number(f.quedan)} decimalSeparator="," aria-label={`Devolver ${f.descripcion}`} value={cantidades[f.remitoRenglonId] ?? ''} onChange={(v) => onChange({ ...cantidades, [f.remitoRenglonId]: v })} />
               {lotes && f.articuloId && Number(cantidades[f.remitoRenglonId] ?? 0) > 0 && (
-                <BotonLotes control={lotes.controles[f.articuloId]} modo="salida" codigo={f.descripcion} articuloId={f.articuloId} fecha={lotes.fecha} cantidad={Number(cantidades[f.remitoRenglonId]) || 0}
+                <BotonLotes control={controles[f.articuloId]?.controlLote} modo="salida" codigo={f.descripcion} articuloId={f.articuloId} fecha={lotes.fecha} cantidad={Number(cantidades[f.remitoRenglonId]) || 0}
                   valor={lotes.valor[f.remitoRenglonId] ?? {}} onChange={(v) => lotes.onChange({ ...lotes.valor, [f.remitoRenglonId]: v })} fuente={`/ventas/remitos/devolvibles-lotes?remitoRenglonId=${f.remitoRenglonId}`} />
               )}
             </Table.Td>
@@ -54,7 +57,6 @@ export function RemitoDevolucionPage() {
   const [observaciones, setObservaciones] = useState('');
   const [cantidades, setCantidades] = useState<Record<string, string | number>>({});
   const [lotes, setLotes] = useState<Record<string, LotesDeRenglon>>({});
-  const controles = Object.fromEntries((useQuery({ queryKey: ['/articulos', 'devolucion'], queryFn: () => api<{ items: { id: string; controlLote?: ControlLote }[] }>('/articulos', { query: { porPagina: 500 } }) }).data?.items ?? []).map((a) => [a.id, a.controlLote]));
   const [hecho, setHecho] = useState<{ id: string; numeroTexto: string } | null>(null);
   const transportistas = useTransportistas();
   const [traslado, setTraslado] = useState<Traslado>({});
@@ -76,7 +78,7 @@ export function RemitoDevolucionPage() {
         <TextInput label="Fecha" type="date" value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} />
         <TextInput label="Observaciones" w={300} value={observaciones} onChange={(e) => setObservaciones(e.currentTarget.value)} />
       </Group>
-      {terceroId && <TablaDevolvibles filas={devolvibles} cantidades={cantidades} onChange={setCantidades} lotes={{ fecha, controles, valor: lotes, onChange: setLotes }} />}
+      {terceroId && <TablaDevolvibles filas={devolvibles} cantidades={cantidades} onChange={setCantidades} lotes={{ fecha, valor: lotes, onChange: setLotes }} />}
       {terceroId && <Paper withBorder p="sm" mt="md"><SeccionTraslado valor={traslado} onChange={setTraslado} transportistas={transportistas} etiquetaDomicilio="Origen" /></Paper>}
       {op.alerta}
       {hecho && <Alert color="green" mt="sm">Remito de devolución {hecho.numeroTexto} registrado. <Button size="compact-xs" variant="subtle" onClick={() => void descargar(`/ventas/remitos/${hecho.id}/pdf`, {}, 'remito-devolucion.pdf')}>PDF</Button></Alert>}

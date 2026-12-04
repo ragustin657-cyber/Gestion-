@@ -23,7 +23,7 @@ describe('pulido de ventas (web, E59)', () => {
     const r = restaurarAlicuotas([
       { articuloId: 'a', descripcion: 'x', cantidad: '1', precioUnitario: '1', alicuota: 'EXENTO' },
       { articuloId: null, descripcion: 'y', cantidad: '1', precioUnitario: '1', alicuota: 'EXENTO' },
-    ], [{ value: 'a', label: 'A', descripcion: 'A', alicuotaIva: '10.5' }]);
+    ], { a: { alicuotaIva: '10.5', activo: true } });
     expect(r.map((x) => x.alicuota)).toEqual(['10.5', '21']);
   });
 
@@ -49,7 +49,7 @@ describe('pulido de ventas (web, E59)', () => {
     });
 
     it('destildar exportación con un artículo que no está en la lista deja el renglón exento', () => {
-      expect(restaurarAlicuotas([{ articuloId: 'zz', descripcion: 'x', cantidad: '1', precioUnitario: '1', alicuota: 'EXENTO' }], []).map((x) => x.alicuota)).toEqual(['EXENTO']);
+      expect(restaurarAlicuotas([{ articuloId: 'zz', descripcion: 'x', cantidad: '1', precioUnitario: '1', alicuota: 'EXENTO' }], {}).map((x) => x.alicuota)).toEqual(['EXENTO']);
     });
 
     it('guardar el traslado muestra su aviso, no el estado del COT', () => {

@@ -13,6 +13,14 @@ async function elegir(page: Page, etiqueta: string | RegExp, opcion: string | Re
   await page.getByRole('option', { name: opcion }).first().click();
 }
 
+/** E66: el selector de artículos busca en el servidor; se escribe el código antes de elegir. */
+async function elegirArticulo(page: Page, etiqueta: string, codigo: string) {
+  const caja = page.getByRole('textbox', { name: etiqueta }).first();
+  await caja.click();
+  await caja.fill(codigo);
+  await page.getByRole('option', { name: new RegExp(`^${codigo} - `) }).first().click();
+}
+
 async function apiDesde(page: Page, metodo: string, url: string, body?: unknown) {
   return page.evaluate(async ({ metodo, url, body }) => {
     const s = JSON.parse(localStorage.getItem('gestion.sesion') ?? '{}');
@@ -38,8 +46,8 @@ test('producción: fórmula, orden desde la fórmula y terminar una parte', asyn
   // Fórmula: 2 de harina por unidad, conversión 5
   await page.goto('/produccion/formulas');
   await page.getByRole('button', { name: 'Nueva fórmula' }).click();
-  await elegir(page, 'Producto', /PRD-E63/);
-  await elegir(page, 'Insumo 1', /INS-E63/);
+  await elegirArticulo(page, 'Producto', 'PRD-E63');
+  await elegirArticulo(page, 'Insumo 1', 'INS-E63');
   await page.getByLabel('Cantidad del insumo 1').fill('2');
   await page.getByLabel('Costo de conversión por unidad').fill('5');
   await elegir(page, 'Cuenta del costo de conversión', /5\.2\.01/);
@@ -50,7 +58,7 @@ test('producción: fórmula, orden desde la fórmula y terminar una parte', asyn
   // Orden de 10 desde la fórmula
   await page.goto('/produccion/ordenes');
   await page.getByRole('button', { name: 'Nueva orden' }).click();
-  await elegir(page, 'Producto', /PRD-E63/);
+  await elegirArticulo(page, 'Producto', 'PRD-E63');
   await expect(page.getByLabel('Cantidad por unidad del insumo 1')).toHaveValue('2');
   await page.getByLabel('Cantidad', { exact: true }).fill('10');
   await elegir(page, 'Depósito de los insumos', 'Depósito central');
