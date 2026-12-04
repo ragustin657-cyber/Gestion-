@@ -38,19 +38,28 @@ export class ArticulosService {
     private readonly plan: PlanCuentasService,
   ) {}
 
-  async listar(f: { q?: string; activo?: string; pagina?: string; porPagina?: string; rubroId?: string }) {
+  async listar(f: { q?: string; activo?: string; pagina?: string; porPagina?: string; rubroId?: string; ids?: string[]; controlaStock?: string }) {
     const q = f.q?.trim();
-    const where: Prisma.ArticuloWhereInput = {
-      activo: f.activo ? f.activo === 'true' : undefined,
-      rubroId: f.rubroId || undefined,
-      OR: q
-        ? [{ codigo: { contains: q, mode: 'insensitive' } }, { descripcion: { contains: q, mode: 'insensitive' } }]
-        : undefined,
-    };
-    const [items, total] = await Promise.all([
-      this.tenant.db.articulo.findMany({ where, orderBy: { codigo: 'asc' }, ...paginacion(f) }),
+    const where: Prisma.ArticuloWhereInput = f.ids
+      ? { id: { in: f.ids } }
+      : {
+          activo: f.activo ? f.activo === 'true' : undefined,
+          rubroId: f.rubroId || undefined,
+          controlaStock: f.controlaStock === 'true' ? true : undefined,
+          OR: q
+            ? [{ codigo: { contains: q, mode: 'insensitive' } }, { descripcion: { contains: q, mode: 'insensitive' } }]
+            : undefined,
+        };
+    const pag = paginacion(f);
+    let [items, total] = await Promise.all([
+      this.tenant.db.articulo.findMany({ where, orderBy: { codigo: 'asc' }, ...(f.ids ? {} : pag) }),
       this.tenant.db.articulo.count({ where }),
     ]);
+    // E66: en la primera página, la coincidencia exacta de código va primero
+    if (q && !f.ids && !pag.skip) {
+      const exacto = await this.tenant.db.articulo.findFirst({ where: { AND: [where, { codigo: { equals: q, mode: 'insensitive' } }] } });
+      if (exacto) items = [exacto, ...items.filter((i) => i.id !== exacto.id)].slice(0, pag.take);
+    }
     const rubros = new Map((await this.tenant.db.rubroArticulo.findMany({ where: { id: { in: items.map((i) => i.rubroId).filter((x): x is string => !!x) } } })).map((r) => [r.id, r]));
     return { items: items.map((i) => ({ ...i, rubro: i.rubroId ? (rubros.get(i.rubroId)?.nombre ?? null) : null, rubroActivo: i.rubroId ? (rubros.get(i.rubroId)?.activo ?? false) : null })), total };
   }

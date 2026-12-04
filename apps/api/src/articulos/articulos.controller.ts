@@ -32,9 +32,13 @@ export class ArticulosController {
 
   @Get()
   @RequierePermiso('articulo.ver')
-  listar(@Query() q: { q?: string; activo?: string; pagina?: string; porPagina?: string; rubroId?: string }) {
+  listar(@Query() q: { q?: string; activo?: string; pagina?: string; porPagina?: string; rubroId?: string; ids?: string; controlaStock?: string }) {
     if (q.rubroId && !esUuid(q.rubroId)) throw new BadRequestException('Rubro inválido');
-    return this.articulos.listar(q);
+    // E66: artículos pedidos por id (los de los renglones), hasta 200
+    const ids = q.ids !== undefined ? q.ids.split(',').map((x) => x.trim()).filter(Boolean) : undefined;
+    if (ids?.some((x) => !esUuid(x))) throw new BadRequestException('Artículo inválido');
+    if (ids && ids.length > 200) throw new BadRequestException('Hasta 200 artículos por pedido');
+    return this.articulos.listar({ ...q, ids });
   }
 
   @Get(':id')
