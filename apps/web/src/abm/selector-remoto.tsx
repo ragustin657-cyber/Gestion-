@@ -1,7 +1,7 @@
 import { MultiSelect, Select, type MantineSize } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api/cliente';
 
 /** Props de Mantine que usan las pantallas con un selector remoto. */
@@ -77,12 +77,21 @@ export function crearSelectorRemoto<T extends { id: string }>(cfg: { ruta: strin
 
   /** Datos de los elegidos de una pantalla: una consulta observada por id. */
   function usePorId(ids: (string | null | undefined)[]): Record<string, T> {
+    return usePorIdConFaltantes(ids).datos;
+  }
+
+  /** Igual que usePorId, y además los ids que el servidor dijo que no existen (E67c). */
+  function usePorIdConFaltantes(ids: (string | null | undefined)[]) {
     const qc = useQueryClient();
     const unicos = [...new Set(ids.filter((x): x is string => !!x))];
     const res = useQueries({ queries: unicos.map((id) => consultaId(qc, id)) });
-    const m: Record<string, T> = {};
-    for (const r of res) if (r.data) m[r.data.id] = r.data;
-    return m;
+    const datos: Record<string, T> = {};
+    const faltan: string[] = [];
+    res.forEach((r, i) => {
+      if (r.data) datos[r.data.id] = r.data;
+      else if (r.isSuccess) faltan.push(unicos[i]);
+    });
+    return { datos, faltan };
   }
 
   /** Búsqueda en el servidor; con `ignorar` a la vista (la etiqueta del elegido), se muestran los primeros. */
@@ -135,7 +144,13 @@ export function crearSelectorRemoto<T extends { id: string }>(cfg: { ruta: strin
     const qc = useQueryClient();
     const [abierto, setAbierto] = useState(false);
     const [busqueda, setBusqueda] = useState('');
-    const porIdMap = usePorId(value);
+    const { datos: porIdMap, faltan } = usePorIdConFaltantes(value);
+    // Un elegido que ya no existe (borrado, otra empresa) sale de la lista: si no, filtraría sin verse (E67c)
+    const claveFaltan = faltan.join(',');
+    useEffect(() => {
+      if (claveFaltan) onChange(value.filter((id) => !faltan.includes(id)));
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [claveFaltan]);
     const elegidos = value.map((id) => porIdMap[id]).filter((t): t is T => !!t);
     const { items, hayMas } = useBusqueda(busqueda, [], filtros, abierto);
     return (
