@@ -15,6 +15,8 @@ export class TercerosController {
   @RequierePermiso('tercero.ver')
   listar(@Query() f: Omit<FiltroTerceros, 'ids'> & { ids?: string }) {
     // E67: terceros pedidos por id (los elegidos en las pantallas), hasta 200
+    // Un ids repetido en la URL llega como lista: no es el formato esperado (E67b)
+    if (f.ids !== undefined && typeof f.ids !== 'string') throw new BadRequestException('Tercero inválido');
     const ids = f.ids !== undefined ? f.ids.split(',').map((x) => x.trim()).filter(Boolean) : undefined;
     if (ids?.some((x) => !esUuid(x))) throw new BadRequestException('Tercero inválido');
     if (ids && ids.length > 200) throw new BadRequestException('Hasta 200 terceros por pedido');
