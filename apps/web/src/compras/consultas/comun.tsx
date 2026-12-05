@@ -1,6 +1,5 @@
-import { Group, Select, TextInput } from '@mantine/core';
-import { useQuery } from '@tanstack/react-query';
-import { api } from '../../api/cliente';
+import { SelectorTercero } from '../../terceros/SelectorTercero';
+import { Group, TextInput } from '@mantine/core';
 import { hoy } from '../formato';
 
 export const primeroDelMes = () => `${hoy().slice(0, 7)}-01`;
@@ -8,14 +7,6 @@ export const finDelMes = () => {
   const [a, m] = hoy().split('-').map(Number);
   return new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
 };
-
-export function useProveedores() {
-  const q = useQuery({
-    queryKey: ['/terceros', 'proveedores-consulta'],
-    queryFn: () => api<{ items: { id: string; razonSocial: string }[] }>('/terceros', { query: { tipo: 'proveedor', porPagina: 200 } }),
-  });
-  return (q.data?.items ?? []).map((p) => ({ value: p.id, label: p.razonSocial }));
-}
 
 export function FiltroFechas({ desde, hasta, onDesde, onHasta, children }: {
   desde: string; hasta: string; onDesde: (s: string) => void; onHasta: (s: string) => void; children?: React.ReactNode;
@@ -30,6 +21,5 @@ export function FiltroFechas({ desde, hasta, onDesde, onHasta, children }: {
 }
 
 export function SelectProveedor({ value, onChange, requerido }: { value: string | null; onChange: (v: string | null) => void; requerido?: boolean }) {
-  const opciones = useProveedores();
-  return <Select label="Proveedor" withAsterisk={requerido} searchable clearable={!requerido} data={opciones} value={value} onChange={onChange} w={300} />;
+  return <SelectorTercero tipo="proveedor" label="Proveedor" withAsterisk={requerido} clearable={!requerido} value={value} onChange={(t) => onChange(t?.id ?? null)} w={300} />;
 }

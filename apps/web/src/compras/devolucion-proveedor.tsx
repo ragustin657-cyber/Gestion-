@@ -1,3 +1,4 @@
+import { SelectorTercero } from '../terceros/SelectorTercero';
 import { BotonLotes, lotesParaApi, type LotesDeRenglon } from '../stock/lotes';
 import { SelectorArticulo, useArticulosPorId } from '../articulos/SelectorArticulo';
 import { Alert, Button, Group, Modal, NumberInput, Paper, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
@@ -72,7 +73,6 @@ const invalidarDevoluciones = (qc: ReturnType<typeof useQueryClient>) =>
 
 export function DevolucionesProveedorPage() {
   const qc = useQueryClient();
-  const m = useMaestrosCompras();
   const [terceroId, setTerceroId] = useState<string | null>(null);
   const [accion, setAccion] = useState<{ tipo: 'cerrar' | 'anular'; d: DevolucionProveedor } | null>(null);
   const [motivo, setMotivo] = useState('');
@@ -90,7 +90,7 @@ export function DevolucionesProveedorPage() {
   return (
     <Paper withBorder p="md" radius="md">
       <Title order={3} mb="md">Devoluciones al proveedor</Title>
-      <Select label="Proveedor" w={300} mb="md" clearable searchable data={m.opcionesProveedor} value={terceroId} onChange={setTerceroId} />
+      <SelectorTercero tipo="proveedor" soloActivos label="Proveedor" w={300} mb="md" clearable value={terceroId} onChange={(t) => setTerceroId(t?.id ?? null)} />
       <TablaDevolucionesProveedor filas={q.data ?? []} onCambio={() => invalidarDevoluciones(qc)} onCerrar={(d) => { setError(''); setAccion({ tipo: 'cerrar', d }); }} onAnular={(d) => { setError(''); setAccion({ tipo: 'anular', d }); }} />
       <Modal opened={!!accion} onClose={() => setAccion(null)} title={accion?.tipo === 'cerrar' ? `Cerrar el pendiente de ${accion.d.numeroTexto}` : `Anular ${accion?.d.numeroTexto ?? ''}`}>
         <Stack>
@@ -133,7 +133,7 @@ export function DevolucionProveedorPage() {
     <Paper withBorder p="md" radius="md">
       <Title order={3} mb="md">Devolución al proveedor</Title>
       <Group align="flex-end" mb="md">
-        <Select label="Proveedor" w={300} searchable data={m.opcionesProveedor} value={terceroId} onChange={(v) => { setTerceroId(v); setHecho(null); }} />
+        <SelectorTercero tipo="proveedor" soloActivos label="Proveedor" w={300} value={terceroId} onChange={(t) => { setTerceroId(t?.id ?? null); setHecho(null); }} />
         <Select label="Punto de venta" w={170} allowDeselect={false} data={puntos.map((p) => ({ value: p.id, label: String(p.numero).padStart(4, '0') }))} value={puntoVentaId} onChange={setPuntoVentaId} />
         <Select label="Depósito" w={220} data={m.depositos} value={depositoId} onChange={setDepositoId} />
         <TextInput label="Fecha" type="date" value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} />

@@ -17,7 +17,10 @@ async function salir(page: Page) {
 }
 
 async function elegir(page: Page, etiqueta: string | RegExp, opcion: string | RegExp) {
-  await page.getByRole('textbox', { name: etiqueta }).first().click();
+  const caja = page.getByRole('textbox', { name: etiqueta }).first();
+  await caja.click();
+  // E67: clientes y proveedores se buscan en el servidor: se escribe antes de elegir
+  if (typeof opcion === 'string' && ['Cliente', 'Clientes', 'Proveedor'].includes(String(etiqueta))) await caja.fill(opcion);
   await page.getByRole('option', { name: opcion }).first().click();
 }
 

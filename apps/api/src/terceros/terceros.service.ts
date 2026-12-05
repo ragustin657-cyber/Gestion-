@@ -17,6 +17,7 @@ export interface FiltroTerceros {
   activo?: string;
   pagina?: string;
   porPagina?: string;
+  ids?: string[];
 }
 
 @Injectable()
@@ -30,7 +31,7 @@ export class TercerosService {
   async listar(f: FiltroTerceros) {
     const q = f.q?.trim();
     const digitos = q ? normalizarCuit(q) : '';
-    const where: Prisma.TerceroWhereInput = {
+    const where: Prisma.TerceroWhereInput = f.ids ? { id: { in: f.ids } } : {
       esProveedor: f.tipo === 'proveedor' ? true : undefined,
       esCliente: f.tipo === 'cliente' ? true : undefined,
       activo: f.activo === undefined || f.activo === '' ? undefined : f.activo === 'true',
@@ -44,7 +45,7 @@ export class TercerosService {
         : undefined,
     };
     const [items, total] = await Promise.all([
-      this.tenant.db.tercero.findMany({ where, orderBy: { razonSocial: 'asc' }, ...paginacion(f) }),
+      this.tenant.db.tercero.findMany({ where, orderBy: { razonSocial: 'asc' }, ...(f.ids ? {} : paginacion(f)) }),
       this.tenant.db.tercero.count({ where }),
     ]);
     return { items, total };

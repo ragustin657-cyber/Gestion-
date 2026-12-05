@@ -1,10 +1,11 @@
+import { SelectorTercero } from '../terceros/SelectorTercero';
 import { Alert, Button, Group, Paper, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/cliente';
 import { formatoFecha, formatoMoneda, hoy } from '../compras/formato';
-import { numero, useClientes, useOperacionVentas, type MovPendiente } from './comun';
+import { numero, useOperacionVentas, type MovPendiente } from './comun';
 
 interface Aplicacion { id: string; numero: number; fecha: string; importe: string; diferenciaCambio: string; anulada: boolean; credito: string; debito: string }
 
@@ -34,7 +35,6 @@ function DetalleAplicacion({ id }: { id: string }) {
 export function AplicacionPage() {
   const [params] = useSearchParams();
   const id = params.get('id');
-  const clientes = useClientes();
   const op = useOperacionVentas();
   const [terceroId, setTerceroId] = useState<string | null>(null);
   const [fecha, setFecha] = useState(hoy());
@@ -61,7 +61,7 @@ export function AplicacionPage() {
       <Paper withBorder p="md" radius="md">
         <Title order={3} mb="md">Aplicación de cobros</Title>
         <Group align="flex-end">
-          <Select label="Cliente" w={300} searchable data={clientes.map((c) => ({ value: c.id, label: c.razonSocial }))} value={terceroId} onChange={(v) => { setTerceroId(v); setCreditoId(null); setImportes({}); }} />
+          <SelectorTercero tipo="cliente" label="Cliente" w={300} value={terceroId} onChange={(c) => { setTerceroId(c?.id ?? null); setCreditoId(null); setImportes({}); }} />
           <TextInput label="Fecha" type="date" value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} />
           <Select label="Saldo a favor" w={380} data={(pend?.creditos ?? []).map((c) => ({ value: c.id, label: `${c.descripcion} · ${formatoMoneda(Math.abs(Number(c.saldo)), c.monedaCodigo)}` }))} value={creditoId} onChange={setCreditoId} />
         </Group>

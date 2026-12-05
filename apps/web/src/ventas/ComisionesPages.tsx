@@ -1,3 +1,4 @@
+import { SelectorTercero } from '../terceros/SelectorTercero';
 import { Alert, Badge, Button, Checkbox, Group, Modal, NumberInput, Paper, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconChevronDown, IconChevronRight, IconFileTypePdf } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
@@ -141,7 +142,6 @@ export function VendedoresPage() {
   const op = useOperacionVentas();
   const vendedores = useVendedores();
   const empleados = useEmpleados().data ?? [];
-  const proveedores = useQuery({ queryKey: ['/terceros', 'proveedores', 'vendedores'], queryFn: () => api<{ items: { id: string; razonSocial: string }[] }>('/terceros', { query: { tipo: 'proveedor', activo: 'true', porPagina: 200 } }) }).data?.items ?? [];
   const [form, setForm] = useState<{ id?: string; nombre: string; tipo: 'EMPLEADO' | 'EXTERNO'; porcentaje: number | string; empleadoId: string | null; proveedorId: string | null; activo: boolean } | null>(null);
   const guardar = async () => {
     if (!form) return;
@@ -170,7 +170,7 @@ export function VendedoresPage() {
             <Select label="Tipo" data={[{ value: 'EMPLEADO', label: 'Empleado (cobra en el recibo de sueldo)' }, { value: 'EXTERNO', label: 'Externo (factura su comisión)' }]} value={form.tipo} onChange={(v) => setForm({ ...form, tipo: (v ?? 'EMPLEADO') as 'EMPLEADO' | 'EXTERNO' })} allowDeselect={false} />
             {form.tipo === 'EMPLEADO'
               ? <Select label="Empleado" searchable data={empleados.map((e) => ({ value: e.id, label: `${e.apellido}, ${e.nombre}` }))} value={form.empleadoId} onChange={(v) => setForm({ ...form, empleadoId: v })} />
-              : <Select label="Proveedor" searchable data={proveedores.map((p) => ({ value: p.id, label: p.razonSocial }))} value={form.proveedorId} onChange={(v) => setForm({ ...form, proveedorId: v })} />}
+              : <SelectorTercero tipo="proveedor" soloActivos label="Proveedor" value={form.proveedorId} onChange={(t) => setForm({ ...form, proveedorId: t?.id ?? null })} />}
             <NumberInput label="Comisión (%)" min={0} max={100} decimalScale={2} decimalSeparator="," value={form.porcentaje} onChange={(v) => setForm({ ...form, porcentaje: v })} />
             <Checkbox label="Activo" checked={form.activo} onChange={(e) => setForm({ ...form, activo: e.currentTarget.checked })} />
             {op.error && <Alert color="red">{op.error}</Alert>}

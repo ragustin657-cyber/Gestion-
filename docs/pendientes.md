@@ -111,7 +111,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 
 52. **Monedas además de ARS y USD.**
 53. **App móvil.**
-54. ~~**Selector de artículos con búsqueda.**~~ Hecho en la entrega 66: compras, ventas, remitos, listas de precios y producción buscan en el servidor y piden por id los artículos de los renglones. Queda el mismo tope de 200 en el selector de clientes y proveedores.
+54. ~~**Selector de artículos con búsqueda.**~~ Hecho en la entrega 66: compras, ventas, remitos, listas de precios y producción buscan en el servidor y piden por id los artículos de los renglones. El de clientes y proveedores, en la entrega 67: todas las pantallas que eligen un tercero buscan en el servidor y piden por id los datos del elegido.
 
 ---
 

@@ -1,3 +1,4 @@
+import { SelectorTercero } from '../terceros/SelectorTercero';
 import { Alert, Badge, Button, Group, Modal, Paper, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -5,11 +6,10 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/cliente';
 import { formatoFecha, formatoMoneda, hoy } from '../compras/formato';
 import { useAuth } from '../auth/AuthContext';
-import { accionesComprobante, ESTADOS_VENTA, NOMBRE_TIPO, numeroVenta, TIPOS_VENTA, useClientes, useOperacionVentas, type ComprobanteVenta } from './comun';
+import { accionesComprobante, ESTADOS_VENTA, NOMBRE_TIPO, numeroVenta, TIPOS_VENTA, useOperacionVentas, type ComprobanteVenta } from './comun';
 import { EstadoEmision } from './EstadoEmision';
 
 const estado = (e: string) => <Badge size="sm" variant="light" color={ESTADOS_VENTA[e]?.color ?? 'gray'}>{ESTADOS_VENTA[e]?.etiqueta ?? e}</Badge>;
-const opcionesClientes = (cs: { id: string; razonSocial: string }[]) => cs.map((c) => ({ value: c.id, label: c.razonSocial }));
 
 function DetalleComprobante({ id, onCerrar }: { id: string; onCerrar: () => void }) {
   const op = useOperacionVentas();
@@ -46,7 +46,6 @@ function DetalleComprobante({ id, onCerrar }: { id: string; onCerrar: () => void
 
 export function ComprobantesVentaPage() {
   const [params, setParams] = useSearchParams();
-  const clientes = useClientes();
   const [f, setF] = useState<{ terceroId: string | null; desde: string; hasta: string; tipo: string | null; estado: string | null }>({ terceroId: null, desde: '', hasta: '', tipo: null, estado: null });
   const q = useQuery({ queryKey: ['/ventas/comprobantes', f], queryFn: () => api<{ items: ComprobanteVenta[]; total: number }>('/ventas/comprobantes', { query: { ...f, porPagina: 100 } }) });
   const id = params.get('id');
@@ -54,7 +53,7 @@ export function ComprobantesVentaPage() {
     <Paper withBorder p="md" radius="md">
       <Title order={3} mb="md">Comprobantes de venta</Title>
       <Group align="flex-end" mb="md">
-        <Select label="Cliente" w={260} searchable clearable data={opcionesClientes(clientes)} value={f.terceroId} onChange={(v) => setF({ ...f, terceroId: v })} />
+        <SelectorTercero tipo="cliente" label="Cliente" w={260} clearable value={f.terceroId} onChange={(c) => setF({ ...f, terceroId: c?.id ?? null })} />
         <TextInput label="Desde" type="date" value={f.desde} onChange={(e) => setF({ ...f, desde: e.currentTarget.value })} />
         <TextInput label="Hasta" type="date" value={f.hasta} onChange={(e) => setF({ ...f, hasta: e.currentTarget.value })} />
         <Select label="Tipo" w={160} clearable data={TIPOS_VENTA} value={f.tipo} onChange={(v) => setF({ ...f, tipo: v })} />
@@ -105,14 +104,13 @@ function DetalleRecibo({ id, onCerrar }: { id: string; onCerrar: () => void }) {
 
 export function RecibosPage() {
   const [params, setParams] = useSearchParams();
-  const clientes = useClientes();
   const [terceroId, setTerceroId] = useState<string | null>(null);
   const q = useQuery({ queryKey: ['/ventas/recibos', terceroId], queryFn: () => api<{ items: Recibo[] }>('/ventas/recibos', { query: { terceroId, porPagina: 100 } }) });
   const id = params.get('id');
   return (
     <Paper withBorder p="md" radius="md">
       <Title order={3} mb="md">Recibos</Title>
-      <Select label="Cliente" w={300} mb="md" searchable clearable data={opcionesClientes(clientes)} value={terceroId} onChange={setTerceroId} />
+      <SelectorTercero tipo="cliente" label="Cliente" w={300} mb="md" clearable value={terceroId} onChange={(c) => setTerceroId(c?.id ?? null)} />
       <Table withTableBorder striped highlightOnHover>
         <Table.Thead><Table.Tr><Table.Th>Fecha</Table.Th><Table.Th>Recibo</Table.Th><Table.Th>Cliente</Table.Th><Table.Th ta="right">Total</Table.Th><Table.Th>Estado</Table.Th></Table.Tr></Table.Thead>
         <Table.Tbody>{(q.data?.items ?? []).map((r) => (
@@ -134,7 +132,6 @@ interface CuentaCorriente {
 }
 
 export function CuentaCorrienteClientesPage() {
-  const clientes = useClientes();
   const [terceroId, setTerceroId] = useState<string | null>(null);
   const [desde, setDesde] = useState('');
   const [hasta, setHasta] = useState('');
@@ -149,7 +146,7 @@ export function CuentaCorrienteClientesPage() {
       <Paper withBorder p="md" radius="md">
         <Title order={3} mb="md">Cuenta corriente de clientes</Title>
         <Group align="flex-end">
-          <Select label="Cliente" w={300} searchable data={opcionesClientes(clientes)} value={terceroId} onChange={setTerceroId} />
+          <SelectorTercero tipo="cliente" label="Cliente" w={300} value={terceroId} onChange={(c) => setTerceroId(c?.id ?? null)} />
           <TextInput label="Desde" type="date" value={desde} onChange={(e) => setDesde(e.currentTarget.value)} />
           <TextInput label="Hasta" type="date" value={hasta} onChange={(e) => setHasta(e.currentTarget.value)} />
         </Group>

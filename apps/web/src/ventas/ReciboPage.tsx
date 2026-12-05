@@ -1,3 +1,4 @@
+import { SelectorTercero } from '../terceros/SelectorTercero';
 import { ActionIcon, Alert, Button, Group, Paper, ScrollArea, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
@@ -6,7 +7,7 @@ import { api } from '../api/cliente';
 import { formatoFecha, formatoMoneda, hoy } from '../compras/formato';
 import { RenglonesCupones, cuponesParaApi, totalCupones, useTarjetas, type CuponEditable } from '../tesoreria/TarjetasPages';
 import { opcionesCajas, opcionesCuentas, useCajas, useCuentasBancarias } from '../tesoreria/comun';
-import { numero, numeroVenta, useClientes, useOperacionVentas, usePuntosVenta, type MovPendiente } from './comun';
+import { numero, numeroVenta, useOperacionVentas, usePuntosVenta, type MovPendiente } from './comun';
 
 interface ChequeEditable { tipo: string; banco: string; numero: string; libradorNombre: string; libradorCuit: string; fechaEmision: string; fechaPago: string; importe: string }
 interface TransfEditable { cuentaBancariaId: string | null; fecha: string; referencia: string; importe: string }
@@ -27,7 +28,6 @@ export function repartir(total: number, pendientes: { id: string; saldo: number 
 }
 
 export function ReciboPage() {
-  const clientes = useClientes();
   const puntos = usePuntosVenta();
   const cajas = useCajas().filter((c) => c.monedaCodigo === 'ARS');
   const cuentas = useCuentasBancarias();
@@ -79,7 +79,7 @@ export function ReciboPage() {
       <Paper withBorder p="md" radius="md">
         <Title order={3} mb="md">Recibo</Title>
         <Group align="flex-end" wrap="wrap">
-          <Select label="Cliente" w={300} searchable data={clientes.map((c) => ({ value: c.id, label: c.razonSocial }))} value={terceroId} onChange={(v) => { setTerceroId(v); setAplicar({}); }} />
+          <SelectorTercero tipo="cliente" label="Cliente" w={300} value={terceroId} onChange={(c) => { setTerceroId(c?.id ?? null); setAplicar({}); }} />
           <TextInput label="Fecha" type="date" value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} />
           <Select label="Punto de venta" w={150} data={puntos.map((p) => ({ value: p.id, label: String(p.numero).padStart(4, '0') }))} value={puntoVentaId} onChange={setPuntoVentaId} />
           <Select label="Caja" w={300} data={opcionesCajas(cajas)} value={cajaId} onChange={setCajaId} />

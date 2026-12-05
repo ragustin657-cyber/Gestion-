@@ -1,3 +1,4 @@
+import { SelectorTercero, useTercerosPorId } from '../terceros/SelectorTercero';
 import { lotesParaApi } from '../stock/lotes';
 import { ActionIcon, Alert, Button, Checkbox, Divider, Group, Modal, NumberInput, Paper, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
@@ -63,7 +64,8 @@ export function FacturaProveedorPage() {
   const [seleccion, setSeleccion] = useState<Seleccion>({});
   const [errorSelector, setErrorSelector] = useState('');
 
-  const proveedor = m.proveedores.find((p) => p.id === cab.terceroId);
+  // E67: datos del proveedor elegido, pedidos por id
+  const proveedor = useTercerosPorId([cab.terceroId])[cab.terceroId];
   const letras: Letra[] = useMemo(
     () => (proveedor && sesion?.empresa?.condicionIva ? letrasValidas(sesion.empresa.condicionIva as CondicionIva, proveedor.condicionIva as CondicionIva) : ['A', 'B', 'C', 'M']),
     [proveedor, sesion?.empresa?.condicionIva],
@@ -144,8 +146,8 @@ export function FacturaProveedorPage() {
       <Title order={3} mb="md">Factura de proveedor</Title>
       <Stack>
         <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }}>
-          <Select label="Proveedor" withAsterisk searchable data={m.opcionesProveedor} value={cab.terceroId || null}
-            onChange={(v) => { setCab({ ...cab, terceroId: v ?? '', letra: '' }); setRenglones([]); }} />
+          <SelectorTercero tipo="proveedor" soloActivos label="Proveedor" withAsterisk value={cab.terceroId || null}
+            onChange={(t) => { setCab({ ...cab, terceroId: t?.id ?? '', letra: '' }); setRenglones([]); }} />
           <Select label="Tipo" data={TIPOS} value={cab.tipo} allowDeselect={false}
             onChange={(v) => {
               setCab({ ...cab, tipo: v ?? 'FACTURA' });

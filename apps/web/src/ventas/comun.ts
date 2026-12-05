@@ -15,7 +15,6 @@ export const ESTADOS_VENTA: Record<string, { etiqueta: string; color: string }> 
   RECHAZADO: { etiqueta: 'Rechazado', color: 'red' },
 };
 
-export interface Cliente { id: string; razonSocial: string; condicionIva: CondicionIva; tipoDocumento: string; cuit: string; diasPago: number; vendedorId?: string | null; residenteExterior?: boolean }
 export interface PuntoVenta { id: string; numero: number; descripcion: string | null; electronico: boolean; depositoId?: string | null; exportacion?: boolean }
 export interface ComprobanteVenta {
   depositoId?: string | null; devuelveMercaderia?: boolean; vendedorId?: string | null;
@@ -40,8 +39,6 @@ export interface MovPendiente { id: string; origenTipo: string; origenId: string
 /** "0001-00000012" */
 export const numeroVenta = (pv: number, n: number | null) => `${String(pv).padStart(4, '0')}-${String(n ?? 0).padStart(8, '0')}`;
 
-export const useClientes = () =>
-  useQuery({ queryKey: ['/terceros', 'clientes'], queryFn: () => api<{ items: Cliente[] }>('/terceros', { query: { tipo: 'cliente', porPagina: 200 } }) }).data?.items ?? [];
 const useDatosVentas = () =>
   useQuery({ queryKey: ['/ventas/datos'], queryFn: () => api<{ condicionIva: CondicionIva; razonSocial: string; puntosVenta: PuntoVenta[] }>('/ventas/datos'), staleTime: 60000 }).data;
 export const usePuntosVenta = () => useDatosVentas()?.puntosVenta ?? [];

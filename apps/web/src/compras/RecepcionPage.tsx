@@ -1,3 +1,4 @@
+import { SelectorTercero } from '../terceros/SelectorTercero';
 import { BotonLotes, lotesParaApi, type LotesDeRenglon } from '../stock/lotes';
 import { Alert, Button, Group, Paper, Select, SimpleGrid, Stack, Text, Textarea, TextInput, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
@@ -60,7 +61,7 @@ export function RecepcionPage() {
       <Stack>
         {error && <Alert color="red">{error.mensaje}</Alert>}
         <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }}>
-          <Select label="Proveedor" withAsterisk searchable data={m.opcionesProveedor} value={terceroId} onChange={(v) => { setTerceroId(v); setSeleccion({}); }} />
+          <SelectorTercero tipo="proveedor" soloActivos label="Proveedor" withAsterisk value={terceroId} onChange={(t) => { setTerceroId(t?.id ?? null); setSeleccion({}); }} />
           <TextInput label="Fecha" type="date" value={cab.fecha} onChange={(e) => setCab({ ...cab, fecha: e.currentTarget.value })} />
           <TextInput label="Remito del proveedor" withAsterisk placeholder="0001-00001234" value={cab.remitoNumero} onChange={(e) => setCab({ ...cab, remitoNumero: e.currentTarget.value })} />
           <Select label="Depósito" clearable data={m.depositos} value={cab.depositoId || null} onChange={(v) => setCab({ ...cab, depositoId: v ?? '' })} />

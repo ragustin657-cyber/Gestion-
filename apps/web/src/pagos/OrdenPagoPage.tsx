@@ -1,10 +1,10 @@
+import { SelectorTercero } from '../terceros/SelectorTercero';
 import { Alert, Badge, Button, Checkbox, Group, Loader, Paper, Select, SimpleGrid, Stack, Text, Textarea, TextInput, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, ErrorApi } from '../api/cliente';
-import { useMaestrosCompras } from '../compras/datos';
 import { formatoMoneda, hoy } from '../compras/formato';
 import { Pendiente, SelectorComprobantes, SeleccionImputaciones } from './SelectorComprobantes';
 import { TablaRetenciones } from './TablaRetenciones';
@@ -14,7 +14,6 @@ export function OrdenPagoPage() {
   const { id } = useParams();
   const navegar = useNavigate();
   const qc = useQueryClient();
-  const m = useMaestrosCompras();
   const [op, setOp] = useState<OrdenPago | null>(null);
   const [cab, setCab] = useState({ terceroId: '', fecha: hoy(), cotizacion: '', observaciones: '' });
   const [seleccion, setSeleccion] = useState<SeleccionImputaciones>({});
@@ -83,8 +82,8 @@ export function OrdenPagoPage() {
         {error && <Alert color="red">{error.mensaje}{error.campos && Object.entries(error.campos).map(([k, v]) => <div key={k}>{k}: {v}</div>)}</Alert>}
         {op?.motivoRechazo && op.estado === 'BORRADOR' && <Alert color="yellow">Rechazada: {op.motivoRechazo}</Alert>}
         <SimpleGrid cols={{ base: 1, sm: 3 }}>
-          <Select label="Proveedor" withAsterisk searchable data={m.opcionesProveedor} value={cab.terceroId || null} disabled={!editable}
-            onChange={(v) => { setCab({ ...cab, terceroId: v ?? '' }); setSeleccion({}); }} />
+          <SelectorTercero tipo="proveedor" soloActivos label="Proveedor" withAsterisk value={cab.terceroId || null} disabled={!editable}
+            onChange={(t) => { setCab({ ...cab, terceroId: t?.id ?? '' }); setSeleccion({}); }} />
           <TextInput label="Fecha" type="date" value={cab.fecha} disabled={!editable} onChange={(e) => setCab({ ...cab, fecha: e.currentTarget.value })} />
           <TextInput label="Cotización del dólar" placeholder="La del día" inputMode="decimal" value={cab.cotizacion} disabled={!editable}
             onChange={(e) => setCab({ ...cab, cotizacion: e.currentTarget.value.replace(',', '.') })} />
