@@ -161,4 +161,21 @@ describe('terceros por ids (E67)', () => {
     expect(m.status).toBe(400);
     expect(m.body.message).toBe('Hasta 200 terceros por pedido');
   });
+
+  it('E67b: ids repetido en la URL → 400 "Tercero inválido", no 500', async () => {
+    const { http } = await sesionConPlan(app, prisma);
+    const u = '00000000-0000-4000-8000-000000000000';
+    const r = await http.get(`/api/terceros?ids=${u}&ids=${u}`);
+    expect(r.status).toBe(400);
+    expect(r.body.message).toBe('Tercero inválido');
+  });
+
+  it('E67b: ids no trae terceros de otra empresa', async () => {
+    const a = await sesionConPlan(app, prisma);
+    const b = await sesionConPlan(app, prisma);
+    const ajeno = await prisma.tercero.create({ data: { empresaId: b.empresaId, codigo: 1, razonSocial: 'Ajeno', cuit: '20111111112', condicionIva: 'CONSUMIDOR_FINAL', esCliente: true } });
+    const r = await a.http.get(`/api/terceros?ids=${ajeno.id}`);
+    expect(r.status).toBe(200);
+    expect(r.body.items).toEqual([]);
+  });
 });
