@@ -27,7 +27,12 @@ async function elegir(page: Page, etiqueta: string | RegExp, opcion: string, con
   const caja = contenedor.getByRole('textbox', { name: etiqueta }).first();
   await caja.click();
   // E67: clientes y proveedores se buscan en el servidor: se escribe antes de elegir
-  if (typeof opcion === 'string' && ['Cliente', 'Clientes', 'Proveedor'].includes(String(etiqueta))) await caja.fill(opcion);
+  if (typeof opcion === 'string' && ['Cliente', 'Clientes', 'Proveedor'].includes(String(etiqueta))) {
+    // E67c: se espera la respuesta de esa búsqueda antes de elegir, para no hacer clic mientras la lista cambia
+    const busqueda = page.waitForResponse((r) => r.url().includes('/api/terceros?') && new URL(r.url()).searchParams.get('q') === opcion.trim(), { timeout: 5000 }).catch(() => undefined);
+    await caja.fill(opcion);
+    await busqueda;
+  }
   await page.getByRole('option', { name: opcion, exact: true }).click();
 }
 
