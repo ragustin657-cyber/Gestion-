@@ -10,6 +10,8 @@ import { MonedasService } from '../../monedas/monedas.service';
 import { NumeracionService } from '../../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { AprobacionesService } from '../../aprobaciones/aprobaciones.service';
+import { circuitoPara, nivelActual } from '../../aprobaciones/motor';
+import { Circuito } from '../../aprobaciones/tipos';
 import { errorTransicion } from '../comun';
 import { ConfigComprasService } from '../config/config-compras.service';
 import { DatosOC } from './dto';
@@ -22,6 +24,8 @@ const INCLUIR = {
 };
 
 export interface FiltroOC {
+  /** E68: solo las pendientes que le toca firmar a quien pide */
+  paraMi?: string;
   terceroId?: string;
   estado?: string;
   desde?: string;
@@ -47,6 +51,7 @@ export class OrdenesService {
   }
 
   async listar(f: FiltroOC) {
+    if (f.paraMi === 'true') return this.paraMi(f);
     const where: Prisma.OrdenCompraWhereInput = {
       terceroId: f.terceroId || undefined,
       estado: f.estado && f.estado in EstadoOC ? (f.estado as EstadoOC) : undefined,
@@ -60,6 +65,26 @@ export class OrdenesService {
       this.tenant.db.ordenCompra.count({ where }),
     ]);
     return { items, total };
+  }
+
+  /** E68: pendientes cuyo nivel actual puede firmar quien pide (misma regla que la firma), paginadas en memoria. */
+  private async paraMi(f: FiltroOC) {
+    const db = this.tenant.db;
+    const pendientes = await db.ordenCompra.findMany({
+      where: { estado: 'PENDIENTE_APROBACION', circuito: { not: Prisma.DbNull } }, include: { tercero: { select: { razonSocial: true } } },
+      orderBy: [{ fecha: 'desc' }, { creadoEn: 'desc' }],
+    });
+    const firmantes = await this.aprobaciones.firmantes(db);
+    const mias = pendientes
+      .filter((o) => this.aprobaciones.evaluar(firmantes, o.circuito as Circuito, o.creadoPor, 'oc.aprobar').puede)
+      .map((o) => ({ ...o, nivelActualNombre: (o.circuito as Circuito)[nivelActual(o.circuito as Circuito)].nombre }));
+    const { skip, take } = paginacion(f);
+    return { items: mias.slice(skip, skip + take), total: mias.length };
+  }
+
+  /** Detalle para la pantalla: la orden con sus firmas (E68). */
+  async detalle(id: string) {
+    return this.conFirmas(this.tenant.db, await this.obtener(id));
   }
 
   async obtener(id: string, tx: TxEmpresa = this.tenant.db) {
@@ -142,51 +167,57 @@ export class OrdenesService {
       const oc = await this.obtener(id, tx);
       const cotizacion = await this.monedas.cotizacion(oc.monedaCodigo, oc.fecha);
       const totalPesos = oc.total.mul(cotizacion).toDecimalPlaces(2);
-      // E68 (provisorio hasta la Tarea 3): el primer tramo hace de monto límite
-      const primero = (await this.aprobaciones.tramos(tx, 'OC'))[0];
-      const limite = new Prisma.Decimal(primero?.desde ?? 0);
-      const automatica = limite.gt(0) && totalPesos.lte(limite);
+      // E68: el tramo que le toca define los niveles de firma; sin tramo, se aprueba sola
+      const circuito = circuitoPara(await this.aprobaciones.tramos(tx, 'OC'), totalPesos);
+      const automatica = !circuito;
       const numero = await this.numeracion.siguiente(tx, 'OC', 1);
       await this.transicion(tx, id, version, ['BORRADOR'], {
         numero, cotizacion, totalPesos,
         estado: automatica ? 'APROBADA' : 'PENDIENTE_APROBACION',
         aprobadoPor: null, aprobadoEn: automatica ? new Date() : null, motivoRechazo: null,
+        circuito: circuito ?? Prisma.DbNull,
       }, 'Solo se pueden confirmar órdenes en borrador');
       await this.auditoria.registrar(tx, { entidad: 'OrdenCompra', entidadId: id, accion: 'MODIFICAR', datos: { confirmada: true, numero } });
       if (automatica)
         await this.auditoria.registrar(tx, { entidad: 'OrdenCompra', entidadId: id, accion: 'APROBAR', datos: { automatica: true, totalPesos: totalPesos.toString() } });
-      return this.obtener(id, tx);
+      return this.conFirmas(tx, await this.obtener(id, tx));
     });
   }
 
+  /** E68: firma el nivel actual; al firmar el último, la orden queda aprobada. */
   aprobar(id: string, version: number) {
     return this.tenant.transaccion(async (tx) => {
-      const oc = await this.obtener(id, tx);
-      let autoaprobacion = false;
-      if (oc.creadoPor === this.ctx.usuarioId) {
-        const otros = await tx.usuarioEmpresa.count({
-          where: {
-            activo: true, usuarioId: { not: this.ctx.usuarioId }, usuario: { activo: true },
-            OR: [{ rol: { permisos: { has: 'oc.aprobar' } } }, { usuario: { superadmin: true } }],
-          },
-        });
-        if (otros) throw new ForbiddenException('No puede aprobar una orden creada por usted');
-        autoaprobacion = true;
-      }
+      const oc = await this.pendiente(tx, id, version);
+      const f = await this.aprobaciones.firmar(tx, oc.circuito, oc.creadoPor, 'oc.aprobar');
       await this.transicion(tx, id, version, ['PENDIENTE_APROBACION'], {
-        estado: 'APROBADA', aprobadoPor: this.ctx.usuarioId, aprobadoEn: new Date(),
+        circuito: f.circuito,
+        ...(f.completo ? { estado: 'APROBADA', aprobadoPor: this.ctx.usuarioId, aprobadoEn: new Date() } : {}),
       }, 'La orden no está pendiente de aprobación');
-      await this.auditoria.registrar(tx, { entidad: 'OrdenCompra', entidadId: id, accion: 'APROBAR', datos: autoaprobacion ? { autoaprobacion } : undefined });
-      return this.obtener(id, tx);
+      await this.auditoria.registrar(tx, { entidad: 'OrdenCompra', entidadId: id, accion: 'APROBAR', datos: { nivel: f.nivel, ...(f.autoaprobacion ? { autoaprobacion: true } : {}) } });
+      return this.conFirmas(tx, await this.obtener(id, tx));
     });
   }
 
   rechazar(id: string, version: number, motivo: string) {
     return this.tenant.transaccion(async (tx) => {
-      await this.transicion(tx, id, version, ['PENDIENTE_APROBACION'], { estado: 'BORRADOR', motivoRechazo: motivo }, 'La orden no está pendiente de aprobación');
+      const oc = await this.pendiente(tx, id, version);
+      await this.aprobaciones.exigirFirmante(tx, oc.circuito, oc.creadoPor, 'oc.aprobar');
+      await this.transicion(tx, id, version, ['PENDIENTE_APROBACION'], { estado: 'BORRADOR', motivoRechazo: motivo, circuito: Prisma.DbNull }, 'La orden no está pendiente de aprobación');
       await this.auditoria.registrar(tx, { entidad: 'OrdenCompra', entidadId: id, accion: 'MODIFICAR', datos: { rechazo: motivo } });
-      return this.obtener(id, tx);
+      return this.conFirmas(tx, await this.obtener(id, tx));
     });
+  }
+
+  /** Orden pendiente de aprobación en la versión pedida, con su circuito; si no, el error de transición de siempre. */
+  private async pendiente(tx: TxEmpresa, id: string, version: number) {
+    const oc = await this.obtener(id, tx);
+    if (oc.version !== version || oc.estado !== 'PENDIENTE_APROBACION' || !oc.circuito) errorTransicion(oc, version, 'La orden no está pendiente de aprobación');
+    return { ...oc, circuito: oc.circuito as Circuito };
+  }
+
+  /** E68: la orden con sus firmas, el nivel actual y si quien mira puede firmar. */
+  async conFirmas<T extends { circuito: Prisma.JsonValue; creadoPor: string }>(tx: TxEmpresa, oc: T) {
+    return { ...oc, ...(await this.aprobaciones.detalle(tx, oc.circuito as Circuito | null, oc.creadoPor, 'oc.aprobar')) };
   }
 
   anular(id: string, version: number, motivo: string) {
