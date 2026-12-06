@@ -92,4 +92,14 @@ describe('SelectorTercero (E67)', () => {
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith([]));
     expect(screen.getByPlaceholderText('Todos')).toBeTruthy();
   });
+  it('E67c: SelectorTerceros saca de la lista un elegido que ya no existe (y vuelve a "Todos")', async () => {
+    const onChange = vi.fn();
+    function Varios() {
+      const [v, setV] = useState<string[]>(['borrado']);
+      return <SelectorTerceros tipo="cliente" label="Clientes" placeholder={v.length ? undefined : 'Todos'} value={v} onChange={(ids) => { setV(ids); onChange(ids); }} />;
+    }
+    envolver(<Varios />);
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith([]));
+    expect(screen.getByPlaceholderText('Todos')).toBeTruthy();
+  });
 });

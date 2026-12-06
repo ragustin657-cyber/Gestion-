@@ -162,6 +162,19 @@ describe('terceros por ids (E67)', () => {
     expect(m.body.message).toBe('Hasta 200 terceros por pedido');
   });
 
+  it('E67c: ids con 200 terceros los trae todos, sin cortar por la página', async () => {
+    const { http, empresaId } = await sesionConPlan(app, prisma);
+    await prisma.tercero.createMany({
+      data: Array.from({ length: 205 }, (_, i) => ({
+        empresaId, codigo: 1000 + i, razonSocial: `C${String(i).padStart(3, '0')}`, cuit: String(20000000000 + i), condicionIva: 'CONSUMIDOR_FINAL' as const, esCliente: true,
+      })),
+    });
+    const ids = (await prisma.tercero.findMany({ where: { empresaId }, orderBy: { codigo: 'asc' }, take: 200 })).map((t) => t.id);
+    const r = await http.get(`/api/terceros?ids=${ids.join(',')}`);
+    expect(r.status).toBe(200);
+    expect(r.body.items).toHaveLength(200);
+  });
+
   it('E67b: ids repetido en la URL → 400 "Tercero inválido", no 500', async () => {
     const { http } = await sesionConPlan(app, prisma);
     const u = '00000000-0000-4000-8000-000000000000';
