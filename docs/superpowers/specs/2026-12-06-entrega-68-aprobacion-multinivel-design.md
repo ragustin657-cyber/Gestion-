@@ -47,6 +47,7 @@ Las empresas con más de una persona que autoriza necesitan **firmas sucesivas**
 - Una orden cuyo total no supera el "desde" del primer tramo (siendo ese "desde" mayor que 0) **se aprueba sola** al confirmarla, como hoy hasta el monto límite.
 - **Sin ningún tramo**, todas las órdenes requieren una firma de cualquier usuario con el permiso de aprobar, como hoy con monto límite 0.
 - **Migración:** el monto límite actual de cada empresa (`montoAprobacionOc`, `montoAprobacionOp`) pasa a un tramo "desde" ese monto, con un solo nivel sin roles (también con monto 0). Reproduce exactamente el comportamiento de hoy. Los campos de monto límite dejan de usarse.
+- *(Decisión mía)* **Órdenes pendientes al migrar:** las que ya están *Pendiente de aprobación* reciben como copia un solo nivel sin roles, que es lo que hoy esperan. Editar los tramos después no las cambia.
 - **Validaciones:** montos "desde" distintos dentro del mismo tipo, mayores o iguales a 0; al menos un nivel por tramo; los roles deben ser de la empresa.
 - **Pantalla:** en la configuración de compras (tramos de OC) y en la de pagos (tramos de OP), una tabla de tramos con sus niveles en orden y los roles de cada nivel. Reemplaza el campo "Monto límite de aprobación automática". Permiso: el mismo que hoy edita esa configuración.
 
@@ -58,7 +59,10 @@ Las empresas con más de una persona que autoriza necesitan **firmas sucesivas**
   - requiere el permiso `oc.aprobar` u `op.aprobar`, como hoy;
   - requiere tener alguno de los roles del nivel actual, salvo que el nivel no tenga roles. El superadministrador puede firmar cualquier nivel, como hoy puede aprobar;
   - quien firma no puede ser quien creó la orden ni quien firmó otro nivel de la misma orden;
-  - *(Decisión mía)* **Excepción, igual que hoy:** si no hay ningún otro usuario activo que pueda firmar ese nivel, el creador puede firmarlo, y queda registrado como autoaprobación. La misma excepción vale para quien ya firmó otro nivel. Así una empresa chica no queda trabada.
+  - *(Decisión mía)* **Excepción, igual que hoy:** si no queda nadie más que pueda firmar ese nivel, el creador o quien ya firmó otro nivel puede firmarlo, y queda registrado como autoaprobación. Así una empresa chica no queda trabada.
+    - "Alguien más que pueda firmar" es un usuario activo de la empresa que cumple los requisitos de ese nivel (permiso y rol, o superadministrador) y que **no** es el creador ni firmó otro nivel de la orden.
+    - El superadministrador sigue las mismas reglas que cualquiera (no firma su propia orden ni dos niveles), salvo que no necesita tener uno de los roles del nivel.
+    - Ejemplo: una empresa con un usuario y un superadministrador, y un tramo de dos niveles. El superadministrador firma el primero. Para el segundo no queda nadie más, así que lo puede firmar el creador (o el superadministrador) como autoaprobación.
   - se registra el nivel, quién firmó y cuándo, y se pasa al nivel siguiente;
   - al firmar el **último nivel**, la orden queda *Aprobada*. `aprobadoPor` y `aprobadoEn` toman la última firma, para que lo que hoy los usa siga igual.
 - **Rechazar** en cualquier nivel (los mismos requisitos que para firmar ese nivel): la orden vuelve a borrador con el motivo, como hoy, y se borran las firmas y la copia de niveles. Al confirmarla de nuevo, el circuito arranca de cero con la configuración vigente.
