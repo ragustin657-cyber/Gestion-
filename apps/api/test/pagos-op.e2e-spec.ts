@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { crearApp, datosCompras, facturaPendiente, limpiarBase, otroUsuario, sesionConPlan } from './helpers';
+import { crearApp, datosCompras, facturaPendiente, fijarLimite, limpiarBase, otroUsuario, sesionConPlan } from './helpers';
 
 describe('órdenes de pago: borrador, imputaciones y aprobación', () => {
   let app: INestApplication;
@@ -87,14 +87,14 @@ describe('órdenes de pago: borrador, imputaciones y aprobación', () => {
     const b = (await op({ imputaciones: [{ movimientoId: f.movimientoId, importe: 500 }] })).body;
     const c = (await http.post(`/api/pagos/ordenes/${b.id}/confirmar`, { version: b.version })).body;
     expect((await http.post(`/api/pagos/ordenes/${b.id}/rechazar`, { version: c.version })).status).toBe(400);
-    await prisma.empresa.update({ where: { id: empresaId }, data: { montoAprobacionOp: 1000000 } });
+    await fijarLimite(prisma, empresaId, 'OP', 1000000);
     const b2 = (await op({ imputaciones: [{ movimientoId: f.movimientoId, importe: 100 }] })).body;
     expect((await http.post(`/api/pagos/ordenes/${b2.id}/confirmar`, { version: b2.version })).body.estado).toBe('APROBADA');
   });
 
   it('anular una aprobada libera lo comprometido', async () => {
     const { http, proveedorId, op, empresaId } = await preparar();
-    await prisma.empresa.update({ where: { id: empresaId }, data: { montoAprobacionOp: 1000000 } });
+    await fijarLimite(prisma, empresaId, 'OP', 1000000);
     const f = await facturaPendiente(http, prisma, { proveedorId, neto: 1000 });
     const b = (await op({ imputaciones: [{ movimientoId: f.movimientoId, importe: 1210 }] })).body;
     const c = (await http.post(`/api/pagos/ordenes/${b.id}/confirmar`, { version: b.version })).body;

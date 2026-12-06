@@ -1,12 +1,13 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { datosCompras, sesionConPlan } from './helpers';
+import { datosCompras, fijarLimite, sesionConPlan } from './helpers';
 
 /** Empresa con plan, proveedor, cuenta bancaria ARS, chequeras (e-cheq y física 1-50), caja USD y helpers de OP. */
 export async function prepararPagos(app: INestApplication, prisma: PrismaService, o: { regimen?: string; iibb?: number } = {}) {
   const s = await sesionConPlan(app, prisma);
   const { proveedorId } = await datosCompras(prisma, s.empresaId);
-  await prisma.empresa.update({ where: { id: s.empresaId }, data: { montoAprobacionOp: 1e12, jurisdiccionesIibb: o.iibb ? ['902'] : [] } });
+  await prisma.empresa.update({ where: { id: s.empresaId }, data: { jurisdiccionesIibb: o.iibb ? ['902'] : [] } });
+  await fijarLimite(prisma, s.empresaId, 'OP', 1e12);
   if (o.regimen) await prisma.tercero.update({ where: { id: proveedorId }, data: { regimenGanancias: o.regimen } });
   if (o.iibb) await prisma.terceroIibb.create({ data: { empresaId: s.empresaId, terceroId: proveedorId, jurisdiccion: '902', alicuotaPercepcion: 0, alicuotaRetencion: o.iibb } });
   const banco = (await s.http.post('/api/tesoreria/bancos', { nombre: 'Banco Nación' })).body;

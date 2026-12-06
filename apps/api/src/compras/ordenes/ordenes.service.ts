@@ -9,6 +9,7 @@ import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
 import { MonedasService } from '../../monedas/monedas.service';
 import { NumeracionService } from '../../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
+import { AprobacionesService } from '../../aprobaciones/aprobaciones.service';
 import { errorTransicion } from '../comun';
 import { ConfigComprasService } from '../config/config-compras.service';
 import { DatosOC } from './dto';
@@ -38,6 +39,7 @@ export class OrdenesService {
     private readonly monedas: MonedasService,
     private readonly config: ConfigComprasService,
     private readonly cls: ClsService,
+    private readonly aprobaciones: AprobacionesService,
   ) {}
 
   private get ctx() {
@@ -140,8 +142,10 @@ export class OrdenesService {
       const oc = await this.obtener(id, tx);
       const cotizacion = await this.monedas.cotizacion(oc.monedaCodigo, oc.fecha);
       const totalPesos = oc.total.mul(cotizacion).toDecimalPlaces(2);
-      const { montoAprobacionOc } = await this.config.parametros(tx);
-      const automatica = montoAprobacionOc.gt(0) && totalPesos.lte(montoAprobacionOc);
+      // E68 (provisorio hasta la Tarea 3): el primer tramo hace de monto límite
+      const primero = (await this.aprobaciones.tramos(tx, 'OC'))[0];
+      const limite = new Prisma.Decimal(primero?.desde ?? 0);
+      const automatica = limite.gt(0) && totalPesos.lte(limite);
       const numero = await this.numeracion.siguiente(tx, 'OC', 1);
       await this.transicion(tx, id, version, ['BORRADOR'], {
         numero, cotizacion, totalPesos,

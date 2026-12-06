@@ -24,11 +24,9 @@ describe('configuración de pagos y retenciones', () => {
     expect((await http.get('/api/compras/config')).body.cuentas).toHaveLength(55);
   });
 
-  it('monto límite de OP', async () => {
+  it('E68: una empresa nueva no tiene tramos de OP (todas requieren una firma, como el monto límite 0)', async () => {
     const { http } = await sesionConPlan(app, prisma);
-    expect((await http.get('/api/pagos/config')).body.montoAprobacionOp).toBe('0');
-    const r = await http.patch('/api/pagos/config', { montoAprobacionOp: 500000 });
-    expect(r.body.montoAprobacionOp).toBe('500000');
+    expect((await http.get('/api/pagos/config/aprobacion')).body.tramos).toEqual([]);
   });
 
   it('escala con tramos no contiguos → 400', async () => {
@@ -64,7 +62,7 @@ describe('configuración de pagos y retenciones', () => {
 
   it('sin retenciones.config → 403; el Administrador nuevo tiene op.anular', async () => {
     const { http } = await sesion(app, prisma, { permisos: ['op.ver'] });
-    expect((await http.patch('/api/pagos/config', { montoAprobacionOp: 1 })).status).toBe(403);
+    expect((await http.put('/api/pagos/config/aprobacion', { tramos: [] })).status).toBe(403);
     const { empresaId } = await sesionConPlan(app, prisma);
     const rol = await prisma.rol.findFirstOrThrow({ where: { empresaId, nombre: 'Administrador' } });
     expect(rol.permisos).toEqual(expect.arrayContaining(['op.anular', 'retenciones.config', 'op.ver']));

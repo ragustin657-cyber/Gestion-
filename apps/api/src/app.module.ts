@@ -20,6 +20,7 @@ import { SueldosModule } from './sueldos/sueldos.module';
 import { ConciliacionModule } from './conciliacion/conciliacion.module';
 import { TesoreriaMaestrosModule } from './tesoreria/maestros/tesoreria-maestros.module';
 import { ConfigComprasModule } from './compras/config/config-compras.module';
+import { AprobacionesModule } from './aprobaciones/aprobaciones.module';
 import { AsientosModule } from './contabilidad/asientos/asientos.module';
 import { ComprasModule } from './compras/compras.module';
 import { PagosModule } from './pagos/pagos.module';
@@ -52,6 +53,7 @@ import { UsuariosModule } from './usuarios/usuarios.module';
     SucursalesModule,
     TesoreriaMaestrosModule,
     ConfigComprasModule,
+    AprobacionesModule,
     ComprasModule,
     PagosModule,
     TesoreriaOperacionesModule,

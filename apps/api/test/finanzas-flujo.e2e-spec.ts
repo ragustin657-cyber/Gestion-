@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { crearApp, facturaPendiente, limpiarBase, sesionConPlan } from './helpers';
+import { crearApp, facturaPendiente, fijarLimite, limpiarBase, sesionConPlan } from './helpers';
 import { prepararTesoreria } from './helpers-tesoreria';
 
 const f = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -20,7 +20,7 @@ describe('finanzas: flujo de fondos proyectado', () => {
   /** Escenario del spec §4. */
   const escenario = async () => {
     const t = await prepararTesoreria(app, prisma);
-    await prisma.empresa.update({ where: { id: t.empresaId }, data: { montoAprobacionOp: 1e12 } });
+    await fijarLimite(prisma, t.empresaId, 'OP', 1e12);
     const mov = (data: { cuentaBancariaId?: string; cajaId?: string; importe: number }) => prisma.movimientoTesoreria.create({ data: { empresaId: t.empresaId, fecha: f('2026-11-01'), tipo: 'INGRESO', monedaCodigo: 'ARS', origenTipo: 'SALDO_INICIAL', origenId: randomUUID(), ...data } });
     await mov({ cuentaBancariaId: t.ars.id, importe: 100000 });
     await mov({ cajaId: t.cajaCen.id, importe: 5000 });
@@ -72,7 +72,7 @@ describe('finanzas: flujo de fondos proyectado', () => {
 
   it('OP parcial no duplica', async () => {
     const t = await prepararTesoreria(app, prisma);
-    await prisma.empresa.update({ where: { id: t.empresaId }, data: { montoAprobacionOp: 1e12 } });
+    await fijarLimite(prisma, t.empresaId, 'OP', 1e12);
     const fp = await facturaPendiente(t.http, prisma, { proveedorId: t.proveedorId, neto: 10000 });
     await prisma.movimientoCuentaCorriente.update({ where: { id: fp.movimientoId }, data: { fechaVencimiento: f('2026-11-20') } });
     const b = await t.http.post('/api/pagos/ordenes', { terceroId: t.proveedorId, fecha: '2026-11-06', imputaciones: [{ movimientoId: fp.movimientoId, importe: 4000 }] });

@@ -9,6 +9,7 @@ import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
 import { MonedasService } from '../../monedas/monedas.service';
 import { NumeracionService } from '../../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
+import { AprobacionesService } from '../../aprobaciones/aprobaciones.service';
 import { ConfigPagosService } from '../config/config-pagos.service';
 import { ImputacionComprobante, RetencionCalculada, RetencionesService } from '../retenciones/retenciones.service';
 import { comprobantesDe, describirMovimientos } from './describir';
@@ -32,6 +33,7 @@ export class OrdenesPagoService {
     private readonly config: ConfigPagosService,
     private readonly retenciones: RetencionesService,
     private readonly cls: ClsService,
+    private readonly aprobaciones: AprobacionesService,
   ) {}
 
   private get ctx() {
@@ -277,8 +279,10 @@ export class OrdenesPagoService {
       const op = await this.obtener(id, tx);
       const rets = await this.calcularRetenciones(tx, id, op.fecha);
       const { totalRetenciones, netoPagar } = await this.guardarRetenciones(tx, id, rets, op.totalCancelarPesos);
-      const { montoAprobacionOp } = await this.config.parametros(tx);
-      const automatica = montoAprobacionOp.gt(0) && op.totalCancelarPesos.lte(montoAprobacionOp);
+      // E68 (provisorio hasta la Tarea 4): el primer tramo hace de monto límite
+      const primero = (await this.aprobaciones.tramos(tx, 'OP'))[0];
+      const limite = new Prisma.Decimal(primero?.desde ?? 0);
+      const automatica = limite.gt(0) && op.totalCancelarPesos.lte(limite);
       const numero = await this.numeracion.siguiente(tx, 'OP', 1);
       await this.transicion(tx, id, version, ['BORRADOR'], {
         numero, totalRetenciones, netoPagar, estado: automatica ? 'APROBADA' : 'PENDIENTE_APROBACION',

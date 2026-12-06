@@ -29,19 +29,6 @@ export class ConfigPagosService {
     private readonly auditoria: AuditoriaService,
   ) {}
 
-  async parametros(tx: TxEmpresa = this.tenant.db): Promise<{ montoAprobacionOp: Prisma.Decimal }> {
-    const e = await tx.empresa.findUniqueOrThrow({ where: { id: this.tenant.empresaId } });
-    return { montoAprobacionOp: e.montoAprobacionOp };
-  }
-
-  modificar(d: { montoAprobacionOp?: number }) {
-    return this.tenant.transaccion(async (tx) => {
-      await tx.empresa.update({ where: { id: this.tenant.empresaId }, data: d });
-      await this.auditoria.registrar(tx, { entidad: 'ConfigPagos', entidadId: this.tenant.empresaId, accion: 'MODIFICAR', datos: d });
-      return this.parametros(tx);
-    });
-  }
-
   regimen(tx: TxEmpresa, codigo: string): Promise<RegimenGanancias | null> {
     return tx.regimenGanancias.findUnique({ where: { empresaId_codigo: { empresaId: this.tenant.empresaId, codigo } } });
   }

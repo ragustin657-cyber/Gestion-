@@ -34,11 +34,9 @@ model Empresa {
   tipoEmpresaSicoss        Int      @default(1)
   jurisdiccionesIibb       String[]
 
-  montoAprobacionOc          Decimal      @default(0) @db.Decimal(18, 2)
   toleranciaPrecioPct        Decimal      @default(2) @db.Decimal(18, 6)
   toleranciaCantidadPct      Decimal      @default(0) @db.Decimal(18, 6)
   modoTresVias               ModoTresVias @default(AVISAR)
-  montoAprobacionOp          Decimal      @default(0) @db.Decimal(18, 2)
   diasToleranciaConciliacion Int          @default(5)
 
   puntosVenta PuntoVenta[]
@@ -489,6 +487,8 @@ model OrdenCompra {
   creadoEn        DateTime             @default(now())
   aprobadoPor     String?
   aprobadoEn      DateTime?
+  /// E68: niveles de firma que le tocaron al confirmar, con las firmas
+  circuito        Json?
   motivoRechazo   String?
   motivoAnulacion String?
   cerradaEn       DateTime?
@@ -830,6 +830,8 @@ model OrdenPago {
   creadoEn           DateTime              @default(now())
   aprobadoPor        String?
   aprobadoEn         DateTime?
+  /// E68: niveles de firma que le tocaron al confirmar, con las firmas
+  circuito           Json?
   pagadoPor          String?
   motivoRechazo      String?
   motivoAnulacion    String?
@@ -3729,4 +3731,21 @@ model LotePagoOrden {
   lote          LotePago           @relation(fields: [lotePagoId], references: [id], onDelete: Cascade)
 
   @@index([ordenPagoId])
+}
+
+/// E68: tipo de orden con circuito de aprobación
+enum TipoOrdenAprobacion {
+  OC
+  OP
+}
+
+/// E68: tramo de aprobación por monto en pesos; niveles = [{ nombre, rolIds }] en orden de firma
+model TramoAprobacion {
+  id        String              @id @default(uuid()) @db.Uuid
+  empresaId String              @db.Uuid
+  tipo      TipoOrdenAprobacion
+  desde     Decimal             @db.Decimal(18, 2)
+  niveles   Json
+
+  @@unique([empresaId, tipo, desde])
 }

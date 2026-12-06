@@ -147,12 +147,23 @@ export async function otroUsuario(app: INestApplication, prisma: PrismaService, 
   return { usuario, token, http: conToken(app, token) };
 }
 
+/** E68: un tramo de aprobación desde `monto`, de un nivel sin roles (el antiguo monto límite). */
+export async function fijarLimite(prisma: PrismaService, empresaId: string, tipo: 'OC' | 'OP', monto: number) {
+  await fijarTramos(prisma, empresaId, tipo, [{ desde: monto, niveles: [{ nombre: 'Aprobación', rolIds: [] }] }]);
+}
+
+/** E68: reemplaza los tramos de aprobación de un tipo. */
+export async function fijarTramos(prisma: PrismaService, empresaId: string, tipo: 'OC' | 'OP', tramos: { desde: number; niveles: { nombre: string; rolIds: string[] }[] }[]) {
+  await prisma.tramoAprobacion.deleteMany({ where: { empresaId, tipo } });
+  for (const t of tramos) await prisma.tramoAprobacion.create({ data: { empresaId, tipo, desde: t.desde, niveles: t.niveles } });
+}
+
 /** Crea y confirma una OC aprobada automáticamente (sube el monto límite) y la devuelve. */
 export async function ocAprobada(
   http: ReturnType<typeof conToken>, prisma: PrismaService, empresaId: string,
   d: { proveedorId: string; articuloId: string }, cantidad = 10, precio = 1000, monedaCodigo = 'ARS',
 ) {
-  await prisma.empresa.update({ where: { id: empresaId }, data: { montoAprobacionOc: 1e12 } });
+  await fijarLimite(prisma, empresaId, 'OC', 1e12);
   const b = await http.post('/api/compras/ordenes', {
     terceroId: d.proveedorId, fecha: '2026-11-05', monedaCodigo,
     renglones: [{ articuloId: d.articuloId, descripcion: 'Artículo', cantidad, precioUnitario: precio, alicuotaIva: 21 }],

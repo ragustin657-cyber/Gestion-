@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { crearApp, datosCompras, limpiarBase, ocAprobada, sesion } from './helpers';
+import { crearApp, datosCompras, fijarLimite, limpiarBase, ocAprobada, sesion } from './helpers';
 
 const PERMISOS = ['oc.ver', 'oc.crear', 'oc.aprobar', 'ir.ver', 'ir.crear', 'ir.anular', 'fc.crear'] as const;
 
@@ -70,7 +70,7 @@ describe('informes de recepción', () => {
 
   it('OC pendiente de aprobación → 400', async () => {
     const { http, proveedorId, articuloId, empresa } = await preparar();
-    await prisma.empresa.update({ where: { id: empresa.id }, data: { montoAprobacionOc: 0 } });
+    await fijarLimite(prisma, empresa.id, 'OC', 0);
     const b = (await http.post('/api/compras/ordenes', { terceroId: proveedorId, fecha: '2026-11-05', monedaCodigo: 'ARS', renglones: [{ articuloId, descripcion: 'x', cantidad: 1, precioUnitario: 1, alicuotaIva: 21 }] })).body;
     const c = (await http.post(`/api/compras/ordenes/${b.id}/confirmar`, { version: b.version })).body;
     const r = await http.post('/api/compras/recepciones', { terceroId: proveedorId, fecha: '2026-11-06', remitoNumero: '1-9', renglones: [{ ordenCompraRenglonId: c.renglones[0].id, cantidad: 1 }] });

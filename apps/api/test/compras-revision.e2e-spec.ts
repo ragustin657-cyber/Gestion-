@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { crearApp, datosCompras, limpiarBase, ocAprobada, sesionConPlan } from './helpers';
+import { crearApp, datosCompras, fijarLimite, limpiarBase, ocAprobada, sesionConPlan } from './helpers';
 
 let numero = 20000;
 
@@ -61,7 +61,7 @@ describe('compras: correcciones de la revisión final', () => {
 
   it('editar un borrador mientras se confirma no altera una OC ya confirmada', async () => {
     const { http, proveedorId, empresaId } = await preparar();
-    await prisma.empresa.update({ where: { id: empresaId }, data: { montoAprobacionOc: 10000 } });
+    await fijarLimite(prisma, empresaId, 'OC', 10000);
     const barata = { terceroId: proveedorId, fecha: '2026-11-05', monedaCodigo: 'ARS', renglones: [{ descripcion: 'barato', cantidad: 1, precioUnitario: 100, alicuotaIva: 21 }] };
     const cara = { ...barata, renglones: [{ descripcion: 'caro', cantidad: 1000, precioUnitario: 100000, alicuotaIva: 21 }] };
     for (let i = 0; i < 15; i++) {
