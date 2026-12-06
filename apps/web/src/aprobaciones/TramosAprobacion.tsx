@@ -11,6 +11,14 @@ interface Tramo { desde: string; niveles: Nivel[] }
 
 const nivelVacio = (): Nivel => ({ nombre: '', rolIds: [] });
 
+/** Monto escrito como en Argentina (puntos de miles, coma decimal) → número; null si está vacío o no es un monto. */
+export function leerMonto(texto: string): number | null {
+  const t = texto.trim().replace(/\./g, '').replace(',', '.');
+  return /^\d+(\.\d{1,2})?$/.test(t) ? Number(t) : null;
+}
+/** El monto del servidor ("1000000.5") en el formato en que se edita ("1000000,5"). */
+const aTexto = (desde: string) => desde.replace('.', ',');
+
 /** E68: tramos de aprobación por monto, cada uno con sus niveles de firma en orden. */
 export function TramosAprobacion({ ruta }: { ruta: string }) {
   const qc = useQueryClient();
@@ -19,7 +27,7 @@ export function TramosAprobacion({ ruta }: { ruta: string }) {
   const [tramos, setTramos] = useState<Tramo[]>([]);
   const [error, setError] = useState('');
   useEffect(() => {
-    if (q.data) setTramos(q.data.tramos);
+    if (q.data) setTramos(q.data.tramos.map((t) => ({ ...t, desde: aTexto(t.desde) })));
   }, [q.data]);
 
   const cambiarTramo = (i: number, t: Partial<Tramo>) => setTramos(tramos.map((x, j) => (j === i ? { ...x, ...t } : x)));
@@ -33,8 +41,11 @@ export function TramosAprobacion({ ruta }: { ruta: string }) {
 
   async function guardar() {
     setError('');
+    const desdes = tramos.map((t) => leerMonto(t.desde));
+    const mal = desdes.findIndex((d) => d === null);
+    if (mal >= 0) return setError(`El monto desde del tramo ${mal + 1} no es válido`);
     try {
-      await api(ruta, { metodo: 'PUT', body: { tramos: tramos.map((t) => ({ desde: Number(t.desde) || 0, niveles: t.niveles })) } });
+      await api(ruta, { metodo: 'PUT', body: { tramos: tramos.map((t, i) => ({ desde: desdes[i], niveles: t.niveles })) } });
       notifications.show({ color: 'green', message: 'Tramos guardados' });
       void qc.invalidateQueries({ queryKey: [ruta] });
     } catch (e) {
@@ -50,7 +61,7 @@ export function TramosAprobacion({ ruta }: { ruta: string }) {
       {tramos.map((t, i) => (
         <Paper key={i} withBorder p="sm">
           <Group align="flex-end" mb="xs">
-            <TextInput label="Desde $" inputMode="decimal" w={180} value={t.desde} onChange={(e) => cambiarTramo(i, { desde: e.currentTarget.value.replace(',', '.') })} />
+            <TextInput label="Desde $" inputMode="decimal" w={180} value={t.desde} onChange={(e) => cambiarTramo(i, { desde: e.currentTarget.value })} />
             <Button variant="subtle" color="red" size="xs" onClick={() => setTramos(tramos.filter((_, j) => j !== i))}>Quitar tramo</Button>
           </Group>
           <Stack gap={6}>

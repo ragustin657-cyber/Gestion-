@@ -35,7 +35,9 @@ const cumple = (c: Candidato, nivel: NivelCircuito, permiso: string) =>
 export function puedeFirmar(a: { circuito: Circuito; creadoPor: string; usuario: Candidato; candidatos: Candidato[]; permiso: string }): { puede: boolean; autoaprobacion: boolean; motivo?: string } {
   const i = nivelActual(a.circuito);
   if (i < 0) return { puede: false, autoaprobacion: false, motivo: 'La orden no está pendiente de aprobación' };
-  const nivel = a.circuito[i];
+  const configurado = a.circuito[i];
+  // Si nadie tiene el rol del nivel, vale como nivel sin roles: la orden no queda trabada
+  const nivel = a.candidatos.some((c) => cumple(c, configurado, a.permiso)) ? configurado : { ...configurado, rolIds: [] };
   if (!cumple(a.usuario, nivel, a.permiso)) return { puede: false, autoaprobacion: false, motivo: 'No le corresponde firmar este nivel' };
   const firmantes = new Set(a.circuito.map((n) => n.firmadoPor).filter((x): x is string => !!x));
   const excluido = (id: string) => id === a.creadoPor || firmantes.has(id);

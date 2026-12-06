@@ -75,4 +75,12 @@ describe('configuración de tramos de aprobación (E68)', () => {
     expect((await http.put('/api/compras/config/aprobacion', { tramos: [] })).status).toBe(403);
     expect((await http.put('/api/pagos/config/aprobacion', { tramos: [] })).status).toBe(403);
   });
+  it('E68 fix: quien solo configura compras o pagos puede listar los roles para armar los niveles', async () => {
+    for (const permiso of ['compras.config', 'retenciones.config'] as const) {
+      await limpiarBase(prisma);
+      const { http } = await sesion(app, prisma, { permisos: [permiso] });
+      const r = await http.get('/api/roles');
+      expect(r.status).toBe(200);
+    }
+  });
 });

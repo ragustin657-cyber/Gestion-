@@ -59,4 +59,26 @@ describe('TramosAprobacion (E68)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Guardar tramos' }));
     expect(await screen.findByText('Hay dos tramos con el mismo monto desde')).toBeInTheDocument();
   });
+  it('E68 fix: el monto desde acepta puntos de miles y coma decimal', async () => {
+    tramos = [];
+    envolver();
+    fireEvent.click(await screen.findByRole('button', { name: 'Agregar tramo' }));
+    fireEvent.change(screen.getByLabelText('Desde $'), { target: { value: '1.000.000,50' } });
+    fireEvent.change(screen.getByLabelText('Nombre del nivel'), { target: { value: 'Gerente' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar tramos' }));
+    await waitFor(() => expect(enviado).toEqual({ tramos: [{ desde: 1000000.5, niveles: [{ nombre: 'Gerente', rolIds: [] }] }] }));
+  });
+
+  it('E68 fix: un monto desde vacío o inválido no se manda como 0: muestra el error', async () => {
+    tramos = [];
+    envolver();
+    fireEvent.click(await screen.findByRole('button', { name: 'Agregar tramo' }));
+    fireEvent.change(screen.getByLabelText('Nombre del nivel'), { target: { value: 'Gerente' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar tramos' }));
+    expect(await screen.findByText('El monto desde del tramo 1 no es válido')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Desde $'), { target: { value: 'mil' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar tramos' }));
+    expect(await screen.findByText('El monto desde del tramo 1 no es válido')).toBeInTheDocument();
+    expect(enviado).toBeNull();
+  });
 });

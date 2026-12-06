@@ -90,6 +90,15 @@ describe('puedeFirmar (E68)', () => {
     expect(puedeFirmar({ ...base, usuario: sinPermiso, candidatos: [sinPermiso, jefe] }).puede).toBe(false);
   });
 
+  it('E68 fix: nivel cuyo rol no tiene a nadie → vale como sin roles: firma otro con permiso; si no hay otro, el creador con autoaprobación', () => {
+    const creador = cand('creador', 'rCompras');
+    const otro = cand('otro', 'rTesoreria');
+    const c: Circuito = [nivel('Gerente', ['rNadie'])];
+    expect(puedeFirmar({ ...base, circuito: c, usuario: otro, candidatos: [creador, otro] })).toEqual({ puede: true, autoaprobacion: false });
+    expect(puedeFirmar({ ...base, circuito: c, usuario: creador, candidatos: [creador, otro] })).toMatchObject({ puede: false, motivo: 'No puede aprobar una orden creada por usted' });
+    expect(puedeFirmar({ ...base, circuito: c, usuario: creador, candidatos: [creador] })).toEqual({ puede: true, autoaprobacion: true });
+  });
+
   it('circuito completo → no hay nada que firmar', () => {
     const c: Circuito = [{ ...nivel('Uno'), firmadoPor: 'u' }];
     expect(puedeFirmar({ ...base, circuito: c, usuario: jefe, candidatos: [jefe] }).puede).toBe(false);

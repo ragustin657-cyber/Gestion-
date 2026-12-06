@@ -15,7 +15,8 @@ export class RolesController {
   /** Lectura: también la necesita la pantalla de usuarios para elegir el rol. */
   @Get()
   @RequierePermiso()
-  @RequiereAlguno('rol.administrar', 'usuario.administrar')
+  // E68: los tramos de aprobación eligen roles por nivel: también los ve quien configura compras o pagos
+  @RequiereAlguno('rol.administrar', 'usuario.administrar', 'compras.config', 'retenciones.config')
   listar() {
     return this.roles.listar();
   }
