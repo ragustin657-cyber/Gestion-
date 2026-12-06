@@ -1,4 +1,5 @@
 import { JURISDICCIONES_CM } from '@gestion/shared';
+import { NivelFirma } from '../aprobaciones/Firmas';
 export interface RetencionOP {
   id: string; impuesto: 'GANANCIAS' | 'IIBB' | 'IVA' | 'SUSS' | 'GANANCIAS_EXTERIOR'; jurisdiccion: string | null; regimen: string | null; base: string; alicuota: string;
   importe: string; detalle: Record<string, string>; certificadoNumero: number | null; anulada: boolean;
@@ -13,6 +14,8 @@ export interface OrdenPago {
   retenciones: RetencionOP[];
   /** E65: lote de pago que la incluye (pendiente o confirmado). */
   lote?: { id: string; numero: number; estado: string } | null;
+  /** E68: circuito de firmas y si el usuario puede firmar el nivel actual. */
+  circuito?: NivelFirma[] | null; nivelActual?: number; puedoFirmar?: boolean;
   medios: { id: string; tipo: string; monedaCodigo: string; importe: string; importePesos: string; chequeNumero: string | null; chequeFechaPago: string | null; referencia: string | null }[];
 }
 

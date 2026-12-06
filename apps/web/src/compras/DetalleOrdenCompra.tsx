@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, descargar, ErrorApi } from '../api/cliente';
 import { useAuth } from '../auth/AuthContext';
+import { etiquetaFirma, Firmas } from '../aprobaciones/Firmas';
 import { ESTADOS_OC, formatoFecha, formatoMoneda, numeroInterno } from './formato';
 import { OrdenCompra } from './OrdenCompraPage';
 
@@ -25,7 +26,8 @@ export function DetalleOrdenCompra({ id, alCerrar }: { id: string; alCerrar: () 
   if (!oc) return <Loader size="sm" />;
 
   const disponibles: Accion[] = [];
-  if (oc.estado === 'PENDIENTE_APROBACION' && puede('oc.aprobar')) disponibles.push('aprobar', 'rechazar');
+  if (oc.estado === 'PENDIENTE_APROBACION' && oc.puedoFirmar) disponibles.push('aprobar', 'rechazar');
+  const etiqueta = (a: Accion) => (a === 'aprobar' ? etiquetaFirma(oc) : ETIQUETAS[a]);
   if (['PENDIENTE_APROBACION', 'APROBADA'].includes(oc.estado) && puede('oc.anular')) disponibles.push('anular');
   if (['APROBADA', 'PARCIALMENTE_RECIBIDA'].includes(oc.estado) && puede('oc.aprobar')) disponibles.push('cerrar');
   const pideMotivo = accion === 'rechazar' || accion === 'anular';
@@ -55,6 +57,7 @@ export function DetalleOrdenCompra({ id, alCerrar }: { id: string; alCerrar: () 
         <Badge color={ESTADOS_OC[oc.estado].color} variant="light">{ESTADOS_OC[oc.estado].etiqueta}</Badge>
       </Group>
       {oc.motivoAnulacion && <Alert color="red">Anulada: {oc.motivoAnulacion}</Alert>}
+      {oc.circuito && oc.circuito.length > 0 && <Firmas circuito={oc.circuito} nivelActual={oc.nivelActual ?? -1} />}
       <Table withTableBorder striped>
         <Table.Thead>
           <Table.Tr><Table.Th>Descripción</Table.Th><Table.Th ta="right">Pedido</Table.Th><Table.Th ta="right">Recibido</Table.Th><Table.Th ta="right">Facturado</Table.Th><Table.Th ta="right">Pendiente</Table.Th><Table.Th ta="right">Importe</Table.Th></Table.Tr>
@@ -85,11 +88,11 @@ export function DetalleOrdenCompra({ id, alCerrar }: { id: string; alCerrar: () 
           </Button>
         )}
         {disponibles.map((a) => (
-          <Button key={a} color={a === 'anular' || a === 'rechazar' ? 'red' : undefined} variant={a === 'aprobar' ? 'filled' : 'light'} onClick={() => setAccion(a)}>{ETIQUETAS[a]}</Button>
+          <Button key={a} color={a === 'anular' || a === 'rechazar' ? 'red' : undefined} variant={a === 'aprobar' ? 'filled' : 'light'} onClick={() => setAccion(a)}>{etiqueta(a)}</Button>
         ))}
       </Group>
       {error && <Alert color="red">{error}</Alert>}
-      <Modal opened={!!accion} onClose={() => setAccion(null)} title={accion ? ETIQUETAS[accion] : ''}>
+      <Modal opened={!!accion} onClose={() => setAccion(null)} title={accion ? etiqueta(accion) : ''}>
         <Stack>
           <Textarea label={pideMotivo ? 'Motivo (obligatorio)' : 'Motivo (opcional)'} value={motivo} onChange={(e) => setMotivo(e.currentTarget.value)} autosize minRows={2} />
           {error && <Alert color="red">{error}</Alert>}

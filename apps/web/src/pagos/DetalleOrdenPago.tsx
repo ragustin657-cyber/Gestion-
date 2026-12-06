@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, descargar, ErrorApi } from '../api/cliente';
 import { useAuth } from '../auth/AuthContext';
+import { etiquetaFirma, Firmas } from '../aprobaciones/Firmas';
 import { formatoFecha, formatoMoneda } from '../compras/formato';
 import { TablaRetenciones } from './TablaRetenciones';
 import { ESTADOS_OP, numeroOP, OrdenPago } from './tipos';
@@ -26,7 +27,8 @@ export function DetalleOrdenPago({ id, alCerrar }: { id: string; alCerrar: () =>
   if (!op) return <Loader size="sm" />;
 
   const disponibles: Accion[] = [];
-  if (op.estado === 'PENDIENTE_APROBACION' && puede('op.aprobar')) disponibles.push('aprobar', 'rechazar');
+  if (op.estado === 'PENDIENTE_APROBACION' && op.puedoFirmar) disponibles.push('aprobar', 'rechazar');
+  const etiqueta = (a: Accion) => (a === 'aprobar' ? etiquetaFirma(op) : ETIQUETAS[a]);
   if (['PENDIENTE_APROBACION', 'APROBADA', 'PAGADA'].includes(op.estado) && puede('op.anular')) disponibles.push('anular');
   const pideMotivo = accion === 'rechazar' || accion === 'anular';
 
@@ -57,6 +59,7 @@ export function DetalleOrdenPago({ id, alCerrar }: { id: string; alCerrar: () =>
         <Badge variant="light" color={ESTADOS_OP[op.estado].color}>{ESTADOS_OP[op.estado].etiqueta}</Badge>
       </Group>
       {op.motivoAnulacion && <Alert color="red">Anulada: {op.motivoAnulacion}</Alert>}
+      {op.circuito && op.circuito.length > 0 && <Firmas circuito={op.circuito} nivelActual={op.nivelActual ?? -1} />}
       <Table withTableBorder striped>
         <Table.Thead><Table.Tr><Table.Th>Comprobante</Table.Th><Table.Th ta="right">Importe</Table.Th><Table.Th ta="right">En pesos</Table.Th></Table.Tr></Table.Thead>
         <Table.Tbody>
@@ -90,11 +93,11 @@ export function DetalleOrdenPago({ id, alCerrar }: { id: string; alCerrar: () =>
         {op.estado === 'BORRADOR' && puede('op.crear') && <Button variant="default" onClick={() => { alCerrar(); navegar(`/pagos/op/${op.id}`); }}>Editar</Button>}
         {op.numero && <Button variant="default" onClick={() => descargar(`/pagos/ordenes/${op.id}/pdf`, {}, `orden-pago-${numeroOP(op.numero)}.pdf`).catch((e) => setError(e.mensaje))}>Descargar PDF</Button>}
         {disponibles.map((a) => (
-          <Button key={a} color={a === 'aprobar' ? undefined : 'red'} variant={a === 'aprobar' ? 'filled' : 'light'} onClick={() => setAccion(a)}>{ETIQUETAS[a]}</Button>
+          <Button key={a} color={a === 'aprobar' ? undefined : 'red'} variant={a === 'aprobar' ? 'filled' : 'light'} onClick={() => setAccion(a)}>{etiqueta(a)}</Button>
         ))}
       </Group>
       {error && <Alert color="red">{error}</Alert>}
-      <Modal opened={!!accion} onClose={() => setAccion(null)} title={accion ? ETIQUETAS[accion] : ''}>
+      <Modal opened={!!accion} onClose={() => setAccion(null)} title={accion ? etiqueta(accion) : ''}>
         <Stack>
           {accion === 'anular' && op.estado === 'PAGADA' && <Alert color="yellow">Se revierte el pago: vuelven los saldos, se anulan cheques y certificados y se genera el contraasiento.</Alert>}
           <Textarea label={pideMotivo ? 'Motivo (obligatorio)' : 'Motivo (opcional)'} value={motivo} onChange={(e) => setMotivo(e.currentTarget.value)} />
