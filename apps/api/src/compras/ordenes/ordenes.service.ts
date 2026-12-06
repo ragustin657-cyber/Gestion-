@@ -1,5 +1,5 @@
 import { verificarDeEmpresa } from '../../comun/de-empresa';
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { EstadoOC, Prisma } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
 import { calcularTotales, importeRenglon } from '@gestion/shared';
