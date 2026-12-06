@@ -25,14 +25,14 @@ export class OrdenesPagoController {
 
   @Get('ordenes')
   @RequierePermiso('op.ver')
-  listar(@Query() f: { terceroId?: string; estado?: string; desde?: string; hasta?: string; pagina?: string; porPagina?: string }) {
+  listar(@Query() f: { terceroId?: string; estado?: string; desde?: string; hasta?: string; pagina?: string; porPagina?: string; paraMi?: string }) {
     return this.ordenes.listar(f);
   }
 
   @Get('ordenes/:id')
   @RequierePermiso('op.ver')
   obtener(@Id() id: string) {
-    return this.ordenes.obtener(id);
+    return this.ordenes.detalle(id);
   }
 
   @Get('ordenes/:id/retenciones')
