@@ -27,7 +27,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 9. **Ganancias de sociedades y Bienes Personales (acciones y participaciones).** ~~DJ de Ganancias de sociedades y anticipos~~: hecho en la entrega 46 (papel de trabajo; la presentación sigue en ARCA). ~~Bienes Personales acciones y participaciones (responsable sustituto)~~: hecho en la entrega 47.
 10. ~~**Ajuste por inflación impositivo** (Título VI de Ganancias).~~ Hecho en la entrega 45.
 11. ~~**Amortización impositiva** de bienes de uso.~~ Hecho en la entrega 44.
-12. **Presentación automática en los sitios de los organismos.** Hoy se generan los archivos y el usuario los sube.
+12. **Presentación automática en los sitios de los organismos.** Hoy se generan los archivos y el usuario los sube. *Bloqueado:* hace falta un certificado digital y acceso a los servicios de presentación de ARCA para construirlo y probarlo.
 
 ### 1.2 Ventas y facturación
 
@@ -54,7 +54,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 27. **Extractos en PDF** para la conciliación.
 28. **Conciliación de cajas**, y conciliación con conversión entre monedas.
 29. **Fondos fijos con rendición formal.**
-30. **Aprobación multinivel** de órdenes de compra y de pago.
+30. ~~**Aprobación multinivel** de órdenes de compra y de pago.~~ Hecho en la entrega 68: tramos por monto para OC y OP, cada uno con niveles de firma en orden por rol; firmas sucesivas desde bandejas «para mí», rechazo en cualquier nivel vuelve a borrador, y cada orden guarda su circuito. Quedan los avisos por correo a quien le toca firmar y la delegación por ausencia.
 31. **Validación de CAE de comprobantes de compra contra ARCA.**
 
 55. **Formatos reales de archivo de pagos** de cada banco (Interbanking, Galicia, Nación, etc.): se cargan con la pantalla de formatos cuando haya un banco elegido y su diseño de registro.
