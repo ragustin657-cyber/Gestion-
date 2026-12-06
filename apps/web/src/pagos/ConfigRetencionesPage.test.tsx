@@ -10,7 +10,7 @@ describe('ConfigRetencionesPage', () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const datos = url.includes('/regimenes')
         ? [{ id: 'r1', codigo: '94', descripcion: 'Locaciones de obra y servicios', minimoNoSujeto: '67170', alicuotaInscripto: '2', alicuotaNoInscripto: '28', usaEscala: false, minimoRetencion: '240', activo: true, verificar: true }]
-        : url.includes('/escala') || url.includes('/jurisdicciones') ? [] : { montoAprobacionOp: '0' };
+        : url.includes('/escala') || url.includes('/jurisdicciones') ? [] : url.includes('/aprobacion') ? { tramos: [] } : [];
       return new Response(JSON.stringify(datos), { status: 200 });
     }));
     render(

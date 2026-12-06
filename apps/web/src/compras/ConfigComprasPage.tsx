@@ -5,9 +5,10 @@ import { useEffect, useState } from 'react';
 import { api, ErrorApi } from '../api/cliente';
 import { FormAbm } from '../abm/FormAbm';
 import { useCuentasImputables } from '../abm/opciones';
+import { TramosAprobacion } from '../aprobaciones/TramosAprobacion';
 
 interface Config {
-  montoAprobacionOc: string; toleranciaPrecioPct: string; toleranciaCantidadPct: string; modoTresVias: string;
+  toleranciaPrecioPct: string; toleranciaCantidadPct: string; modoTresVias: string;
   cuentas: { concepto: string; cuentaContableId: string }[];
 }
 const CONCEPTOS: Record<string, string> = {
@@ -45,18 +46,19 @@ export function ConfigComprasPage() {
       <Title order={3} mb="md">Configuración de compras</Title>
       <FormAbm
         campos={[
-          { nombre: 'montoAprobacionOc', etiqueta: 'Monto límite de aprobación automática (en pesos)', tipo: 'numero', ayuda: 'Las órdenes de compra hasta este monto se aprueban solas. Con 0, todas requieren aprobación.' },
           { nombre: 'modoTresVias', etiqueta: 'Diferencias con la OC', tipo: 'select', requerido: true, opciones: [{ value: 'AVISAR', label: 'Avisar y pedir confirmación' }, { value: 'BLOQUEAR', label: 'Bloquear la carga' }] },
           { nombre: 'toleranciaPrecioPct', etiqueta: 'Tolerancia de precio (%)', tipo: 'numero' },
           { nombre: 'toleranciaCantidadPct', etiqueta: 'Tolerancia de cantidad (%)', tipo: 'numero' },
         ]}
-        valoresIniciales={{ montoAprobacionOc: Number(c.montoAprobacionOc), modoTresVias: c.modoTresVias, toleranciaPrecioPct: Number(c.toleranciaPrecioPct), toleranciaCantidadPct: Number(c.toleranciaCantidadPct) }}
+        valoresIniciales={{ modoTresVias: c.modoTresVias, toleranciaPrecioPct: Number(c.toleranciaPrecioPct), toleranciaCantidadPct: Number(c.toleranciaCantidadPct) }}
         onEnviar={(v) => api('/compras/config', { metodo: 'PATCH', body: Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null)) })}
         onExito={() => {
           notifications.show({ color: 'green', message: 'Configuración guardada' });
           void qc.invalidateQueries({ queryKey: ['/compras/config'] });
         }}
       />
+      <Divider my="lg" />
+      <TramosAprobacion ruta="/compras/config/aprobacion" />
       <Divider my="lg" />
       <Title order={4} mb="sm">Cuentas contables por concepto</Title>
       <Stack>

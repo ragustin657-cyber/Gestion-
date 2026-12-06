@@ -2,6 +2,7 @@ import { Alert, Badge, Button, Group, Loader, NumberInput, Paper, Select, Stack,
 import { notifications } from '@mantine/notifications';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { TramosAprobacion } from '../aprobaciones/TramosAprobacion';
 import { api, ErrorApi } from '../api/cliente';
 import { FormAbm } from '../abm/FormAbm';
 import { Maestro, estado } from '../abm/Maestro';
@@ -136,21 +137,9 @@ function Jurisdicciones() {
   );
 }
 
+/** E68: tramos de aprobación de las órdenes de pago. */
 function General() {
-  const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['/pagos/config'], queryFn: () => api<{ montoAprobacionOp: string }>('/pagos/config') });
-  if (!q.data) return <Loader size="sm" />;
-  return (
-    <FormAbm
-      campos={[{ nombre: 'montoAprobacionOp', etiqueta: 'Monto límite de aprobación automática de OP (en pesos)', tipo: 'numero', ayuda: 'Con 0, todas las órdenes de pago requieren aprobación.' }]}
-      valoresIniciales={{ montoAprobacionOp: Number(q.data.montoAprobacionOp) }}
-      onEnviar={(v) => api('/pagos/config', { metodo: 'PATCH', body: { montoAprobacionOp: v.montoAprobacionOp ?? 0 } })}
-      onExito={() => {
-        notifications.show({ color: 'green', message: 'Guardado' });
-        void qc.invalidateQueries({ queryKey: ['/pagos/config'] });
-      }}
-    />
-  );
+  return <TramosAprobacion ruta="/pagos/config/aprobacion" />;
 }
 
 interface RegimenSireFila { id: string; codigoSire: string | null; descripcion: string; porcentaje: string; minimoComprobante?: string; minimoNoSujeto?: string; minimoRetencion: string; condicionSire?: number | null; activo: boolean; aviso: string | null }
@@ -260,7 +249,7 @@ export function ConfigRetencionesPage() {
           <Tabs.Tab value="suss">SUSS</Tabs.Tab>
           <Tabs.Tab value="exterior">Ganancias exterior</Tabs.Tab>
           <Tabs.Tab value="percepcion-iva">Percepción de IVA</Tabs.Tab>
-          <Tabs.Tab value="general">General</Tabs.Tab>
+          <Tabs.Tab value="general">Aprobación de OP</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="ganancias">
           <Stack>
