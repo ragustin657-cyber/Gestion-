@@ -81,4 +81,16 @@ describe('TramosAprobacion (E68)', () => {
     expect(await screen.findByText('El monto desde del tramo 1 no es válido')).toBeInTheDocument();
     expect(enviado).toBeNull();
   });
+  it('E68b: la ayuda dice qué se aprueba solo según el primer tramo', async () => {
+    const { unmount } = envolver();
+    expect(await screen.findByText(/Todas las órdenes requieren firma/)).toBeInTheDocument();
+    unmount();
+    tramos = [{ desde: '1000000', niveles: [{ nombre: 'Jefe', rolIds: [] }] }];
+    const otra = envolver();
+    expect(await screen.findByText(/Las órdenes de hasta \$ 1\.000\.000,00 se aprueban solas/)).toBeInTheDocument();
+    otra.unmount();
+    tramos = [];
+    envolver();
+    expect(await screen.findByText(/Sin tramos, todas las órdenes requieren una firma/)).toBeInTheDocument();
+  });
 });

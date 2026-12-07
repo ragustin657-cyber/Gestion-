@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, ErrorApi } from '../api/cliente';
 import { useOpciones } from '../abm/opciones';
+import { formatoMoneda } from '../compras/formato';
 
 interface Nivel { nombre: string; rolIds: string[] }
 interface Tramo { desde: string; niveles: Nivel[] }
@@ -18,6 +19,17 @@ export function leerMonto(texto: string): number | null {
 }
 /** El monto del servidor ("1000000.5") en el formato en que se edita ("1000000,5"). */
 const aTexto = (desde: string) => desde.replace('.', ',');
+
+/** Ayuda según el primer tramo: qué se aprueba solo y qué pide firmas. */
+function ayuda(tramos: Tramo[]): string {
+  const desdes = tramos.map((t) => leerMonto(t.desde)).filter((d): d is number => d !== null);
+  if (!tramos.length) return 'Sin tramos, todas las órdenes requieren una firma.';
+  const primero = desdes.length ? Math.min(...desdes) : 0;
+  const firman = 'firman los niveles del tramo que corresponda, en orden.';
+  return primero > 0
+    ? `Las órdenes de hasta ${formatoMoneda(primero)} se aprueban solas. Arriba, ${firman}`
+    : `Todas las órdenes requieren firma: ${firman}`;
+}
 
 /** E68: tramos de aprobación por monto, cada uno con sus niveles de firma en orden. */
 export function TramosAprobacion({ ruta }: { ruta: string }) {
@@ -57,7 +69,7 @@ export function TramosAprobacion({ ruta }: { ruta: string }) {
   return (
     <Stack gap="sm">
       <Title order={5}>Aprobación por tramos</Title>
-      <Text size="sm" c="dimmed">Las órdenes hasta el primer monto se aprueban solas. Arriba, firman los niveles del tramo que corresponda, en orden. Sin tramos, todas requieren una firma.</Text>
+      <Text size="sm" c="dimmed">{ayuda(tramos)}</Text>
       {tramos.map((t, i) => (
         <Paper key={i} withBorder p="sm">
           <Group align="flex-end" mb="xs">

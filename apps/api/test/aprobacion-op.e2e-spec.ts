@@ -74,4 +74,12 @@ describe('aprobación multinivel de órdenes de pago (E68)', () => {
     expect(g.items.map((x: { id: string }) => x.id)).toEqual([b.id]);
     expect((await u.gerente.http.get(`/api/pagos/ordenes/${b.id}`)).body.puedoFirmar).toBe(true);
   });
+
+  it('E68b: paraMi de OP respeta los filtros de fechas', async () => {
+    const { nueva, u } = await preparar();
+    const a = await nueva();
+    const ids = async (q: string) => (await u.tesorero.http.get(`/api/pagos/ordenes?paraMi=true&${q}`)).body.items.map((x: { id: string }) => x.id);
+    expect(await ids('desde=2026-11-01&hasta=2026-11-30')).toEqual([a.id]);
+    expect(await ids('hasta=2026-10-31')).toEqual([]);
+  });
 });
