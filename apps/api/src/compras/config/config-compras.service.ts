@@ -6,7 +6,6 @@ import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { ConceptoCuenta } from './conceptos';
 
 export interface ParametrosCompras {
-  montoAprobacionOc: Prisma.Decimal;
   toleranciaPrecioPct: Prisma.Decimal;
   toleranciaCantidadPct: Prisma.Decimal;
   modoTresVias: ModoTresVias;
@@ -30,7 +29,6 @@ export class ConfigComprasService {
   async parametros(tx: TxEmpresa): Promise<ParametrosCompras> {
     const e = await tx.empresa.findUniqueOrThrow({ where: { id: this.tenant.empresaId } });
     return {
-      montoAprobacionOc: e.montoAprobacionOc,
       toleranciaPrecioPct: e.toleranciaPrecioPct,
       toleranciaCantidadPct: e.toleranciaCantidadPct,
       modoTresVias: e.modoTresVias,
@@ -43,7 +41,7 @@ export class ConfigComprasService {
     return { ...p, cuentas };
   }
 
-  modificar(d: Partial<{ montoAprobacionOc: number; toleranciaPrecioPct: number; toleranciaCantidadPct: number; modoTresVias: ModoTresVias }>) {
+  modificar(d: Partial<{ toleranciaPrecioPct: number; toleranciaCantidadPct: number; modoTresVias: ModoTresVias }>) {
     return this.tenant.transaccion(async (tx) => {
       await tx.empresa.update({ where: { id: this.tenant.empresaId }, data: d });
       await this.auditoria.registrar(tx, { entidad: 'ConfigCompras', entidadId: this.tenant.empresaId, accion: 'MODIFICAR', datos: d });

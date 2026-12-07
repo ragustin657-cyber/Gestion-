@@ -17,7 +17,6 @@ describe('configuración de compras', () => {
     const r = await http.get('/api/compras/config');
     expect(r.status).toBe(200);
     expect(r.body.modoTresVias).toBe('AVISAR');
-    expect(r.body.montoAprobacionOc).toBe('0');
     expect(r.body.cuentas.map((c: { concepto: string }) => c.concepto).sort()).toEqual(
       ['ANTICIPOS_PROVEEDORES', 'BAJAS_BIENES_USO', 'CHEQUES_DIFERIDOS', 'CHEQUES_RECHAZADOS', 'COMISIONES_TARJETA', 'COSTO_IMPORTACION', 'COSTO_MERCADERIAS_VENDIDAS', 'DEUDORES_POR_VENTAS', 'DIFERENCIAS_DE_CAJA', 'DIFERENCIA_CAMBIO_NEGATIVA',
         'DIFERENCIA_CAMBIO_POSITIVA', 'FALTANTES_INVENTARIO', 'GANANCIAS_ASUMIDO', 'GASTOS_BANCARIOS', 'GASTO_POR_DEFECTO', 'IIBB_A_PAGAR', 'IIBB_IMPUESTO', 'IIBB_SALDO_A_FAVOR', 'IMPUESTOS_INTERNOS', 'INTERESES_GANADOS', 'IVA_A_PAGAR', 'IVA_CREDITO_FISCAL', 'IVA_DEBITO_FISCAL', 'IVA_LIBRE_DISPONIBILIDAD', 'IVA_NO_COMPUTABLE', 'IVA_SALDO_TECNICO', 'MERCADERIAS', 'MERCADERIA_A_ACREDITAR', 'MERCADERIA_A_FACTURAR', 'PERCEPCION_GANANCIAS', 'PERCEPCION_IIBB', 'PERCEPCION_IIBB_PRACTICADA', 'PERCEPCION_IVA', 'PERCEPCION_IVA_PRACTICADA',
@@ -26,11 +25,11 @@ describe('configuración de compras', () => {
     );
   });
 
-  it('PATCH persiste monto límite y tolerancias', async () => {
+  it('PATCH persiste las tolerancias', async () => {
     const { http } = await sesionConPlan(app, prisma);
-    const r = await http.patch('/api/compras/config', { montoAprobacionOc: 500000, toleranciaPrecioPct: 3, modoTresVias: 'BLOQUEAR' });
+    const r = await http.patch('/api/compras/config', { toleranciaPrecioPct: 3, modoTresVias: 'BLOQUEAR' });
     expect(r.status).toBe(200);
-    expect(r.body).toMatchObject({ montoAprobacionOc: '500000', toleranciaPrecioPct: '3', modoTresVias: 'BLOQUEAR' });
+    expect(r.body).toMatchObject({ toleranciaPrecioPct: '3', modoTresVias: 'BLOQUEAR' });
     expect((await http.patch('/api/compras/config', { toleranciaPrecioPct: -1 })).status).toBe(400);
   });
 

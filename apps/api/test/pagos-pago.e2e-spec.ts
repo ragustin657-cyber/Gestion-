@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { crearApp, facturaPendiente, limpiarBase, otroUsuario } from './helpers';
+import { crearApp, facturaPendiente, fijarLimite, limpiarBase, otroUsuario } from './helpers';
 import { prepararPagos } from './helpers-pagos';
 
 describe('pago de órdenes de pago', () => {
@@ -148,7 +148,7 @@ describe('pago de órdenes de pago', () => {
     const op = await p.opAprobada([{ movimientoId: f.movimientoId, importe: 1210 }]);
     const u = await otroUsuario(app, prisma, p.empresaId, ['op.ver']);
     expect((await p.pagar(op, [], '2026-11-15', u.http)).status).toBe(403);
-    await prisma.empresa.update({ where: { id: p.empresaId }, data: { montoAprobacionOp: 0 } });
+    await fijarLimite(prisma, p.empresaId, 'OP', 0);
     const f2 = await facturaPendiente(p.http, prisma, { proveedorId: p.proveedorId, neto: 1000 });
     const b = (await p.http.post('/api/pagos/ordenes', { terceroId: p.proveedorId, fecha: '2026-11-10', imputaciones: [{ movimientoId: f2.movimientoId, importe: 1210 }] })).body;
     const c = (await p.http.post(`/api/pagos/ordenes/${b.id}/confirmar`, { version: b.version })).body;

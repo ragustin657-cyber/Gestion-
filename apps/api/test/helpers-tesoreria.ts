@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { hash } from '@node-rs/argon2';
 import type { Permiso } from '@gestion/shared';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { conToken, datosCompras, loginComo, sesionConPlan } from './helpers';
+import { conToken, datosCompras, fijarLimite, loginComo, sesionConPlan } from './helpers';
 
 let n = 0;
 
@@ -29,7 +29,7 @@ export async function prepararTesoreria(app: INestApplication, prisma: PrismaSer
   const banco = (await s.http.post('/api/tesoreria/bancos', { nombre: 'Banco Nación' })).body;
   const ars = (await s.http.post('/api/tesoreria/cuentas-bancarias', { bancoId: banco.id, numero: '1', monedaCodigo: 'ARS', cuentaContableId: cuentaBanco })).body;
   const usd = (await s.http.post('/api/tesoreria/cuentas-bancarias', { bancoId: banco.id, numero: '2', monedaCodigo: 'USD', cuentaContableId: cuentaBanco })).body;
-  await prisma.empresa.update({ where: { id: s.empresaId }, data: { montoAprobacionOp: 1e12 } });
+  await fijarLimite(prisma, s.empresaId, 'OP', 1e12);
 
   /** Usuario de la empresa, opcionalmente asignado a una sucursal. */
   const usuario = async (permisos: Permiso[], sucursalId: string | null) => {

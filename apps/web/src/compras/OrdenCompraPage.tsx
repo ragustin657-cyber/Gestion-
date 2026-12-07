@@ -8,6 +8,7 @@ import { api, ErrorApi } from '../api/cliente';
 import { ESTADOS_OC, hoy, numeroInterno } from './formato';
 import { GrillaRenglones, RenglonEditable, renglonVacio } from './GrillaRenglones';
 import { useMaestrosCompras } from './datos';
+import { NivelFirma } from '../aprobaciones/Firmas';
 
 export interface RenglonOC {
   id: string; articuloId: string | null; descripcion: string; cantidad: string; precioUnitario: string; bonificacionPct: string;
@@ -18,6 +19,8 @@ export interface OrdenCompra {
   depositoId: string | null; monedaCodigo: string; diasPago: number; observaciones: string | null; neto: string; iva: string; total: string;
   totalPesos: string; creadoPor: string; aprobadoPor: string | null; motivoRechazo: string | null; motivoAnulacion: string | null;
   tercero: { id: string; razonSocial: string; cuit: string }; renglones: RenglonOC[];
+  /** E68: circuito de firmas y si el usuario puede firmar el nivel actual. */
+  circuito?: NivelFirma[] | null; nivelActual?: number; puedoFirmar?: boolean;
 }
 
 const aEditable = (r: RenglonOC): RenglonEditable => ({

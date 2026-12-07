@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { crearApp, datosCompras, limpiarBase, otroUsuario, sesion } from './helpers';
+import { crearApp, datosCompras, fijarLimite, limpiarBase, otroUsuario, sesion } from './helpers';
 
 const PERMISOS_COMPRADOR = ['oc.ver', 'oc.crear', 'oc.aprobar', 'oc.anular'] as const;
 
@@ -25,7 +25,7 @@ describe('órdenes de compra', () => {
     return { ...s, ...d, oc };
   }
   const limite = (empresaId: string, monto: number) =>
-    prisma.empresa.update({ where: { id: empresaId }, data: { montoAprobacionOc: monto } });
+    fijarLimite(prisma, empresaId, 'OC', monto);
 
   it('alta de borrador con totales y sin número', async () => {
     const { http, oc } = await preparar();

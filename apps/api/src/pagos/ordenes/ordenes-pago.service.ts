@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { EstadoOP, Prisma } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
 import { baseSujeta } from '@gestion/shared';
@@ -9,6 +9,9 @@ import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
 import { MonedasService } from '../../monedas/monedas.service';
 import { NumeracionService } from '../../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
+import { AprobacionesService } from '../../aprobaciones/aprobaciones.service';
+import { circuitoPara, nivelActual } from '../../aprobaciones/motor';
+import { Circuito } from '../../aprobaciones/tipos';
 import { ConfigPagosService } from '../config/config-pagos.service';
 import { ImputacionComprobante, RetencionCalculada, RetencionesService } from '../retenciones/retenciones.service';
 import { comprobantesDe, describirMovimientos } from './describir';
@@ -32,6 +35,7 @@ export class OrdenesPagoService {
     private readonly config: ConfigPagosService,
     private readonly retenciones: RetencionesService,
     private readonly cls: ClsService,
+    private readonly aprobaciones: AprobacionesService,
   ) {}
 
   private get ctx() {
@@ -66,7 +70,8 @@ export class OrdenesPagoService {
     return filas;
   }
 
-  async listar(f: { terceroId?: string; estado?: string; desde?: string; hasta?: string; pagina?: string; porPagina?: string }) {
+  async listar(f: { terceroId?: string; estado?: string; desde?: string; hasta?: string; pagina?: string; porPagina?: string; paraMi?: string }) {
+    if (f.paraMi === 'true') return this.paraMi(f);
     const where: Prisma.OrdenPagoWhereInput = {
       terceroId: f.terceroId || undefined,
       estado: f.estado && f.estado in EstadoOP ? (f.estado as EstadoOP) : undefined,
@@ -277,46 +282,78 @@ export class OrdenesPagoService {
       const op = await this.obtener(id, tx);
       const rets = await this.calcularRetenciones(tx, id, op.fecha);
       const { totalRetenciones, netoPagar } = await this.guardarRetenciones(tx, id, rets, op.totalCancelarPesos);
-      const { montoAprobacionOp } = await this.config.parametros(tx);
-      const automatica = montoAprobacionOp.gt(0) && op.totalCancelarPesos.lte(montoAprobacionOp);
+      // E68: el tramo que le toca define los niveles de firma; sin tramo, se aprueba sola
+      const circuito = circuitoPara(await this.aprobaciones.tramos(tx, 'OP'), op.totalCancelarPesos);
+      const automatica = !circuito;
       const numero = await this.numeracion.siguiente(tx, 'OP', 1);
       await this.transicion(tx, id, version, ['BORRADOR'], {
         numero, totalRetenciones, netoPagar, estado: automatica ? 'APROBADA' : 'PENDIENTE_APROBACION',
         aprobadoPor: null, aprobadoEn: automatica ? new Date() : null, motivoRechazo: null,
+        circuito: circuito ?? Prisma.DbNull,
       }, 'Solo se pueden confirmar órdenes en borrador');
       await this.auditoria.registrar(tx, { entidad: 'OrdenPago', entidadId: id, accion: 'MODIFICAR', datos: { confirmada: true, numero } });
       if (automatica) await this.auditoria.registrar(tx, { entidad: 'OrdenPago', entidadId: id, accion: 'APROBAR', datos: { automatica: true } });
-      return this.obtener(id, tx);
+      return this.conFirmas(tx, await this.obtener(id, tx));
     });
   }
 
+  /** E68: firma el nivel actual; al firmar el último, la orden queda aprobada. */
   aprobar(id: string, version: number) {
     return this.tenant.transaccion(async (tx) => {
-      const op = await this.obtener(id, tx);
-      let autoaprobacion = false;
-      if (op.creadoPor === this.ctx.usuarioId) {
-        const otros = await tx.usuarioEmpresa.count({
-          where: { activo: true, usuarioId: { not: this.ctx.usuarioId }, usuario: { activo: true }, OR: [{ rol: { permisos: { has: 'op.aprobar' } } }, { usuario: { superadmin: true } }] },
-        });
-        if (otros) throw new ForbiddenException('No puede aprobar una orden creada por usted');
-        autoaprobacion = true;
-      }
-      await this.transicion(tx, id, version, ['PENDIENTE_APROBACION'], { estado: 'APROBADA', aprobadoPor: this.ctx.usuarioId, aprobadoEn: new Date() }, 'La orden no está pendiente de aprobación');
-      await this.auditoria.registrar(tx, { entidad: 'OrdenPago', entidadId: id, accion: 'APROBAR', datos: autoaprobacion ? { autoaprobacion } : undefined });
-      return this.obtener(id, tx);
+      const op = await this.pendiente(tx, id, version);
+      const f = await this.aprobaciones.firmar(tx, op.circuito, op.creadoPor, 'op.aprobar');
+      await this.transicion(tx, id, version, ['PENDIENTE_APROBACION'], {
+        circuito: f.circuito,
+        ...(f.completo ? { estado: 'APROBADA', aprobadoPor: this.ctx.usuarioId, aprobadoEn: new Date() } : {}),
+      }, 'La orden no está pendiente de aprobación');
+      await this.auditoria.registrar(tx, { entidad: 'OrdenPago', entidadId: id, accion: 'APROBAR', datos: { nivel: f.nivel, ...(f.autoaprobacion ? { autoaprobacion: true } : {}) } });
+      return this.conFirmas(tx, await this.obtener(id, tx));
     });
   }
 
   rechazar(id: string, version: number, motivo: string) {
     return this.tenant.transaccion(async (tx) => {
       await this.verificarFueraDeLote(tx, id);
-      await this.transicion(tx, id, version, ['PENDIENTE_APROBACION'], { estado: 'BORRADOR', motivoRechazo: motivo }, 'La orden no está pendiente de aprobación');
+      const op = await this.pendiente(tx, id, version);
+      await this.aprobaciones.exigirFirmante(tx, op.circuito, op.creadoPor, 'op.aprobar');
+      await this.transicion(tx, id, version, ['PENDIENTE_APROBACION'], { estado: 'BORRADOR', motivoRechazo: motivo, circuito: Prisma.DbNull }, 'La orden no está pendiente de aprobación');
       await this.auditoria.registrar(tx, { entidad: 'OrdenPago', entidadId: id, accion: 'MODIFICAR', datos: { rechazo: motivo } });
-      return this.obtener(id, tx);
+      return this.conFirmas(tx, await this.obtener(id, tx));
     });
   }
 
-  /** Anula una OP no pagada (las pagadas las anula AnulacionPagoService). */
+  /** Orden pendiente de aprobación en la versión pedida, con su circuito; si no, el error de transición de siempre. */
+  private async pendiente(tx: TxEmpresa, id: string, version: number) {
+    const op = await this.obtener(id, tx);
+    if (op.version !== version || op.estado !== 'PENDIENTE_APROBACION' || !op.circuito) errorTransicion(op, version, 'La orden no está pendiente de aprobación');
+    return { ...op, circuito: op.circuito as Circuito };
+  }
+
+  /** E68: la orden con sus firmas, el nivel actual y si quien mira puede firmar. */
+  async conFirmas<T extends { circuito: Prisma.JsonValue; creadoPor: string }>(tx: TxEmpresa, op: T) {
+    return { ...op, ...(await this.aprobaciones.detalle(tx, op.circuito as Circuito | null, op.creadoPor, 'op.aprobar')) };
+  }
+
+  /** Detalle para la pantalla: la orden con sus firmas (E68). */
+  async detalle(id: string) {
+    return this.conFirmas(this.tenant.db, await this.obtener(id));
+  }
+
+  /** E68: pendientes cuyo nivel actual puede firmar quien pide (misma regla que la firma), paginadas en memoria. */
+  private async paraMi(f: { pagina?: string; porPagina?: string }) {
+    const db = this.tenant.db;
+    const pendientes = await db.ordenPago.findMany({
+      where: { estado: 'PENDIENTE_APROBACION', circuito: { not: Prisma.DbNull } }, include: { tercero: { select: { razonSocial: true } } },
+      orderBy: [{ fecha: 'desc' }, { creadoEn: 'desc' }],
+    });
+    const firmantes = await this.aprobaciones.firmantes(db);
+    const mias = pendientes
+      .filter((o) => this.aprobaciones.evaluar(firmantes, o.circuito as Circuito, o.creadoPor, 'op.aprobar').puede)
+      .map((o) => ({ ...o, nivelActualNombre: (o.circuito as Circuito)[nivelActual(o.circuito as Circuito)].nombre }));
+    const { skip, take } = paginacion(f);
+    return { items: mias.slice(skip, skip + take), total: mias.length };
+  }
+
   anularNoPagada(id: string, version: number, motivo: string) {
     return this.tenant.transaccion(async (tx) => {
       await this.verificarFueraDeLote(tx, id);

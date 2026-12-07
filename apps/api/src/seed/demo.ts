@@ -74,10 +74,14 @@ export async function sembrarDemo(prisma: PrismaClient): Promise<'creada' | 'exi
     const empresa = await tx.empresa.create({
       data: {
         razonSocial: DEMO.empresa, cuit: '30712345671', condicionIva: 'RESPONSABLE_INSCRIPTO',
-        domicilio: 'Av. Corrientes 1234, CABA', agenteRetencionGanancias: true, jurisdiccionesIibb: ['901', '902'], montoAprobacionOc: 1000000, montoAprobacionOp: 1000000,
+        domicilio: 'Av. Corrientes 1234, CABA', agenteRetencionGanancias: true, jurisdiccionesIibb: ['901', '902'],
       },
     });
     const e = empresa.id;
+    // E68: órdenes de compra y de pago hasta 1.000.000 se aprueban solas; arriba, una firma
+    for (const tipo of ['OC', 'OP'] as const) {
+      await tx.tramoAprobacion.create({ data: { empresaId: e, tipo, desde: 1000000, niveles: [{ nombre: 'Aprobación', rolIds: [] }] } });
+    }
     // Ganancias de cuarta (E31/E32): tablas del año en curso y del siguiente con los importes oficiales de 2025 (manual del F.1359 v2.0:
     // Tabla 6 por semestre y Tabla 4 para los topes); la escala es ilustrativa. En producción se cargan las que publica ARCA cada semestre.
     const OFICIAL_2025 = {

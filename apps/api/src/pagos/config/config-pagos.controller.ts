@@ -5,6 +5,8 @@ import { RequiereAlguno, RequierePermiso } from '../../auth/requiere-permiso.dec
 import { zTexto } from '../../comun/esquemas';
 import { ZodValidationPipe } from '../../comun/zod.pipe';
 import { ConfigPagosService } from './config-pagos.service';
+import { AprobacionesService } from '../../aprobaciones/aprobaciones.service';
+import { DatosTramos, esquemaTramos } from '../../aprobaciones/tipos';
 
 const noNeg = z.number().min(0, 'No puede ser negativo');
 const esquemaRegimen = z.object({
@@ -40,18 +42,17 @@ const esquemaRegimenPercepcionIva = z.object({
 @Controller('pagos/config')
 @RequierePermiso('retenciones.config')
 export class ConfigPagosController {
-  constructor(private readonly config: ConfigPagosService) {}
+  constructor(private readonly config: ConfigPagosService, private readonly aprobaciones: AprobacionesService) {}
 
-  @Get()
-  @RequierePermiso()
-  @RequiereAlguno('retenciones.config', 'op.crear', 'op.ver')
-  parametros() {
-    return this.config.parametros();
+  /** E68: tramos de aprobación de las órdenes de pago. */
+  @Get('aprobacion')
+  async tramos() {
+    return { tramos: await this.aprobaciones.tramos(this.aprobaciones.db, 'OP') };
   }
 
-  @Patch()
-  modificar(@Body(new ZodValidationPipe(z.object({ montoAprobacionOp: noNeg.optional() }))) d: { montoAprobacionOp?: number }) {
-    return this.config.modificar(d);
+  @Put('aprobacion')
+  reemplazarTramos(@Body(new ZodValidationPipe(esquemaTramos)) d: DatosTramos) {
+    return this.aprobaciones.reemplazarTramos('OP', d);
   }
 
   @Get('regimenes')

@@ -40,7 +40,7 @@ export class OrdenesController {
   @Get(':id')
   @RequierePermiso('oc.ver')
   obtener(@Id() id: string) {
-    return this.ordenes.obtener(id);
+    return this.ordenes.detalle(id);
   }
 
   @Post()
