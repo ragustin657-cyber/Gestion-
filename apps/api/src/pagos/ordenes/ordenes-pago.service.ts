@@ -71,12 +71,12 @@ export class OrdenesPagoService {
   }
 
   async listar(f: { terceroId?: string; estado?: string; desde?: string; hasta?: string; pagina?: string; porPagina?: string; paraMi?: string }) {
-    if (f.paraMi === 'true') return this.paraMi(f);
     const where: Prisma.OrdenPagoWhereInput = {
       terceroId: f.terceroId || undefined,
       estado: f.estado && f.estado in EstadoOP ? (f.estado as EstadoOP) : undefined,
       fecha: { gte: f.desde ? new Date(`${f.desde}T00:00:00Z`) : undefined, lte: f.hasta ? new Date(`${f.hasta}T00:00:00Z`) : undefined },
     };
+    if (f.paraMi === 'true') return this.paraMi(f, where);
     const [items, total] = await Promise.all([
       this.tenant.db.ordenPago.findMany({ where, include: { tercero: { select: { razonSocial: true } } }, orderBy: [{ fecha: 'desc' }, { creadoEn: 'desc' }], ...paginacion(f) }),
       this.tenant.db.ordenPago.count({ where }),
@@ -339,21 +339,27 @@ export class OrdenesPagoService {
     return this.conFirmas(this.tenant.db, await this.obtener(id));
   }
 
-  /** E68: pendientes cuyo nivel actual puede firmar quien pide (misma regla que la firma), paginadas en memoria. */
-  private async paraMi(f: { pagina?: string; porPagina?: string }) {
+  /**
+   * E68: pendientes cuyo nivel actual puede firmar quien pide (misma regla que la firma), con los filtros de la lista.
+   * Se evalúa con lo mínimo (circuito y creador) y se traen completas solo las de la página.
+   */
+  private async paraMi(f: { pagina?: string; porPagina?: string }, filtros: Prisma.OrdenPagoWhereInput) {
     const db = this.tenant.db;
     const pendientes = await db.ordenPago.findMany({
-      where: { estado: 'PENDIENTE_APROBACION', circuito: { not: Prisma.DbNull } }, include: { tercero: { select: { razonSocial: true } } },
-      orderBy: [{ fecha: 'desc' }, { creadoEn: 'desc' }],
+      where: { ...filtros, estado: 'PENDIENTE_APROBACION', circuito: { not: Prisma.DbNull } },
+      select: { id: true, circuito: true, creadoPor: true }, orderBy: [{ fecha: 'desc' }, { creadoEn: 'desc' }],
     });
     const firmantes = await this.aprobaciones.firmantes(db);
-    const mias = pendientes
-      .filter((o) => this.aprobaciones.evaluar(firmantes, o.circuito as Circuito, o.creadoPor, 'op.aprobar').puede)
-      .map((o) => ({ ...o, nivelActualNombre: (o.circuito as Circuito)[nivelActual(o.circuito as Circuito)].nombre }));
+    const mias = pendientes.filter((o) => this.aprobaciones.evaluar(firmantes, o.circuito as Circuito, o.creadoPor, 'op.aprobar').puede);
     const { skip, take } = paginacion(f);
-    return { items: mias.slice(skip, skip + take), total: mias.length };
+    const pagina = mias.slice(skip, skip + take);
+    const filas = await db.ordenPago.findMany({ where: { id: { in: pagina.map((o) => o.id) } }, include: { tercero: { select: { razonSocial: true } } } });
+    const porId = new Map(filas.map((o) => [o.id, o]));
+    const items = pagina.map((o) => ({ ...porId.get(o.id)!, nivelActualNombre: (o.circuito as Circuito)[nivelActual(o.circuito as Circuito)].nombre }));
+    return { items, total: mias.length };
   }
 
+  /** Anula una OP no pagada (las pagadas las anula AnulacionPagoService). */
   anularNoPagada(id: string, version: number, motivo: string) {
     return this.tenant.transaccion(async (tx) => {
       await this.verificarFueraDeLote(tx, id);

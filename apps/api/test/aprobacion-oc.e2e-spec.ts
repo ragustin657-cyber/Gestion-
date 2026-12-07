@@ -137,6 +137,16 @@ describe('aprobación multinivel de órdenes de compra (E68)', () => {
     expect((await u.director.http.get('/api/compras/ordenes?paraMi=true')).body.items).toEqual([]);
   });
 
+  it('E68b: paraMi respeta los filtros de proveedor y fechas', async () => {
+    const { nueva, u, proveedorId } = await preparar();
+    const a = await nueva();
+    const ids = async (q: string) => (await u.jefe.http.get(`/api/compras/ordenes?paraMi=true&${q}`)).body.items.map((x: { id: string }) => x.id);
+    expect(await ids('desde=2026-11-01&hasta=2026-11-30')).toEqual([a.id]);
+    expect(await ids('desde=2026-12-01')).toEqual([]);
+    expect(await ids(`terceroId=${proveedorId}`)).toEqual([a.id]);
+    expect(await ids('terceroId=00000000-0000-4000-8000-000000000000')).toEqual([]);
+  });
+
   it('E68: obtener devuelve puedoFirmar según el usuario', async () => {
     const { nueva, u } = await preparar();
     const oc = await nueva();
