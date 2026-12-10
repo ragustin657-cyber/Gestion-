@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { api, ErrorApi } from '../../api/cliente';
 import { useAuth } from '../../auth/AuthContext';
 import { formatoFecha, formatoMoneda, formatoNumero, numeroInterno } from '../formato';
+import { EstadoVerificacion, PanelVerificacionArca } from '../VerificacionArca';
 
 export const TIPOS_FC: Record<string, string> = { FACTURA: 'Factura', NOTA_DEBITO: 'Nota de débito', NOTA_CREDITO: 'Nota de crédito', TICKET: 'Ticket', DESPACHO_IMPORTACION: 'Despacho de importación' };
 
@@ -18,6 +19,7 @@ interface Comprobante {
   destinoCreditoIva?: string;
   numeroDespacho?: string | null; percepcionGanancias?: string; derechosImportacion?: string; tasaEstadistica?: string;
   tercero: { razonSocial: string; cuit: string };
+  codigoAutorizacion?: string | null; modoAutorizacion?: string | null; verificacionArca?: EstadoVerificacion | null; verificacionDetalle?: string | null; verificadoEn?: string | null;
   renglones: { id: string; descripcion: string; cantidad: string; precioUnitario: string; alicuotaIva: string; importe: string; origen: string }[];
   ivas: { alicuota: string; base: string; importe: string }[];
   percepcionesIibb: { jurisdiccion: string; importe: string }[];
@@ -88,6 +90,7 @@ export function DetalleComprobante({ id }: { id: string }) {
         <Text size="sm">Vencimiento: {formatoFecha(c.fechaVencimiento)}</Text>
         <Text size="sm">{m === 'USD' ? `Cotización: ${Number(c.cotizacion).toLocaleString('es-AR')}` : 'Pesos'}</Text>
       </SimpleGrid>
+      <PanelVerificacionArca c={c} />
       <Table withTableBorder striped>
         <Table.Thead><Table.Tr><Table.Th>Descripción</Table.Th><Table.Th ta="right">Cantidad</Table.Th><Table.Th ta="right">Precio</Table.Th><Table.Th ta="right">IVA</Table.Th><Table.Th ta="right">Importe</Table.Th></Table.Tr></Table.Thead>
         <Table.Tbody>
