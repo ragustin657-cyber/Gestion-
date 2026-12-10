@@ -4,7 +4,7 @@ import { ClsService } from 'nestjs-cls';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../contexto/contexto';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
 
-export type AccionAuditoria = 'CREAR' | 'MODIFICAR' | 'APROBAR' | 'ANULAR' | 'ELIMINAR';
+export type AccionAuditoria = 'CREAR' | 'MODIFICAR' | 'APROBAR' | 'ANULAR' | 'ELIMINAR' | 'VERIFICAR_ARCA';
 
 @Injectable()
 export class AuditoriaService {

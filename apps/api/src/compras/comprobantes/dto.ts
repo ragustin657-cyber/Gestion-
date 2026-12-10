@@ -66,6 +66,12 @@ export const esquemaComprobante = z
     });
   });
 export type DatosComprobante = z.infer<typeof esquemaComprobante>;
+/** E69: corrección del código de autorización. */
+export const esquemaAutorizacion = z.object({
+  codigoAutorizacion: z.string().trim().regex(/^\d{14}$/, 'El código de autorización tiene 14 dígitos'),
+  modoAutorizacion: z.enum(['CAE', 'CAEA', 'CAI']).default('CAE'),
+});
+export type DatosAutorizacion = z.infer<typeof esquemaAutorizacion>;
 export const esquemaAnular = z.object({ motivo: zMotivo });
 
 /** Despacho de importación (E41): en pesos, sin letra ni número de comprobante. */

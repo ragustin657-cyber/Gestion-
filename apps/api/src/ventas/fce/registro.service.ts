@@ -84,7 +84,9 @@ export class FceRegistroService {
     const { estado: _estado, ...sinEstado } = where;
     if (await db.comprobanteCompra.findFirst({ where: { ...sinEstado, fce: true } })) return comun.id;
     await this.tenant.transaccion(async (tx) => {
-      await tx.comprobanteCompra.update({ where: { id: comun.id }, data: { fce: true } });
+      // E69: cambia el código de comprobante (1 → 201): la verificación anterior ya no describe este comprobante
+      const reverificar = comun.verificacionArca !== null ? { verificacionArca: 'SIN_VERIFICAR' as const, verificacionDetalle: 'Cambió a factura de crédito MiPyME: vuelva a verificar' } : {};
+      await tx.comprobanteCompra.update({ where: { id: comun.id }, data: { fce: true, ...reverificar } });
       await this.auditoria.registrar(tx, { entidad: 'ComprobanteCompra', entidadId: comun.id, accion: 'MODIFICAR', datos: { fce: true, motivo: 'Emparejada con una factura de crédito MiPyME recibida' } });
     });
     return comun.id;
