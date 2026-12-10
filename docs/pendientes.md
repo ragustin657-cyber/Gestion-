@@ -55,7 +55,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 28. **Conciliación de cajas**, y conciliación con conversión entre monedas.
 29. **Fondos fijos con rendición formal.**
 30. ~~**Aprobación multinivel** de órdenes de compra y de pago.~~ Hecho en la entrega 68: tramos por monto para OC y OP, cada uno con niveles de firma en orden por rol; firmas sucesivas desde bandejas «para mí», rechazo en cualquier nivel vuelve a borrador, y cada orden guarda su circuito. Quedan los avisos por correo a quien le toca firmar y la delegación por ausencia.
-31. **Validación de CAE de comprobantes de compra contra ARCA.**
+31. ~~**Validación de CAE de comprobantes de compra contra ARCA.**~~ Hecho en la entrega 69: código de autorización (CAE, CAEA o CAI) en la factura, nota de débito y de crédito de compra, constatación con el web service WSCDC al guardar (Verificado, Observado o Sin verificar, sin bloquear la carga), reintento y corrección desde el detalle, y filtro en la lista. Quedan la verificación masiva por período y confirmar con un certificado real las URLs y campos de WSCDC.
 
 55. **Formatos reales de archivo de pagos** de cada banco (Interbanking, Galicia, Nación, etc.): se cargan con la pantalla de formatos cuando haya un banco elegido y su diseño de registro.
 56. **Respuesta del banco a un lote de pagos:** leer el archivo de resultados para marcar pagadas y rechazadas automáticamente; también transferencias en dólares y un asiento único por lote.
