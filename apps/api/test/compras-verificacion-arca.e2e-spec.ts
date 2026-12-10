@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { ArcaSimuladoCdc } from '../src/arca/arca-simulado-cdc';
+import { VerificacionArcaService } from '../src/compras/comprobantes/verificacion-arca.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { crearApp, datosCompras, limpiarBase, sesionConPlan } from './helpers';
 
@@ -177,5 +178,26 @@ describe('verificación del CAE de compras contra ARCA (E69)', () => {
     const l = (await http.get('/api/compras/comprobantes?verificacion=OBSERVADO')).body;
     expect(l.items.map((x: { id: string }) => x.id)).toEqual([obs.id]);
     expect(l.items[0].verificacionArca).toBe('OBSERVADO');
+  });
+
+  it('E69 fix: si falla la verificación después del alta, igual responde 201 con el comprobante', async () => {
+    const { cargar } = await preparar();
+    const espia = jest.spyOn(app.get(VerificacionArcaService), 'verificarAlGuardar').mockRejectedValueOnce(new Error('se cortó la base'));
+    const { r } = await cargar();
+    espia.mockRestore();
+    expect(r.status).toBe(201);
+    expect(r.body.id).toBeTruthy();
+  });
+
+  it('E69 fix: una verificación que llega después de corregir el código no pisa el resultado nuevo', async () => {
+    const { cargar, responder, http, empresaId } = await preparar();
+    const { r } = await cargar();
+    responder(numero, { resultado: 'R', mensajes: ['(102) No corresponde'] });
+    // Mientras ARCA responde la verificación con el código viejo, otro usuario lo corrige
+    ArcaSimuladoCdc.antesDeResponder(empresaId, async () => {
+      await prisma.comprobanteCompra.update({ where: { id: r.body.id }, data: { codigoAutorizacion: '74123456789099', verificacionArca: 'VERIFICADO', verificacionDetalle: null } });
+    });
+    await http.post(`/api/compras/comprobantes/${r.body.id}/verificar-arca`);
+    expect(await prisma.comprobanteCompra.findUniqueOrThrow({ where: { id: r.body.id } })).toMatchObject({ codigoAutorizacion: '74123456789099', verificacionArca: 'VERIFICADO' });
   });
 });

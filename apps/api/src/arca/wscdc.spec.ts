@@ -68,6 +68,17 @@ describe('ArcaSimuladoCdc (E69)', () => {
     expect(ArcaSimuladoCdc.consultas(E)).toEqual([{ ...datos, cuitEmisor: '30712345678' }]);
   });
 
+  it('E69 fix: fuera de pruebas no guarda las consultas (sin crecer en memoria)', async () => {
+    const antes = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      await new ArcaSimuladoCdc(E).constatar(datos);
+    } finally {
+      process.env.NODE_ENV = antes;
+    }
+    expect(ArcaSimuladoCdc.consultas(E)).toEqual([]);
+  });
+
   it('E69: sin conexión → ErrorConexionArca', async () => {
     ArcaSimuladoCdc.forzarSinConexion(E, true);
     await expect(new ArcaSimuladoCdc(E).constatar(datos)).rejects.toBeInstanceOf(ErrorConexionArca);

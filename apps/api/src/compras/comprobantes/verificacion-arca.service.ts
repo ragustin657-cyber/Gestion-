@@ -38,8 +38,12 @@ export class VerificacionArcaService {
     const c = await this.verificable(id);
     const { estado, detalle } = await this.consultar(c);
     await this.tenant.transaccion(async (tx) => {
-      await tx.comprobanteCompra.update({ where: { id }, data: { verificacionArca: estado, verificacionDetalle: detalle, verificadoEn: new Date() } });
-      await this.auditoria.registrar(tx, { entidad: 'ComprobanteCompra', entidadId: id, accion: 'VERIFICAR_ARCA', datos: { estado, detalle } });
+      // Solo si el comprobante sigue siendo el consultado: una corrección del código o el paso a FCE mientras ARCA respondía gana
+      const { count } = await tx.comprobanteCompra.updateMany({
+        where: { id, estado: 'CONFIRMADO', codigoAutorizacion: c.codigoAutorizacion, modoAutorizacion: c.modoAutorizacion, fce: c.fce },
+        data: { verificacionArca: estado, verificacionDetalle: detalle, verificadoEn: new Date() },
+      });
+      if (count) await this.auditoria.registrar(tx, { entidad: 'ComprobanteCompra', entidadId: id, accion: 'VERIFICAR_ARCA', datos: { estado, detalle } });
     });
   }
 
@@ -48,9 +52,10 @@ export class VerificacionArcaService {
     try {
       await this.verificar(id);
     } catch (e) {
+      // Si tampoco se puede anotar, el comprobante queda como estaba: el alta ya está confirmada
       await this.tenant.db.comprobanteCompra.update({
         where: { id }, data: { verificacionArca: 'SIN_VERIFICAR', verificacionDetalle: `No se pudo verificar: ${(e as Error).message}`, verificadoEn: new Date() },
-      });
+      }).catch(() => undefined);
     }
   }
 
