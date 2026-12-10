@@ -306,6 +306,7 @@ export class ComprobantesService {
     const comp = await tx.comprobanteCompra.create({
       data: {
         empresaId, numeroInterno, terceroId: d.terceroId, tipo: d.tipo, letra: letra ?? '', fce, puntoVenta: d.puntoVenta, numero: d.numero,
+        codigoAutorizacion: d.codigoAutorizacion || null, modoAutorizacion: d.codigoAutorizacion ? (d.modoAutorizacion ?? 'CAE') : null,
         fechaEmision: d.fechaEmision, fechaContable: d.fechaContable, fechaVencimiento, monedaCodigo: d.monedaCodigo, cotizacion,
         netoGravado: tot.netoGravado, iva: tot.iva, percepcionIva: d.percepcionIva, destinoCreditoIva: d.destinoCreditoIva ?? (await this.destinoDelAsociado(tx, d.comprobanteAsociadoId)), impuestosInternos: d.impuestosInternos,
         noGravado: d.noGravado, exento: d.exento, total, totalPesos, comprobanteAsociadoId: d.comprobanteAsociadoId ?? null, depositoId: d.depositoId ?? null,

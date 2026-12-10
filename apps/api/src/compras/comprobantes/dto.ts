@@ -32,6 +32,9 @@ export const esquemaComprobante = z
     aceptoDiferencias: z.boolean().default(false),
     // E60: la nota de crédito saca del depósito la mercadería devuelta
     devuelveMercaderia: z.boolean().optional(),
+    // E69: código de autorización del comprobante (CAE por defecto)
+    codigoAutorizacion: z.string().trim().regex(/^\d{14}$/, 'El código de autorización tiene 14 dígitos').nullish(),
+    modoAutorizacion: z.enum(['CAE', 'CAEA', 'CAI']).nullish(),
     renglones: z
       .array(
         zRenglonBase.extend({
@@ -52,6 +55,7 @@ export const esquemaComprobante = z
   })
   .superRefine((c, ctx) => {
     if (c.tipo !== 'TICKET' && !c.letra) ctx.addIssue({ code: 'custom', path: ['letra'], message: 'Indique la letra del comprobante' });
+    if (c.tipo === 'TICKET' && c.codigoAutorizacion) ctx.addIssue({ code: 'custom', path: ['codigoAutorizacion'], message: 'El ticket no lleva código de autorización' });
     c.renglones.forEach((r, i) => {
       if (r.origen === 'RECEPCION' && !r.informeRecepcionRenglonId)
         ctx.addIssue({ code: 'custom', path: ['renglones', i, 'informeRecepcionRenglonId'], message: 'Falta el renglón de recepción' });
