@@ -64,6 +64,7 @@ export const MENU: NodoMenu[] = [
           { titulo: 'Transferencias entre cuentas', ruta: '/tesoreria/transferencias', permiso: 'tesoreria.aceptar' },
           { titulo: 'Movimientos de caja', ruta: '/tesoreria/movimientos-caja', permiso: 'tesoreria.operar' },
           { titulo: 'Arqueo y cierre de caja', ruta: '/tesoreria/arqueo', permiso: 'tesoreria.operar' },
+          { titulo: 'Fondos fijos', ruta: '/tesoreria/fondos-fijos', permiso: 'tesoreria.ver' },
           { titulo: 'Diferencia de cambio', ruta: '/tesoreria/diferencia-cambio', permiso: 'tesoreria.ver' },
           { titulo: 'Liquidaciones de tarjetas', ruta: '/tesoreria/tarjetas/liquidaciones', permiso: 'tesoreria.tarjetas' },
           { titulo: 'Conciliación bancaria', ruta: '/conciliacion', permiso: 'conciliacion.operar' },

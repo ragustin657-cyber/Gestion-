@@ -33,6 +33,7 @@ import { RetencionesPage } from '../pagos/RetencionesPage';
 import { AprobacionOpPage, OrdenesPagoPage } from '../pagos/OrdenesPagoPage';
 import { ArqueoPage, MovimientosBancariosPage, MovimientosCajaPage, TransferenciasInternasPage } from '../tesoreria/BancosCajasPages';
 import { DiferenciaCambioPage } from '../tesoreria/DiferenciaCambioPage';
+import { FondosFijosPage } from '../tesoreria/FondosFijosPage';
 import { CarteraPage, ChequesPropiosPage, DebitoChequesPropiosPage, RechazoChequesPage } from '../tesoreria/ChequesPages';
 import { MovimientosCuentaPage, SaldosPage } from '../tesoreria/ConsultasPages';
 import { FlujoFondosPage } from '../tesoreria/FlujoFondosPage';
@@ -184,6 +185,7 @@ export const RUTAS_PAGINAS: { ruta: string; elemento: ReactNode }[] = [
   { ruta: '/tesoreria/movimientos-caja', elemento: <MovimientosCajaPage /> },
   { ruta: '/tesoreria/arqueo', elemento: <ArqueoPage /> },
   { ruta: '/tesoreria/diferencia-cambio', elemento: <DiferenciaCambioPage /> },
+  { ruta: '/tesoreria/fondos-fijos', elemento: <FondosFijosPage /> },
   { ruta: '/tesoreria/saldos', elemento: <SaldosPage /> },
   { ruta: '/tesoreria/cartera', elemento: <CarteraPage /> },
   { ruta: '/tesoreria/en-transito', elemento: <ValoresEnTransitoPage /> },
