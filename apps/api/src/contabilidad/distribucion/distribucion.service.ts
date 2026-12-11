@@ -46,7 +46,7 @@ export class DistribucionResultadosService {
   ) {}
 
   /** Saldo (debe − haber) de las cuentas indicadas y sus descendientes en el ejercicio, hasta la fecha inclusive. */
-  private async saldo(tx: TxEmpresa, cuentaIds: string[], ejercicioId: string, fecha: Date, conDescendientes = false): Promise<Dec> {
+  private async saldo(tx: TxEmpresa, cuentaIds: string[], ejercicioId: string, fecha: Date, distribuido: string, conDescendientes = false): Promise<Dec> {
     let ids = cuentaIds;
     if (conDescendientes) {
       const raices = await tx.cuentaContable.findMany({ where: { id: { in: cuentaIds } } });
@@ -54,7 +54,7 @@ export class DistribucionResultadosService {
       ids = [...cuentaIds, ...todas.map((c) => c.id)];
     }
     const s = await tx.asientoRenglon.aggregate({
-      where: { cuentaContableId: { in: ids }, asiento: { ejercicioId, fecha: { lte: fecha }, tipo: { notIn: ['CIERRE', 'REFUNDICION'] } } },
+      where: { cuentaContableId: { in: ids }, asiento: { ejercicioId, fecha: { lte: fecha }, tipo: { notIn: ['CIERRE', 'REFUNDICION'] }, NOT: { origenTipo: ORIGEN_DISTRIBUCION, origenId: distribuido } } },
       _sum: { debe: true, haber: true },
     });
     return (s._sum.debe ?? new D(0)).minus(s._sum.haber ?? new D(0));
@@ -77,12 +77,21 @@ export class DistribucionResultadosService {
     const cuentas = {} as Record<Destino, string>;
     for (const d of DESTINOS) cuentas[d] = await this.conceptos.cuenta(tx, CONCEPTO_DESTINO[d]);
     const resultadoId = await this.conceptos.cuenta(tx, 'RESULTADO_DEL_EJERCICIO');
-    const capitalSocial = await tx.cuentaContable.findUniqueOrThrow({ where: { id: cuentas.DIVIDENDO_ACCIONES } });
+    const configuradas = new Map((await tx.cuentaContable.findMany({ where: { id: { in: [...Object.values(cuentas), resultadoId] } } })).map((c) => [c.id, c]));
+    const verificar = (id: string, concepto: ConceptoCuenta, tipo: 'PATRIMONIO_NETO' | 'PASIVO') => {
+      const c = configuradas.get(id);
+      if (!c || !c.imputable || c.tipo !== tipo) throw new BadRequestException(`La cuenta configurada para ${concepto} debe ser imputable y de ${tipo === 'PASIVO' ? 'pasivo' : 'patrimonio neto'}`);
+      return c;
+    };
+    for (const d of DESTINOS) verificar(cuentas[d], CONCEPTO_DESTINO[d], d === 'DIVIDENDO_EFECTIVO' || d === 'HONORARIOS_DIRECTORES' ? 'PASIVO' : 'PATRIMONIO_NETO');
+    verificar(resultadoId, 'RESULTADO_DEL_EJERCICIO', 'PATRIMONIO_NETO');
+    const capitalSocial = verificar(cuentas.DIVIDENDO_ACCIONES, 'CAPITAL_SOCIAL', 'PATRIMONIO_NETO');
     const rubroCapital = capitalSocial.padreId ?? capitalSocial.id;
-    const resultado = (await this.saldo(tx, [resultadoId], sig.id, fecha)).neg();
-    const perdidas = max0(await this.saldo(tx, [cuentas.ABSORCION_PERDIDAS], sig.id, fecha));
-    const capital = (await this.saldo(tx, [rubroCapital], sig.id, fecha, true)).neg();
-    const reservaActual = (await this.saldo(tx, [cuentas.RESERVA_LEGAL], sig.id, fecha)).neg();
+    // Las distribuciones anteriores del mismo ejercicio (anuladas) y sus contraasientos no cuentan, sea cual sea su fecha
+    const resultado = (await this.saldo(tx, [resultadoId], sig.id, fecha, e.id)).neg();
+    const perdidas = max0(await this.saldo(tx, [cuentas.ABSORCION_PERDIDAS], sig.id, fecha, e.id));
+    const capital = (await this.saldo(tx, [rubroCapital], sig.id, fecha, e.id, true)).neg();
+    const reservaActual = (await this.saldo(tx, [cuentas.RESERVA_LEGAL], sig.id, fecha, e.id)).neg();
     const absorcion = resultado.gt(0) ? min(perdidas, resultado) : new D(0);
     const base = r2(resultado.minus(absorcion).mul('0.05'));
     const tope = max0(r2(capital.mul('0.2')).minus(reservaActual));
@@ -130,6 +139,9 @@ export class DistribucionResultadosService {
         }
         if (total.gt(c.resultado)) throw new BadRequestException('Los destinos superan el resultado a distribuir');
         if (absorcion.gt(c.perdidas)) throw new BadRequestException('La absorción supera las pérdidas acumuladas');
+        // Art. 71: con pérdidas sin absorber no se distribuyen ganancias (sí la reserva legal y los honorarios)
+        const distribuye = d.destinos.some((x) => x.destino === 'DIVIDENDO_EFECTIVO' || x.destino === 'DIVIDENDO_ACCIONES' || x.destino === 'RESERVA_FACULTATIVA');
+        if (distribuye && absorcion.lt(c.perdidas)) throw new BadRequestException('Absorba primero las pérdidas acumuladas (art. 71, ley 19.550)');
         if (legal.lt(c.reservaLegal) && !d.confirmarReservaMenor) throw new BadRequestException(`La reserva legal es menor que la mínima de ley (${c.reservaLegal.toString()})`);
         const remanente = c.resultado.minus(total);
         if (remanente.gt(0)) renglones.push({ cuentaContableId: c.cuentas.ABSORCION_PERDIDAS, haber: remanente.toFixed(2) });

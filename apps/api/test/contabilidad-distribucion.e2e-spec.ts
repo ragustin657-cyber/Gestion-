@@ -145,4 +145,34 @@ describe('distribución de resultados (entrega 76)', () => {
     await cerrar();
     expect((await s.http.post(R, { ejercicioId: ej.id, fecha: '2027-04-30', destinos: [] })).body.message).toBe('No hay resultado para distribuir');
   });
+
+  it('revisión: anulada después de la asamblea, se redistribuye con la fecha real del acta', async () => {
+    const { s, ej, cerrar } = await escenario();
+    await cerrar();
+    const r = await s.http.post(R, { ejercicioId: ej.id, fecha: '2027-04-30', destinos: [{ destino: 'RESERVA_LEGAL', importe: 15000 }] });
+    await s.http.post(`${R}/${r.body.id}/anular`, { motivo: 'Error' });
+    // La anulación se hizo más tarde (el 15/06)
+    await prisma.asiento.updateMany({ where: { anulaAId: r.body.asientoId }, data: { fecha: new Date('2027-06-15T00:00:00Z') } });
+    const p = await s.http.get(`${R}/previa?ejercicioId=${ej.id}&fecha=2027-04-30`);
+    expect(p.body).toMatchObject({ resultado: '300000', reservaLegalActual: '0', reservaLegalSugerida: '15000' });
+    expect((await s.http.post(R, { ejercicioId: ej.id, fecha: '2027-04-30', destinos: [{ destino: 'RESERVA_LEGAL', importe: 15000 }] })).status).toBe(201);
+  });
+
+  it('revisión: una cuenta configurada de otra naturaleza se rechaza', async () => {
+    const { s, ej, cerrar } = await escenario();
+    await cerrar();
+    await prisma.configCuenta.update({ where: { empresaId_concepto: { empresaId: s.empresaId, concepto: 'DIVIDENDOS_A_PAGAR' } }, data: { cuentaContableId: await s.cuenta('1.1.01.002') } });
+    const p = await s.http.get(`${R}/previa?ejercicioId=${ej.id}&fecha=2027-04-30`);
+    expect(p.status).toBe(400);
+    expect(p.body.message).toBe('La cuenta configurada para DIVIDENDOS_A_PAGAR debe ser imputable y de pasivo');
+  });
+
+  it('revisión: no se distribuyen dividendos con pérdidas acumuladas sin absorber (art. 71)', async () => {
+    const { s, ej, cerrar } = await escenario(300000, [[['3.2.01', 250000, 0], ['1.1.01.002', 0, 250000]]]);
+    await cerrar();
+    const r = await s.http.post(R, { ejercicioId: ej.id, fecha: '2027-04-30', confirmarReservaMenor: true, destinos: [{ destino: 'DIVIDENDO_EFECTIVO', importe: 290000 }, { destino: 'RESERVA_LEGAL', importe: 2500 }] });
+    expect(r.body.message).toBe('Absorba primero las pérdidas acumuladas (art. 71, ley 19.550)');
+    const ok = await s.http.post(R, { ejercicioId: ej.id, fecha: '2027-04-30', destinos: [{ destino: 'ABSORCION_PERDIDAS', importe: 250000 }, { destino: 'RESERVA_LEGAL', importe: 2500 }, { destino: 'DIVIDENDO_EFECTIVO', importe: 40000 }] });
+    expect(ok.status).toBe(201);
+  });
 });

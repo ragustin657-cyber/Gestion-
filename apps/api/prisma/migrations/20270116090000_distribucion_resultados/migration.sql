@@ -47,6 +47,6 @@ WHERE NOT EXISTS (SELECT 1 FROM "CuentaContable" x WHERE x."empresaId" = p."empr
 INSERT INTO "ConfigCuenta" ("id", "empresaId", "concepto", "cuentaContableId")
 SELECT gen_random_uuid(), c."empresaId", v.concepto, c."id"
 FROM "CuentaContable" c
-JOIN (VALUES ('CAPITAL_SOCIAL', '3.1.01'), ('RESERVA_LEGAL', '3.3.01'), ('RESERVAS_FACULTATIVAS', '3.3.02'), ('DIVIDENDOS_A_PAGAR', '2.1.04.001'), ('HONORARIOS_DIRECTORES', '2.1.04.002')) AS v(concepto, codigo)
-  ON c."codigo" = v.codigo
+JOIN (VALUES ('CAPITAL_SOCIAL', '3.1.01', 'PATRIMONIO_NETO'), ('RESERVA_LEGAL', '3.3.01', 'PATRIMONIO_NETO'), ('RESERVAS_FACULTATIVAS', '3.3.02', 'PATRIMONIO_NETO'), ('DIVIDENDOS_A_PAGAR', '2.1.04.001', 'PASIVO'), ('HONORARIOS_DIRECTORES', '2.1.04.002', 'PASIVO')) AS v(concepto, codigo, tipo)
+  ON c."codigo" = v.codigo AND c."imputable" = true AND c."tipo" = v.tipo::"TipoCuenta"
 ON CONFLICT ("empresaId", "concepto") DO NOTHING;
