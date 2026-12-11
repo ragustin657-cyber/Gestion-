@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { api, ErrorApi } from '../api/cliente';
 import type { ChequeFila } from './SelectorCheques';
 
-export interface Caja { id: string; nombre: string; monedaCodigo: string; activa: boolean; sucursalId: string; sucursal: { nombre: string } }
+export interface Caja { id: string; nombre: string; monedaCodigo: string; activa: boolean; sucursalId: string; sucursal: { nombre: string }; fondoFijo?: boolean }
 export interface CajaDestino { id: string; nombre: string; monedaCodigo: string; sucursal: string }
 export interface CuentaBancaria { id: string; numero: string; monedaCodigo: string; activa: boolean; banco: { nombre: string } }
 export interface Cheque extends ChequeFila {

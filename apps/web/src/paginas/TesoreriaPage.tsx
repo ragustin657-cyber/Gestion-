@@ -7,7 +7,7 @@ import { FormatosPago } from '../tesoreria/FormatosPago';
 interface Banco { id: string; nombre: string; codigoBcra: string | null }
 interface CuentaBancaria { id: string; numero: string; cbu: string | null; alias: string | null; monedaCodigo: string; activa: boolean; banco: Banco; bancoId: string; cuentaContableId: string }
 interface Chequera { id: string; tipo: string; desde: number | null; hasta: number | null; proximoNumero: number | null; activa: boolean; cuentaBancaria: CuentaBancaria }
-interface Caja { id: string; nombre: string; monedaCodigo: string; activa: boolean; sucursalId: string; sucursal: { nombre: string } }
+interface Caja { id: string; nombre: string; monedaCodigo: string; activa: boolean; sucursalId: string; sucursal: { nombre: string }; fondoFijo?: boolean; montoFondo?: string | null }
 interface Sucursal { id: string; codigo: string; nombre: string; domicilio: string | null; esCentral: boolean; activa: boolean }
 
 export function TesoreriaPage() {
@@ -92,9 +92,12 @@ export function TesoreriaPage() {
               { nombre: 'monedaCodigo', etiqueta: 'Moneda', tipo: 'select', requerido: true, opciones: MONEDAS },
               { nombre: 'cuentaContableId', etiqueta: 'Cuenta contable', tipo: 'select', requerido: true, opciones: cuentasContables },
               { nombre: 'activa', etiqueta: 'Activa', tipo: 'booleano' },
+              { nombre: 'fondoFijo', etiqueta: 'Fondo fijo (caja chica con rendición)', tipo: 'booleano' },
+              { nombre: 'montoFondo', etiqueta: 'Monto del fondo fijo', tipo: 'numero' },
             ],
             columnas: [
               { campo: 'nombre', titulo: 'Caja' },
+              { campo: 'fondoFijo', titulo: 'Fondo fijo', render: (c) => (c.fondoFijo ? `Sí (${c.montoFondo ?? ''})` : '') },
               { campo: 'sucursal', titulo: 'Sucursal', render: (c) => c.sucursal?.nombre ?? '' },
               { campo: 'monedaCodigo', titulo: 'Moneda' },
               { campo: 'activa', titulo: 'Estado', render: (c) => estado(c.activa) },

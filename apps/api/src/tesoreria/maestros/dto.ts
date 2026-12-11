@@ -43,4 +43,7 @@ export const esquemaCaja = z.object({
   monedaCodigo: zMoneda,
   cuentaContableId: z.string().uuid(),
   activa: z.boolean().optional(),
+  fondoFijo: z.boolean().optional(),
+  montoFondo: z.number().positive('Debe ser mayor a cero').finite().nullish(),
+  responsableId: z.string().uuid().nullish(),
 });
