@@ -97,5 +97,9 @@ describe('importación de extractos', () => {
     expect(noPdf.status).toBe(400);
     expect(noPdf.body.message).toBe('El archivo no es PDF');
     expect((await t.http.get('/api/conciliacion/formatos/modelos')).body.GENERICO_PDF).toMatchObject({ tipoArchivo: 'PDF' });
+    const grande = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(2 * 1024 * 1024)]);
+    const r2 = await t.importar(grande, undefined, undefined, 'grande.pdf');
+    expect(r2.status).toBe(400);
+    expect(r2.body.message).toBe('El PDF supera los 2 MB: divida el resumen por período');
   });
 });

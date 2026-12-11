@@ -174,27 +174,44 @@ function textosPdf(buf: Buffer): Promise<TextoPdf[][]> {
   });
 }
 
-const mediana = (v: number[]) => { const s = [...v].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+type CeldaPdf = { x: number; fin: number; t: string };
+
+/** Une los tramos [x, fin] que se superponen (con tolerancia) y devuelve las columnas de izquierda a derecha. */
+function columnasPorTramos(tramos: { x: number; fin: number }[]): { x: number; fin: number }[] {
+  const orden = [...tramos].sort((a, b) => a.x - b.x);
+  const cols: { x: number; fin: number }[] = [];
+  for (const t of orden) {
+    const u = cols[cols.length - 1];
+    if (u && t.x <= u.fin + 0.05) u.fin = Math.max(u.fin, t.fin);
+    else cols.push({ x: t.x, fin: t.fin });
+  }
+  return cols;
+}
+
+const solapa = (c: { x: number; fin: number }, k: { x: number; fin: number }) => Math.min(c.fin, k.fin) - Math.max(c.x, k.x);
 
 /**
- * Renglones y columnas de un PDF: agrupa los textos por altura, une los contiguos en celdas y ubica cada celda
- * en la columna más cercana (anclas tomadas de los renglones con más celdas), para que una columna vacía no corra las demás.
+ * Renglones y columnas de un PDF. Las columnas salen de los renglones de movimientos (los que empiezan con una fecha):
+ * se proyectan los tramos de sus celdas sobre el eje x y se corta en los huecos que ninguna celda cubre. Así una
+ * columna vacía en un renglón, los importes alineados a la derecha, la falta de encabezado o un recuadro de resumen
+ * más ancho no corren las columnas. El encabezado inmediato al primer movimiento solo agrega columnas que ningún
+ * movimiento ocupa (p. ej. «Referencia» sin datos).
  */
-export async function leerPdf(buf: Buffer): Promise<string[][]> {
+export async function leerPdf(buf: Buffer, formatoFecha: FormatoFecha): Promise<string[][]> {
   const paginas = await textosPdf(buf);
-  const renglones: { x: number; fin: number; t: string }[][] = [];
-  for (const textos of paginas) {
+  const renglones: { pagina: number; celdas: CeldaPdf[] }[] = [];
+  paginas.forEach((textos, pagina) => {
     const orden = [...textos].sort((a, b) => a.y - b.y || a.x - b.x);
     let actual: TextoPdf[] = [];
     let y = -1;
     const cerrar = () => {
       if (!actual.length) return;
-      const celdas: { x: number; fin: number; t: string }[] = [];
+      const celdas: CeldaPdf[] = [];
       for (const t of actual.sort((a, b) => a.x - b.x)) {
         const u = celdas[celdas.length - 1];
-        if (u && t.x - u.fin < 0.6) { u.t += ` ${t.t}`; u.fin = Math.max(u.fin, t.fin); } else celdas.push({ x: t.x, fin: t.fin, t: t.t });
+        if (u && t.x - u.fin < 0.25) { u.t += ` ${t.t}`; u.fin = Math.max(u.fin, t.fin); } else celdas.push({ x: t.x, fin: t.fin, t: t.t });
       }
-      renglones.push(celdas);
+      renglones.push({ pagina, celdas });
       actual = [];
     };
     for (const t of orden) {
@@ -203,19 +220,26 @@ export async function leerPdf(buf: Buffer): Promise<string[][]> {
       actual.push(t);
     }
     cerrar();
-  }
+  });
   if (!renglones.length) return [];
-  const max = Math.max(...renglones.map((r) => r.length));
-  const completos = renglones.filter((r) => r.length === max);
-  const anclas = Array.from({ length: max }, (_, i) => ({ x: mediana(completos.map((r) => r[i].x)), fin: mediana(completos.map((r) => r[i].fin)) }));
+  const esMovimiento = (r: { celdas: CeldaPdf[] }) => !!parsearFecha(r.celdas[0].t, formatoFecha);
+  const movimientos = renglones.filter(esMovimiento);
+  let cols = columnasPorTramos((movimientos.length ? movimientos : renglones).flatMap((r) => r.celdas));
+  const primero = renglones.findIndex(esMovimiento);
+  const encabezado = primero > 0 && renglones[primero - 1].pagina === renglones[primero].pagina ? renglones[primero - 1] : null;
+  if (encabezado && movimientos.length) {
+    const libres = encabezado.celdas.filter((c) => cols.every((k) => solapa(c, k) <= 0));
+    if (libres.length) cols = columnasPorTramos([...cols, ...libres]);
+  }
   return renglones.map((r) => {
-    const fila: string[] = Array(max).fill('');
-    for (const c of r) {
+    const fila: string[] = Array(cols.length).fill('');
+    for (const c of r.celdas) {
       let mejor = 0;
-      let dist = Infinity;
-      anclas.forEach((a, i) => {
-        const d = Math.min(Math.abs(c.x - a.x), Math.abs(c.fin - a.fin));
-        if (d < dist) { dist = d; mejor = i; }
+      let puntaje = -Infinity;
+      cols.forEach((k, i) => {
+        // Mayor superposición; si no se superpone con ninguna, la más cercana
+        const p = solapa(c, k);
+        if (p > puntaje) { puntaje = p; mejor = i; }
       });
       fila[mejor] = fila[mejor] ? `${fila[mejor]} ${c.t}` : c.t;
     }
@@ -244,7 +268,7 @@ export async function parsearExtracto(archivo: Buffer, f: FormatoParseo): Promis
   if (f.tipoArchivo === 'CSV') filas = leerCsv(decodificar(archivo), f.separador ?? ';');
   else if (esPdf) {
     try {
-      filas = await leerPdf(archivo);
+      filas = await leerPdf(archivo, f.formatoFecha);
     } catch {
       return { lineas: [], errores: [{ fila: 0, mensaje: 'No se pudo leer el archivo PDF' }], advertencias: [] };
     }
