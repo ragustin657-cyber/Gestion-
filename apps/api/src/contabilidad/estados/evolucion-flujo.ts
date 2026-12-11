@@ -1,11 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
-import type { CuentaContable, Ejercicio } from '@prisma/client';
+import type { CuentaContable, Ejercicio, Prisma } from '@prisma/client';
 import { fechaAR } from '../../compras/comun';
 import { TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { D, Dec, esDescendiente, nivelDe } from '../consultas/saldos';
 
-/** Asientos que no son movimientos del período: apertura, cierre y refundición. */
-const EXCLUIDOS = ['APERTURA', 'CIERRE', 'REFUNDICION'] as const;
 const esResultado = (c: CuentaContable) => c.tipo === 'RESULTADO_POSITIVO' || c.tipo === 'RESULTADO_NEGATIVO';
 
 export interface ColumnaPn { clave: string; codigo: string | null; nombre: string }
@@ -13,10 +11,10 @@ export interface FilaPn { concepto: string; importes: Record<string, string>; to
 export interface FilaFlujo { codigo: string; nombre: string; importe: string }
 export interface Actividad { total: string; filas: FilaFlujo[] }
 
-/** Renglones del ejercicio hasta `hasta` (sin cierre ni refundición), con datos del asiento. */
-async function renglones(tx: TxEmpresa, ej: Ejercicio, hasta: Date) {
+/** Renglones del ejercicio hasta `hasta` (sin cierre ni refundición), con datos del asiento, acotados por `filtro`. */
+async function renglones(tx: TxEmpresa, ej: Ejercicio, hasta: Date, filtro: Prisma.AsientoRenglonWhereInput, asiento: Prisma.AsientoWhereInput = {}) {
   return tx.asientoRenglon.findMany({
-    where: { asiento: { ejercicioId: ej.id, fecha: { lte: hasta }, tipo: { notIn: ['CIERRE', 'REFUNDICION'] } } },
+    where: { ...filtro, asiento: { ...asiento, ejercicioId: ej.id, fecha: { lte: hasta }, tipo: { notIn: ['CIERRE', 'REFUNDICION'] } } },
     select: { cuentaContableId: true, debe: true, haber: true, asiento: { select: { id: true, numero: true, fecha: true, descripcion: true, tipo: true } } },
     orderBy: [{ asiento: { fecha: 'asc' } }, { asiento: { numero: 'asc' } }],
   });
@@ -28,7 +26,9 @@ const alInicio = (r: Renglon, desde: Date) => r.asiento.tipo === 'APERTURA' || r
 /** Estado de evolución del patrimonio neto: saldos al inicio, un renglón por asiento que mueve el PN, resultado y cierre. */
 export async function evolucionPn(tx: TxEmpresa, ej: Ejercicio, desde: Date, hasta: Date) {
   const cuentas = new Map((await tx.cuentaContable.findMany()).map((c) => [c.id, c]));
-  const rs = await renglones(tx, ej, hasta);
+  // Solo interesan las cuentas de patrimonio neto y de resultados.
+  const ids = [...cuentas.values()].filter((c) => c.tipo === 'PATRIMONIO_NETO' || esResultado(c)).map((c) => c.id);
+  const rs = await renglones(tx, ej, hasta, { cuentaContableId: { in: ids } });
   const clave = (c: CuentaContable) => (esResultado(c) ? 'RESULTADO' : c.tipo === 'PATRIMONIO_NETO' ? c.id : null);
   const inicio = new Map<string, Dec>();
   const porAsiento = new Map<string, { concepto: string; importes: Map<string, Dec> }>();
@@ -82,7 +82,8 @@ export async function flujoEfectivo(tx: TxEmpresa, ej: Ejercicio, desde: Date, h
   const cuentas = new Map(todas.map((c) => [c.id, c]));
   const porCodigo = new Map(todas.map((c) => [c.codigo, c]));
   const efectivo = new Set(todas.filter((c) => c.tipo === 'ACTIVO' && esDescendiente(c.codigo, rubroEfectivo)).map((c) => c.id));
-  const rs = await renglones(tx, ej, hasta);
+  // Solo los asientos que mueven efectivo: el resto no genera flujo ni cambia los saldos de efectivo.
+  const rs = await renglones(tx, ej, hasta, {}, { renglones: { some: { cuentaContableId: { in: [...efectivo] } } } });
   let inicio = new D(0);
   let cierre = new D(0);
   const asientos = new Map<string, Renglon[]>();
@@ -92,7 +93,11 @@ export async function flujoEfectivo(tx: TxEmpresa, ej: Ejercicio, desde: Date, h
       cierre = cierre.plus(neto);
       if (alInicio(r, desde)) inicio = inicio.plus(neto);
     }
-    if (!alInicio(r, desde)) asientos.set(r.asiento.id, [...(asientos.get(r.asiento.id) ?? []), r]);
+    if (!alInicio(r, desde)) {
+      const lista = asientos.get(r.asiento.id);
+      if (lista) lista.push(r);
+      else asientos.set(r.asiento.id, [r]);
+    }
   }
   const actividad = (c: CuentaContable) =>
     c.tipo === 'ACTIVO' && esDescendiente(c.codigo, '1.2') ? 'inversion'

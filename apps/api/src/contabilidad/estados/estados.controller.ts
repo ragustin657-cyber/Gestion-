@@ -3,9 +3,10 @@ import type { Response } from 'express';
 import { RequierePermiso } from '../../auth/requiere-permiso.decorator';
 import { fechaAR } from '../../compras/comun';
 import { ConsultasContablesService } from '../consultas/consultas.service';
-import { Columna, Fila, tablaPdf } from '../consultas/exportar';
+import { type Columna, Fila, tablaPdf } from '../consultas/exportar';
 import { Bloque, EstadosService } from './estados.service';
 import type { Actividad } from './evolucion-flujo';
+import { tablaEvolucionPdf } from './evolucion-pdf';
 
 const filas = (titulo: string, b: Bloque): Fila[] => [[titulo, null], ...b.filas.map((f) => [`${'  '.repeat(f.nivel - 1)}${f.codigo} ${f.nombre}`, f.importe] as Fila), [`Total ${titulo.toLowerCase()}`, b.total]];
 
@@ -51,11 +52,8 @@ export class EstadosController {
     const e = await this.estados.evolucionPn(q);
     if (!q.formato) return e;
     if (q.formato !== 'pdf') throw new BadRequestException('Formato inválido: use pdf');
-    // Apaisado A4: 780 puntos útiles repartidos entre concepto, cuentas y total.
-    const ancho = Math.max(60, Math.floor(480 / (e.columnas.length + 1)));
-    const columnas: Columna[] = [{ titulo: 'Concepto', ancho: 780 - ancho * (e.columnas.length + 1) }, ...e.columnas.map((c) => ({ titulo: c.codigo ? `${c.codigo} ${c.nombre}` : c.nombre, ancho, importe: true })), { titulo: 'Total', ancho, importe: true }];
-    return this.pdf(res, 'evolucion-patrimonio-neto', 'Estado de evolución del patrimonio neto', `${fechaAR(e.desde)} al ${fechaAR(e.hasta)}`,
-      e.filas.map((f) => [f.concepto, ...e.columnas.map((c) => f.importes[c.clave]), f.total]), columnas);
+    const t = tablaEvolucionPdf(e);
+    return this.pdf(res, 'evolucion-patrimonio-neto', 'Estado de evolución del patrimonio neto', `${fechaAR(e.desde)} al ${fechaAR(e.hasta)}`, t.filas, t.columnas);
   }
 
   @Get('flujo-efectivo')
