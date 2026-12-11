@@ -8,11 +8,11 @@ import { CampoAbm } from '../abm/tipos';
 import { opcionesCuentas, useCuentasBancarias } from '../tesoreria/comun';
 
 type Formato = Record<string, unknown> & { cuentaBancariaId?: string; nombre?: string };
-const CAMPOS: CampoAbm[] = [
-  { nombre: 'tipoArchivo', etiqueta: 'Tipo de archivo', tipo: 'select', requerido: true, opciones: [{ value: 'CSV', label: 'CSV / texto' }, { value: 'XLSX', label: 'Excel (.xlsx)' }] },
+export const CAMPOS_FORMATO: CampoAbm[] = [
+  { nombre: 'tipoArchivo', etiqueta: 'Tipo de archivo', tipo: 'select', requerido: true, opciones: [{ value: 'CSV', label: 'CSV / texto' }, { value: 'XLSX', label: 'Excel (.xlsx)' }, { value: 'PDF', label: 'PDF (resumen con texto)' }], ayuda: 'PDF: las columnas se numeran de izquierda a derecha y se omiten los renglones sin fecha' },
   { nombre: 'separador', etiqueta: 'Separador (CSV)', tipo: 'select', opciones: [{ value: ';', label: 'Punto y coma (;)' }, { value: ',', label: 'Coma (,)' }] },
   { nombre: 'hoja', etiqueta: 'Hoja (Excel: número o nombre)', tipo: 'texto' },
-  { nombre: 'filaInicio', etiqueta: 'Primera fila de datos', tipo: 'numero', requerido: true },
+  { nombre: 'filaInicio', etiqueta: 'Primera fila de datos (no se usa en PDF)', tipo: 'numero', requerido: true },
   { nombre: 'formatoFecha', etiqueta: 'Formato de fecha', tipo: 'select', requerido: true, opciones: ['DD/MM/AAAA', 'DD-MM-AAAA', 'AAAA-MM-DD'].map((v) => ({ value: v, label: v })) },
   { nombre: 'separadorDecimal', etiqueta: 'Separador decimal', tipo: 'select', requerido: true, opciones: [{ value: ',', label: 'Coma (1.234,56)' }, { value: '.', label: 'Punto (1,234.56)' }] },
   { nombre: 'columnaFecha', etiqueta: 'Columna de fecha', tipo: 'texto', requerido: true, ayuda: 'Número (1, 2…) o letra (A, B…)' },
@@ -35,7 +35,7 @@ export function FormatosExtracto() {
   const [modelo, setModelo] = useState<string | null>(null);
   const actual = formatos.data?.find((f) => f.cuentaBancariaId === cuentaId);
   const base = modelo ? modelos.data?.[modelo] : actual;
-  const valores = Object.fromEntries(CAMPOS.map((c) => [c.nombre, base?.[c.nombre] ?? (c.nombre === 'filaInicio' ? 2 : '')]));
+  const valores = Object.fromEntries(CAMPOS_FORMATO.map((c) => [c.nombre, base?.[c.nombre] ?? (c.nombre === 'filaInicio' ? 2 : '')]));
   return (
     <Stack>
       <Alert color="yellow">Los modelos precargados son una estimación del archivo de cada banco: verifíquelos importando un extracto real y revisando la vista previa.</Alert>
@@ -46,7 +46,7 @@ export function FormatosExtracto() {
       </Group>
       {cuentaId && <Text size="sm" c="dimmed">{actual ? 'La cuenta ya tiene formato: al guardar se reemplaza.' : 'La cuenta todavía no tiene formato.'}</Text>}
       {cuentaId && (
-        <FormAbm key={`${cuentaId}-${modelo ?? 'actual'}`} campos={CAMPOS} valoresIniciales={valores}
+        <FormAbm key={`${cuentaId}-${modelo ?? 'actual'}`} campos={CAMPOS_FORMATO} valoresIniciales={valores}
           onEnviar={(v) => api(`/conciliacion/formatos/${cuentaId}`, { metodo: 'PUT', body: v })}
           onExito={() => { notifications.show({ color: 'green', message: 'Formato guardado' }); void qc.invalidateQueries({ queryKey: ['/conciliacion/formatos'] }); setModelo(null); }} />
       )}

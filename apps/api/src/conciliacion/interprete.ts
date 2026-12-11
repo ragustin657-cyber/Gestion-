@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import PDFParser from 'pdf2json';
 import { Prisma } from '@prisma/client';
 
 type Dec = Prisma.Decimal;
@@ -7,7 +8,7 @@ const D = Prisma.Decimal;
 export type FormatoFecha = 'DD/MM/AAAA' | 'DD-MM-AAAA' | 'AAAA-MM-DD';
 
 export interface FormatoParseo {
-  tipoArchivo: 'CSV' | 'XLSX';
+  tipoArchivo: 'CSV' | 'XLSX' | 'PDF';
   separador: string | null;
   hoja: string | null;
   filaInicio: number;
@@ -156,6 +157,96 @@ async function leerXlsx(buf: Buffer, hoja: string | null): Promise<Celda[][]> {
   return filas;
 }
 
+interface TextoPdf { x: number; fin: number; y: number; t: string }
+
+/** Textos de cada página con su posición (x e y en unidades de página; el ancho viene en puntos, 16 por unidad). */
+function textosPdf(buf: Buffer): Promise<TextoPdf[][]> {
+  return new Promise((resolve, reject) => {
+    const p = new PDFParser(null, true);
+    p.on('pdfParser_dataError', (e) => reject(e instanceof Error ? e : new Error('pdf')));
+    p.on('pdfParser_dataReady', (d) => {
+      resolve(d.Pages.map((pg) => pg.Texts.map((t) => {
+        const txt = t.R.map((r) => { try { return decodeURIComponent(r.T); } catch { return r.T; } }).join('');
+        return { x: t.x, fin: t.x + (t.w ?? 0) / 16, y: t.y, t: txt };
+      }).filter((t) => t.t.trim() !== '')));
+    });
+    p.parseBuffer(buf);
+  });
+}
+
+type CeldaPdf = { x: number; fin: number; t: string };
+
+/** Une los tramos [x, fin] que se superponen (con tolerancia) y devuelve las columnas de izquierda a derecha. */
+function columnasPorTramos(tramos: { x: number; fin: number }[]): { x: number; fin: number }[] {
+  const orden = [...tramos].sort((a, b) => a.x - b.x);
+  const cols: { x: number; fin: number }[] = [];
+  for (const t of orden) {
+    const u = cols[cols.length - 1];
+    if (u && t.x <= u.fin + 0.05) u.fin = Math.max(u.fin, t.fin);
+    else cols.push({ x: t.x, fin: t.fin });
+  }
+  return cols;
+}
+
+const solapa = (c: { x: number; fin: number }, k: { x: number; fin: number }) => Math.min(c.fin, k.fin) - Math.max(c.x, k.x);
+
+/**
+ * Renglones y columnas de un PDF. Las columnas salen de los renglones de movimientos (los que empiezan con una fecha):
+ * se proyectan los tramos de sus celdas sobre el eje x y se corta en los huecos que ninguna celda cubre. Así una
+ * columna vacía en un renglón, los importes alineados a la derecha, la falta de encabezado o un recuadro de resumen
+ * más ancho no corren las columnas. El encabezado inmediato al primer movimiento solo agrega columnas que ningún
+ * movimiento ocupa (p. ej. «Referencia» sin datos).
+ */
+export async function leerPdf(buf: Buffer, formatoFecha: FormatoFecha): Promise<string[][]> {
+  const paginas = await textosPdf(buf);
+  const renglones: { pagina: number; celdas: CeldaPdf[] }[] = [];
+  paginas.forEach((textos, pagina) => {
+    const orden = [...textos].sort((a, b) => a.y - b.y || a.x - b.x);
+    let actual: TextoPdf[] = [];
+    let y = -1;
+    const cerrar = () => {
+      if (!actual.length) return;
+      const celdas: CeldaPdf[] = [];
+      for (const t of actual.sort((a, b) => a.x - b.x)) {
+        const u = celdas[celdas.length - 1];
+        if (u && t.x - u.fin < 0.25) { u.t += ` ${t.t}`; u.fin = Math.max(u.fin, t.fin); } else celdas.push({ x: t.x, fin: t.fin, t: t.t });
+      }
+      renglones.push({ pagina, celdas });
+      actual = [];
+    };
+    for (const t of orden) {
+      if (y >= 0 && Math.abs(t.y - y) > 0.3) cerrar();
+      if (!actual.length) y = t.y;
+      actual.push(t);
+    }
+    cerrar();
+  });
+  if (!renglones.length) return [];
+  const esMovimiento = (r: { celdas: CeldaPdf[] }) => !!parsearFecha(r.celdas[0].t, formatoFecha);
+  const movimientos = renglones.filter(esMovimiento);
+  let cols = columnasPorTramos((movimientos.length ? movimientos : renglones).flatMap((r) => r.celdas));
+  const primero = renglones.findIndex(esMovimiento);
+  const encabezado = primero > 0 && renglones[primero - 1].pagina === renglones[primero].pagina ? renglones[primero - 1] : null;
+  if (encabezado && movimientos.length) {
+    const libres = encabezado.celdas.filter((c) => cols.every((k) => solapa(c, k) <= 0));
+    if (libres.length) cols = columnasPorTramos([...cols, ...libres]);
+  }
+  return renglones.map((r) => {
+    const fila: string[] = Array(cols.length).fill('');
+    for (const c of r.celdas) {
+      let mejor = 0;
+      let puntaje = -Infinity;
+      cols.forEach((k, i) => {
+        // Mayor superposición; si no se superpone con ninguna, la más cercana
+        const p = solapa(c, k);
+        if (p > puntaje) { puntaje = p; mejor = i; }
+      });
+      fila[mejor] = fila[mejor] ? `${fila[mejor]} ${c.t}` : c.t;
+    }
+    return fila.map((x) => x.replace(/\s+/g, ' ').trim());
+  });
+}
+
 const texto = (c: Celda | undefined): string => (c === null || c === undefined ? '' : c instanceof Date ? c.toISOString().slice(0, 10) : String(c)).trim();
 
 function fechaCelda(c: Celda | undefined, formato: FormatoFecha): Date | null {
@@ -173,8 +264,16 @@ function importeCelda(c: Celda | undefined, sep: ',' | '.'): Dec | null | 'inval
 /** Interpreta un extracto bancario según el formato. No toca la base de datos. */
 export async function parsearExtracto(archivo: Buffer, f: FormatoParseo): Promise<ResultadoParseo> {
   let filas: Celda[][];
+  const esPdf = f.tipoArchivo === 'PDF';
   if (f.tipoArchivo === 'CSV') filas = leerCsv(decodificar(archivo), f.separador ?? ';');
-  else {
+  else if (esPdf) {
+    try {
+      filas = await leerPdf(archivo, f.formatoFecha);
+    } catch {
+      return { lineas: [], errores: [{ fila: 0, mensaje: 'No se pudo leer el archivo PDF' }], advertencias: [] };
+    }
+    if (!filas.length) return { lineas: [], errores: [{ fila: 0, mensaje: 'El PDF no tiene texto: puede ser una imagen escaneada' }], advertencias: [] };
+  } else {
     try {
       filas = await leerXlsx(archivo, f.hoja);
     } catch {
@@ -186,10 +285,17 @@ export async function parsearExtracto(archivo: Buffer, f: FormatoParseo): Promis
   const errores: ResultadoParseo['errores'] = [];
   const advertencias: string[] = [];
   let omitidas = 0;
-  for (let i = Math.max(0, f.filaInicio - 1); i < filas.length; i++) {
+  let sinFecha = 0;
+  for (let i = esPdf ? 0 : Math.max(0, f.filaInicio - 1); i < filas.length; i++) {
     const fila = filas[i];
     const numero = i + 1;
     if (!fila.some((c) => texto(c) !== '')) continue;
+    // PDF: encabezados, pies, «Saldo anterior» y totales no tienen fecha; se omiten (se avisan los que traen importe)
+    if (esPdf && !fechaCelda(col(fila, f.columnaFecha), f.formatoFecha)) {
+      const montos = f.modoImporte === 'IMPORTE_CON_SIGNO' ? [col(fila, f.columnaImporte)] : [col(fila, f.columnaDebito), col(fila, f.columnaCredito)];
+      if (montos.some((m) => { const v = importeCelda(m, f.separadorDecimal); return v !== null && v !== 'invalido' && !v.isZero(); })) sinFecha++;
+      continue;
+    }
     let importe: Dec | null;
     if (f.modoImporte === 'IMPORTE_CON_SIGNO') {
       const v = importeCelda(col(fila, f.columnaImporte), f.separadorDecimal);
@@ -237,5 +343,6 @@ export async function parsearExtracto(archivo: Buffer, f: FormatoParseo): Promis
       }
     }
   if (omitidas) advertencias.push(`Se omitieron ${omitidas} filas vacías o con importe cero`);
+  if (sinFecha) advertencias.push(`Se omitieron ${sinFecha} renglones del PDF sin fecha`);
   return { lineas, errores, advertencias };
 }

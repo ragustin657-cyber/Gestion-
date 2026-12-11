@@ -9,6 +9,7 @@ import { FormatosService } from './formatos.service';
 import { LineaParseada, parsearExtracto } from './interprete';
 
 export const MAX_FILAS = 20000;
+export const MAX_BYTES_PDF = 2 * 1024 * 1024;
 const clave = (l: { fecha: Date; importe: { toFixed(n: number): string }; concepto: string; referencia: string | null }) =>
   `${l.fecha.toISOString().slice(0, 10)}|${l.importe.toFixed(2)}|${l.concepto}|${l.referencia ?? ''}`;
 
@@ -29,6 +30,11 @@ export class ImportacionesService {
     const formato = await this.formatos.paraParsear(tx, cuentaBancariaId);
     const esZip = archivo.subarray(0, 2).toString('latin1') === 'PK';
     if (formato.tipoArchivo === 'XLSX' && !esZip) throw new BadRequestException('El archivo no es XLSX');
+    const esPdf = archivo.subarray(0, 5).toString('latin1') === '%PDF-';
+    if (formato.tipoArchivo === 'PDF' && !esPdf) throw new BadRequestException('El archivo no es PDF');
+    // Interpretar un PDF consume mucha memoria: se limita el tamaño (un resumen mensual pesa bastante menos)
+    if (esPdf && archivo.length > MAX_BYTES_PDF) throw new BadRequestException('El PDF supera los 2 MB: divida el resumen por período');
+    if (formato.tipoArchivo !== 'PDF' && esPdf) throw new BadRequestException(`El archivo es PDF: el formato de la cuenta es ${formato.tipoArchivo}`);
     if (formato.tipoArchivo === 'CSV' && esZip) throw new BadRequestException('El archivo no es CSV');
     const r = await parsearExtracto(archivo, formato);
     if (r.lineas.length + r.errores.length > MAX_FILAS) throw new BadRequestException('El archivo supera las 20.000 filas');

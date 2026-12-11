@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { crearApp, limpiarBase, loginComo, otroUsuario } from './helpers';
 import { FORMATO_CSV, prepararConciliacion } from './helpers-conciliacion';
+import { pdfExtracto } from './pdf-extracto';
 
 describe('importación de extractos', () => {
   let app: INestApplication;
@@ -73,5 +74,32 @@ describe('importación de extractos', () => {
     expect((await t.importar(t.csv(filas), tk)).status).toBe(403);
     const grande = Buffer.alloc(6 * 1024 * 1024, 'a');
     expect([400, 413]).toContain((await t.importar(grande)).status);
+  });
+
+  it('E71: importa un extracto en PDF con el modelo genérico y detecta duplicados', async () => {
+    const t = await prepararConciliacion(app, prisma);
+    const f = await t.http.put(`/api/conciliacion/formatos/${t.ars.id}`, {
+      tipoArchivo: 'PDF', filaInicio: 1, formatoFecha: 'DD/MM/AAAA', separadorDecimal: ',', columnaFecha: '1', columnaConcepto: '2', columnaReferencia: '3',
+      modoImporte: 'DEBITO_CREDITO', columnaDebito: '4', columnaCredito: '5', columnaSaldo: '6',
+    });
+    expect(f.status).toBe(200);
+    const pdf = await pdfExtracto([
+      ['Fecha', 'Concepto', 'Referencia', 'Débito', 'Crédito', 'Saldo'],
+      ['05/10/2026', 'DEPOSITO', '0045', null, '53.000,00', '53.000,00'],
+      ['06/10/2026', 'IMP LEY 25413', null, '318,00', null, '52.682,00'],
+    ]);
+    const r = await t.importar(pdf, undefined, undefined, 'resumen.pdf');
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ lineas: 2, duplicadas: 0 });
+    expect((await prisma.lineaExtracto.findMany({ orderBy: { fecha: 'asc' } })).map((l) => l.importe.toString())).toEqual(['53000', '-318']);
+    expect((await t.importar(pdf, undefined, undefined, 'resumen.pdf')).body).toMatchObject({ lineas: 0, duplicadas: 2 });
+    const noPdf = await t.importar(t.csv(['05/10/2026;A;;1,00']), undefined, undefined, 'x.pdf');
+    expect(noPdf.status).toBe(400);
+    expect(noPdf.body.message).toBe('El archivo no es PDF');
+    expect((await t.http.get('/api/conciliacion/formatos/modelos')).body.GENERICO_PDF).toMatchObject({ tipoArchivo: 'PDF' });
+    const grande = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(2 * 1024 * 1024)]);
+    const r2 = await t.importar(grande, undefined, undefined, 'grande.pdf');
+    expect(r2.status).toBe(400);
+    expect(r2.body.message).toBe('El PDF supera los 2 MB: divida el resumen por período');
   });
 });
