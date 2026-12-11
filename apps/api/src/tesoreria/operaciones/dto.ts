@@ -131,3 +131,20 @@ export const esquemaArqueo = z.object({
 export type DatosArqueo = z.infer<typeof esquemaArqueo>;
 
 export const esquemaMotivoReapertura = z.object({ motivo: zMotivo });
+
+export const esquemaRendicion = z.object({
+  cajaId: zId,
+  fecha: zFecha,
+  renglones: z.array(z.object({
+    fecha: zFecha,
+    cuentaContableId: zId,
+    concepto: zTexto,
+    proveedor: zTextoOpcional,
+    comprobante: zTextoOpcional,
+    importe: zImporte,
+  })).min(1, 'Cargue al menos un gasto').max(200),
+});
+export type DatosRendicion = z.infer<typeof esquemaRendicion>;
+
+export const esquemaReposicion = z.object({ fecha: zFecha, origen: zExtremo });
+export type DatosReposicion = z.infer<typeof esquemaReposicion>;

@@ -104,7 +104,12 @@ export class BancosService {
   }
 
   transferencia(d: DatosTransferenciaInterna) {
-    return this.tenant.transaccion(async (tx) => {
+    return this.tenant.transaccion((tx) => this.transferenciaEnTx(tx, d));
+  }
+
+  /** Transferencia interna dentro de una transacción en curso (la usa también la reposición de fondos fijos). */
+  async transferenciaEnTx(tx: TxEmpresa, d: DatosTransferenciaInterna) {
+    {
       const empresaId = this.tenant.empresaId;
       const origen = await this.extremo(tx, d.origen);
       const destino = await this.extremo(tx, d.destino);
@@ -149,6 +154,6 @@ export class BancosService {
       });
       await this.auditoria.registrar(tx, { entidad: 'TransferenciaInterna', entidadId: t.id, accion: 'CREAR', datos: { numero } });
       return tx.transferenciaInterna.update({ where: { id: t.id }, data: { asientoId: asiento.id } });
-    });
+    }
   }
 }

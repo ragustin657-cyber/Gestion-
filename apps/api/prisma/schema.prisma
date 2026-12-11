@@ -400,6 +400,9 @@ model Caja {
   monedaCodigo     String
   cuentaContableId String   @db.Uuid
   activa           Boolean  @default(true)
+  fondoFijo        Boolean  @default(false)
+  montoFondo       Decimal? @db.Decimal(18, 2)
+  responsableId    String?  @db.Uuid
   sucursal         Sucursal @relation(fields: [sucursalId], references: [id])
 }
 
@@ -1293,6 +1296,49 @@ model Arqueo {
 
   @@unique([empresaId, numero])
   @@index([empresaId, cajaId, cierra, fecha])
+}
+
+enum EstadoRendicionFondo {
+  BORRADOR
+  PRESENTADA
+  APROBADA
+  ANULADA
+}
+
+model RendicionFondo {
+  id              String                  @id @default(uuid()) @db.Uuid
+  empresaId       String                  @db.Uuid
+  numero          Int
+  cajaId          String                  @db.Uuid
+  fecha           DateTime                @db.Date
+  estado          EstadoRendicionFondo    @default(BORRADOR)
+  total           Decimal                 @db.Decimal(18, 2)
+  motivoRechazo   String?
+  motivoAnulacion String?
+  asientoId       String?                 @db.Uuid
+  transferenciaId String?                 @db.Uuid
+  creadoPor       String                  @db.Uuid
+  aprobadoPor     String?                 @db.Uuid
+  aprobadoEn      DateTime?
+  creadoEn        DateTime                @default(now())
+  renglones       RendicionFondoRenglon[]
+
+  @@unique([empresaId, numero])
+  @@index([empresaId, cajaId, estado])
+}
+
+model RendicionFondoRenglon {
+  id               String         @id @default(uuid()) @db.Uuid
+  empresaId        String         @db.Uuid
+  rendicionId      String         @db.Uuid
+  orden            Int
+  fecha            DateTime       @db.Date
+  cuentaContableId String         @db.Uuid
+  concepto         String
+  proveedor        String?
+  comprobante      String?
+  importe          Decimal        @db.Decimal(18, 2)
+  rendicion        RendicionFondo @relation(fields: [rendicionId], references: [id], onDelete: Cascade)
 }
 
 model AjusteCambioTesoreria {

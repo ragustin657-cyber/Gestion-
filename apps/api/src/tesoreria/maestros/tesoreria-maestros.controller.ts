@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditoriaService } from '../../auditoria/auditoria.service';
 import { RequierePermiso } from '../../auth/requiere-permiso.decorator';
@@ -15,6 +15,12 @@ type Banco = z.infer<typeof esquemaBanco>;
 type CuentaB = z.infer<typeof esquemaCuentaBancaria>;
 type Chequera = z.infer<typeof esquemaChequera>;
 type Caja = z.infer<typeof esquemaCaja>;
+
+/** Un fondo fijo necesita su monto asignado. */
+function verificarFondoFijo(c: { fondoFijo?: boolean | null; montoFondo?: unknown }) {
+  if (c.fondoFijo && !c.montoFondo)
+    throw new BadRequestException({ statusCode: 400, message: 'Indique el monto del fondo fijo', campos: { montoFondo: 'Indique el monto del fondo fijo' } });
+}
 
 @Controller('tesoreria')
 @RequierePermiso('tesoreria.maestros.editar')
@@ -119,6 +125,7 @@ export class TesoreriaMaestrosController {
   crearCaja(@Body(new ZodValidationPipe(esquemaCaja)) d: Caja) {
     return this.escribir('Caja', 'CREAR', d, async (tx) => {
       await this.plan.verificarImputable(tx, d.cuentaContableId, 'cuentaContableId');
+      verificarFondoFijo(d);
       const sucursalId = d.sucursalId ? (await this.sucursales.verificar(tx, d.sucursalId)).id : (await this.sucursales.central(tx)).id;
       return tx.caja.create({ data: { ...d, sucursalId, empresaId: this.tenant.empresaId } });
     });
@@ -129,6 +136,7 @@ export class TesoreriaMaestrosController {
     return this.escribir('Caja', 'MODIFICAR', d, async (tx) => {
       if (d.cuentaContableId) await this.plan.verificarImputable(tx, d.cuentaContableId, 'cuentaContableId');
       if (d.sucursalId) await this.sucursales.verificar(tx, d.sucursalId);
+      verificarFondoFijo({ ...(await tx.caja.findUniqueOrThrow({ where: { id } })), ...d });
       const { sucursalId, ...resto } = d;
       return tx.caja.update({ where: { id }, data: { ...resto, ...(sucursalId ? { sucursalId } : {}) } });
     });

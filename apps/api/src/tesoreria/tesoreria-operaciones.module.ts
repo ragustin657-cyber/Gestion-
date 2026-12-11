@@ -18,13 +18,15 @@ import { IngresosController } from './operaciones/ingresos.controller';
 import { IngresosService } from './operaciones/ingresos.service';
 import { TarjetasController } from './operaciones/tarjetas.controller';
 import { TarjetasService } from './operaciones/tarjetas.service';
+import { FondosFijosController } from './operaciones/fondos-fijos.controller';
+import { FondosFijosService } from './operaciones/fondos-fijos.service';
 import { DiferenciaCambioController } from './operaciones/diferencia-cambio.controller';
 import { DiferenciaCambioService } from './operaciones/diferencia-cambio.service';
 
 @Global()
 @Module({
-  controllers: [DiferenciaCambioController, TarjetasController, IngresosController, BancosCajasController, ChequesController, DepositosController, TrasladosController, ConsultasTesoreriaController],
-  providers: [DiferenciaCambioService, TarjetasService, CarteraService, IngresosService, BancosService, CajasService, ChequesPropiosService, RechazosService, DepositosService, AcreditacionesService, TrasladosService, ConsultasTesoreriaService, FlujoService],
+  controllers: [FondosFijosController, DiferenciaCambioController, TarjetasController, IngresosController, BancosCajasController, ChequesController, DepositosController, TrasladosController, ConsultasTesoreriaController],
+  providers: [FondosFijosService, DiferenciaCambioService, TarjetasService, CarteraService, IngresosService, BancosService, CajasService, ChequesPropiosService, RechazosService, DepositosService, AcreditacionesService, TrasladosService, ConsultasTesoreriaService, FlujoService],
   exports: [TarjetasService, CarteraService, ConsultasTesoreriaService, BancosService, IngresosService],
 })
 export class TesoreriaOperacionesModule {}
