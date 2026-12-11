@@ -1318,6 +1318,9 @@ model RendicionFondo {
   asientoId       String?                 @db.Uuid
   transferenciaId String?                 @db.Uuid
   creadoPor       String                  @db.Uuid
+  /// Último usuario que modificó o presentó: tampoco puede aprobar.
+  modificadoPor   String?                 @db.Uuid
+  presentadoPor   String?                 @db.Uuid
   aprobadoPor     String?                 @db.Uuid
   aprobadoEn      DateTime?
   creadoEn        DateTime                @default(now())

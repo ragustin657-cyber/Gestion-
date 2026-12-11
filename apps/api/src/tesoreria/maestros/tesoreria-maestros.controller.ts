@@ -137,6 +137,10 @@ export class TesoreriaMaestrosController {
       if (d.cuentaContableId) await this.plan.verificarImputable(tx, d.cuentaContableId, 'cuentaContableId');
       if (d.sucursalId) await this.sucursales.verificar(tx, d.sucursalId);
       verificarFondoFijo({ ...(await tx.caja.findUniqueOrThrow({ where: { id } })), ...d });
+      if (d.fondoFijo === false || d.activa === false) {
+        const pendientes = await tx.rendicionFondo.count({ where: { cajaId: id, OR: [{ estado: { in: ['BORRADOR', 'PRESENTADA'] } }, { estado: 'APROBADA', transferenciaId: null }] } });
+        if (pendientes) throw new BadRequestException('La caja tiene rendiciones de fondo fijo pendientes');
+      }
       const { sucursalId, ...resto } = d;
       return tx.caja.update({ where: { id }, data: { ...resto, ...(sucursalId ? { sucursalId } : {}) } });
     });

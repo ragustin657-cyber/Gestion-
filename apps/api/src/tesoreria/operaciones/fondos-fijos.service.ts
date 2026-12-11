@@ -40,6 +40,7 @@ export class FondosFijosService {
   private async fondo(tx: TxEmpresa, cajaId: string) {
     const caja = await this.alcance.verificarCaja(tx, cajaId);
     if (!caja.fondoFijo) throw new BadRequestException('La caja no es un fondo fijo');
+    if (!caja.activa) throw new BadRequestException('La caja está inactiva');
     return caja;
   }
 
@@ -83,7 +84,7 @@ export class FondosFijosService {
       const { total, datos } = await this.renglones(tx, d);
       await tx.rendicionFondoRenglon.deleteMany({ where: { rendicionId: id } });
       await tx.rendicionFondoRenglon.createMany({ data: datos.map((x) => ({ ...x, rendicionId: id })) });
-      const nueva = await tx.rendicionFondo.update({ where: { id }, data: { cajaId: d.cajaId, fecha: d.fecha, total } });
+      const nueva = await tx.rendicionFondo.update({ where: { id }, data: { cajaId: d.cajaId, fecha: d.fecha, total, modificadoPor: this.usuario() } });
       await this.auditoria.registrar(tx, { entidad: 'RendicionFondo', entidadId: id, accion: 'MODIFICAR', datos: { total: total.toString() } });
       return nueva;
     });
@@ -100,7 +101,7 @@ export class FondosFijosService {
   }
 
   presentar(id: string) {
-    return this.cambiar(id, 'BORRADOR', { estado: 'PRESENTADA', motivoRechazo: null }, 'La rendición no está en borrador', { presentada: true });
+    return this.cambiar(id, 'BORRADOR', { estado: 'PRESENTADA', motivoRechazo: null, presentadoPor: this.usuario() }, 'La rendición no está en borrador', { presentada: true });
   }
 
   rechazar(id: string, motivo: string) {
@@ -113,7 +114,8 @@ export class FondosFijosService {
       const empresaId = this.tenant.empresaId;
       const r = await this.bloqueada(tx, id);
       if (r.estado !== 'PRESENTADA') throw new BadRequestException('La rendición no está presentada');
-      if (r.creadoPor === this.usuario()) throw new BadRequestException('No puede aprobar su propia rendición');
+      const u = this.usuario();
+      if ([r.creadoPor, r.modificadoPor, r.presentadoPor].includes(u)) throw new BadRequestException('No puede aprobar una rendición que cargó, modificó o presentó');
       const caja = await this.fondo(tx, r.cajaId);
       await verificarCajaAbierta(tx, empresaId, caja.id, r.fecha);
       if (r.total.gt(await saldoCaja(tx, caja.id))) throw new BadRequestException(SALDO_INSUFICIENTE);
@@ -159,8 +161,14 @@ export class FondosFijosService {
   anular(id: string, motivo: string) {
     return this.tenant.transaccion(async (tx) => {
       const r = await this.bloqueada(tx, id);
-      if (r.estado !== 'APROBADA') throw new BadRequestException('Solo se anula una rendición aprobada');
-      if (r.transferenciaId) throw new BadRequestException('La rendición ya fue repuesta: anule primero la reposición');
+      if (r.estado === 'ANULADA') throw new BadRequestException('La rendición ya está anulada');
+      if (r.estado !== 'APROBADA') {
+        // Borrador o presentada: se descarta sin asiento ni movimientos.
+        const descartada = await tx.rendicionFondo.update({ where: { id }, data: { estado: 'ANULADA', motivoAnulacion: motivo } });
+        await this.auditoria.registrar(tx, { entidad: 'RendicionFondo', entidadId: id, accion: 'ANULAR', datos: { motivo } });
+        return descartada;
+      }
+      if (r.transferenciaId) throw new BadRequestException('La rendición ya fue repuesta: corrija el error con un asiento manual');
       await anularMovimientos(tx, ORIGEN_RENDICION, id);
       const fecha = hoy() < r.fecha ? r.fecha : hoy();
       await this.asientos.contraasiento(tx, r.asientoId!, fecha, `Anulación de la rendición de fondo fijo ${r.numero} - ${motivo}`);

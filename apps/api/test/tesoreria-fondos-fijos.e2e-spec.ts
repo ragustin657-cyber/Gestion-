@@ -44,7 +44,7 @@ describe('fondos fijos con rendición (entrega 72)', () => {
     expect((await t.http.post(`${R}/${c.body.id}/presentar`, {})).body.estado).toBe('PRESENTADA');
     const propia = await t.http.post(`${R}/${c.body.id}/aprobar`, {});
     expect(propia.status).toBe(400);
-    expect(propia.body.message).toBe('No puede aprobar su propia rendición');
+    expect(propia.body.message).toBe('No puede aprobar una rendición que cargó, modificó o presentó');
     const a = await t.aprobador.post(`${R}/${c.body.id}/aprobar`, {});
     expect(a.status).toBe(201);
     expect(a.body.estado).toBe('APROBADA');
@@ -62,7 +62,7 @@ describe('fondos fijos con rendición (entrega 72)', () => {
     expect((await t.http.post(`${R}/${c.body.id}/reponer`, { fecha: '2026-11-16', origen: { cuentaBancariaId: t.ars.id } })).status).toBe(400);
     const anular = await t.http.post(`${R}/${c.body.id}/anular`, { motivo: 'x' });
     expect(anular.status).toBe(400);
-    expect(anular.body.message).toBe('La rendición ya fue repuesta: anule primero la reposición');
+    expect(anular.body.message).toBe('La rendición ya fue repuesta: corrija el error con un asiento manual');
     const l = await t.http.get(`${R}?cajaId=${t.cajaCen.id}&estado=APROBADA`);
     expect(l.body.total).toBe(1);
     const d = await t.http.get(`${R}/${c.body.id}`);
@@ -114,5 +114,45 @@ describe('fondos fijos con rendición (entrega 72)', () => {
     const cerrada = await t.aprobador.post(`${R}/${x.body.id}/aprobar`, {});
     expect(cerrada.status).toBe(400);
     expect(cerrada.body.message).toBe('La caja está cerrada hasta 20/11/2026');
+  });
+
+  it('revisión: quien modificó o presentó no aprueba; borradores se anulan; la caja con rendiciones pendientes no deja de ser fondo ni se desactiva', async () => {
+    const t = await preparar();
+    const c = await t.http.post(R, t.datos());
+    const e = await t.aprobador.put(`${R}/${c.body.id}`, t.datos({ renglones: [{ fecha: '2026-11-12', cuentaContableId: t.gastos, concepto: 'Taxi', importe: 5000 }] }));
+    expect(e.status).toBe(200);
+    await t.http.post(`${R}/${c.body.id}/presentar`, {});
+    const editor = await t.aprobador.post(`${R}/${c.body.id}/aprobar`, {});
+    expect(editor.status).toBe(400);
+    expect(editor.body.message).toBe('No puede aprobar una rendición que cargó, modificó o presentó');
+    const b = await t.http.post(R, t.datos());
+    await t.aprobador.post(`${R}/${b.body.id}/presentar`, {});
+    const presentador = await t.aprobador.post(`${R}/${b.body.id}/aprobar`, {});
+    expect(presentador.status).toBe(400);
+    const sacar = await t.http.patch(`/api/tesoreria/cajas/${t.cajaCen.id}`, { fondoFijo: false });
+    expect(sacar.status).toBe(400);
+    expect(sacar.body.message).toBe('La caja tiene rendiciones de fondo fijo pendientes');
+    expect((await t.http.patch(`/api/tesoreria/cajas/${t.cajaCen.id}`, { activa: false })).status).toBe(400);
+    for (const id of [c.body.id, b.body.id]) {
+      const an = await t.http.post(`${R}/${id}/anular`, { motivo: 'Descartada' });
+      expect(an.status).toBe(201);
+      expect(an.body.estado).toBe('ANULADA');
+      expect(an.body.asientoId).toBeNull();
+    }
+    expect((await t.http.patch(`/api/tesoreria/cajas/${t.cajaCen.id}`, { activa: false })).status).toBe(200);
+    const inactiva = await t.http.post(R, t.datos());
+    expect(inactiva.status).toBe(400);
+    expect(inactiva.body.message).toBe('La caja está inactiva');
+  });
+
+  it('revisión: una rendición repuesta no se anula y el mensaje no remite a una acción inexistente', async () => {
+    const t = await preparar();
+    const c = await t.http.post(R, t.datos());
+    await t.http.post(`${R}/${c.body.id}/presentar`, {});
+    await t.aprobador.post(`${R}/${c.body.id}/aprobar`, {});
+    await t.http.post(`${R}/${c.body.id}/reponer`, { fecha: '2026-11-16', origen: { cuentaBancariaId: t.ars.id } });
+    const an = await t.http.post(`${R}/${c.body.id}/anular`, { motivo: 'x' });
+    expect(an.status).toBe(400);
+    expect(an.body.message).toBe('La rendición ya fue repuesta: corrija el error con un asiento manual');
   });
 });

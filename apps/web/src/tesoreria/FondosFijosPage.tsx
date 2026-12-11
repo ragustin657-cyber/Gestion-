@@ -28,27 +28,41 @@ export function cuerpoRendicion(cajaId: string, fecha: string, renglones: Renglo
   };
 }
 
+interface Inicial { cajaId: string | null; fecha: string; renglones: RenglonForm[] }
+
 function FormRendicion({ editando, onClose }: { editando: Rendicion | 'nueva' | null; onClose: () => void }) {
+  const id = editando && editando !== 'nueva' ? editando.id : null;
+  // Al editar se espera la versión recién leída (no la del caché) antes de montar el formulario.
+  const detalle = useQuery({
+    queryKey: ['/tesoreria/fondos-fijos/rendiciones', id], enabled: !!id, gcTime: 0, staleTime: Infinity, refetchOnWindowFocus: false,
+    queryFn: () => api<Rendicion & { renglones: RenglonDetalle[] }>(`/tesoreria/fondos-fijos/rendiciones/${id}`),
+  });
+  const listo = !id || (!!detalle.data && !detalle.isFetching);
+  const inicial: Inicial = id && detalle.data
+    ? {
+      cajaId: detalle.data.cajaId, fecha: detalle.data.fecha.slice(0, 10),
+      renglones: detalle.data.renglones.map((r) => ({ fecha: r.fecha.slice(0, 10), cuentaContableId: r.cuentaContableId, concepto: r.concepto, proveedor: r.proveedor ?? '', comprobante: r.comprobante ?? '', importe: String(Number(r.importe)) })),
+    }
+    : { cajaId: null, fecha: hoy(), renglones: [vacio()] };
+  return (
+    <Modal opened={!!editando} onClose={onClose} title={id ? 'Modificar rendición' : 'Nueva rendición de fondo fijo'} size="100%">
+      {errorConsulta(detalle.error)}
+      {editando && listo && <CuerpoRendicion key={id ?? 'nueva'} id={id} inicial={inicial} onClose={onClose} />}
+      {editando && !listo && <Text c="dimmed">Cargando…</Text>}
+    </Modal>
+  );
+}
+
+function CuerpoRendicion({ id, inicial, onClose }: { id: string | null; inicial: Inicial; onClose: () => void }) {
   const cajas = useCajas().filter((c) => c.fondoFijo);
   const cuentas = useCuentasImputables();
   const op = useOperacion();
-  const id = editando && editando !== 'nueva' ? editando.id : null;
-  const [cajaId, setCajaId] = useState<string | null>(null);
-  const [fecha, setFecha] = useState(hoy());
-  const [renglones, setRenglones] = useState<RenglonForm[]>([vacio()]);
-  const [cargado, setCargado] = useState<string | null>(null);
-  const detalle = useQuery({ queryKey: ['/tesoreria/fondos-fijos/rendiciones', id], queryFn: () => api<Rendicion & { renglones: RenglonDetalle[] }>(`/tesoreria/fondos-fijos/rendiciones/${id}`), enabled: !!id });
-  if (id && detalle.data && cargado !== id) {
-    setCargado(id);
-    setCajaId(detalle.data.cajaId);
-    setFecha(detalle.data.fecha.slice(0, 10));
-    setRenglones(detalle.data.renglones.map((r) => ({ fecha: r.fecha.slice(0, 10), cuentaContableId: r.cuentaContableId, concepto: r.concepto, proveedor: r.proveedor ?? '', comprobante: r.comprobante ?? '', importe: String(Number(r.importe)) })));
-  }
-  if (!editando && cargado) { setCargado(null); setRenglones([vacio()]); setCajaId(null); }
+  const [cajaId, setCajaId] = useState<string | null>(inicial.cajaId);
+  const [fecha, setFecha] = useState(inicial.fecha);
+  const [renglones, setRenglones] = useState<RenglonForm[]>(inicial.renglones);
   const cambiar = (i: number, campo: keyof RenglonForm, v: string) => setRenglones(renglones.map((r, j) => (j === i ? { ...r, [campo]: v } : r)));
   const total = renglones.filter(completo).reduce((t, r) => t + numero(r.importe), 0);
   return (
-    <Modal opened={!!editando} onClose={onClose} title={id ? 'Modificar rendición' : 'Nueva rendición de fondo fijo'} size="100%">
       <Stack>
         <Group>
           <Select label="Fondo fijo" w={300} data={opcionesCajas(cajas)} value={cajaId} onChange={setCajaId} />
@@ -78,6 +92,7 @@ function FormRendicion({ editando, onClose }: { editando: Rendicion | 'nueva' | 
         </Group>
         {op.alerta}
         <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>Cancelar</Button>
           <Button loading={op.enviando} disabled={!cajaId || !renglones.some(completo)} onClick={async () => {
             const body = cuerpoRendicion(cajaId!, fecha, renglones);
             const r = await op.ejecutar(
@@ -88,7 +103,6 @@ function FormRendicion({ editando, onClose }: { editando: Rendicion | 'nueva' | 
           }}>Guardar borrador</Button>
         </Group>
       </Stack>
-    </Modal>
   );
 }
 
@@ -169,10 +183,8 @@ export function FondosFijosPage() {
                         <Button size="compact-xs" variant="subtle" color="green" onClick={() => accion(r, 'aprobar', {}, `Rendición ${r.numero} aprobada`)}>Aprobar</Button>
                         <Button size="compact-xs" variant="subtle" color="orange" onClick={() => { setMotivo({ r, accion: 'rechazar' }); setTexto(''); }}>Rechazar</Button>
                       </>}
-                      {r.estado === 'APROBADA' && !r.transferenciaId && <>
-                        {tienePermiso('tesoreria.aceptar') && <Button size="compact-xs" variant="subtle" onClick={() => { setReponiendo(r); setOrigen(null); }}>Reponer</Button>}
-                        {tienePermiso('tesoreria.anular') && <Button size="compact-xs" variant="subtle" color="red" onClick={() => { setMotivo({ r, accion: 'anular' }); setTexto(''); }}>Anular</Button>}
-                      </>}
+                      {r.estado === 'APROBADA' && !r.transferenciaId && tienePermiso('tesoreria.aceptar') && <Button size="compact-xs" variant="subtle" onClick={() => { setReponiendo(r); setOrigen(null); }}>Reponer</Button>}
+                      {r.estado !== 'ANULADA' && !r.transferenciaId && tienePermiso('tesoreria.anular') && <Button size="compact-xs" variant="subtle" color="red" onClick={() => { setMotivo({ r, accion: 'anular' }); setTexto(''); }}>Anular</Button>}
                     </Group>
                   </Table.Td>
                 </Table.Tr>

@@ -48,4 +48,17 @@ describe('fondos fijos (web, E72)', () => {
     expect(within(fila2).getByRole('button', { name: 'Reponer' })).toBeInTheDocument();
     expect(within(fila2).getByRole('button', { name: 'Anular' })).toBeInTheDocument();
   });
+
+  it('E72 revisión: el formulario vuelve vacío tras guardar y Anular aparece también en presentada', async () => {
+    envolver(<FondosFijosPage />);
+    const fila1 = (await screen.findByText('Presentada')).closest('tr')!;
+    expect(within(fila1).getByRole('button', { name: 'Anular' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Nueva rendición' }));
+    fireEvent.change(await screen.findByLabelText('Concepto 1'), { target: { value: 'Taxi' } });
+    expect(screen.getByLabelText('Concepto 1')).toHaveValue('Taxi');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(screen.queryByLabelText('Concepto 1')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Nueva rendición' }));
+    expect(await screen.findByLabelText('Concepto 1')).toHaveValue('');
+  });
 });
