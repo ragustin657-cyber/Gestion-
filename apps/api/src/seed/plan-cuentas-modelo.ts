@@ -1,4 +1,4 @@
-import type { Prisma, TipoCuenta } from '@prisma/client';
+import type { FuncionGasto, Prisma, TipoCuenta } from '@prisma/client';
 import { cargarSueldosModelo } from '../sueldos/modelo';
 
 export interface CuentaModelo {
@@ -8,6 +8,7 @@ export interface CuentaModelo {
   tipo: TipoCuenta;
   monetaria: boolean;
   ajusteImpositivo: 'COMPUTABLE' | 'EXCLUIDO';
+  funcionGasto: FuncionGasto | null;
 }
 
 /** Clasificación por defecto para el ajuste por inflación: PN, resultados y bienes de uso son no monetarios. */
@@ -20,8 +21,18 @@ export function monetariaPorDefecto(codigo: string, tipo: TipoCuenta): boolean {
 export const ajusteImpositivoPorDefecto = (codigo: string): 'COMPUTABLE' | 'EXCLUIDO' =>
   ['1.2.01', '1.2.02'].some((r) => codigo === r || codigo.startsWith(`${r}.`)) ? 'EXCLUIDO' : 'COMPUTABLE';
 
+/** Anexo de gastos (E74): costos, gastos bancarios y de cambio a financiación, comisiones e IIBB a comercialización, el resto a administración. */
+export function funcionGastoPorDefecto(codigo: string, tipo: TipoCuenta): FuncionGasto | null {
+  if (tipo !== 'RESULTADO_NEGATIVO' || codigo === '5') return null;
+  const en = (...rs: string[]) => rs.some((r) => codigo === r || codigo.startsWith(`${r}.`));
+  if (en('5.1')) return 'COSTO';
+  if (en('5.2.02', '5.2.03')) return 'FINANCIACION';
+  if (en('5.2.12', '5.2.13')) return 'COMERCIALIZACION';
+  return 'ADMINISTRACION';
+}
+
 const c = (codigo: string, nombre: string, tipo: TipoCuenta, imputable = false): CuentaModelo => ({
-  codigo, nombre, tipo, imputable, monetaria: monetariaPorDefecto(codigo, tipo), ajusteImpositivo: ajusteImpositivoPorDefecto(codigo),
+  codigo, nombre, tipo, imputable, monetaria: monetariaPorDefecto(codigo, tipo), ajusteImpositivo: ajusteImpositivoPorDefecto(codigo), funcionGasto: funcionGastoPorDefecto(codigo, tipo),
 });
 const A = 'ACTIVO', P = 'PASIVO', PN = 'PATRIMONIO_NETO', RP = 'RESULTADO_POSITIVO', RN = 'RESULTADO_NEGATIVO';
 

@@ -4,7 +4,7 @@ import { RequierePermiso } from '../../auth/requiere-permiso.decorator';
 import { fechaAR } from '../../compras/comun';
 import { ConsultasContablesService } from '../consultas/consultas.service';
 import { type Columna, Fila, tablaPdf } from '../consultas/exportar';
-import { Bloque, EstadosService } from './estados.service';
+import { Bloque, COLUMNAS_GASTO, EstadosService, TITULOS_GASTO } from './estados.service';
 import type { Actividad } from './evolucion-flujo';
 import { tablaEvolucionPdf } from './evolucion-pdf';
 
@@ -68,4 +68,21 @@ export class EstadosController {
       ['Variación neta del efectivo', f.variacion], ['Efectivo al cierre', f.efectivoCierre],
     ]);
   }
+
+  @Get('anexo-gastos')
+  async anexoGastos(@Query() q: { desde?: string; hasta?: string; formato?: string }, @Res({ passthrough: true }) res: Response) {
+    const a = await this.estados.anexoGastos(q);
+    if (!q.formato) return a;
+    if (q.formato !== 'pdf') throw new BadRequestException('Formato inválido: use pdf');
+    const t = tablaAnexoGastos(a);
+    return this.pdf(res, 'anexo-de-gastos', 'Anexo de gastos', `${fechaAR(a.desde)} al ${fechaAR(a.hasta)}${a.aviso ? ` · ${a.aviso}` : ''}`, t.filas, t.columnas);
+  }
+}
+
+/** Tabla del anexo de gastos para el PDF (se reutiliza en el juego completo). */
+export function tablaAnexoGastos(a: Awaited<ReturnType<EstadosService['anexoGastos']>>): { columnas: Columna[]; filas: Fila[] } {
+  return {
+    columnas: [{ titulo: 'Cuenta', ancho: 212 }, ...COLUMNAS_GASTO.map((c) => ({ titulo: TITULOS_GASTO[c], ancho: 95, importe: true })), { titulo: 'Total', ancho: 95, importe: true }],
+    filas: [...a.filas.map((f) => [`${f.codigo} ${f.nombre}`, ...COLUMNAS_GASTO.map((c) => f.importes[c] ?? null), f.total]), ['Total', ...COLUMNAS_GASTO.map((c) => a.totales[c]), a.total]],
+  };
 }

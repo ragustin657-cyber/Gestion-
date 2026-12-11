@@ -142,4 +142,36 @@ export class EstadosService {
     const f = await flujoEfectivo(db, ej, desde, hasta, q.rubroEfectivo?.trim() || '1.1.01');
     return { ejercicio: { id: ej.id, numero: ej.numero }, desde, hasta, ...f };
   }
+
+  /** Anexo de gastos: cada cuenta de resultado negativo en la columna de su función, con control contra el estado de resultados. */
+  async anexoGastos(q: { desde?: string; hasta?: string }) {
+    const { db, ej, desde, hasta } = await this.rango(q);
+    const { s, cuentas } = await this.saldos(db, ej, desde, hasta, ['CIERRE', 'REFUNDICION']);
+    const totales: Record<ColumnaGasto, Dec> = Object.fromEntries(COLUMNAS_GASTO.map((c) => [c, new D(0)])) as Record<ColumnaGasto, Dec>;
+    const sinFuncion = new Set<string>();
+    const filas = cuentas
+      .filter((c) => c.tipo === 'RESULTADO_NEGATIVO' && c.imputable && s.has(c.id))
+      .sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true }))
+      .map((c) => {
+        const x = s.get(c.id)!;
+        const importe = new D(x.debe).minus(x.haber);
+        const col: ColumnaGasto = c.funcionGasto ?? 'SIN_CLASIFICAR';
+        if (!c.funcionGasto && !importe.isZero()) sinFuncion.add(c.id);
+        totales[col] = totales[col].plus(importe);
+        return { codigo: c.codigo, nombre: c.nombre, importes: { [col]: importe.toString() } as Partial<Record<ColumnaGasto, string>>, total: importe.toString() };
+      })
+      .filter((f) => f.total !== '0');
+    const total = COLUMNAS_GASTO.reduce((t, c) => t.plus(totales[c]), new D(0));
+    const negativos = this.bloque(cuentas, s, 'RESULTADO_NEGATIVO', 1).total;
+    return {
+      ejercicio: { id: ej.id, numero: ej.numero }, desde, hasta, columnas: COLUMNAS_GASTO, filas,
+      totales: Object.fromEntries(COLUMNAS_GASTO.map((c) => [c, totales[c].toString()])) as Record<ColumnaGasto, string>,
+      total: total.toString(), control: total.minus(negativos).toString(),
+      aviso: sinFuncion.size ? `Hay ${sinFuncion.size} cuentas de gastos sin función asignada` : null,
+    };
+  }
 }
+
+export const COLUMNAS_GASTO = ['COSTO', 'ADMINISTRACION', 'COMERCIALIZACION', 'FINANCIACION', 'SIN_CLASIFICAR'] as const;
+export type ColumnaGasto = (typeof COLUMNAS_GASTO)[number];
+export const TITULOS_GASTO: Record<ColumnaGasto, string> = { COSTO: 'Costo', ADMINISTRACION: 'Administración', COMERCIALIZACION: 'Comercialización', FINANCIACION: 'Financiación', SIN_CLASIFICAR: 'Sin clasificar' };

@@ -19,6 +19,8 @@ const esquemaMod = z.object({
   monetaria: z.boolean().optional(), cuentaAjusteId: z.string().uuid().nullable().optional(),
   // Ajuste por inflación impositivo (E45)
   ajusteImpositivo: z.enum(['COMPUTABLE', 'EXCLUIDO'], { message: 'Valor inválido' }).optional(),
+  // Anexo de gastos (E74)
+  funcionGasto: z.enum(['COSTO', 'ADMINISTRACION', 'COMERCIALIZACION', 'FINANCIACION'], { message: 'Valor inválido' }).nullable().optional(),
 });
 
 @Controller('plan-cuentas')
