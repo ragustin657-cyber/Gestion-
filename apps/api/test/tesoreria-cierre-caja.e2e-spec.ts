@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { crearApp, limpiarBase } from './helpers';
+import { crearApp, facturaPendiente, limpiarBase } from './helpers';
 import { prepararTesoreria } from './helpers-tesoreria';
 
 describe('cierre de caja (entrega 70)', () => {
@@ -103,5 +103,20 @@ describe('cierre de caja (entrega 70)', () => {
     });
     expect(d.body.movimientos.map((m: { descripcion: string; importe: string }) => [m.descripcion, m.importe])).toEqual([['Gasto', '-300'], ['Fondo', '1000']]);
     expect((await t.http.get('/api/tesoreria/arqueos/00000000-0000-0000-0000-000000000000')).status).toBe(404);
+  });
+
+  it('revisión E70: pagar una OP en efectivo con fecha en el período cerrado se rechaza', async () => {
+    const t = await prepararTesoreria(app, prisma);
+    await t.ingresar({ efectivo: 5000 });
+    expect((await cerrar(t, '2026-11-12', 5000)).status).toBe(201);
+    const fc = await facturaPendiente(t.http, prisma, { proveedorId: t.proveedorId, neto: 1000 });
+    const b = await t.http.post('/api/pagos/ordenes', { terceroId: t.proveedorId, fecha: '2026-11-10', imputaciones: [{ movimientoId: fc.movimientoId, importe: 1210 }] });
+    const op = (await t.http.post(`/api/pagos/ordenes/${b.body.id}/confirmar`, { version: b.body.version })).body;
+    const medios = [{ tipo: 'EFECTIVO', monedaCodigo: 'ARS', importe: 1210, cajaId: t.cajaCen.id }];
+    const r = await t.http.post(`/api/pagos/ordenes/${op.id}/pagar`, { version: op.version, fechaPago: '2026-11-11', medios });
+    expect(r.status).toBe(400);
+    expect(r.body.message).toBe('La caja está cerrada hasta 12/11/2026');
+    expect(await t.saldoCaja(t.cajaCen.id)).toBe(5000);
+    expect((await t.http.post(`/api/pagos/ordenes/${op.id}/pagar`, { version: op.version, fechaPago: '2026-11-13', medios })).status).toBe(200);
   });
 });

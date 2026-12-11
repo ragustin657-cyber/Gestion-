@@ -117,6 +117,11 @@ export class RecibosService {
       await bloquear(tx, 'Recibo', this.tenant.empresaId, [id]);
       const r = await tx.recibo.findUniqueOrThrow({ where: { id } });
       if (r.estado === 'ANULADO') throw new BadRequestException('El recibo ya está anulado');
+      // Caja antes que los movimientos de cuenta corriente: el mismo orden que el alta de un recibo (E70)
+      if (r.ingresoId) {
+        const ing = await tx.ingresoValores.findUniqueOrThrow({ where: { id: r.ingresoId }, select: { cajaId: true } });
+        await bloquear(tx, 'Caja', this.tenant.empresaId, [ing.cajaId]);
+      }
       for (const ret of await tx.reciboRetencion.findMany({ where: { reciboId: id, tipo: 'IVA' } })) await verificarMesIvaAbierto(tx, this.tenant.empresaId, ret.fecha);
       for (const ret of await tx.reciboRetencion.findMany({ where: { reciboId: id, tipo: 'IIBB' } })) await verificarMesIibbAbierto(tx, this.tenant.empresaId, ret.fecha);
       const mov = await tx.movimientoCuentaCorriente.findFirstOrThrow({ where: { origenTipo: 'RECIBO', origenId: id } });

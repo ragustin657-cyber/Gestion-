@@ -11,7 +11,7 @@ import { NumeracionService } from '../../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { AlcanceSucursalService } from '../../tesoreria/sucursales/alcance.service';
 import { CarteraService, noDisponible } from '../../tesoreria/operaciones/cartera.service';
-import { SALDO_INSUFICIENTE, saldoCaja } from '../../tesoreria/operaciones/tesoreria-comun';
+import { SALDO_INSUFICIENTE, saldoCaja, verificarCajaAbierta } from '../../tesoreria/operaciones/tesoreria-comun';
 import { verificarFechaAbierta } from '../../conciliacion/bloqueo';
 import { formatoImporte, OrdenesPagoService } from './ordenes-pago.service';
 
@@ -160,6 +160,7 @@ export class PagoService {
     for (const m of preparados.filter((x) => x.tipo === 'EFECTIVO'))
       efectivoPorCaja.set(m.cajaId!, (efectivoPorCaja.get(m.cajaId!) ?? new D(0)).plus(m.importe));
     await bloquear(tx, 'Caja', empresaId, [...efectivoPorCaja.keys()]);
+    for (const cajaId of efectivoPorCaja.keys()) await verificarCajaAbierta(tx, empresaId, cajaId, fechaPago);
     for (const [cajaId, importe] of efectivoPorCaja) if (importe.gt(await saldoCaja(tx, cajaId))) throw new BadRequestException(SALDO_INSUFICIENTE);
     await bloquear(tx, 'ChequeTercero', empresaId, chequeIds);
     const pesosIngreso = new Map<string, Dec>();

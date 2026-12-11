@@ -7,7 +7,7 @@ import { bloquear, fechaAR } from '../../compras/comun';
 import { ConfigComprasService } from '../../compras/config/config-compras.service';
 import { paginacion } from '../../comun/paginado';
 import { AsientosService, type RenglonAsiento } from '../../contabilidad/asientos/asientos.service';
-import { ejercicioDe, saldosPorCuenta } from '../../contabilidad/consultas/saldos';
+import { ejercicioDe } from '../../contabilidad/consultas/saldos';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
 import { NumeracionService } from '../../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
@@ -39,7 +39,7 @@ export class DiferenciaCambioService {
 
   /** Cuentas contables de bancos y cajas con alguna cuenta o caja en moneda extranjera, valuadas a la fecha. */
   async calcular(tx: TxEmpresa, fecha: Date): Promise<GrupoCambio[]> {
-    const ej = await ejercicioDe(tx, fecha);
+    await ejercicioDe(tx, fecha);
     const tenencias: { cuentaContableId: string; monedaCodigo: string; saldo: Dec }[] = [];
     for (const b of await tx.cuentaBancaria.findMany()) tenencias.push({ cuentaContableId: b.cuentaContableId, monedaCodigo: b.monedaCodigo, saldo: await saldoBanco(tx, b.id, fecha) });
     for (const c of await tx.caja.findMany()) tenencias.push({ cuentaContableId: c.cuentaContableId, monedaCodigo: c.monedaCodigo, saldo: await saldoCaja(tx, c.id, fecha) });
@@ -47,7 +47,7 @@ export class DiferenciaCambioService {
     if (!ids.length) return [];
     const cotizaciones = new Map<string, Dec>();
     for (const m of [...new Set(tenencias.filter((t) => t.monedaCodigo !== 'ARS').map((t) => t.monedaCodigo))].sort()) cotizaciones.set(m, await cotizacion(tx, m, fecha));
-    const saldos = await saldosPorCuenta(tx, { ejercicioId: ej.id, hasta: fecha });
+    const saldos = await this.saldosContables(tx, ids, fecha);
     const cuentas = await tx.cuentaContable.findMany({ where: { id: { in: ids } }, orderBy: { codigo: 'asc' } });
     return cuentas.map((cc) => {
       const propias = tenencias.filter((t) => t.cuentaContableId === cc.id);
@@ -64,6 +64,21 @@ export class DiferenciaCambioService {
         ajuste: valorPesos.minus(saldoContable).toString(), aviso: null,
       };
     });
+  }
+
+  /**
+   * Saldo contable a la fecha, acumulado desde el último ejercicio con asiento de apertura (o desde el principio),
+   * sin asientos de cierre ni refundición: así un ejercicio nuevo todavía sin apertura arrastra el saldo anterior.
+   */
+  private async saldosContables(tx: TxEmpresa, cuentaIds: string[], fecha: Date): Promise<Map<string, { debe: Dec; haber: Dec }>> {
+    const apertura = await tx.asiento.findFirst({ where: { tipo: 'APERTURA', fecha: { lte: fecha }, ejercicioId: { not: null } }, orderBy: { fecha: 'desc' }, select: { ejercicioId: true } });
+    const desde = apertura?.ejercicioId ? (await tx.ejercicio.findUniqueOrThrow({ where: { id: apertura.ejercicioId } })).desde : undefined;
+    const g = await tx.asientoRenglon.groupBy({
+      by: ['cuentaContableId'],
+      where: { cuentaContableId: { in: cuentaIds }, asiento: { fecha: { gte: desde, lte: fecha }, tipo: { notIn: ['CIERRE', 'REFUNDICION'] } } },
+      _sum: { debe: true, haber: true },
+    });
+    return new Map(g.map((x) => [x.cuentaContableId, { debe: x._sum.debe ?? new D(0), haber: x._sum.haber ?? new D(0) }]));
   }
 
   async vistaPrevia(fecha: Date) {

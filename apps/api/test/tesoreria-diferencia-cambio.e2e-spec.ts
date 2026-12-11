@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { crearEjercicio } from '../src/contabilidad/periodos/ejercicios';
 import { crearApp, limpiarBase } from './helpers';
 import { prepararTesoreria } from './helpers-tesoreria';
 
@@ -105,5 +106,14 @@ describe('diferencia de cambio de tesorería (entrega 70)', () => {
     const solo = await t.usuario(['tesoreria.ver'], null);
     expect((await solo.get('/api/tesoreria/diferencia-cambio?fecha=2026-11-30')).status).toBe(200);
     expect((await solo.post('/api/tesoreria/diferencia-cambio', { fecha: '2026-11-30' })).status).toBe(403);
+  });
+
+  it('revisión E70: en un ejercicio nuevo sin asiento de apertura suma el saldo de los anteriores', async () => {
+    const t = await preparar();
+    await crearEjercicio(prisma, t.empresaId, new Date('2027-01-01T00:00:00Z'), 2);
+    await prisma.cotizacion.create({ data: { empresaId: t.empresaId, monedaCodigo: 'USD', fecha: new Date('2027-01-15T00:00:00Z'), valor: 1100 } });
+    const v = await t.http.get('/api/tesoreria/diferencia-cambio?fecha=2027-01-15');
+    expect(v.status).toBe(200);
+    expect(grupo(v.body, '1.1.01.006')).toMatchObject({ saldoMoneda: '1000', saldoContable: '1000000', ajuste: '100000' });
   });
 });
