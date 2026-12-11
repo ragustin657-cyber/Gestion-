@@ -175,6 +175,8 @@ export const MENU: NodoMenu[] = [
           { titulo: 'Estado de resultados', ruta: '/contabilidad/resultados', permiso: 'plancuentas.ver' },
           { titulo: 'Evolución del patrimonio neto', ruta: '/contabilidad/evolucion-pn', permiso: 'plancuentas.ver' },
           { titulo: 'Flujo de efectivo', ruta: '/contabilidad/flujo-efectivo', permiso: 'plancuentas.ver' },
+          { titulo: 'Anexo de gastos', ruta: '/contabilidad/anexo-gastos', permiso: 'plancuentas.ver' },
+          { titulo: 'Notas y juego completo', ruta: '/contabilidad/notas', permiso: 'plancuentas.ver' },
           { titulo: 'Libros legales', ruta: '/contabilidad/libros', permiso: 'contabilidad.cerrar' },
           { titulo: 'Planilla de bienes de uso', ruta: '/contabilidad/planilla-bienes', permiso: 'bienes.ver' },
           { titulo: 'Amortización impositiva', ruta: '/contabilidad/planilla-impositiva', permiso: 'bienes.ver' },

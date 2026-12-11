@@ -62,7 +62,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 
 ### 1.5 Contabilidad y gestión
 
-32. **Estados contables completos:** ~~evolución del patrimonio neto y flujo de efectivo~~ (hechos en la entrega 73: EEPN con una columna por cuenta de PN y un renglón por asiento, EFE por método directo con contrapartidas, ambos con control y PDF); faltan notas y anexos.
+32. ~~**Estados contables completos.**~~ Hecho en las entregas 73 y 74: evolución del patrimonio neto, flujo de efectivo (método directo), notas por ejercicio, anexo de gastos por función (asignada en el plan de cuentas) y juego completo en un solo PDF junto con la planilla de bienes de uso. Quedan memoria, informe del auditor, comparativos del EEPN y el EFE, y anexos de créditos y deudas por plazo.
 33. **Consolidación de empresas.**
 34. **Distribución automática de resultados.** Hoy se hace con un asiento manual.
 35. **Presupuesto financiero y de cuentas patrimoniales**, en moneda de hoy, con circuito de aprobación y por artículo o cliente.
