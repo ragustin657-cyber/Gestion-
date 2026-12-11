@@ -25,6 +25,7 @@
     "nestjs-cls": "^5.4.3",
     "node-forge": "^1.4.3",
     "nodemailer": "^6.10.1",
+    "pdf2json": "4.1.1",
     "pdfkit": "~0.15.2",
     "qrcode": "^1.5.4",
     "reflect-metadata": "^0.2.2",

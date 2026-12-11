@@ -29,4 +29,8 @@ export const MODELOS_FORMATO: Record<string, FormatoParseo & { nombre: string }>
     nombre: 'Genérico (fecha; concepto; referencia; importe)', tipoArchivo: 'CSV', separador: ';', hoja: null, filaInicio: 2, formatoFecha: 'DD/MM/AAAA', separadorDecimal: ',',
     columnaFecha: '1', columnaConcepto: '2', columnaReferencia: '3', modoImporte: 'IMPORTE_CON_SIGNO', columnaImporte: '4', columnaDebito: null, columnaCredito: null, columnaSaldo: null,
   },
+  GENERICO_PDF: {
+    nombre: 'Genérico PDF (fecha, concepto, referencia, débito, crédito, saldo)', tipoArchivo: 'PDF', separador: null, hoja: null, filaInicio: 1, formatoFecha: 'DD/MM/AAAA', separadorDecimal: ',',
+    columnaFecha: '1', columnaConcepto: '2', columnaReferencia: '3', modoImporte: 'DEBITO_CREDITO', columnaImporte: null, columnaDebito: '4', columnaCredito: '5', columnaSaldo: '6',
+  },
 };

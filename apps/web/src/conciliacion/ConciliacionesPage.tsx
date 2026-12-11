@@ -8,6 +8,8 @@ import { formatoFecha, formatoMoneda } from '../compras/formato';
 import { errorConsulta, numero, opcionesCuentas, useCuentasBancarias, useOperacion } from '../tesoreria/comun';
 import { Conciliacion } from './tipos';
 
+export const ACEPTA_EXTRACTO = '.csv,.txt,.xlsx,.pdf';
+
 interface Previa { lineas: { fila: number; fecha: string; concepto: string; referencia: string | null; importe: string }[]; total: number; duplicadas: number; errores: { fila: number; mensaje: string }[]; advertencias: string[] }
 interface Importacion { id: string; archivo: string; fecha: string; lineas: number; duplicadas: number; estado: string }
 
@@ -23,7 +25,7 @@ function ImportarExtractoModal({ cuentaId, abierto, onCerrar, onListo }: { cuent
   return (
     <Modal opened={abierto} onClose={cerrar} title="Importar extracto bancario" size="xl">
       <Stack>
-        <FileInput label="Archivo del extracto (CSV o Excel)" accept=".csv,.txt,.xlsx" value={archivo} onChange={(f) => { setArchivo(f); setPrevia(null); }} />
+        <FileInput label="Archivo del extracto (CSV, Excel o PDF)" accept={ACEPTA_EXTRACTO} value={archivo} onChange={(f) => { setArchivo(f); setPrevia(null); }} />
         <Group>
           <Button variant="light" disabled={!archivo} loading={op.enviando}
             onClick={async () => { const r = await op.ejecutar(() => subirArchivo<Previa>('/conciliacion/importaciones/previsualizar', { cuentaBancariaId: cuentaId }, archivo!), () => 'Vista previa lista'); if (r) setPrevia(r); }}>Vista previa</Button>

@@ -29,6 +29,9 @@ export class ImportacionesService {
     const formato = await this.formatos.paraParsear(tx, cuentaBancariaId);
     const esZip = archivo.subarray(0, 2).toString('latin1') === 'PK';
     if (formato.tipoArchivo === 'XLSX' && !esZip) throw new BadRequestException('El archivo no es XLSX');
+    const esPdf = archivo.subarray(0, 5).toString('latin1') === '%PDF-';
+    if (formato.tipoArchivo === 'PDF' && !esPdf) throw new BadRequestException('El archivo no es PDF');
+    if (formato.tipoArchivo !== 'PDF' && esPdf) throw new BadRequestException(`El archivo es PDF: el formato de la cuenta es ${formato.tipoArchivo}`);
     if (formato.tipoArchivo === 'CSV' && esZip) throw new BadRequestException('El archivo no es CSV');
     const r = await parsearExtracto(archivo, formato);
     if (r.lineas.length + r.errores.length > MAX_FILAS) throw new BadRequestException('El archivo supera las 20.000 filas');

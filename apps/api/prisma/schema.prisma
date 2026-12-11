@@ -1312,6 +1312,7 @@ model AjusteCambioTesoreria {
 enum TipoArchivoExtracto {
   CSV
   XLSX
+  PDF
 }
 
 enum ModoImporte {

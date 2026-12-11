@@ -6,7 +6,7 @@ const zColumnaOpcional = zColumna.nullish().or(z.literal('').transform(() => nul
 
 export const esquemaFormato = z
   .object({
-    tipoArchivo: z.enum(['CSV', 'XLSX']),
+    tipoArchivo: z.enum(['CSV', 'XLSX', 'PDF']),
     separador: z.enum([',', ';']).nullish(),
     hoja: z.string().trim().nullish(),
     filaInicio: z.number().int().min(1).max(100),
