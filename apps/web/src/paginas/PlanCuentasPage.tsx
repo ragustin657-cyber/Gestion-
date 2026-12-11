@@ -8,7 +8,7 @@ import { useAuth } from '../auth/AuthContext';
 import { FormAbm } from '../abm/FormAbm';
 import type { CampoAbm } from '../abm/tipos';
 
-interface NodoCuenta { id: string; codigo: string; nombre: string; imputable: boolean; tipo: string; activa: boolean; monetaria: boolean; cuentaAjusteId: string | null; ajusteImpositivo?: 'COMPUTABLE' | 'EXCLUIDO'; hijos: NodoCuenta[] }
+interface NodoCuenta { id: string; codigo: string; nombre: string; imputable: boolean; tipo: string; activa: boolean; monetaria: boolean; cuentaAjusteId: string | null; ajusteImpositivo?: 'COMPUTABLE' | 'EXCLUIDO'; funcionGasto?: string | null; hijos: NodoCuenta[] }
 type Edicion = { modo: 'alta'; padre: NodoCuenta } | { modo: 'editar'; cuenta: NodoCuenta } | null;
 
 function Fila({ n, nivel, editable, abiertos, alternar, editar }: {
@@ -60,6 +60,9 @@ export const camposCuenta = (tipo: string, opcionesAjuste: { value: string; labe
   ...(tipo === 'ACTIVO' || tipo === 'PASIVO'
     ? [{ nombre: 'ajusteImpositivo', etiqueta: 'Ajuste por inflación impositivo', tipo: 'select' as const, requerido: true, opciones: [{ value: 'COMPUTABLE', label: 'Computable' }, { value: 'EXCLUIDO', label: 'Excluida (bienes de uso, intangibles, participaciones...)' }] }]
     : []),
+  ...(tipo === 'RESULTADO_NEGATIVO'
+    ? [{ nombre: 'funcionGasto', etiqueta: 'Función del gasto (anexo de gastos)', tipo: 'select' as const, opciones: [{ value: 'COSTO', label: 'Costo' }, { value: 'ADMINISTRACION', label: 'Administración' }, { value: 'COMERCIALIZACION', label: 'Comercialización' }, { value: 'FINANCIACION', label: 'Financiación' }] }]
+    : []),
 ];
 
 export function PlanCuentasPage() {
@@ -97,10 +100,10 @@ export function PlanCuentasPage() {
               : camposCuenta(edicion.cuenta.tipo, opcionesAjuste.filter((o) => o.value !== edicion.cuenta.id))}
             valoresIniciales={edicion.modo === 'alta'
               ? { codigo: sugerirCodigo(edicion.padre), nombre: '', imputable: true }
-              : { nombre: edicion.cuenta.nombre, imputable: edicion.cuenta.imputable, activa: edicion.cuenta.activa, monetaria: edicion.cuenta.monetaria, cuentaAjusteId: edicion.cuenta.cuentaAjusteId ?? '', ajusteImpositivo: edicion.cuenta.ajusteImpositivo ?? 'COMPUTABLE' }}
+              : { nombre: edicion.cuenta.nombre, imputable: edicion.cuenta.imputable, activa: edicion.cuenta.activa, monetaria: edicion.cuenta.monetaria, cuentaAjusteId: edicion.cuenta.cuentaAjusteId ?? '', ajusteImpositivo: edicion.cuenta.ajusteImpositivo ?? 'COMPUTABLE', funcionGasto: edicion.cuenta.funcionGasto ?? '' }}
             onEnviar={(v) => edicion.modo === 'alta'
               ? api('/plan-cuentas', { metodo: 'POST', body: { ...v, padreId: edicion.padre.id } })
-              : api(`/plan-cuentas/${edicion.cuenta.id}`, { metodo: 'PATCH', body: { ...v, cuentaAjusteId: v.cuentaAjusteId || null, ajusteImpositivo: edicion.cuenta.tipo === 'ACTIVO' || edicion.cuenta.tipo === 'PASIVO' ? v.ajusteImpositivo || 'COMPUTABLE' : undefined } })}
+              : api(`/plan-cuentas/${edicion.cuenta.id}`, { metodo: 'PATCH', body: { ...v, cuentaAjusteId: v.cuentaAjusteId || null, ajusteImpositivo: edicion.cuenta.tipo === 'ACTIVO' || edicion.cuenta.tipo === 'PASIVO' ? v.ajusteImpositivo || 'COMPUTABLE' : undefined, funcionGasto: edicion.cuenta.tipo === 'RESULTADO_NEGATIVO' ? v.funcionGasto || null : undefined } })}
             onExito={() => {
               if (edicion.modo === 'alta') setAbiertos((s) => new Set(s).add(edicion.padre.id));
               setEdicion(null);

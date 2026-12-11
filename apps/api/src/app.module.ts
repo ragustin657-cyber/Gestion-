@@ -8,6 +8,7 @@ import { OrganizacionModule } from './organizacion/organizacion.module';
 import { SucursalesModule } from './tesoreria/sucursales/sucursales.module';
 import { TesoreriaOperacionesModule } from './tesoreria/tesoreria-operaciones.module';
 import { ContabilidadModule } from './contabilidad/contabilidad.module';
+import { EstadosCompletosModule } from './contabilidad/completo/estados-completos.module';
 import { ArcaModule } from './arca/arca.module';
 import { VentasModule } from './ventas/ventas.module';
 import { ImpuestosModule } from './impuestos/impuestos.module';
@@ -59,6 +60,7 @@ import { UsuariosModule } from './usuarios/usuarios.module';
     TesoreriaOperacionesModule,
     ConciliacionModule,
     ContabilidadModule,
+    EstadosCompletosModule,
     ArcaModule,
     VentasModule,
     ImpuestosModule,

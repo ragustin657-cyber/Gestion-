@@ -1,9 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { CuentaContable, Prisma, TipoCuenta } from '@prisma/client';
+import { CuentaContable, FuncionGasto, Prisma, TipoCuenta } from '@prisma/client';
 import { AuditoriaService } from '../../auditoria/auditoria.service';
 import { conUnicidad } from '../../comun/errores';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
-import { cargarPlanModelo, monetariaPorDefecto } from '../../seed/plan-cuentas-modelo';
+import { cargarPlanModelo, funcionGastoPorDefecto, monetariaPorDefecto } from '../../seed/plan-cuentas-modelo';
 
 export interface NodoCuenta {
   id: string;
@@ -15,6 +15,7 @@ export interface NodoCuenta {
   monetaria: boolean;
   cuentaAjusteId: string | null;
   ajusteImpositivo: 'COMPUTABLE' | 'EXCLUIDO';
+  funcionGasto: FuncionGasto | null;
   hijos: NodoCuenta[];
 }
 
@@ -47,7 +48,7 @@ export class PlanCuentasService {
     cuentas.sort((a, b) => compararCodigos(a.codigo, b.codigo));
     const nodos = new Map<string, NodoCuenta>();
     for (const c of cuentas)
-      nodos.set(c.id, { id: c.id, codigo: c.codigo, nombre: c.nombre, imputable: c.imputable, tipo: c.tipo, activa: c.activa, monetaria: c.monetaria, cuentaAjusteId: c.cuentaAjusteId, ajusteImpositivo: c.ajusteImpositivo, hijos: [] });
+      nodos.set(c.id, { id: c.id, codigo: c.codigo, nombre: c.nombre, imputable: c.imputable, tipo: c.tipo, activa: c.activa, monetaria: c.monetaria, cuentaAjusteId: c.cuentaAjusteId, ajusteImpositivo: c.ajusteImpositivo, funcionGasto: c.funcionGasto, hijos: [] });
     const raices: NodoCuenta[] = [];
     for (const c of cuentas) {
       const n = nodos.get(c.id)!;
@@ -71,6 +72,7 @@ export class PlanCuentasService {
         let tipo = d.tipo;
         let monetaria = d.monetaria;
         let ajusteImpositivo: 'COMPUTABLE' | 'EXCLUIDO' = 'COMPUTABLE';
+        let funcionGasto: FuncionGasto | null = null;
         if (d.padreId) {
           const padre = await tx.cuentaContable.findUnique({ where: { id: d.padreId } });
           if (!padre) throw new NotFoundException('Cuenta padre no encontrada');
@@ -80,13 +82,14 @@ export class PlanCuentasService {
           tipo = padre.tipo;
           monetaria ??= padre.monetaria;
           ajusteImpositivo = padre.ajusteImpositivo;
+          funcionGasto = padre.funcionGasto;
         } else if (d.codigo.includes('.')) {
           throw new BadRequestException('Una subcuenta debe indicar su cuenta padre');
         } else if (!tipo) {
           throw new BadRequestException('Debe indicar el tipo de la cuenta');
         }
         const cuenta = await tx.cuentaContable.create({
-          data: { empresaId: this.tenant.empresaId, codigo: d.codigo, nombre: d.nombre, padreId: d.padreId ?? null, imputable: d.imputable, tipo: tipo!, monetaria: monetaria ?? monetariaPorDefecto(d.codigo, tipo!), ajusteImpositivo },
+          data: { empresaId: this.tenant.empresaId, codigo: d.codigo, nombre: d.nombre, padreId: d.padreId ?? null, imputable: d.imputable, tipo: tipo!, monetaria: monetaria ?? monetariaPorDefecto(d.codigo, tipo!), ajusteImpositivo, funcionGasto: funcionGasto ?? funcionGastoPorDefecto(d.codigo, tipo!) },
         });
         await this.auditoria.registrar(tx, { entidad: 'CuentaContable', entidadId: cuenta.id, accion: 'CREAR', datos: d });
         return cuenta;
@@ -94,7 +97,7 @@ export class PlanCuentasService {
     );
   }
 
-  modificar(id: string, d: { nombre?: string; imputable?: boolean; activa?: boolean; monetaria?: boolean; cuentaAjusteId?: string | null; ajusteImpositivo?: 'COMPUTABLE' | 'EXCLUIDO' }): Promise<CuentaContable> {
+  modificar(id: string, d: { nombre?: string; imputable?: boolean; activa?: boolean; monetaria?: boolean; cuentaAjusteId?: string | null; ajusteImpositivo?: 'COMPUTABLE' | 'EXCLUIDO'; funcionGasto?: FuncionGasto | null }): Promise<CuentaContable> {
     return this.tenant.transaccion(async (tx) => {
       const actual = await tx.cuentaContable.findUnique({ where: { id } });
       if (!actual) throw new NotFoundException('Cuenta no encontrada');
@@ -115,6 +118,12 @@ export class PlanCuentasService {
         // Pulido E49: el cambio en una cuenta con subcuentas se aplica a todas sus descendientes
         const descendientes = await this.descendientes(tx, id);
         if (descendientes.length) await tx.cuentaContable.updateMany({ where: { id: { in: descendientes } }, data: { ajusteImpositivo: d.ajusteImpositivo } });
+      }
+      if (d.funcionGasto !== undefined && d.funcionGasto !== actual.funcionGasto) {
+        if (actual.tipo !== 'RESULTADO_NEGATIVO') throw new BadRequestException('Solo las cuentas de resultado negativo tienen función del gasto');
+        // Igual que el ajuste impositivo: el cambio en un rubro se aplica a sus subcuentas.
+        const descendientes = await this.descendientes(tx, id);
+        if (descendientes.length) await tx.cuentaContable.updateMany({ where: { id: { in: descendientes } }, data: { funcionGasto: d.funcionGasto } });
       }
       const cuenta = await tx.cuentaContable.update({ where: { id }, data: d });
       await this.auditoria.registrar(tx, { entidad: 'CuentaContable', entidadId: id, accion: 'MODIFICAR', datos: d });

@@ -16,10 +16,7 @@ export class PlanillaController {
   async planilla(@Query() q: { ejercicioId?: string; fecha?: string; reexpresar?: string; formato?: string }, @Res({ passthrough: true }) res: Response) {
     const r = await this.planillas.planilla(q);
     if (!q.formato) return r;
-    const imp = (titulo: string): Columna => ({ titulo, ancho: 72, importe: true });
-    const columnas: Columna[] = [{ titulo: 'Rubro', ancho: 120 }, imp('Origen al inicio'), imp('Altas'), imp('Bajas'), imp('Origen al cierre'), imp('Amort. al inicio'), imp('Amort. bajas'), imp('Amort. del ejercicio'), imp('Amort. al cierre'), imp('Neto')];
-    const fila = (n: string, x: typeof r.totales) => [n, x.origenInicio, x.altas, x.bajas, x.origenCierre, x.amortInicio, x.amortBajas, x.amortEjercicio, x.amortCierre, x.neto];
-    const filas = [...r.filas.map((f) => fila(f.rubro, f)), fila('Total', r.totales)];
+    const { columnas, filas } = tablaPlanilla(r);
     const titulo = 'Planilla anexa de bienes de uso';
     const subtitulo = `Ejercicio ${r.ejercicio.numero} al ${fAR(r.fecha)}${q.reexpresar === 'true' && !r.aviso ? ' · en moneda de cierre' : ''}${r.aviso ? ` · ${r.aviso}` : ''}`;
     const nombre = `planilla-bienes-${r.fecha}`;
@@ -33,4 +30,12 @@ export class PlanillaController {
     }
     throw new BadRequestException('Formato inválido: use xlsx o pdf');
   }
+}
+
+/** Columnas y filas de la planilla anexa (también en el juego completo de estados contables). */
+export function tablaPlanilla(r: Awaited<ReturnType<PlanillaService['planilla']>>): { columnas: Columna[]; filas: (string | null)[][] } {
+  const imp = (titulo: string): Columna => ({ titulo, ancho: 72, importe: true });
+  const columnas: Columna[] = [{ titulo: 'Rubro', ancho: 120 }, imp('Origen al inicio'), imp('Altas'), imp('Bajas'), imp('Origen al cierre'), imp('Amort. al inicio'), imp('Amort. bajas'), imp('Amort. del ejercicio'), imp('Amort. al cierre'), imp('Neto')];
+  const fila = (n: string, x: typeof r.totales) => [n, x.origenInicio, x.altas, x.bajas, x.origenCierre, x.amortInicio, x.amortBajas, x.amortEjercicio, x.amortCierre, x.neto];
+  return { columnas, filas: [...r.filas.map((f) => fila(f.rubro, f)), fila('Total', r.totales)] };
 }

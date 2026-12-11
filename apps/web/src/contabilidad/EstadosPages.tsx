@@ -190,3 +190,49 @@ export function FlujoEfectivoPage() {
     </Paper>
   );
 }
+
+const FUNCIONES: { clave: string; titulo: string }[] = [
+  { clave: 'COSTO', titulo: 'Costo' }, { clave: 'ADMINISTRACION', titulo: 'Administración' }, { clave: 'COMERCIALIZACION', titulo: 'Comercialización' },
+  { clave: 'FINANCIACION', titulo: 'Financiación' }, { clave: 'SIN_CLASIFICAR', titulo: 'Sin clasificar' },
+];
+interface AnexoGastos {
+  filas: { codigo: string; nombre: string; importes: Record<string, string>; total: string }[];
+  totales: Record<string, string>; total: string; control: string; aviso: string | null;
+}
+
+/** Anexo de gastos: cada cuenta de resultado negativo en la columna de su función (se asigna en el plan de cuentas). */
+export function AnexoGastosPage() {
+  const [desde, setDesde] = useState('');
+  const [hasta, setHasta] = useState('');
+  const query = { desde: desde || undefined, hasta: hasta || undefined };
+  const q = useQuery({ queryKey: ['/contabilidad/estados/anexo-gastos', query], queryFn: () => api<AnexoGastos>('/contabilidad/estados/anexo-gastos', { query }) });
+  const a = q.data;
+  return (
+    <Paper withBorder p="md" radius="md">
+      <Group justify="space-between" mb="md">
+        <Title order={3}>Anexo de gastos</Title>
+        <Button variant="light" size="xs" leftSection={<IconDownload size={14} />} onClick={() => void descargar('/contabilidad/estados/anexo-gastos', { ...query, formato: 'pdf' }, 'anexo-de-gastos.pdf')}>PDF</Button>
+      </Group>
+      <Group mb="md"><TextInput label="Desde" type="date" value={desde} onChange={(e) => setDesde(e.currentTarget.value)} /><TextInput label="Hasta" type="date" value={hasta} onChange={(e) => setHasta(e.currentTarget.value)} /></Group>
+      <Text size="xs" c="dimmed" mb="sm">Sin fechas: el ejercicio en curso. La función de cada cuenta se asigna en el plan de cuentas.</Text>
+      {errorConsulta(q.error)}
+      {a?.aviso && <Text c="orange" size="sm" mb="sm">{a.aviso}</Text>}
+      {a && (
+        <Stack gap="xs">
+          <ScrollArea>
+            <Table withTableBorder miw={900}>
+              <Table.Thead><Table.Tr><Table.Th>Cuenta</Table.Th>{FUNCIONES.map((f) => <Table.Th key={f.clave} ta="right">{f.titulo}</Table.Th>)}<Table.Th ta="right">Total</Table.Th></Table.Tr></Table.Thead>
+              <Table.Tbody>
+                {a.filas.map((f) => (
+                  <Table.Tr key={f.codigo}><Table.Td>{f.codigo} {f.nombre}</Table.Td>{FUNCIONES.map((c) => <Table.Td key={c.clave} ta="right">{f.importes[c.clave] ? formatoMoneda(f.importes[c.clave]) : ''}</Table.Td>)}<Table.Td ta="right">{formatoMoneda(f.total)}</Table.Td></Table.Tr>
+                ))}
+              </Table.Tbody>
+              <Table.Tfoot><Table.Tr><Table.Th>Total</Table.Th>{FUNCIONES.map((c) => <Table.Th key={c.clave} ta="right">{formatoMoneda(a.totales[c.clave] ?? '0')}</Table.Th>)}<Table.Th ta="right">{formatoMoneda(a.total)}</Table.Th></Table.Tr></Table.Tfoot>
+            </Table>
+          </ScrollArea>
+          <Text size="sm" c={a.control === '0' ? 'green' : 'red'}>Control contra el estado de resultados: {formatoMoneda(a.control)}</Text>
+        </Stack>
+      )}
+    </Paper>
+  );
+}

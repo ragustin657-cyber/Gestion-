@@ -257,6 +257,8 @@ model CuentaContable {
   cuentaAjusteId String?          @db.Uuid
   /// Ajuste por inflación impositivo (E45): activo o pasivo computable o excluido
   ajusteImpositivo AjusteImpositivoCuenta @default(COMPUTABLE)
+  /// Anexo de gastos (E74): función de las cuentas de resultado negativo
+  funcionGasto   FuncionGasto?
   empresa        Empresa          @relation(fields: [empresaId], references: [id])
   padre          CuentaContable?  @relation("Jerarquia", fields: [padreId], references: [id])
   hijos          CuentaContable[] @relation("Jerarquia")
@@ -3835,4 +3837,26 @@ model TramoAprobacion {
   niveles   Json
 
   @@unique([empresaId, tipo, desde])
+}
+
+/// Notas a los estados contables de un ejercicio (E74).
+model NotaContable {
+  id            String   @id @default(uuid()) @db.Uuid
+  empresaId     String   @db.Uuid
+  ejercicioId   String   @db.Uuid
+  orden         Int
+  titulo        String
+  texto         String
+  creadoEn      DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+
+  @@index([empresaId, ejercicioId, orden])
+}
+
+/// Clasificación de los gastos por función para el anexo de los estados contables (E74).
+enum FuncionGasto {
+  COSTO
+  ADMINISTRACION
+  COMERCIALIZACION
+  FINANCIACION
 }
