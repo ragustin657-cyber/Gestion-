@@ -60,6 +60,12 @@ export const CONCEPTOS_CUENTA = {
   COSTO_MERCADERIAS_VENDIDAS: '5.1.01',
   TARJETAS_A_COBRAR: '1.1.02.003',
   COMISIONES_TARJETA: '5.2.12',
+  // E76: distribución de resultados
+  CAPITAL_SOCIAL: '3.1.01',
+  RESERVA_LEGAL: '3.3.01',
+  RESERVAS_FACULTATIVAS: '3.3.02',
+  DIVIDENDOS_A_PAGAR: '2.1.04.001',
+  HONORARIOS_DIRECTORES: '2.1.04.002',
 } as const;
 
 export type ConceptoCuenta = keyof typeof CONCEPTOS_CUENTA;

@@ -10,6 +10,7 @@ import { TesoreriaOperacionesModule } from './tesoreria/tesoreria-operaciones.mo
 import { ContabilidadModule } from './contabilidad/contabilidad.module';
 import { EstadosCompletosModule } from './contabilidad/completo/estados-completos.module';
 import { ConsolidacionModule } from './contabilidad/consolidacion/consolidacion.module';
+import { DistribucionResultadosModule } from './contabilidad/distribucion/distribucion.module';
 import { ArcaModule } from './arca/arca.module';
 import { VentasModule } from './ventas/ventas.module';
 import { ImpuestosModule } from './impuestos/impuestos.module';
@@ -63,6 +64,7 @@ import { UsuariosModule } from './usuarios/usuarios.module';
     ContabilidadModule,
     EstadosCompletosModule,
     ConsolidacionModule,
+    DistribucionResultadosModule,
     ArcaModule,
     VentasModule,
     ImpuestosModule,
