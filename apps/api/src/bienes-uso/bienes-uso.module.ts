@@ -17,6 +17,6 @@ import { RubrosService } from './rubros.service';
   imports: [ContabilidadModule],
   controllers: [RubrosController, AmortizacionController, PlanillaController, PlanillaImpositivaController, BienesController],
   providers: [RubrosService, BienesService, AmortizacionService, BajasService, PlanillaService, PlanillaImpositivaService],
-  exports: [RubrosService, BienesService, AmortizacionService, BajasService, PlanillaImpositivaService],
+  exports: [RubrosService, BienesService, AmortizacionService, BajasService, PlanillaImpositivaService, PlanillaService],
 })
 export class BienesUsoModule {}

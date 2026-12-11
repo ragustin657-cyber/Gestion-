@@ -30,11 +30,7 @@ export class EstadosController {
     const s = await this.estados.situacion(q);
     if (!q.formato) return s;
     if (q.formato !== 'pdf') throw new BadRequestException('Formato inválido: use pdf');
-    return this.pdf(res, 'estado-situacion-patrimonial', 'Estado de situación patrimonial', `Al ${fechaAR(new Date(s.fecha))}`, [
-      ...filas('Activo', s.activo), ...filas('Pasivo', s.pasivo),
-      ...filas('Patrimonio neto', s.patrimonioNeto).flatMap((f, i, arr) => (i === arr.length - 1 && s.resultadoEnCurso ? [['  Resultado del ejercicio (en curso)', s.resultadoEnCurso] as Fila, f] : [f])),
-      ['Total pasivo + patrimonio neto', String(Number(s.pasivo.total) + Number(s.patrimonioNeto.total))],
-    ]);
+    return this.pdf(res, 'estado-situacion-patrimonial', 'Estado de situación patrimonial', `Al ${fechaAR(new Date(s.fecha))}`, contenidoSituacion(s));
   }
 
   @Get('resultados')
@@ -42,9 +38,7 @@ export class EstadosController {
     const r = await this.estados.resultados(q);
     if (!q.formato) return r;
     if (q.formato !== 'pdf') throw new BadRequestException('Formato inválido: use pdf');
-    return this.pdf(res, 'estado-de-resultados', 'Estado de resultados', `${fechaAR(r.desde)} al ${fechaAR(r.hasta)}`, [
-      ...filas('Resultados positivos', r.positivos), ...filas('Resultados negativos', r.negativos), ['Resultado del período', r.resultado],
-    ]);
+    return this.pdf(res, 'estado-de-resultados', 'Estado de resultados', `${fechaAR(r.desde)} al ${fechaAR(r.hasta)}`, contenidoResultados(r));
   }
 
   @Get('evolucion-pn')
@@ -61,12 +55,7 @@ export class EstadosController {
     const f = await this.estados.flujoEfectivo(q);
     if (!q.formato) return f;
     if (q.formato !== 'pdf') throw new BadRequestException('Formato inválido: use pdf');
-    const bloque = (titulo: string, a: Actividad): Fila[] => [[titulo, null], ...a.filas.map((x) => [`  ${x.codigo} ${x.nombre}`, x.importe] as Fila), [`Flujo neto de ${titulo.toLowerCase()}`, a.total]];
-    return this.pdf(res, 'flujo-de-efectivo', 'Estado de flujo de efectivo', `${fechaAR(f.desde)} al ${fechaAR(f.hasta)}`, [
-      ['Efectivo al inicio', f.efectivoInicio],
-      ...bloque('Actividades operativas', f.operativas), ...bloque('Actividades de inversión', f.inversion), ...bloque('Actividades de financiación', f.financiacion),
-      ['Variación neta del efectivo', f.variacion], ['Efectivo al cierre', f.efectivoCierre],
-    ]);
+    return this.pdf(res, 'flujo-de-efectivo', 'Estado de flujo de efectivo', `${fechaAR(f.desde)} al ${fechaAR(f.hasta)}`, contenidoFlujo(f));
   }
 
   @Get('anexo-gastos')
@@ -85,4 +74,28 @@ export function tablaAnexoGastos(a: Awaited<ReturnType<EstadosService['anexoGast
     columnas: [{ titulo: 'Cuenta', ancho: 212 }, ...COLUMNAS_GASTO.map((c) => ({ titulo: TITULOS_GASTO[c], ancho: 95, importe: true })), { titulo: 'Total', ancho: 95, importe: true }],
     filas: [...a.filas.map((f) => [`${f.codigo} ${f.nombre}`, ...COLUMNAS_GASTO.map((c) => f.importes[c] ?? null), f.total]), ['Total', ...COLUMNAS_GASTO.map((c) => a.totales[c]), a.total]],
   };
+}
+
+type Servicio = EstadosService;
+/** Contenido del PDF de situación patrimonial (también en el juego completo). */
+export function contenidoSituacion(s: Awaited<ReturnType<Servicio['situacion']>>): Fila[] {
+  return [
+    ...filas('Activo', s.activo), ...filas('Pasivo', s.pasivo),
+    ...filas('Patrimonio neto', s.patrimonioNeto).flatMap((f, i, arr) => (i === arr.length - 1 && s.resultadoEnCurso ? [['  Resultado del ejercicio (en curso)', s.resultadoEnCurso] as Fila, f] : [f])),
+    ['Total pasivo + patrimonio neto', String(Number(s.pasivo.total) + Number(s.patrimonioNeto.total))],
+    ...(s.control !== '0' ? [['Control (activo - pasivo - PN): no cuadra', s.control] as Fila] : []),
+  ];
+}
+
+export function contenidoResultados(r: Awaited<ReturnType<Servicio['resultados']>>): Fila[] {
+  return [...filas('Resultados positivos', r.positivos), ...filas('Resultados negativos', r.negativos), ['Resultado del período', r.resultado]];
+}
+
+export function contenidoFlujo(f: Awaited<ReturnType<Servicio['flujoEfectivo']>>): Fila[] {
+  const bloque = (titulo: string, a: Actividad): Fila[] => [[titulo, null], ...a.filas.map((x) => [`  ${x.codigo} ${x.nombre}`, x.importe] as Fila), [`Flujo neto de ${titulo.toLowerCase()}`, a.total]];
+  return [
+    ['Efectivo al inicio', f.efectivoInicio],
+    ...bloque('Actividades operativas', f.operativas), ...bloque('Actividades de inversión', f.inversion), ...bloque('Actividades de financiación', f.financiacion),
+    ['Variación neta del efectivo', f.variacion], ['Efectivo al cierre', f.efectivoCierre],
+  ];
 }

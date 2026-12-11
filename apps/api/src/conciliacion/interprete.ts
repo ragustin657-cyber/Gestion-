@@ -157,10 +157,10 @@ async function leerXlsx(buf: Buffer, hoja: string | null): Promise<Celda[][]> {
   return filas;
 }
 
-interface TextoPdf { x: number; fin: number; y: number; t: string }
+export interface TextoPdf { x: number; fin: number; y: number; t: string }
 
 /** Textos de cada página con su posición (x e y en unidades de página; el ancho viene en puntos, 16 por unidad). */
-function textosPdf(buf: Buffer): Promise<TextoPdf[][]> {
+export function textosPdf(buf: Buffer): Promise<TextoPdf[][]> {
   return new Promise((resolve, reject) => {
     const p = new PDFParser(null, true);
     p.on('pdfParser_dataError', (e) => reject(e instanceof Error ? e : new Error('pdf')));
