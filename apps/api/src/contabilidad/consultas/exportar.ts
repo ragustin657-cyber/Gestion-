@@ -37,7 +37,7 @@ export function tablaPdf(empresa: string, titulo: string, subtitulo: string, col
       let x = 30;
       doc.font('Helvetica-Bold');
       for (const c of columnas) {
-        doc.text(c.titulo, x, 62, { width: c.ancho - 4, align: c.importe ? 'right' : 'left' });
+        doc.text(c.titulo, x, 62, { width: c.ancho - 4, align: c.importe ? 'right' : 'left', lineBreak: false, ellipsis: true });
         x += c.ancho;
       }
       doc.moveTo(30, 74).lineTo(812, 74).stroke();
