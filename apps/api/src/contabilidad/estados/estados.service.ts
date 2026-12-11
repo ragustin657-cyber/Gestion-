@@ -6,6 +6,7 @@ import { fechaQuery } from '../../compras/consultas/consultas.service';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { arbolSaldos, D, Dec, ejercicioDe, ejercicioDelRango, saldosPorCuenta } from '../consultas/saldos';
 import { claveMes, indicesPara, mesDe } from '../../indices-inflacion/indices';
+import { evolucionPn, flujoEfectivo } from './evolucion-flujo';
 
 const hoy = () => new Date(`${hoyEn(ZONA_ARGENTINA)}T00:00:00Z`);
 export interface FilaEstado { codigo: string; nombre: string; nivel: number; importe: string; importeAnterior?: string }
@@ -118,5 +119,27 @@ export class EstadosService {
       };
     }
     return { ejercicio: { id: ej.id, numero: ej.numero }, desde, hasta, ...actual, comparativo };
+  }
+
+  private async rango(q: { desde?: string; hasta?: string }) {
+    const db = this.tenant.db;
+    const ej = await ejercicioDelRango(db, fechaQuery(q.desde), fechaQuery(q.hasta), hoy());
+    return { db, ej, desde: fechaQuery(q.desde) ?? ej.desde, hasta: fechaQuery(q.hasta) ?? ej.hasta };
+  }
+
+  /** Estado de evolución del patrimonio neto del período, con control contra la situación patrimonial. */
+  async evolucionPn(q: { desde?: string; hasta?: string }) {
+    const { db, ej, desde, hasta } = await this.rango(q);
+    const e = await evolucionPn(db, ej, desde, hasta);
+    const sit = await this.situacionA(db, hasta, 99);
+    const { totalCierre, ...resto } = e;
+    return { ejercicio: { id: ej.id, numero: ej.numero }, desde, hasta, ...resto, control: new D(totalCierre).minus(sit.patrimonioNeto.total).toString() };
+  }
+
+  /** Estado de flujo de efectivo del período (método directo por contrapartida). */
+  async flujoEfectivo(q: { desde?: string; hasta?: string; rubroEfectivo?: string }) {
+    const { db, ej, desde, hasta } = await this.rango(q);
+    const f = await flujoEfectivo(db, ej, desde, hasta, q.rubroEfectivo?.trim() || '1.1.01');
+    return { ejercicio: { id: ej.id, numero: ej.numero }, desde, hasta, ...f };
   }
 }
