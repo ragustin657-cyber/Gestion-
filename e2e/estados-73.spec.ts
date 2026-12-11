@@ -16,6 +16,6 @@ test('E73: evolución del patrimonio neto y flujo de efectivo con su control', a
   await expect(page.getByTestId('control-pn')).toBeVisible();
   await page.goto('/contabilidad/flujo-efectivo');
   await expect(page.getByRole('heading', { name: 'Estado de flujo de efectivo' })).toBeVisible();
-  await expect(page.getByText('Actividades operativas')).toBeVisible();
+  await expect(page.getByText('Actividades operativas', { exact: true })).toBeVisible();
   await expect(page.getByTestId('efectivo-cierre')).toBeVisible();
 });
