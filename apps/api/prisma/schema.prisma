@@ -3874,3 +3874,24 @@ model GrupoConsolidacion {
 
   @@unique([empresaId, nombre])
 }
+
+/// E76: distribución del resultado de un ejercicio cerrado aprobada por la asamblea
+model DistribucionResultados {
+  id              String    @id @default(uuid()) @db.Uuid
+  empresaId       String    @db.Uuid
+  numero          Int
+  ejercicioId     String    @db.Uuid
+  fecha           DateTime  @db.Date
+  acta            String?
+  resultado       Decimal   @db.Decimal(18, 2)
+  /// [{destino, importe, cuentaContableId}]
+  detalle         Json
+  asientoId       String    @db.Uuid
+  anuladoEn       DateTime?
+  motivoAnulacion String?
+  creadoPor       String    @db.Uuid
+  creadoEn        DateTime  @default(now())
+
+  @@unique([empresaId, numero])
+  @@index([empresaId, ejercicioId])
+}

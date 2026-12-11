@@ -157,6 +157,8 @@ export class CierreEjercicioService {
       // Pulido E49: la DJ de Ganancias presentada congela el ejercicio (su foto saldría del balance que se reabre)
       if (await tx.djGananciasSociedades.count({ where: { ejercicioId: id, estado: 'PRESENTADA' } }))
         throw new BadRequestException('La DJ de Ganancias del ejercicio está presentada: anule la presentación antes de reabrir');
+      if (await tx.distribucionResultados.count({ where: { ejercicioId: id, anuladoEn: null } }))
+        throw new BadRequestException('El resultado del ejercicio está distribuido: anule la distribución antes de reabrir');
       const previoSig = await tx.ejercicio.findFirst({ where: { numero: e.numero + 1 } });
       // El cierre de meses del siguiente bloquea su ejercicio: así no se numera la apertura mientras se borra
       if (previoSig) await bloquear(tx, 'Ejercicio', this.tenant.empresaId, [previoSig.id]);
