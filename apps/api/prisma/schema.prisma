@@ -1284,8 +1284,27 @@ model Arqueo {
   diferencia   Decimal  @db.Decimal(18, 2)
   motivo       String?
   asientoId    String?  @db.Uuid
+  cierra           Boolean   @default(false)
+  denominaciones   Json?
+  reabiertoEn      DateTime?
+  motivoReapertura String?
   creadoPor    String
   creadoEn     DateTime @default(now())
+
+  @@unique([empresaId, numero])
+  @@index([empresaId, cajaId, cierra, fecha])
+}
+
+model AjusteCambioTesoreria {
+  id        String    @id @default(uuid()) @db.Uuid
+  empresaId String    @db.Uuid
+  numero    Int
+  fecha     DateTime  @db.Date
+  detalle   Json
+  asientoId String    @db.Uuid
+  anuladoEn DateTime?
+  creadoPor String    @db.Uuid
+  creadoEn  DateTime  @default(now())
 
   @@unique([empresaId, numero])
 }

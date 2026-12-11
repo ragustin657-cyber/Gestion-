@@ -6,6 +6,7 @@ import { bloquear, MODIFICADO } from '../../compras/comun';
 import { TenantPrisma } from '../../prisma/tenant-prisma.service';
 import { CarteraService } from '../../tesoreria/operaciones/cartera.service';
 import { liberarOVerificar } from '../../conciliacion/bloqueo';
+import { verificarCajasDeMovimientos } from '../../tesoreria/operaciones/tesoreria-comun';
 import { OrdenesPagoService } from './ordenes-pago.service';
 
 /** Anulación de órdenes de pago: las no pagadas cambian de estado; las pagadas se revierten por completo. */
@@ -52,6 +53,7 @@ export class AnulacionPagoService {
 
       await tx.chequePropio.updateMany({ where: { ordenPagoId: id }, data: { estado: 'ANULADO' } });
       await liberarOVerificar(tx, 'OP', id);
+      await verificarCajasDeMovimientos(tx, { origenTipo: 'OP', origenId: id });
       await tx.movimientoTesoreria.updateMany({ where: { origenTipo: 'OP', origenId: id }, data: { anulado: true } });
       const fecha = new Date(`${hoyEn(ZONA_ARGENTINA)}T00:00:00Z`);
       // E43: la fecha de anulación decide en qué SIRE se informa la anulación

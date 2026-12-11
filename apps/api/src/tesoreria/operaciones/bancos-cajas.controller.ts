@@ -1,11 +1,11 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { RequierePermiso } from '../../auth/requiere-permiso.decorator';
 import { ZodValidationPipe } from '../../comun/zod.pipe';
 import { BancosService } from './bancos.service';
 import { CajasService } from './cajas.service';
 import {
   DatosArqueo, DatosMovimientoBancario, DatosMovimientoCaja, DatosTransferenciaInterna,
-  esquemaArqueo, esquemaMovimientoBancario, esquemaMovimientoCaja, esquemaTransferenciaInterna,
+  esquemaArqueo, esquemaMotivoReapertura, esquemaMovimientoBancario, esquemaMovimientoCaja, esquemaTransferenciaInterna,
 } from './dto';
 
 type Pagina = { pagina?: string; porPagina?: string };
@@ -55,5 +55,15 @@ export class BancosCajasController {
   @Post('arqueos') @RequierePermiso('tesoreria.operar')
   arqueo(@Body(new ZodValidationPipe(esquemaArqueo)) d: DatosArqueo) {
     return this.cajas.arqueo(d);
+  }
+
+  @Get('arqueos/:id') @RequierePermiso('tesoreria.ver')
+  arqueoDetalle(@Param('id', ParseUUIDPipe) id: string) {
+    return this.cajas.obtenerArqueo(id);
+  }
+
+  @Post('arqueos/:id/reabrir') @RequierePermiso('tesoreria.operar')
+  reabrirArqueo(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(esquemaMotivoReapertura)) d: { motivo: string }) {
+    return this.cajas.reabrir(id, d.motivo);
   }
 }
