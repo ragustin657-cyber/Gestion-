@@ -122,5 +122,12 @@ export const esquemaArqueo = z.object({
   cajaId: zId,
   contado: z.number({ required_error: 'Campo obligatorio' }).min(0, 'No puede ser negativo').finite(),
   motivo: zTextoOpcional,
+  cierra: z.boolean().optional(),
+  denominaciones: z.array(z.object({
+    valor: z.number().positive('Debe ser mayor a cero').finite(),
+    cantidad: z.number().int('Debe ser un número entero').min(0, 'No puede ser negativo'),
+  })).max(50).nullish(),
 });
 export type DatosArqueo = z.infer<typeof esquemaArqueo>;
+
+export const esquemaMotivoReapertura = z.object({ motivo: zMotivo });

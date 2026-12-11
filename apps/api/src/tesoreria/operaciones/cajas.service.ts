@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Caja, Prisma } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
 import { AuditoriaService } from '../../auditoria/auditoria.service';
@@ -12,7 +12,12 @@ import { NumeracionService } from '../../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { AlcanceSucursalService } from '../sucursales/alcance.service';
 import { DatosArqueo, DatosMovimientoCaja } from './dto';
-import { aPesos, D, Dec, registrarMovimiento, SALDO_INSUFICIENTE, saldoCaja } from './tesoreria-comun';
+import { fechaAR } from '../../compras/comun';
+import { DESCRIPCIONES } from './consultas.service';
+import { aPesos, D, Dec, registrarMovimiento, SALDO_INSUFICIENTE, saldoCaja, ultimoCierre } from './tesoreria-comun';
+
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+const firmado = (m: { tipo: string; importe: Dec }) => (m.tipo === 'INGRESO' ? m.importe : m.importe.neg());
 
 @Injectable()
 export class CajasService {
@@ -94,14 +99,25 @@ export class CajasService {
       const empresaId = this.tenant.empresaId;
       const caja = await this.alcance.verificarCaja(tx, d.cajaId);
       await bloquear(tx, 'Caja', empresaId, [caja.id]);
-      const saldoSistema = await saldoCaja(tx, caja.id);
       const contado = new D(d.contado).toDecimalPlaces(2);
+      if (d.denominaciones?.length) {
+        const suma = d.denominaciones.reduce((t, x) => t.plus(new D(x.valor).mul(x.cantidad)), new D(0));
+        if (!suma.eq(contado)) throw new BadRequestException('El contado no coincide con el detalle de billetes y monedas');
+      }
+      if (d.cierra) {
+        const ultimo = await ultimoCierre(tx, caja.id);
+        if (ultimo && d.fecha <= ultimo.fecha) throw new BadRequestException(`La caja ya está cerrada hasta ${fechaAR(ultimo.fecha)}`);
+      }
+      const saldoSistema = await saldoCaja(tx, caja.id, d.fecha);
       const diferencia = contado.minus(saldoSistema);
       if (!diferencia.isZero() && !d.motivo)
         throw new BadRequestException({ statusCode: 400, message: 'Indique el motivo de la diferencia', campos: { motivo: 'Indique el motivo de la diferencia' } });
       const numero = await this.numeracion.siguiente(tx, 'ARQ', 0);
       const arqueo = await tx.arqueo.create({
-        data: { empresaId, numero, cajaId: caja.id, fecha: d.fecha, saldoSistema, contado, diferencia, motivo: d.motivo ?? null, creadoPor: this.usuario() },
+        data: {
+          empresaId, numero, cajaId: caja.id, fecha: d.fecha, saldoSistema, contado, diferencia, motivo: d.motivo ?? null, creadoPor: this.usuario(),
+          denominaciones: d.denominaciones?.length ? (d.denominaciones as Prisma.InputJsonValue) : undefined,
+        },
       });
       let asientoId: string | null = null;
       if (!diferencia.isZero()) {
@@ -111,8 +127,56 @@ export class CajasService {
         });
         asientoId = mov.asientoId;
       }
-      await this.auditoria.registrar(tx, { entidad: 'Arqueo', entidadId: arqueo.id, accion: 'CREAR', datos: { numero, diferencia: diferencia.toString() } });
-      return tx.arqueo.update({ where: { id: arqueo.id }, data: { asientoId } });
+      await this.auditoria.registrar(tx, { entidad: 'Arqueo', entidadId: arqueo.id, accion: 'CREAR', datos: { numero, diferencia: diferencia.toString(), cierra: !!d.cierra } });
+      // El cierre se marca después del movimiento de diferencia, que lleva la fecha del arqueo
+      return tx.arqueo.update({ where: { id: arqueo.id }, data: { asientoId, cierra: !!d.cierra } });
+    });
+  }
+
+  private async buscarArqueo(tx: TxEmpresa, id: string) {
+    const a = await tx.arqueo.findUnique({ where: { id } });
+    if (!a) throw new NotFoundException('Arqueo no encontrado');
+    const caja = await this.alcance.verificarCaja(tx, a.cajaId).catch(() => null);
+    if (!caja) throw new NotFoundException('Arqueo no encontrado');
+    return { a, caja };
+  }
+
+  /** Detalle del período que cubre el arqueo: desde el cierre vigente anterior (o el primer movimiento) hasta su fecha. */
+  async obtenerArqueo(id: string) {
+    const db = this.tenant.db;
+    const { a, caja } = await this.buscarArqueo(db, id);
+    const anterior = await db.arqueo.findFirst({ where: { cajaId: caja.id, cierra: true, fecha: { lt: a.fecha } }, orderBy: [{ fecha: 'desc' }, { numero: 'desc' }] });
+    const desde = anterior ? new Date(anterior.fecha.getTime() + 86_400_000) : null;
+    const saldoInicial = anterior ? await saldoCaja(db, caja.id, anterior.fecha) : new D(0);
+    const propios = (await db.movimientoCaja.findMany({ where: { arqueoId: a.id }, select: { id: true } })).map((m) => m.id);
+    const movs = await db.movimientoTesoreria.findMany({
+      where: { cajaId: caja.id, anulado: false, fecha: { gte: desde ?? undefined, lte: a.fecha }, NOT: propios.length ? { origenTipo: 'MOVIMIENTO_CAJA', origenId: { in: propios } } : undefined },
+      orderBy: [{ fecha: 'asc' }, { creadoEn: 'asc' }],
+    });
+    const conceptos = new Map((await db.movimientoCaja.findMany({ where: { id: { in: movs.filter((m) => m.origenTipo === 'MOVIMIENTO_CAJA').map((m) => m.origenId) } } })).map((m) => [m.id, m.concepto]));
+    const suma = (tipo: string) => movs.filter((m) => m.tipo === tipo).reduce((t, m) => t.plus(m.importe), new D(0));
+    return {
+      ...a,
+      caja: { id: caja.id, nombre: caja.nombre, monedaCodigo: caja.monedaCodigo },
+      desde: desde ? iso(desde) : movs.length ? iso(movs[0].fecha) : iso(a.fecha), hasta: iso(a.fecha),
+      saldoInicial: saldoInicial.toString(), ingresos: suma('INGRESO').toString(), egresos: suma('EGRESO').toString(),
+      movimientos: movs.map((m) => ({
+        id: m.id, fecha: iso(m.fecha), origenTipo: m.origenTipo, origenId: m.origenId,
+        descripcion: conceptos.get(m.origenId) ?? DESCRIPCIONES[m.origenTipo] ?? m.origenTipo, importe: firmado(m).toString(),
+      })),
+    };
+  }
+
+  reabrir(id: string, motivo: string) {
+    return this.tenant.transaccion(async (tx) => {
+      const { a, caja } = await this.buscarArqueo(tx, id);
+      await bloquear(tx, 'Caja', this.tenant.empresaId, [caja.id]);
+      const ultimo = await ultimoCierre(tx, caja.id);
+      if (!a.cierra) throw new BadRequestException('El arqueo no cierra la caja');
+      if (ultimo?.id !== a.id) throw new BadRequestException('Solo se puede reabrir el último cierre de la caja');
+      const r = await tx.arqueo.update({ where: { id }, data: { cierra: false, reabiertoEn: new Date(), motivoReapertura: motivo } });
+      await this.auditoria.registrar(tx, { entidad: 'Arqueo', entidadId: id, accion: 'MODIFICAR', datos: { reapertura: motivo } });
+      return r;
     });
   }
 }

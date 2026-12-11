@@ -1,4 +1,4 @@
-import { Button, Group, Paper, ScrollArea, SegmentedControl, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { ActionIcon, Button, Checkbox, Group, Modal, Paper, ScrollArea, SegmentedControl, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../api/cliente';
@@ -157,6 +157,63 @@ export function MovimientosCajaPage() {
 }
 
 interface Saldos { cajas: { id: string; efectivo: string; monedaCodigo: string }[] }
+interface Billete { valor: string; cantidad: string }
+interface FilaArqueo extends Fila { saldoSistema: string; contado: string; diferencia: string; motivo: string | null; cierra: boolean; reabiertoEn: string | null }
+interface DetalleArqueo extends FilaArqueo {
+  caja: { nombre: string; monedaCodigo: string }; desde: string; hasta: string; saldoInicial: string; ingresos: string; egresos: string;
+  denominaciones: { valor: number; cantidad: number }[] | null; motivoReapertura: string | null;
+  movimientos: { id: string; fecha: string; descripcion: string; importe: string }[];
+}
+
+const billeteValido = (b: Billete) => b.valor.trim() !== '' && b.cantidad.trim() !== '' && numero(b.valor) > 0 && numero(b.cantidad) >= 0;
+/** Total del detalle de billetes y monedas (ignora filas incompletas). */
+export const totalBilletes = (filas: Billete[]) => Math.round(filas.filter(billeteValido).reduce((t, b) => t + numero(b.valor) * numero(b.cantidad), 0) * 100) / 100;
+
+/** Cuerpo del POST de arqueo. */
+export function cuerpoArqueo(d: { fecha: string; cajaId: string; contado: string; motivo: string; cierra: boolean; billetes: Billete[] }) {
+  const validos = d.billetes.filter(billeteValido);
+  return {
+    fecha: d.fecha, cajaId: d.cajaId, contado: numero(d.contado), motivo: d.motivo.trim() || null, cierra: d.cierra,
+    denominaciones: validos.length ? validos.map((b) => ({ valor: numero(b.valor), cantidad: numero(b.cantidad) })) : null,
+  };
+}
+
+function DetalleArqueoModal({ id, onClose }: { id: string | null; onClose: () => void }) {
+  const q = useQuery({ queryKey: ['/tesoreria/arqueos', id], queryFn: () => api<DetalleArqueo>(`/tesoreria/arqueos/${id}`), enabled: !!id });
+  const d = q.data;
+  return (
+    <Modal opened={!!id} onClose={onClose} title={d ? `Arqueo ${d.numero} · ${d.caja.nombre}` : 'Arqueo'} size="lg">
+      {errorConsulta(q.error)}
+      {d && (
+        <Stack gap="xs">
+          <Text size="sm">Período: {formatoFecha(d.desde)} al {formatoFecha(d.hasta)}{d.cierra ? ' · Caja cerrada' : d.reabiertoEn ? ` · Reabierto: ${d.motivoReapertura ?? ''}` : ''}</Text>
+          <Group gap="xl">
+            <Text size="sm">Saldo inicial: <b>{formatoMoneda(d.saldoInicial, d.caja.monedaCodigo)}</b></Text>
+            <Text size="sm">Ingresos: <b>{formatoMoneda(d.ingresos, d.caja.monedaCodigo)}</b></Text>
+            <Text size="sm">Egresos: <b>{formatoMoneda(d.egresos, d.caja.monedaCodigo)}</b></Text>
+          </Group>
+          <Group gap="xl">
+            <Text size="sm">Sistema: <b>{formatoMoneda(d.saldoSistema, d.caja.monedaCodigo)}</b></Text>
+            <Text size="sm">Contado: <b>{formatoMoneda(d.contado, d.caja.monedaCodigo)}</b></Text>
+            <Text size="sm">Diferencia: <b>{formatoMoneda(d.diferencia, d.caja.monedaCodigo)}</b></Text>
+          </Group>
+          {!!d.denominaciones?.length && (
+            <Text size="sm">Billetes y monedas: {d.denominaciones.map((b) => `${b.cantidad} × ${formatoMoneda(b.valor, d.caja.monedaCodigo)}`).join(' · ')}</Text>
+          )}
+          <ScrollArea h={260}>
+            <Table withTableBorder striped>
+              <Table.Thead><Table.Tr><Table.Th>Fecha</Table.Th><Table.Th>Movimiento</Table.Th><Table.Th ta="right">Importe</Table.Th></Table.Tr></Table.Thead>
+              <Table.Tbody>
+                {d.movimientos.map((m) => <Table.Tr key={m.id}><Table.Td>{formatoFecha(m.fecha)}</Table.Td><Table.Td>{m.descripcion}</Table.Td><Table.Td ta="right">{formatoMoneda(m.importe, d.caja.monedaCodigo)}</Table.Td></Table.Tr>)}
+                {!d.movimientos.length && <Table.Tr><Table.Td colSpan={3}><Text c="dimmed" size="sm" ta="center">Sin movimientos en el período</Text></Table.Td></Table.Tr>}
+              </Table.Tbody>
+            </Table>
+          </ScrollArea>
+        </Stack>
+      )}
+    </Modal>
+  );
+}
 
 export function ArqueoPage() {
   const cajas = useCajas();
@@ -164,10 +221,21 @@ export function ArqueoPage() {
   const [cajaId, setCajaId] = useState<string | null>(null);
   const [contado, setContado] = useState('');
   const [motivo, setMotivo] = useState('');
+  const [cierra, setCierra] = useState(false);
+  const [billetes, setBilletes] = useState<Billete[]>([]);
+  const [viendo, setViendo] = useState<string | null>(null);
+  const [reabriendo, setReabriendo] = useState<FilaArqueo | null>(null);
+  const [motivoReapertura, setMotivoReapertura] = useState('');
   const op = useOperacion();
+  const opReabrir = useOperacion();
   const saldos = useQuery({ queryKey: ['/tesoreria/saldos', fecha], queryFn: () => api<Saldos>('/tesoreria/saldos', { query: { fecha } }), enabled: !!cajaId });
   const caja = saldos.data?.cajas.find((c) => c.id === cajaId);
   const diferencia = caja && contado ? Math.round((numero(contado) - Number(caja.efectivo)) * 100) / 100 : 0;
+  const cambiarBillete = (i: number, campo: keyof Billete, v: string) => {
+    const nuevas = billetes.map((b, j) => (j === i ? { ...b, [campo]: v } : b));
+    setBilletes(nuevas);
+    if (nuevas.some(billeteValido)) setContado(String(totalBilletes(nuevas)));
+  };
   return (
     <Stack>
       <Paper withBorder p="md" radius="md">
@@ -178,6 +246,22 @@ export function ArqueoPage() {
           <TextInput label="Efectivo contado" w={160} inputMode="decimal" value={contado} onChange={(e) => setContado(e.currentTarget.value)} />
           <TextInput label="Motivo de la diferencia" w={300} value={motivo} onChange={(e) => setMotivo(e.currentTarget.value)} />
         </Group>
+        <Stack gap={4} mt="md">
+          <Text size="sm" fw={500}>Billetes y monedas (opcional)</Text>
+          {billetes.map((b, i) => (
+            <Group key={i} gap="xs">
+              <TextInput aria-label={`Valor ${i + 1}`} placeholder="Valor" w={120} inputMode="decimal" value={b.valor} onChange={(e) => cambiarBillete(i, 'valor', e.currentTarget.value)} />
+              <Text size="sm">×</Text>
+              <TextInput aria-label={`Cantidad ${i + 1}`} placeholder="Cantidad" w={100} inputMode="numeric" value={b.cantidad} onChange={(e) => cambiarBillete(i, 'cantidad', e.currentTarget.value)} />
+              <ActionIcon variant="subtle" color="red" aria-label={`Quitar ${i + 1}`} onClick={() => setBilletes(billetes.filter((_, j) => j !== i))}>×</ActionIcon>
+            </Group>
+          ))}
+          <Group>
+            <Button variant="light" size="xs" onClick={() => setBilletes([...billetes, { valor: '', cantidad: '' }])}>Agregar billete o moneda</Button>
+            {!!billetes.length && <Text size="sm">Total: <b>{formatoMoneda(totalBilletes(billetes), caja?.monedaCodigo)}</b></Text>}
+          </Group>
+        </Stack>
+        <Checkbox mt="md" label="Cerrar la caja hasta esta fecha" checked={cierra} onChange={(e) => setCierra(e.currentTarget.checked)} />
         {caja && (
           <Group mt="md" gap="xl">
             <Text>Saldo según sistema: <b>{formatoMoneda(caja.efectivo, caja.monedaCodigo)}</b></Text>
@@ -186,18 +270,36 @@ export function ArqueoPage() {
         )}
         <Group justify="flex-end" mt="md">
           <Button loading={op.enviando} disabled={!cajaId || contado === '' || (diferencia !== 0 && !motivo.trim())} onClick={async () => {
-            if (await op.ejecutar(() => api<{ numero: number }>('/tesoreria/arqueos', { metodo: 'POST', body: { fecha, cajaId, contado: numero(contado), motivo: motivo || null } }), (a) => `Arqueo ${a.numero} registrado`)) {
-              setContado(''); setMotivo('');
+            const body = cuerpoArqueo({ fecha, cajaId: cajaId!, contado, motivo, cierra, billetes });
+            if (await op.ejecutar(() => api<{ numero: number }>('/tesoreria/arqueos', { metodo: 'POST', body }), (a) => `Arqueo ${a.numero} registrado${cierra ? ': caja cerrada' : ''}`)) {
+              setContado(''); setMotivo(''); setBilletes([]); setCierra(false);
             }
           }}>Registrar arqueo</Button>
         </Group>
         {op.alerta}
       </Paper>
-      <Listado<Fila & { saldoSistema: string; contado: string; diferencia: string; motivo: string | null }> ruta="/tesoreria/arqueos" titulo="Arqueos" query={{ cajaId: cajaId ?? undefined }} columnas={[
+      <Listado<FilaArqueo> ruta="/tesoreria/arqueos" titulo="Arqueos" query={{ cajaId: cajaId ?? undefined }} columnas={[
         { titulo: 'Número', valor: (f) => f.numero }, { titulo: 'Fecha', valor: (f) => formatoFecha(f.fecha) },
         { titulo: 'Sistema', valor: (f) => formatoMoneda(f.saldoSistema), derecha: true }, { titulo: 'Contado', valor: (f) => formatoMoneda(f.contado), derecha: true },
         { titulo: 'Diferencia', valor: (f) => formatoMoneda(f.diferencia), derecha: true }, { titulo: 'Motivo', valor: (f) => f.motivo ?? '' },
+        { titulo: 'Cierre', valor: (f) => (f.cierra ? 'Sí' : f.reabiertoEn ? 'Reabierto' : '') },
+        { titulo: 'Acciones', valor: (f) => (
+          <Group gap={4} wrap="nowrap">
+            <Button size="compact-xs" variant="subtle" onClick={() => setViendo(f.id)}>Ver</Button>
+            {f.cierra && <Button size="compact-xs" variant="subtle" color="orange" onClick={() => { setReabriendo(f); setMotivoReapertura(''); opReabrir.setError(''); }}>Reabrir</Button>}
+          </Group>
+        ) },
       ]} />
+      <DetalleArqueoModal id={viendo} onClose={() => setViendo(null)} />
+      <Modal opened={!!reabriendo} onClose={() => setReabriendo(null)} title={`Reabrir el cierre del arqueo ${reabriendo?.numero ?? ''}`}>
+        <TextInput label="Motivo de la reapertura" value={motivoReapertura} onChange={(e) => setMotivoReapertura(e.currentTarget.value)} />
+        {opReabrir.alerta}
+        <Group justify="flex-end" mt="md">
+          <Button loading={opReabrir.enviando} disabled={!motivoReapertura.trim()} onClick={async () => {
+            if (await opReabrir.ejecutar(() => api(`/tesoreria/arqueos/${reabriendo!.id}/reabrir`, { metodo: 'POST', body: { motivo: motivoReapertura.trim() } }), () => 'Caja reabierta')) setReabriendo(null);
+          }}>Confirmar reapertura</Button>
+        </Group>
+      </Modal>
     </Stack>
   );
 }

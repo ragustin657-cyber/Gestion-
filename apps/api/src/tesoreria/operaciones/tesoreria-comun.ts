@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { hoyEn, ZONA_ARGENTINA } from '@gestion/shared';
-import { fechaAR } from '../../compras/comun';
+import { bloquear, fechaAR } from '../../compras/comun';
 import type { TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { verificarFechaAbierta } from '../../conciliacion/bloqueo';
 
@@ -24,9 +24,32 @@ export interface DatosMovimiento {
   origenId: string;
 }
 
+/** Último cierre vigente de la caja (arqueo que cierra y no fue reabierto). */
+export const ultimoCierre = (tx: TxEmpresa, cajaId: string) =>
+  tx.arqueo.findFirst({ where: { cajaId, cierra: true }, orderBy: [{ fecha: 'desc' }, { numero: 'desc' }] });
+
+/** No se registran ni anulan movimientos de caja con fecha dentro de un período cerrado. Bloquea la caja. */
+export async function verificarCajaAbierta(tx: TxEmpresa, empresaId: string, cajaId: string, fecha: Date): Promise<void> {
+  await bloquear(tx, 'Caja', empresaId, [cajaId]);
+  const c = await ultimoCierre(tx, cajaId);
+  if (c && fecha <= c.fecha) throw new BadRequestException(`La caja está cerrada hasta ${fechaAR(c.fecha)}`);
+}
+
+/** Antes de anular movimientos: ninguno de caja puede caer en un período cerrado. */
+export async function verificarCajasDeMovimientos(tx: TxEmpresa, where: Prisma.MovimientoTesoreriaWhereInput): Promise<void> {
+  const movs = await tx.movimientoTesoreria.findMany({ where: { ...where, anulado: false, cajaId: { not: null } }, select: { cajaId: true, fecha: true, empresaId: true } });
+  const porCaja = new Map<string, { fecha: Date; empresaId: string }>();
+  for (const m of movs) {
+    const x = porCaja.get(m.cajaId!);
+    if (!x || m.fecha < x.fecha) porCaja.set(m.cajaId!, { fecha: m.fecha, empresaId: m.empresaId });
+  }
+  for (const [cajaId, x] of [...porCaja].sort(([a], [b]) => a.localeCompare(b))) await verificarCajaAbierta(tx, x.empresaId, cajaId, x.fecha);
+}
+
 /** Registra un movimiento de tesorería (banco o caja). */
 export async function registrarMovimiento(tx: TxEmpresa, empresaId: string, m: DatosMovimiento): Promise<void> {
   if (m.cuentaBancariaId) await verificarFechaAbierta(tx, m.cuentaBancariaId, m.fecha);
+  if (m.cajaId) await verificarCajaAbierta(tx, empresaId, m.cajaId, m.fecha);
   await tx.movimientoTesoreria.create({
     data: {
       empresaId, fecha: m.fecha, tipo: m.tipo, cuentaBancariaId: m.cuentaBancariaId ?? null, cajaId: m.cajaId ?? null,
@@ -37,6 +60,7 @@ export async function registrarMovimiento(tx: TxEmpresa, empresaId: string, m: D
 
 /** Anula los movimientos de tesorería de un origen. */
 export async function anularMovimientos(tx: TxEmpresa, origenTipo: string, origenId: string): Promise<void> {
+  await verificarCajasDeMovimientos(tx, { origenTipo, origenId });
   await tx.movimientoTesoreria.updateMany({ where: { origenTipo, origenId, anulado: false }, data: { anulado: true } });
 }
 
