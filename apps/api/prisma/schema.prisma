@@ -3860,3 +3860,17 @@ enum FuncionGasto {
   COMERCIALIZACION
   FINANCIACION
 }
+
+/// Grupo de empresas que consolida la empresa controlante (E75).
+model GrupoConsolidacion {
+  id                 String   @id @default(uuid()) @db.Uuid
+  empresaId          String   @db.Uuid
+  nombre             String
+  /// Otras empresas del grupo (la controlante es empresaId)
+  empresas           String[] @db.Uuid
+  /// Códigos de cuenta cuyo saldo se elimina (saldos recíprocos entre empresas del grupo)
+  cuentasEliminacion String[]
+  creadoEn           DateTime @default(now())
+
+  @@unique([empresaId, nombre])
+}
