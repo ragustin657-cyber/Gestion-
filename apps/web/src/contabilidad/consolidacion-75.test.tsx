@@ -1,6 +1,6 @@
 import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AuthProvider } from '../auth/AuthContext';
 import { ConsolidacionPage } from './ConsolidacionPage';
@@ -15,13 +15,16 @@ const BALANCE = {
     pasivo: vacio, patrimonioNeto: vacio, resultadosPositivos: vacio, resultadosNegativos: vacio,
   },
 };
+let grupos = [{ id: 'g1', nombre: 'Grupo', empresas: ['b'], cuentasEliminacion: ['1.1.02.001'] }];
 beforeEach(() => {
+  grupos = [{ id: 'g1', nombre: 'Grupo', empresas: ['b'], cuentasEliminacion: ['1.1.02.001'] }];
   localStorage.setItem('gestion.sesion', JSON.stringify({ token: 't', usuario: { id: 'u', nombre: 'U' }, empresa: { id: 'a', razonSocial: 'Controlante SA', condicionIva: 'RESPONSABLE_INSCRIPTO' }, permisos: ['plancuentas.ver', 'contabilidad.cerrar'] }));
-  vi.stubGlobal('fetch', vi.fn(async (u: string) => {
+  vi.stubGlobal('fetch', vi.fn(async (u: string, init?: RequestInit) => {
     const url = String(u);
     const json = (d: unknown) => new Response(JSON.stringify(d), { status: 200 });
+    if (init?.method === 'POST') { const g = { id: 'g2', ...JSON.parse(String(init.body)) }; grupos = [...grupos, g]; return json(g); }
     if (url.includes('/balance')) return json(BALANCE);
-    if (url.includes('/consolidacion/grupos')) return json([{ id: 'g1', nombre: 'Grupo', empresas: ['b'], cuentasEliminacion: ['1.1.02.001'] }]);
+    if (url.includes('/consolidacion/grupos')) return json(grupos);
     if (url.includes('/consolidacion/empresas')) return json([{ id: 'b', razonSocial: 'Subsidiaria SRL' }]);
     return json([]);
   }));
@@ -37,5 +40,17 @@ describe('consolidación (web, E75)', () => {
     expect(screen.getAllByRole('columnheader', { name: 'Eliminaciones' }).length).toBeGreaterThan(0);
     expect(screen.getByText('Subsidiaria SRL no tiene ejercicio contable para la fecha')).toBeInTheDocument();
     expect(screen.getByTestId('control-consolidado')).toHaveTextContent('$ 0,00');
+  });
+
+  it('E75 revisión: al crear un grupo la lista se actualiza y queda seleccionado', async () => {
+    render(<MantineProvider><QueryClientProvider client={new QueryClient()}><MemoryRouter><AuthProvider><ConsolidacionPage /></AuthProvider></MemoryRouter></QueryClientProvider></MantineProvider>);
+    await screen.findByText('1.1.02.001 Deudores por ventas');
+    fireEvent.click(screen.getByRole('button', { name: 'Nuevo grupo' }));
+    const dialogo = await screen.findByRole('dialog');
+    fireEvent.change(within(dialogo).getByLabelText('Nombre'), { target: { value: 'Grupo nuevo' } });
+    fireEvent.click(within(dialogo).getByRole('textbox', { name: 'Otras empresas del grupo' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Subsidiaria SRL' }));
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Grupo' })).toHaveValue('Grupo nuevo'));
   });
 });

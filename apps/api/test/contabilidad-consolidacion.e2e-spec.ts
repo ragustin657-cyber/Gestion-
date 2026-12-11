@@ -98,4 +98,30 @@ describe('consolidación de empresas (entrega 75)', () => {
     expect((await A.http.get(G)).body).toEqual([]);
     void s;
   });
+
+  it('revisión: planes con distinta apertura de cuentas no duplican totales y la refundición no cambia los resultados', async () => {
+    const { A, B } = await preparar();
+    // En B la cuenta 1.1.01.002 pasa a ser rubro con una subcuenta que tiene saldo
+    const banco = await B.cuenta('1.1.01.002');
+    await prisma.cuentaContable.update({ where: { id: banco }, data: { imputable: false } });
+    const sub = await prisma.cuentaContable.create({ data: { empresaId: B.id, codigo: '1.1.01.002.01', nombre: 'Banco Nación', padreId: banco, imputable: true, tipo: 'ACTIVO' } });
+    await prisma.asientoRenglon.updateMany({ where: { empresaId: B.id, cuentaContableId: banco }, data: { cuentaContableId: sub.id } });
+    const g = await A.http.post(G, { nombre: 'Grupo', empresas: [B.id], cuentasEliminacion: ['1.1.02.001', '2.1.01.001'] });
+    const b = (await A.http.get(`${G}/${g.body.id}/balance?fecha=2026-12-31&nivel=5`)).body;
+    expect(b.bloques.activo.totales).toMatchObject({ [A.id]: '600000', [B.id]: '200000', consolidado: '700000' });
+    expect(fila(b.bloques.activo, '1.1.01.002').consolidado).toBe('700000');
+    expect(b.control).toBe('0');
+    // Refundición registrada en B: los resultados del ejercicio siguen apareciendo como resultados
+    const ej = await prisma.ejercicio.findFirstOrThrow({ where: { empresaId: B.id, numero: 1 } });
+    const compras = await B.cuenta('5.1.01');
+    const resultado = await B.cuenta('3.2.02');
+    const ultimo = await prisma.asiento.findFirstOrThrow({ where: { empresaId: B.id }, orderBy: { numero: 'desc' } });
+    await prisma.asiento.create({ data: {
+      empresaId: B.id, numero: ultimo.numero + 1, fecha: new Date('2026-12-31T00:00:00Z'), descripcion: 'Refundición', tipo: 'REFUNDICION', ejercicioId: ej.id, origenTipo: 'CIERRE_EJERCICIO', origenId: ej.id, creadoPor: ultimo.creadoPor,
+      renglones: { create: [{ empresaId: B.id, cuentaContableId: resultado, debe: 100000 }, { empresaId: B.id, cuentaContableId: compras, haber: 100000 }] },
+    } });
+    const r = (await A.http.get(`${G}/${g.body.id}/balance?fecha=2026-12-31&nivel=4`)).body;
+    expect(fila(r.bloques.resultadosNegativos, '5.1.01')).toMatchObject({ importes: { [B.id]: '100000' } });
+    expect(r.control).toBe('0');
+  });
 });

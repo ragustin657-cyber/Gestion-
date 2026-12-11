@@ -69,6 +69,8 @@ export function ConsolidacionPage() {
     setCuentas(g === 'nuevo' ? [] : g.cuentasEliminacion);
   };
   const actual = grupos.data?.find((g) => g.id === grupoId);
+  // Grupos y balances: las claves empiezan con /contabilidad/consolidacion (no se comparan por prefijo de texto en TanStack).
+  const refrescar = () => qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('/contabilidad/consolidacion') });
   const b = balance.data;
   return (
     <Paper withBorder p="md" radius="md">
@@ -109,7 +111,7 @@ export function ConsolidacionPage() {
             {edicion !== 'nuevo' && edicion && <Button color="red" variant="subtle" mr="auto" onClick={async () => {
               if (!window.confirm(`¿Eliminar el grupo ${edicion.nombre}?`)) return;
               if (await op.ejecutar(() => api(`/contabilidad/consolidacion/grupos/${edicion.id}`, { metodo: 'DELETE' }), () => 'Grupo eliminado')) {
-                setEdicion(null); setGrupoId(null); void qc.invalidateQueries({ queryKey: ['/contabilidad/consolidacion/grupos'] });
+                setEdicion(null); setGrupoId(null); void refrescar();
               }
             }}>Eliminar</Button>}
             <Button variant="default" onClick={() => setEdicion(null)}>Cancelar</Button>
@@ -121,7 +123,7 @@ export function ConsolidacionPage() {
               if (r) {
                 setEdicion(null);
                 setGrupoId(r.id);
-                void qc.invalidateQueries({ queryKey: ['/contabilidad/consolidacion'] });
+                void refrescar();
               }
             }}>Guardar</Button>
           </Group>

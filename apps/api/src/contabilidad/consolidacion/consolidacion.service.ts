@@ -135,7 +135,7 @@ export class ConsolidacionService {
       }
       const g2 = await this.prisma.asientoRenglon.groupBy({
         by: ['cuentaContableId'],
-        where: { empresaId: e.id, asiento: { empresaId: e.id, ejercicioId: ej.id, fecha: { lte: fecha }, tipo: { not: 'CIERRE' } } },
+        where: { empresaId: e.id, asiento: { empresaId: e.id, ejercicioId: ej.id, fecha: { lte: fecha }, tipo: { notIn: ['CIERRE', 'REFUNDICION'] } } },
         _sum: { debe: true, haber: true },
       });
       const codigoDe = new Map(cuentas.map((c) => [c.id, c.codigo]));
@@ -179,14 +179,16 @@ export class ConsolidacionService {
         importes: Object.fromEntries([...x.importes].map(([k, v]) => [k, v.toString()])), eliminacion: x.eliminacion.toString(), consolidado: x.consolidado.toString(),
       });
       const filas = [...codigos].map((codigo) => ({ codigo, nombre: catalogo.get(codigo)?.nombre ?? '', nivel: nivelDe(codigo), ...texto(suma(codigo)) })).sort(porCodigo);
-      // Totales: suma de los imputables del tipo (prefijo vacío = todos)
+      // Totales: una sola pasada por los saldos (un código puede ser imputable en una empresa y rubro en otra).
       const tot = { importes: new Map<string, Dec>(empresas.map((e) => [e.id, new D(0)])), eliminacion: new D(0), consolidado: new D(0) };
       for (const c of imputables) {
-        const x = suma(c);
-        for (const [k, v] of x.importes) tot.importes.set(k, tot.importes.get(k)!.plus(v));
-        tot.eliminacion = tot.eliminacion.plus(x.eliminacion);
-        tot.consolidado = tot.consolidado.plus(x.consolidado);
+        for (const [eid, v] of saldos.get(c)!) {
+          tot.importes.set(eid, tot.importes.get(eid)!.plus(signo(v)));
+          tot.consolidado = tot.consolidado.plus(signo(v));
+          if (elimina(c)) tot.eliminacion = tot.eliminacion.minus(signo(v));
+        }
       }
+      tot.consolidado = tot.consolidado.plus(tot.eliminacion);
       const t = texto(tot);
       bloques[clave] = { filas, totales: { ...t.importes, eliminacion: t.eliminacion, consolidado: t.consolidado } };
       totalConsolidado[clave] = { consolidado: tot.consolidado, eliminacion: tot.eliminacion };
