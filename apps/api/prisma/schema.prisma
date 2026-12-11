@@ -3836,3 +3836,17 @@ model TramoAprobacion {
 
   @@unique([empresaId, tipo, desde])
 }
+
+/// Notas a los estados contables de un ejercicio (E74).
+model NotaContable {
+  id            String   @id @default(uuid()) @db.Uuid
+  empresaId     String   @db.Uuid
+  ejercicioId   String   @db.Uuid
+  orden         Int
+  titulo        String
+  texto         String
+  creadoEn      DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+
+  @@index([empresaId, ejercicioId, orden])
+}
