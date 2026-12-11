@@ -64,7 +64,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 
 32. ~~**Estados contables completos.**~~ Hecho en las entregas 73 y 74: evolución del patrimonio neto, flujo de efectivo (método directo), notas por ejercicio, anexo de gastos por función (asignada en el plan de cuentas) y juego completo en un solo PDF junto con la planilla de bienes de uso. Quedan memoria, informe del auditor, comparativos del EEPN y el EFE, y anexos de créditos y deudas por plazo.
 33. ~~**Consolidación de empresas.**~~ Hecho en la entrega 75: grupos con la empresa actual como controlante, balance consolidado por código de cuenta al 100 % con columnas por empresa, eliminación de saldos recíprocos por cuenta, avisos y control, verificando el acceso del usuario a cada empresa. Quedan interés minoritario, consolidación proporcional, empresas en otra moneda y eliminación de resultados no trascendidos.
-34. **Distribución automática de resultados.** Hoy se hace con un asiento manual.
+34. ~~**Distribución automática de resultados.**~~ Hecho en la entrega 76: asistente con el resultado a distribuir, absorción de pérdidas acumuladas, reserva legal mínima (5 % con tope del 20 % del capital), destinos a reservas, dividendos y honorarios, asiento automático y anulación. Quedan retenciones sobre dividendos, el pago de los dividendos desde la distribución y el registro de acciones liberadas.
 35. **Presupuesto financiero y de cuentas patrimoniales**, en moneda de hoy, con circuito de aprobación y por artículo o cliente.
 36. **Informes en dólares, envíos programados y tableros configurables.**
 37. **Escenarios en el flujo de fondos**, con impuestos y sueldos proyectados y la demora habitual de cada cliente.

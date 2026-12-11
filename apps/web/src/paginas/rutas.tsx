@@ -80,6 +80,7 @@ import { AsientoPage } from '../contabilidad/DetalleAsiento';
 import { AnexoGastosPage, EvolucionPnPage, FlujoEfectivoPage, ResultadosPage, SituacionPage } from '../contabilidad/EstadosPages';
 import { NotasPage } from '../contabilidad/NotasPage';
 import { ConsolidacionPage } from '../contabilidad/ConsolidacionPage';
+import { DistribucionResultadosPage } from '../contabilidad/DistribucionResultadosPage';
 import { LibrosPage } from '../contabilidad/LibrosPage';
 import { PeriodosPage } from '../contabilidad/PeriodosPage';
 import { AntiguedadPage, MargenesPage, RotacionPage, VentasInformePage } from '../informes/InformesPages';
@@ -210,6 +211,7 @@ export const RUTAS_PAGINAS: { ruta: string; elemento: ReactNode }[] = [
   { ruta: '/contabilidad/anexo-gastos', elemento: <AnexoGastosPage /> },
   { ruta: '/contabilidad/notas', elemento: <NotasPage /> },
   { ruta: '/contabilidad/consolidacion', elemento: <ConsolidacionPage /> },
+  { ruta: '/contabilidad/distribucion-resultados', elemento: <DistribucionResultadosPage /> },
   { ruta: '/contabilidad/libros', elemento: <LibrosPage /> },
   { ruta: '/contabilidad/asientos/:id', elemento: <AsientoPage /> },
   { ruta: '/ventas/comprobante', elemento: <ComprobanteVentaPage /> },
