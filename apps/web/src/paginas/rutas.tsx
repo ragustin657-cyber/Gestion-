@@ -77,7 +77,7 @@ import { IngresosProvinciaPage } from '../impuestos/IngresosProvinciaPage';
 import { PercepcionesPracticadasPage } from '../impuestos/PercepcionesPracticadasPage';
 import { DiarioPage, MayorPage, SumasSaldosPage } from '../contabilidad/ConsultasContablesPages';
 import { AsientoPage } from '../contabilidad/DetalleAsiento';
-import { ResultadosPage, SituacionPage } from '../contabilidad/EstadosPages';
+import { EvolucionPnPage, FlujoEfectivoPage, ResultadosPage, SituacionPage } from '../contabilidad/EstadosPages';
 import { LibrosPage } from '../contabilidad/LibrosPage';
 import { PeriodosPage } from '../contabilidad/PeriodosPage';
 import { AntiguedadPage, MargenesPage, RotacionPage, VentasInformePage } from '../informes/InformesPages';
@@ -203,6 +203,8 @@ export const RUTAS_PAGINAS: { ruta: string; elemento: ReactNode }[] = [
   { ruta: '/contabilidad/sumas-saldos', elemento: <SumasSaldosPage /> },
   { ruta: '/contabilidad/situacion', elemento: <SituacionPage /> },
   { ruta: '/contabilidad/resultados', elemento: <ResultadosPage /> },
+  { ruta: '/contabilidad/evolucion-pn', elemento: <EvolucionPnPage /> },
+  { ruta: '/contabilidad/flujo-efectivo', elemento: <FlujoEfectivoPage /> },
   { ruta: '/contabilidad/libros', elemento: <LibrosPage /> },
   { ruta: '/contabilidad/asientos/:id', elemento: <AsientoPage /> },
   { ruta: '/ventas/comprobante', elemento: <ComprobanteVentaPage /> },
