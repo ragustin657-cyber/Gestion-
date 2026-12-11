@@ -1,4 +1,6 @@
 import { ClienteArca, ComprobanteArca, DatosCae, ErrorConexionArca, ResultadoCae } from './cliente-arca';
+import { ClienteConstatacion, DatosConstatacion, ResultadoConstatacion } from './cliente-constatacion';
+import { leerConstatar, leerDummyCdc, NS_CDC, xmlConstatar, xmlDummyCdc } from './wscdc';
 import { ClaveFce, ClienteFce, FceArca, ObligacionFce } from './cliente-fce';
 import { armarTra, firmarTra, leerLoginResponse, xmlLoginCms } from './wsaa';
 import { ClienteFex, DatosFex, leerFexAuthorize, leerFexConsultar, leerFexDummy, leerFexUltimo, leerFexUltimoId, NS_FEX, xmlFexAuthorize, xmlFexConsultar, xmlFexDummy, xmlFexUltimo, xmlFexUltimoId } from './wsfex';
@@ -7,8 +9,8 @@ import { AuthWsfe, leerConsultar, leerDummy, leerSolicitarCae, leerUltimoAutoriz
 
 export const ENDPOINTS = {
   // wsfecred (E50): URLs del manual del registro de FCE, a verificar
-  HOMOLOGACION: { wsaa: 'https://wsaahomo.afip.gov.ar/ws/services/LoginCms', wsfe: 'https://wswhomo.afip.gov.ar/wsfev1/service.asmx', wsfecred: 'https://fwshomo.afip.gov.ar/wsfecred/FECredService', wsfex: 'https://wswhomo.afip.gov.ar/wsfexv1/service.asmx' },
-  PRODUCCION: { wsaa: 'https://wsaa.afip.gov.ar/ws/services/LoginCms', wsfe: 'https://servicios1.afip.gov.ar/wsfev1/service.asmx', wsfecred: 'https://serviciosjava.afip.gob.ar/wsfecred/FECredService', wsfex: 'https://servicios1.afip.gov.ar/wsfexv1/service.asmx' },
+  HOMOLOGACION: { wsaa: 'https://wsaahomo.afip.gov.ar/ws/services/LoginCms', wsfe: 'https://wswhomo.afip.gov.ar/wsfev1/service.asmx', wsfecred: 'https://fwshomo.afip.gov.ar/wsfecred/FECredService', wsfex: 'https://wswhomo.afip.gov.ar/wsfexv1/service.asmx', wscdc: 'https://wswhomo.afip.gov.ar/WSCDC/service.asmx' },
+  PRODUCCION: { wsaa: 'https://wsaa.afip.gov.ar/ws/services/LoginCms', wsfe: 'https://servicios1.afip.gov.ar/wsfev1/service.asmx', wsfecred: 'https://serviciosjava.afip.gob.ar/wsfecred/FECredService', wsfex: 'https://servicios1.afip.gov.ar/wsfexv1/service.asmx', wscdc: 'https://servicios1.afip.gov.ar/WSCDC/service.asmx' },
 } as const;
 
 export interface Token { token: string; sign: string; vence: Date }
@@ -178,6 +180,33 @@ export class ArcaRealFex extends ArcaReal implements ClienteFex {
   }
   async probar(): Promise<{ ok: boolean; detalle: string }> {
     const dummy = leerFexDummy(await this.post(ENDPOINTS[this.o.ambiente].wsfex, `${NS_FEX}FEXDummy`, xmlFexDummy()));
+    if (!dummy.ok) return dummy;
+    await this.auth();
+    return { ok: true, detalle: `${dummy.detalle}. Acceso con el certificado: OK` };
+  }
+}
+
+/** E69: constatación de comprobantes (`wscdc`): mismo certificado, su propio ticket de WSAA. */
+export class ArcaRealCdc extends ArcaReal implements ClienteConstatacion {
+  protected servicio = 'wscdc';
+
+  async constatar(d: DatosConstatacion): Promise<ResultadoConstatacion> {
+    for (let intento = 0; ; intento++) {
+      const a = await this.auth();
+      try {
+        return leerConstatar(await this.post(ENDPOINTS[this.o.ambiente].wscdc, `${NS_CDC}ComprobanteConstatar`, xmlConstatar(a, d)));
+      } catch (e) {
+        if (e instanceof ErrorConexionArca && e.tokenInvalido && intento === 0) {
+          await this.o.tokens.borrar();
+          continue;
+        }
+        throw e;
+      }
+    }
+  }
+
+  async probar(): Promise<{ ok: boolean; detalle: string }> {
+    const dummy = leerDummyCdc(await this.post(ENDPOINTS[this.o.ambiente].wscdc, `${NS_CDC}ComprobanteDummy`, xmlDummyCdc()));
     if (!dummy.ok) return dummy;
     await this.auth();
     return { ok: true, detalle: `${dummy.detalle}. Acceso con el certificado: OK` };

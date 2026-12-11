@@ -61,6 +61,20 @@ describe('factura de crédito MiPyME: recibidas (E50)', () => {
     expect((await prisma.comprobanteCompra.findUniqueOrThrow({ where: { id: c.id } })).fce).toBe(true);
   });
 
+  it('E69: emparejar con una FCE recibida deja SIN_VERIFICAR "Cambió a factura de crédito MiPyME: vuelva a verificar"', async () => {
+    const x = await escenario();
+    const c = await x.compra({ numero: 78, codigoAutorizacion: '74123456789012' });
+    const sinCodigo = await x.compra({ numero: 79 });
+    await prisma.comprobanteCompra.update({ where: { id: sinCodigo.id }, data: { verificacionArca: null, verificacionDetalle: null } });
+    x.recibir({ numero: 78 });
+    x.recibir({ numero: 79 });
+    await x.lista();
+    expect(await prisma.comprobanteCompra.findUniqueOrThrow({ where: { id: c.id } })).toMatchObject({
+      fce: true, verificacionArca: 'SIN_VERIFICAR', verificacionDetalle: 'Cambió a factura de crédito MiPyME: vuelva a verificar',
+    });
+    expect(await prisma.comprobanteCompra.findUniqueOrThrow({ where: { id: sinCodigo.id } })).toMatchObject({ fce: true, verificacionArca: null });
+  });
+
   it('revisión: compra FCE anulada y recargada como común: el emparejamiento no rompe la lista', async () => {
     const x = await escenario();
     const anulada = await x.compra({ numero: 55, fce: true });

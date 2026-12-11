@@ -15,6 +15,7 @@ import { formatoMoneda, hoy, numeroInterno } from './formato';
 import { bienParaApi, useRubros } from '../bienes-uso/comun';
 import { GrillaRenglones, muestraLotes, RenglonEditable, renglonVacio, totalesGrilla } from './GrillaRenglones';
 import { GuardarComprobante } from './GuardarComprobante';
+import { MODOS_AUTORIZACION } from './VerificacionArca';
 import { SelectorDestinoIva, useProrrateoActivo } from './destino-iva';
 import { Seleccion, SelectorPendientes } from './SelectorPendientes';
 import { avisosAltaComprobante, columnasPendienteDevolucion, renglonDeDevolucionProveedor, type PendienteDevolucion } from './devolucion-proveedor';
@@ -38,8 +39,15 @@ const TIPOS = [
 const inicial = () => ({
   terceroId: '', tipo: 'FACTURA', letra: '', puntoVenta: '', numero: '', fechaEmision: hoy(), fechaContable: '', fechaVencimiento: '',
   monedaCodigo: 'ARS', cotizacion: '', depositoId: '', destinoCreditoIva: '', percepcionIva: '', impuestosInternos: '', noGravado: '', exento: '', totalDeclarado: '',
+  codigoAutorizacion: '', modoAutorizacion: 'CAE',
 });
 const n = (s: string) => (s === '' ? 0 : Number(s));
+
+/** E69: código de autorización para la API (el ticket no lleva; vacío, sin código). */
+export function autorizacionParaApi(tipo: string, codigo: string, modo: string) {
+  const c = codigo.trim();
+  return tipo === 'TICKET' || !c ? { codigoAutorizacion: null, modoAutorizacion: null } : { codigoAutorizacion: c, modoAutorizacion: modo };
+}
 
 /** E66: alícuota del artículo pedido por id; sin artículo, 21 %. */
 export const alicuotaDeArticulo = (m: Record<string, Pick<ArticuloElegido, 'alicuotaIva'>>, articuloId: string | null) => String(Number((articuloId && m[articuloId]?.alicuotaIva) || 21));
@@ -128,6 +136,7 @@ export function FacturaProveedorPage() {
     totalDeclarado: n(cab.totalDeclarado), percepcionIva: n(cab.percepcionIva), impuestosInternos: n(cab.impuestosInternos),
     noGravado: n(cab.noGravado), exento: n(cab.exento), depositoId: cab.depositoId || null, devuelveMercaderia: cab.tipo === 'NOTA_CREDITO' && devuelve, // Sin elegir: gravadas, o el de la factura asociada en una NC/ND (revisión E40)
     destinoCreditoIva: prorrateo && cab.destinoCreditoIva ? cab.destinoCreditoIva : undefined,
+    ...autorizacionParaApi(cab.tipo, cab.codigoAutorizacion, cab.modoAutorizacion),
     percepcionesIibb: iibb.filter((x) => n(x.importe) > 0).map((x) => ({ jurisdiccion: x.jurisdiccion, importe: n(x.importe) })),
     renglones: renglones.map((r) => ({
       ...((r.origen as Origen | undefined) ?? { origen: 'DIRECTO' }),
@@ -161,6 +170,12 @@ export function FacturaProveedorPage() {
             <TextInput label="Punto de venta" withAsterisk inputMode="numeric" {...campo('puntoVenta')} />
             <TextInput label="Número" withAsterisk inputMode="numeric" {...campo('numero')} />
           </Group>
+          {!esTicket && (
+            <Group grow gap="xs" align="flex-end">
+              <Select label="Modo" data={MODOS_AUTORIZACION} value={cab.modoAutorizacion} allowDeselect={false} onChange={(v) => setCab({ ...cab, modoAutorizacion: v ?? 'CAE' })} />
+              <TextInput label="CAE / CAI" inputMode="numeric" maxLength={14} description="Se verifica en ARCA al guardar" {...campo('codigoAutorizacion')} />
+            </Group>
+          )}
           <TextInput label="Fecha de emisión" type="date" {...campo('fechaEmision')} />
           <TextInput label="Fecha contable" type="date" placeholder="Igual a la emisión" {...campo('fechaContable')} />
           <TextInput label="Vencimiento" type="date" description="Vacío: según días de pago del proveedor" {...campo('fechaVencimiento')} />
@@ -218,7 +233,7 @@ export function FacturaProveedorPage() {
             )}
           </Stack>
         </Group>
-        <GuardarComprobante<{ numeroInterno: number; advertencias?: string[] }>
+        <GuardarComprobante<{ numeroInterno: number; advertencias?: string[]; verificacionArca?: string | null; verificacionDetalle?: string | null }>
           cuerpo={cuerpo}
           deshabilitado={!cab.terceroId || !renglones.length}
           onExito={(r) => {

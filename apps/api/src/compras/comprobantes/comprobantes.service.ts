@@ -28,6 +28,9 @@ import { ConfigComprasService } from '../config/config-compras.service';
 import { DatosComprobante, DatosDespacho } from './dto';
 import { detectarDiferencias, LineaTresVias } from './tres-vias';
 
+import { correspondeVerificar, VerificacionArcaService } from './verificacion-arca.service';
+import type { VerificacionArca } from '@prisma/client';
+
 const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
 
@@ -47,6 +50,8 @@ export interface FiltroComprobantes {
   terceroId?: string;
   tipo?: string;
   estado?: string;
+  /** E69: VERIFICADO, OBSERVADO o SIN_VERIFICAR */
+  verificacion?: string;
   desde?: string;
   hasta?: string;
   pagina?: string;
@@ -67,6 +72,7 @@ export class ComprobantesService {
     private readonly stock: ComprasStock,
     private readonly rubros: RubrosService,
     private readonly bienes: BienesService,
+    private readonly verificacion: VerificacionArcaService,
   ) {}
 
   async listar(f: FiltroComprobantes) {
@@ -74,6 +80,7 @@ export class ComprobantesService {
       terceroId: f.terceroId || undefined,
       tipo: f.tipo ? (f.tipo as Prisma.ComprobanteCompraWhereInput['tipo']) : undefined,
       estado: f.estado ? (f.estado as Prisma.ComprobanteCompraWhereInput['estado']) : undefined,
+      verificacionArca: f.verificacion && ['VERIFICADO', 'OBSERVADO', 'SIN_VERIFICAR'].includes(f.verificacion) ? (f.verificacion as VerificacionArca) : undefined,
       fechaContable: { gte: f.desde ? new Date(`${f.desde}T00:00:00Z`) : undefined, lte: f.hasta ? new Date(`${f.hasta}T00:00:00Z`) : undefined },
     };
     const [items, total] = await Promise.all([
@@ -119,8 +126,36 @@ export class ComprobantesService {
     return { ...c, asiento: await asientoDe(c.asientoId), asientoAnulacion: await asientoDe(c.asientoAnulacionId), recepciones, ordenes };
   }
 
-  crear(d: DatosComprobante) {
-    return conUnicidad(DUPLICADO, () => this.tenant.transaccion((tx) => this.confirmar(tx, d), { isolationLevel: 'ReadCommitted' }));
+  async crear(d: DatosComprobante) {
+    const c = await conUnicidad(DUPLICADO, () => this.tenant.transaccion((tx) => this.confirmar(tx, d), { isolationLevel: 'ReadCommitted' }));
+    // E69: la consulta a ARCA va después del commit (no retiene la numeración ni los saldos mientras espera la red)
+    if (!correspondeVerificar(c)) return c;
+    // Lo que falle después del commit no convierte en error un alta ya confirmada; se conservan las advertencias del alta
+    try {
+      await this.verificacion.verificarAlGuardar(c.id);
+      return { ...(await this.obtener(c.id)), advertencias: c.advertencias };
+    } catch {
+      return c;
+    }
+  }
+
+  /** E69: vuelve a consultar a ARCA. */
+  async verificarArca(id: string) {
+    await this.verificacion.verificar(id);
+    return this.obtener(id);
+  }
+
+  /** E69: corrige el código de autorización (guarda, audita) y vuelve a verificar. */
+  async corregirAutorizacion(id: string, d: { codigoAutorizacion: string; modoAutorizacion: 'CAE' | 'CAEA' | 'CAI' }) {
+    const c = await this.verificacion.verificable(id);
+    await this.tenant.transaccion(async (tx) => {
+      await tx.comprobanteCompra.update({ where: { id }, data: { codigoAutorizacion: d.codigoAutorizacion, modoAutorizacion: d.modoAutorizacion } });
+      await this.auditoria.registrar(tx, {
+        entidad: 'ComprobanteCompra', entidadId: id, accion: 'MODIFICAR',
+        datos: { codigoAutorizacion: d.codigoAutorizacion, modoAutorizacion: d.modoAutorizacion, anterior: { codigoAutorizacion: c.codigoAutorizacion, modoAutorizacion: c.modoAutorizacion } },
+      });
+    });
+    return this.verificarArca(id);
   }
 
   private async confirmar(tx: TxEmpresa, d: DatosComprobante) {
@@ -306,6 +341,7 @@ export class ComprobantesService {
     const comp = await tx.comprobanteCompra.create({
       data: {
         empresaId, numeroInterno, terceroId: d.terceroId, tipo: d.tipo, letra: letra ?? '', fce, puntoVenta: d.puntoVenta, numero: d.numero,
+        codigoAutorizacion: d.codigoAutorizacion || null, modoAutorizacion: d.codigoAutorizacion ? (d.modoAutorizacion ?? 'CAE') : null,
         fechaEmision: d.fechaEmision, fechaContable: d.fechaContable, fechaVencimiento, monedaCodigo: d.monedaCodigo, cotizacion,
         netoGravado: tot.netoGravado, iva: tot.iva, percepcionIva: d.percepcionIva, destinoCreditoIva: d.destinoCreditoIva ?? (await this.destinoDelAsociado(tx, d.comprobanteAsociadoId)), impuestosInternos: d.impuestosInternos,
         noGravado: d.noGravado, exento: d.exento, total, totalPesos, comprobanteAsociadoId: d.comprobanteAsociadoId ?? null, depositoId: d.depositoId ?? null,

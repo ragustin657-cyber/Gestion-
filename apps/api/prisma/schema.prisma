@@ -566,6 +566,18 @@ enum TipoComprobanteCompra {
   DESPACHO_IMPORTACION
 }
 
+enum ModoAutorizacion {
+  CAE
+  CAEA
+  CAI
+}
+
+enum VerificacionArca {
+  VERIFICADO
+  OBSERVADO
+  SIN_VERIFICAR
+}
+
 enum EstadoComprobante {
   CONFIRMADO
   ANULADO
@@ -616,6 +628,12 @@ model ComprobanteCompra {
   fce                   Boolean                           @default(false)
   /// E60: nota de crédito con salida de la mercadería devuelta (sin remito de devolución)
   devuelveMercaderia    Boolean                           @default(false)
+  /// E69: código de autorización (CAE, CAEA o CAI) y su constatación contra ARCA (null = no corresponde o nunca verificado)
+  codigoAutorizacion    String?
+  modoAutorizacion      ModoAutorizacion?
+  verificacionArca      VerificacionArca?
+  verificacionDetalle   String?
+  verificadoEn          DateTime?
   motivoAnulacion       String?
   creadoPor             String
   creadoEn              DateTime                          @default(now())

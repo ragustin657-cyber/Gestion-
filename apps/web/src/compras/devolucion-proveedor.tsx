@@ -175,9 +175,12 @@ export function DevolucionProveedorPage() {
 }
 
 /** Avisos tras cargar un comprobante de compra: el alta y, si los hay, los de stock insuficiente (la casilla no bloquea). */
-export const avisosAltaComprobante = (r: { numeroInterno: number; advertencias?: string[] }) => [
+export const avisosAltaComprobante = (r: { numeroInterno: number; advertencias?: string[]; verificacionArca?: string | null; verificacionDetalle?: string | null }) => [
   { color: 'green', message: `Comprobante cargado (N° interno ${r.numeroInterno})` },
   ...(r.advertencias ?? []).map((a) => ({ color: 'orange', message: a })),
+  // E69: lo que ARCA observó queda a la vista hasta que se cierre; lo que no se pudo verificar, como aviso
+  ...(r.verificacionArca === 'OBSERVADO' ? [{ color: 'orange', message: `ARCA lo observó: ${r.verificacionDetalle ?? ''}`.trim() }] : []),
+  ...(r.verificacionArca === 'SIN_VERIFICAR' ? [{ color: 'yellow', message: `No se verificó en ARCA: ${r.verificacionDetalle ?? ''}`.trim() }] : []),
 ];
 
 /** Columnas del selector de la nota de crédito. */
