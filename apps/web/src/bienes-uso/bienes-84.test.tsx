@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '../auth/AuthContext';
-import { FichaBienPage } from './BienesPage';
+import { BienesPage, FichaBienPage } from './BienesPage';
 
 const BIEN = {
   id: 'b1', numero: 7, descripcion: 'Camión', rubro: { id: 'r', nombre: 'Rodados' }, fechaAlta: '2026-03-15', valorOrigen: '1200000.00', vidaUtilMeses: 60, valorResidual: '0.00', origen: 'FACTURA', estado: 'ACTIVO',
@@ -13,16 +13,19 @@ const BIEN = {
   valorTotal: '1500000.00', finVida: '2032-02',
   mejoras: [{ id: 'm1', fecha: '2026-10-20', descripcion: 'Motor nuevo', importe: '300000.00', mesesAdicionales: 12, asientoId: 'a1' }],
 };
+let ficha: object = BIEN;
 let llamadas: { url: string; metodo: string; body: unknown }[] = [];
 beforeEach(() => {
   llamadas = [];
+  ficha = BIEN;
   localStorage.setItem('gestion.sesion', JSON.stringify({ token: 't', usuario: { id: 'u', nombre: 'U' }, empresa: { id: 'e', razonSocial: 'SA', condicionIva: 'RESPONSABLE_INSCRIPTO' }, permisos: ['bienes.ver', 'bienes.gestionar', 'plancuentas.ver'] }));
   vi.stubGlobal('fetch', vi.fn(async (u: string, o?: RequestInit) => {
     const url = String(u);
     llamadas.push({ url, metodo: o?.method ?? 'GET', body: o?.body ? JSON.parse(String(o.body)) : null });
     const json = (d: unknown) => new Response(JSON.stringify(d), { status: 200 });
     if (url.includes('/plan-cuentas')) return json([{ id: 'c1', codigo: '2.1.01.001', nombre: 'Proveedores', imputable: true, hijos: [] }]);
-    if (url.includes('/bienes-uso/b1')) return json(BIEN);
+    if (url.includes('/bienes-uso/b1')) return json(ficha);
+    if (url.match(/\/bienes-uso(\?|$)/)) return json([{ id: 'b1', numero: 7, descripcion: 'Camión', rubro: 'Rodados', fechaAlta: '2026-03-15', valorOrigen: '1200000.00', valorTotal: '1500000.00', vidaUtilMeses: 60, valorResidual: '0.00', acumulada: '0.00', residual: '1500000.00', estado: 'ACTIVO', origen: 'FACTURA', bienPadre: null }]);
     return json([]);
   }));
 });
@@ -52,5 +55,19 @@ describe('bienes de uso: mejoras (web, E84)', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar mejora Motor nuevo' }));
     await waitFor(() => expect(llamadas.find((l) => l.metodo === 'DELETE')?.url).toContain('/bienes-uso/b1/mejoras/m1'));
+  });
+
+  it('revisión: el listado muestra el valor con mejoras', async () => {
+    render(<MantineProvider><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><AuthProvider><BienesPage /></AuthProvider></MemoryRouter></QueryClientProvider></MantineProvider>);
+    expect(await screen.findAllByText('$ 1.500.000,00', { selector: 'td' })).toHaveLength(2);
+    expect(screen.queryByText('$ 1.200.000,00')).toBeNull();
+  });
+
+  it('revisión: con mejoras no se elimina el bien ni se editan sus valores', async () => {
+    ficha = { ...BIEN, origen: 'MANUAL' };
+    montar();
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar' }));
+    expect(screen.queryByRole('button', { name: 'Eliminar' })).toBeNull();
+    expect(await screen.findByLabelText('Vida útil (meses)')).toBeDisabled();
   });
 });

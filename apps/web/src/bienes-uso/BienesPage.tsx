@@ -115,7 +115,7 @@ export function BienesPage() {
           {(q.data ?? []).map((b) => (
             <Table.Tr key={b.id} style={{ cursor: 'pointer' }} onClick={() => navegar(`/contabilidad/bienes/${b.id}`)}>
               <Table.Td>{b.numero}</Table.Td><Table.Td>{b.descripcion}</Table.Td><Table.Td>{b.rubro}</Table.Td><Table.Td>{b.bienPadre ? `N° ${b.bienPadre.numero} — ${b.bienPadre.descripcion}` : ''}</Table.Td><Table.Td>{formatoFecha(b.fechaAlta)}</Table.Td>
-              <Table.Td ta="right">{formatoMoneda(b.valorOrigen)}</Table.Td><Table.Td ta="right">{formatoMoneda(b.acumulada)}</Table.Td><Table.Td ta="right">{formatoMoneda(b.residual)}</Table.Td><Table.Td>{estado(b)}</Table.Td>
+              <Table.Td ta="right">{formatoMoneda(b.valorTotal ?? b.valorOrigen)}</Table.Td><Table.Td ta="right">{formatoMoneda(b.acumulada)}</Table.Td><Table.Td ta="right">{formatoMoneda(b.residual)}</Table.Td><Table.Td>{estado(b)}</Table.Td>
             </Table.Tr>
           ))}
           {q.data && !q.data.length && <Table.Tr><Table.Td colSpan={9}><Text size="sm" c="dimmed">Sin bienes</Text></Table.Td></Table.Tr>}
@@ -238,7 +238,7 @@ export function FichaBienPage() {
           <Title order={3}>{`Bien N° ${b.numero} — ${b.descripcion}`}</Title>
           {puede('bienes.gestionar') && <Group gap="xs">
             {b.estado === 'ACTIVO' && <Button size="xs" variant="default" onClick={() => setEditando(true)}>Editar</Button>}
-            {b.estado === 'ACTIVO' && b.origen !== 'FACTURA' && !b.amortizaciones.length && <Button size="xs" variant="subtle" color="red" onClick={() => void eliminar()}>Eliminar</Button>}
+            {b.estado === 'ACTIVO' && b.origen !== 'FACTURA' && !b.amortizaciones.length && !b.mejoras.length && <Button size="xs" variant="subtle" color="red" onClick={() => void eliminar()}>Eliminar</Button>}
             {b.estado === 'ACTIVO'
               ? <Button size="xs" color="red" variant="light" onClick={() => setBaja({ fecha: hoy(), motivo: 'DESUSO' })}>Dar de baja</Button>
               : b.motivoBaja !== 'VENTA' && <Button size="xs" variant="default" onClick={() => void anularBaja()}>Anular baja</Button>}
@@ -289,7 +289,7 @@ export function FichaBienPage() {
         </Table>
       </>}
       <Modal opened={editando} onClose={() => setEditando(false)} title="Editar bien" size="lg">
-        {editando && b && <FormEdicionBien bien={{ id: b.id, origen: b.origen, descripcion: b.descripcion, vidaUtilMeses: b.vidaUtilMeses, valorResidual: b.valorResidual, fechaAlta: b.fechaAlta, valorOrigen: b.valorOrigen, centroCostoId: b.centroCostoId, bienPadreId: b.bienPadreId }} conAmortizaciones={b.amortizaciones.length > 0} onGuardado={() => { setEditando(false); refrescar(); }} />}
+        {editando && b && <FormEdicionBien bien={{ id: b.id, origen: b.origen, descripcion: b.descripcion, vidaUtilMeses: b.vidaUtilMeses, valorResidual: b.valorResidual, fechaAlta: b.fechaAlta, valorOrigen: b.valorOrigen, centroCostoId: b.centroCostoId, bienPadreId: b.bienPadreId }} conAmortizaciones={b.amortizaciones.length > 0 || b.mejoras.length > 0} onGuardado={() => { setEditando(false); refrescar(); }} />}
       </Modal>
       <Modal opened={mejorando} onClose={() => setMejorando(false)} title="Agregar mejora" size="lg">
         {mejorando && b && <FormMejora bienId={b.id} onGuardado={() => { setMejorando(false); refrescar(); }} />}

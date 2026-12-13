@@ -9,7 +9,7 @@ export type TipoImpositivo = 'MUEBLE' | 'INMUEBLE' | 'AUTOMOVIL' | 'NO_AMORTIZAB
 export const TIPOS_IMPOSITIVOS = [{ value: 'MUEBLE', label: 'Mueble' }, { value: 'INMUEBLE', label: 'Inmueble' }, { value: 'AUTOMOVIL', label: 'Automóvil' }, { value: 'NO_AMORTIZABLE', label: 'No amortizable' }];
 export interface BienRenglon { descripcion: string; vidaUtilMeses: string; valorResidual: string }
 export interface Bien {
-  id: string; numero: number; descripcion: string; rubro: string; fechaAlta: string; valorOrigen: string; vidaUtilMeses: number; valorResidual: string;
+  id: string; numero: number; descripcion: string; rubro: string; fechaAlta: string; valorOrigen: string; valorTotal?: string; vidaUtilMeses: number; valorResidual: string;
   origen: 'FACTURA' | 'MANUAL' | 'INICIAL'; estado: 'ACTIVO' | 'BAJA'; fechaBaja: string | null; motivoBaja: string | null; acumulada: string; residual: string;
   bienPadre?: { id: string; numero: number; descripcion: string } | null;
 }
