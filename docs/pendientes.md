@@ -68,7 +68,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 35. ~~**Presupuesto financiero y de cuentas patrimoniales**, en moneda de hoy, con circuito de aprobación y por artículo o cliente.~~ Hecho en las entregas 77 y 78: cuentas patrimoniales, balance presupuestado, presupuesto financiero de disponibilidades, circuito de aprobación con segregación, comparación en moneda de hoy y presupuesto de ventas por artículo o cliente contra lo facturado. Quedan cantidades y precios por artículo y estacionalidad en la carga web de ventas.
 36. **Informes en dólares, envíos programados y tableros configurables.** Informes de gestión en dólares hechos en la entrega 79 (cotización de cada fecha para flujos y del corte para saldos); envíos programados por mail en la entrega 80 (Excel o PDF, diario, semanal o mensual, con los permisos de quien lo programó). Tableros configurables por usuario en la entrega 81 (componentes elegidos y ordenados, disponibilidades y saldo de una cuenta). **Hecho.**
 37. **Escenarios en el flujo de fondos**, con impuestos y sueldos proyectados y la demora habitual de cada cliente. **Hecho en la entrega 82** (escenarios guardados con demora, ajustes, sueldos, IVA e IIBB y partidas recurrentes).
-38. **Bienes de uso:** revalúo técnico, bienes en moneda extranjera, ~~componentes~~, mejoras que extienden la vida útil y ~~centro de costo por bien~~ (centro de costo y componentes hechos en la entrega 83).
+38. **Bienes de uso:** revalúo técnico, bienes en moneda extranjera, ~~componentes~~, ~~mejoras que extienden la vida útil~~ y ~~centro de costo por bien~~ (centro de costo y componentes hechos en la entrega 83; mejoras en la 84).
 
 ### 1.6 Sueldos
 

@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client';
 import { ORIGEN_AJUSTE } from '../contabilidad/ajuste-inflacion/ajuste-inflacion.service';
 import { TenantPrisma } from '../prisma/tenant-prisma.service';
-import { mesDe } from './calculo';
+import { componentesValor, mesDe, repartir } from './calculo';
 
 type Dec = Prisma.Decimal;
 const D = Prisma.Decimal;
@@ -32,7 +32,7 @@ export class PlanillaService {
 
     const bienes = await db.bienUso.findMany({
       where: { fechaAlta: { lte: fecha }, OR: [{ fechaBaja: null }, { fechaBaja: { gte: ej.desde } }] },
-      include: { rubro: true, amortizaciones: { where: { proceso: { estado: 'VIGENTE' } } } }, orderBy: { numero: 'asc' },
+      include: { rubro: true, amortizaciones: { where: { proceso: { estado: 'VIGENTE' } } }, mejoras: { where: { fecha: { lte: fecha } } } }, orderBy: { numero: 'asc' },
     });
 
     // Reexpresión: coeficiente I(mes de la fecha) / I(mes de alta) por bien
@@ -40,7 +40,7 @@ export class PlanillaService {
     let coef = (_m: string) => new D(1);
     if (q.reexpresar === 'true' && bienes.length) {
       const indices = new Map((await db.indiceInflacion.findMany()).map((i) => [`${i.anio}-${String(i.mes).padStart(2, '0')}`, new D(i.valor)]));
-      const faltan = [...new Set([mesF, ...bienes.map((b) => mesDe(b.fechaAlta))])].filter((m) => !indices.has(m)).sort();
+      const faltan = [...new Set([mesF, ...bienes.flatMap((b) => [mesDe(b.fechaAlta), ...b.mejoras.map((m) => mesDe(m.fecha))])])].filter((m) => !indices.has(m)).sort();
       if (faltan.length) aviso = `Faltan los índices de: ${faltan.map(mmaaaa).join(', ')}: se muestran importes nominales`;
       else coef = (m: string) => indices.get(mesF)!.div(indices.get(m)!);
     }
@@ -49,17 +49,24 @@ export class PlanillaService {
     for (const b of bienes) {
       const r = porRubro.get(b.rubroId) ?? { nombre: b.rubro.nombre, origenId: b.rubro.cuentaOrigenId, amortId: b.rubro.cuentaAmortizacionId, x: vacio() };
       const k = coef(mesDe(b.fechaAlta));
+      // E84: cada mejora reexpresada desde su mes, al inicio o en altas según su fecha
+      const mejorasInicio = b.mejoras.filter((m) => m.fecha < ej.desde).reduce((s, m) => s.plus(new D(m.importe).times(coef(mesDe(m.fecha)))), new D(0));
+      const mejorasEjercicio = b.mejoras.filter((m) => m.fecha >= ej.desde).reduce((s, m) => s.plus(new D(m.importe).times(coef(mesDe(m.fecha)))), new D(0));
       const v = new D(b.valorOrigen).times(k);
       const alInicio = b.fechaAlta < ej.desde;
       const bajaEnPeriodo = b.fechaBaja && b.fechaBaja <= fecha;
-      const antes = b.amortizaciones.filter((a) => a.mes < mesDesde).reduce((s, a) => s.plus(a.importe), new D(0)).plus(alInicio ? b.amortizacionInicial : 0);
-      const enEjercicio = b.amortizaciones.filter((a) => a.mes >= mesDesde && hastaMes(a.mes)).reduce((s, a) => s.plus(a.importe), new D(0)).plus(alInicio ? 0 : b.amortizacionInicial);
-      if (alInicio) { r.x.origenInicio = r.x.origenInicio.plus(v); r.x.amortInicio = r.x.amortInicio.plus(antes.times(k)); }
+      // E84: cada amortización reexpresada por componente (bien desde el alta, mejora desde su mes)
+      const reexp = (a: { mes: string; importe: Prisma.Decimal }) => repartir(new D(a.importe), componentesValor(b, a.mes)).reduce((s, x) => s.plus(x.importe.times(coef(x.origen))), new D(0));
+      const inicial = new D(b.amortizacionInicial).times(k);
+      const antes = b.amortizaciones.filter((a) => a.mes < mesDesde).reduce((s, a) => s.plus(reexp(a)), new D(0)).plus(alInicio ? inicial : 0);
+      const enEjercicio = b.amortizaciones.filter((a) => a.mes >= mesDesde && hastaMes(a.mes)).reduce((s, a) => s.plus(reexp(a)), new D(0)).plus(alInicio ? 0 : inicial);
+      if (alInicio) { r.x.origenInicio = r.x.origenInicio.plus(v).plus(mejorasInicio); r.x.amortInicio = r.x.amortInicio.plus(antes); }
       else r.x.altas = r.x.altas.plus(v);
-      r.x.amortEjercicio = r.x.amortEjercicio.plus(enEjercicio.times(k));
+      r.x.altas = r.x.altas.plus(mejorasEjercicio);
+      r.x.amortEjercicio = r.x.amortEjercicio.plus(enEjercicio);
       if (bajaEnPeriodo) {
-        r.x.bajas = r.x.bajas.minus(v);
-        r.x.amortBajas = r.x.amortBajas.minus(antes.plus(enEjercicio).times(k));
+        r.x.bajas = r.x.bajas.minus(v).minus(mejorasInicio).minus(mejorasEjercicio);
+        r.x.amortBajas = r.x.amortBajas.minus(antes.plus(enEjercicio));
       }
       porRubro.set(b.rubroId, r);
     }

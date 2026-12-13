@@ -2438,6 +2438,7 @@ model BienUso {
   bienPadreId                String?            @db.Uuid
   bienPadre                  BienUso?           @relation("ComponentesBien", fields: [bienPadreId], references: [id])
   componentes                BienUso[]          @relation("ComponentesBien")
+  mejoras                    MejoraBienUso[]
 
   @@unique([empresaId, numero])
   @@index([empresaId, comprobanteCompraRenglonId])
@@ -3980,6 +3981,24 @@ model TableroPersonal {
   creadoEn       DateTime @default(now())
 
   @@index([empresaId, usuarioId])
+}
+
+/// E84: mejora de un bien de uso (suma valor y meses de vida útil desde su mes)
+model MejoraBienUso {
+  id                    String   @id @default(uuid()) @db.Uuid
+  empresaId             String   @db.Uuid
+  bienId                String   @db.Uuid
+  bien                  BienUso  @relation(fields: [bienId], references: [id])
+  fecha                 DateTime @db.Date
+  descripcion           String
+  importe               Decimal  @db.Decimal(18, 2)
+  mesesAdicionales      Int      @default(0)
+  cuentaContrapartidaId String   @db.Uuid
+  asientoId             String?  @db.Uuid
+  creadoPor             String
+  creadoEn              DateTime @default(now())
+
+  @@index([empresaId, bienId])
 }
 
 /// E82: escenario del flujo de fondos (demora, ajustes, sueldos, impuestos y partidas recurrentes)

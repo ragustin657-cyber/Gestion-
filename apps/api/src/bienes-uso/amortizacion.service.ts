@@ -5,7 +5,7 @@ import { ClsService } from 'nestjs-cls';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../contexto/contexto';
 import { AsientosService, RenglonAsiento } from '../contabilidad/asientos/asientos.service';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
-import { acumuladaEsperada, Mes, mesDe } from './calculo';
+import { acumuladaEsperada, componentesValor, Mes, mesDe, repartir } from './calculo';
 
 type Dec = Prisma.Decimal;
 const D = Prisma.Decimal;
@@ -27,7 +27,7 @@ async function contabilizadas(tx: TxEmpresa, bienIds: string[]): Promise<Map<str
 
 /** Amortización pendiente de cada bien hasta el mes (esperada − contabilizada − inicial), spec §4. */
 export async function calcularAmortizacion(tx: TxEmpresa, mes: Mes, bienId?: string) {
-  const bienes = await tx.bienUso.findMany({ where: { fechaAlta: { lte: finDeMes(mes) }, ...(bienId ? { id: bienId } : {}) }, include: { rubro: true }, orderBy: { numero: 'asc' } });
+  const bienes = await tx.bienUso.findMany({ where: { fechaAlta: { lte: finDeMes(mes) }, ...(bienId ? { id: bienId } : {}) }, include: { rubro: true, mejoras: true }, orderBy: { numero: 'asc' } });
   const hechas = await contabilizadas(tx, bienes.map((b) => b.id));
   return bienes.map((b) => ({ bien: b, importe: acumuladaEsperada(b, mes).minus(b.amortizacionInicial).minus(hechas.get(b.id) ?? 0) })).filter((x) => !x.importe.isZero());
 }
@@ -87,13 +87,14 @@ export class AmortizacionService {
       const enVenta = await tx.comprobanteVentaRenglon.findFirst({ where: { bienUsoId: { in: items.map((i) => i.bien.id) }, comprobante: { emisionEnCurso: { not: null }, estado: { not: 'AUTORIZADO' } } } });
       if (enVenta) throw new BadRequestException(`El bien N° ${items.find((i) => i.bien.id === enVenta.bienUsoId)!.bien.numero} se está vendiendo (comprobante en emisión): espere a que termine`);
       const grupos = new Map<string, { gasto: string; amort: string; centro: string | null; origen: Mes; importe: Dec }>();
-      for (const i of items) {
-        const origen = mesDe(i.bien.fechaAlta);
-        const k = `${i.bien.rubroId}|${origen}|${i.bien.centroCostoId ?? ''}`;
-        const g = grupos.get(k) ?? { gasto: i.bien.rubro.cuentaGastoId, amort: i.bien.rubro.cuentaAmortizacionId, centro: i.bien.centroCostoId, origen, importe: new D(0) };
-        g.importe = g.importe.plus(i.importe);
-        grupos.set(k, g);
-      }
+      // E84: la parte de cada mejora se reexpresa desde su mes
+      for (const i of items)
+        for (const { origen, importe } of repartir(i.importe, componentesValor(i.bien, mes))) {
+          const k = `${i.bien.rubroId}|${origen}|${i.bien.centroCostoId ?? ''}`;
+          const g = grupos.get(k) ?? { gasto: i.bien.rubro.cuentaGastoId, amort: i.bien.rubro.cuentaAmortizacionId, centro: i.bien.centroCostoId, origen, importe: new D(0) };
+          g.importe = g.importe.plus(importe);
+          grupos.set(k, g);
+        }
       const renglones: RenglonAsiento[] = [...grupos.values()].flatMap((g) => [
         { cuentaContableId: g.gasto, centroCostoId: g.centro, debe: g.importe.toFixed(2), fechaOrigen: inicioDeMes(g.origen) },
         { cuentaContableId: g.amort, haber: g.importe.toFixed(2), fechaOrigen: inicioDeMes(g.origen) },

@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { acumuladaEsperada, DatosBien, mesesEntre, sumarMeses, ultimoMesAmortizable } from './calculo';
+import { acumuladaEsperada, DatosBien, mesesEntre, sumarMeses, ultimoMesAmortizable, valorTotal, componentesValor, repartir } from './calculo';
 
 const D = (n: number) => new Prisma.Decimal(n);
 const f = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -46,5 +46,49 @@ describe('cálculo de amortización', () => {
     expect(mesesEntre('2026-03', '2026-02')).toBe(0);
     expect(sumarMeses('2026-11', 3)).toBe('2027-02');
     expect(sumarMeses('2026-01', -1)).toBe('2025-12');
+  });
+
+  it('mejora que extiende la vida útil (E84)', () => {
+    const b = bien({ mejoras: [{ fecha: f('2026-10-20'), importe: D(300000), mesesAdicionales: 12 }] });
+    expect(acumuladaEsperada(b, '2026-09').toFixed(2)).toBe('140000.00');
+    // (1.500.000 − 140.000) / 65 meses (oct 2026 a feb 2032)
+    expect(acumuladaEsperada(b, '2026-10').toFixed(2)).toBe('160923.08');
+    expect(acumuladaEsperada(b, '2032-01').toFixed(2)).toBe('1479076.92');
+    expect(acumuladaEsperada(b, '2032-02').toFixed(2)).toBe('1500000.00');
+    expect(ultimoMesAmortizable(b)).toBe('2032-02');
+    expect(valorTotal(b).toFixed(2)).toBe('1500000.00');
+    expect(valorTotal(b, '2026-09').toFixed(2)).toBe('1200000.00');
+  });
+
+  it('mejora sin meses, dos mejoras y baja', () => {
+    const una = bien({ mejoras: [{ fecha: f('2026-10-01'), importe: D(53000), mesesAdicionales: 0 }] });
+    expect(acumuladaEsperada(una, '2026-10').toFixed(2)).toBe('161000.00');
+    const dos = bien({ mejoras: [{ fecha: f('2026-12-01'), importe: D(10000), mesesAdicionales: 0 }, { fecha: f('2026-10-01'), importe: D(53000), mesesAdicionales: 0 }] });
+    // Hasta nov como la primera; en dic (1.263.000 − 182.000) / 51
+    expect(acumuladaEsperada(dos, '2026-11').toFixed(2)).toBe('182000.00');
+    expect(acumuladaEsperada(dos, '2026-12').toFixed(2)).toBe('203196.08');
+    expect(acumuladaEsperada({ ...una, fechaBaja: f('2026-11-10') }, '2027-05').toFixed(2)).toBe('161000.00');
+  });
+
+  it('mejora sobre un bien de carga inicial', () => {
+    const b = bien({ fechaAlta: f('2025-01-01'), valorOrigen: D(1200), vidaUtilMeses: 12, amortizacionInicial: D(600), fechaAmortizacionInicial: f('2025-06-30'), mejoras: [{ fecha: f('2025-07-05'), importe: D(600), mesesAdicionales: 0 }] });
+    // (1.800 − 600) / 6
+    expect(acumuladaEsperada(b, '2025-07').toFixed(2)).toBe('800.00');
+    expect(acumuladaEsperada(b, '2025-12').toFixed(2)).toBe('1800.00');
+  });
+
+  it('mejora sobre un bien ya amortizado: los meses cuentan desde la mejora', () => {
+    const b = bien({ fechaAlta: f('2026-03-15'), valorOrigen: D(1200), vidaUtilMeses: 3, mejoras: [{ fecha: f('2026-11-03'), importe: D(600), mesesAdicionales: 6 }] });
+    expect(ultimoMesAmortizable(b)).toBe('2027-04');
+    expect(acumuladaEsperada(b, '2026-10').toFixed(2)).toBe('1200.00');
+    expect(acumuladaEsperada(b, '2026-11').toFixed(2)).toBe('1300.00');
+  });
+
+  it('reparto de un importe entre el bien y sus mejoras según su origen (ajuste por inflación)', () => {
+    const b = bien({ mejoras: [{ fecha: f('2026-10-20'), importe: D(300000), mesesAdicionales: 12 }] });
+    expect(componentesValor(b, '2026-09').map((c) => [c.origen, c.valor.toFixed(2)])).toEqual([['2026-03', '1200000.00']]);
+    expect(componentesValor(b, '2026-10').map((c) => [c.origen, c.valor.toFixed(2)])).toEqual([['2026-03', '1200000.00'], ['2026-10', '300000.00']]);
+    expect(repartir(D(20923.08), componentesValor(b, '2026-10')).map((c) => [c.origen, c.importe.toFixed(2)])).toEqual([['2026-03', '16738.46'], ['2026-10', '4184.62']]);
+    expect(repartir(D(0.01), componentesValor(b, '2026-10')).map((c) => c.importe.toFixed(2))).toEqual(['0.01', '0.00']);
   });
 });

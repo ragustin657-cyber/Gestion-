@@ -19,7 +19,7 @@ test('tableros: el administrador arma uno con disponibilidades y ventas, queda a
   await page.getByRole('option', { name: 'Disponibilidades' }).click();
   await dlg.getByRole('button', { name: 'Agregar', exact: true }).click();
   await dlg.getByRole('button', { name: 'Guardar' }).click();
-  await expect(page.getByText('Disponibilidades')).toBeVisible();
+  await expect(page.getByText('Disponibilidades').first()).toBeVisible();
   await expect(page.getByText('Stock valorizado')).toHaveCount(0);
   await page.getByRole('button', { name: 'Personalizar' }).click();
   page.once('dialog', (d) => void d.accept());
