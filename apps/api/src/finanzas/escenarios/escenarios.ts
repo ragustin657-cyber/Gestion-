@@ -51,11 +51,10 @@ export function proyeccionSueldos(u: { anio: number; mes: number; fechaPago: Dat
   const pago0 = { anio: u.fechaPago.getUTCFullYear(), mes: u.fechaPago.getUTCMonth() + 1 };
   for (let k = 0; k < 36; k++) {
     const per = sumarMeses(u.anio, u.mes, k);
-    if (k > 0) {
-      const pm = sumarMeses(pago0.anio, pago0.mes, k);
-      const f = fechaDe(pm.anio, pm.mes, dia);
-      if (dentro(f, inicio, hasta)) r.push({ concepto: 'sueldos', fecha: f, descripcion: `Sueldos ${mesTexto(per.anio, per.mes)} (proyectado)`, importe: u.neto });
-    }
+    // k = 0: la última liquidación, si su pago todavía no llegó
+    const pm = sumarMeses(pago0.anio, pago0.mes, k);
+    const f = k === 0 ? u.fechaPago : fechaDe(pm.anio, pm.mes, dia);
+    if (dentro(f, inicio, hasta)) r.push({ concepto: 'sueldos', fecha: f, descripcion: `Sueldos ${mesTexto(per.anio, per.mes)} (proyectado)`, importe: u.neto });
     const v = sumarMeses(per.anio, per.mes, 1);
     const fc = fechaDe(v.anio, v.mes, 10);
     if (dentro(fc, inicio, hasta)) r.push({ concepto: 'cargasSociales', fecha: fc, descripcion: `Cargas sociales ${mesTexto(per.anio, per.mes)} (proyectado)`, importe: u.cargas });
