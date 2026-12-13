@@ -175,6 +175,32 @@ interface Ficha extends Omit<Bien, 'rubro' | 'acumulada' | 'residual'> {
   rubro: { id: string; nombre: string; tipoImpositivo?: TipoImpositivo; vidaUtilImpositivaAnios?: number | null }; vidaUtilImpositivaAnios: number | null; valorTerreno: string; amortizaciones: { mes: string; importe: string; asientoId: string }[]; amortizacionContabilizada: string; residualContable: string; asientoAltaId: string | null; asientoBajaId: string | null; amortizacionInicial: string; fechaAmortizacionInicial: string | null;
   centroCostoId: string | null; bienPadreId: string | null; bienPadre: { id: string; numero: number; descripcion: string } | null;
   componentes: { id: string; numero: number; descripcion: string; estado: string }[];
+  valorTotal: string; finVida: string; mejoras: { id: string; fecha: string; descripcion: string; importe: string; mesesAdicionales: number; asientoId: string | null }[];
+}
+
+/** E84: alta de una mejora (suma valor y meses de vida útil desde su fecha). */
+function FormMejora({ bienId, onGuardado }: { bienId: string; onGuardado: () => void }) {
+  const op = useOperacion();
+  const cuentas = useTodasLasCuentas();
+  const [f, setF] = useState({ fecha: hoy(), descripcion: '', importe: '', meses: '0', cuenta: null as string | null });
+  const guardar = async () => {
+    const body = { fecha: f.fecha, descripcion: f.descripcion, importe: numeroCelda(f.importe), mesesAdicionales: Number(f.meses) || 0, cuentaContrapartidaId: f.cuenta };
+    if (await op.ejecutar(() => api(`/bienes-uso/${bienId}/mejoras`, { metodo: 'POST', body }), () => 'Mejora registrada')) onGuardado();
+  };
+  return (
+    <Stack>
+      <TextInput label="Descripción de la mejora" value={f.descripcion} onChange={(e) => setF({ ...f, descripcion: e.currentTarget.value })} />
+      <SimpleGrid cols={2}>
+        <TextInput label="Fecha" type="date" value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.currentTarget.value })} />
+        <TextInput label="Importe" inputMode="decimal" value={f.importe} onChange={(e) => setF({ ...f, importe: e.currentTarget.value })} />
+        <TextInput label="Meses que agrega" inputMode="numeric" value={f.meses} onChange={(e) => setF({ ...f, meses: e.currentTarget.value })} />
+        <Select label="Cuenta de contrapartida" searchable data={cuentas} value={f.cuenta} onChange={(v) => setF({ ...f, cuenta: v })} />
+      </SimpleGrid>
+      <Text size="xs" c="dimmed">Desde el mes de la mejora, lo que falta amortizar se reparte en la vida útil que queda (con los meses que agrega).</Text>
+      {op.alerta}
+      <Group><Button loading={op.enviando} disabled={!f.descripcion.trim() || !f.importe || !f.cuenta} onClick={() => void guardar()}>Guardar mejora</Button></Group>
+    </Stack>
+  );
 }
 
 export function FichaBienPage() {
@@ -184,6 +210,7 @@ export function FichaBienPage() {
   const op = useOperacion();
   const [baja, setBaja] = useState<{ fecha: string; motivo: string } | null>(null);
   const [editando, setEditando] = useState(false);
+  const [mejorando, setMejorando] = useState(false);
   const navegar = useNavigate();
   const eliminar = async () => {
     if (!window.confirm('¿Eliminar el bien? Se anula su asiento de alta.')) return;
@@ -199,6 +226,10 @@ export function FichaBienPage() {
   };
   const b = q.data;
   const centros = useCentrosCosto();
+  const eliminarMejora = async (m: { id: string; descripcion: string }) => {
+    if (!window.confirm(`¿Eliminar la mejora "${m.descripcion}"? Se anula su asiento.`)) return;
+    if (await op.ejecutar(() => api(`/bienes-uso/${id}/mejoras/${m.id}`, { metodo: 'DELETE' }), () => 'Mejora eliminada')) refrescar();
+  };
   return (
     <Paper withBorder p="md" radius="md">
       {errorConsulta(q.error)}
@@ -220,6 +251,8 @@ export function FichaBienPage() {
           <Text size="sm"><b>Valor de origen:</b> {formatoMoneda(b.valorOrigen)}</Text>
           <Text size="sm"><b>Vida útil:</b> {b.vidaUtilMeses} meses</Text>
           <Text size="sm"><b>Valor residual:</b> {formatoMoneda(b.valorResidual)}</Text>
+          {b.mejoras.length > 0 && <Text size="sm"><b>Valor con mejoras:</b> {formatoMoneda(b.valorTotal)}</Text>}
+          <Text size="sm"><b>Fin de la vida útil:</b> {`${b.finVida.slice(5, 7)}/${b.finVida.slice(0, 4)}`}</Text>
           <Text size="sm"><b>Amortización contabilizada:</b> {formatoMoneda(b.amortizacionContabilizada)}</Text>
           <Text size="sm"><b>Residual contable:</b> {formatoMoneda(b.residualContable)}</Text>
           <Text size="sm"><b>Estado:</b> {estado(b)} {b.fechaBaja ? formatoFecha(b.fechaBaja) : ''}</Text>
@@ -233,6 +266,19 @@ export function FichaBienPage() {
           </Stack>
         </>}
         <DatosImpositivosBien key={`${b.id}-${b.vidaUtilImpositivaAnios}-${b.valorTerreno}`} bien={b} puedeEditar={puede('bienes.gestionar')} alGuardar={refrescar} />
+        <Group justify="space-between" mb="xs">
+          <Title order={5}>Mejoras</Title>
+          {puede('bienes.gestionar') && b.estado === 'ACTIVO' && <Button size="xs" variant="light" onClick={() => setMejorando(true)}>Agregar mejora</Button>}
+        </Group>
+        {b.mejoras.length > 0 ? <Table withTableBorder striped mb="md">
+          <Table.Thead><Table.Tr><Table.Th>Fecha</Table.Th><Table.Th>Descripción</Table.Th><Table.Th ta="right">Importe</Table.Th><Table.Th ta="right">Meses que agrega</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+          <Table.Tbody>
+            {b.mejoras.map((m, i) => <Table.Tr key={m.id}>
+              <Table.Td>{formatoFecha(m.fecha)}</Table.Td><Table.Td>{m.descripcion}</Table.Td><Table.Td ta="right">{formatoMoneda(m.importe)}</Table.Td><Table.Td ta="right">{m.mesesAdicionales}</Table.Td>
+              <Table.Td>{puede('bienes.gestionar') && b.estado === 'ACTIVO' && i === b.mejoras.length - 1 && <Button size="compact-xs" variant="subtle" color="red" aria-label={`Eliminar mejora ${m.descripcion}`} onClick={() => void eliminarMejora(m)}>Eliminar</Button>}</Table.Td>
+            </Table.Tr>)}
+          </Table.Tbody>
+        </Table> : <Text size="sm" c="dimmed" mb="md">Sin mejoras</Text>}
         <Title order={5} mb="xs">Amortizaciones</Title>
         <Table withTableBorder striped>
           <Table.Thead><Table.Tr><Table.Th>Mes</Table.Th><Table.Th ta="right">Importe</Table.Th></Table.Tr></Table.Thead>
@@ -244,6 +290,9 @@ export function FichaBienPage() {
       </>}
       <Modal opened={editando} onClose={() => setEditando(false)} title="Editar bien" size="lg">
         {editando && b && <FormEdicionBien bien={{ id: b.id, origen: b.origen, descripcion: b.descripcion, vidaUtilMeses: b.vidaUtilMeses, valorResidual: b.valorResidual, fechaAlta: b.fechaAlta, valorOrigen: b.valorOrigen, centroCostoId: b.centroCostoId, bienPadreId: b.bienPadreId }} conAmortizaciones={b.amortizaciones.length > 0} onGuardado={() => { setEditando(false); refrescar(); }} />}
+      </Modal>
+      <Modal opened={mejorando} onClose={() => setMejorando(false)} title="Agregar mejora" size="lg">
+        {mejorando && b && <FormMejora bienId={b.id} onGuardado={() => { setMejorando(false); refrescar(); }} />}
       </Modal>
       <Modal opened={!!baja} onClose={() => setBaja(null)} title="Dar de baja">
         {baja && <Stack>

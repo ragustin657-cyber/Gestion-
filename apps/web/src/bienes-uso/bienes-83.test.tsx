@@ -10,7 +10,7 @@ const BIEN = {
   id: 'b1', numero: 7, descripcion: 'Camión', rubro: { id: 'r', nombre: 'Rodados' }, fechaAlta: '2026-03-15', valorOrigen: '1000.00', vidaUtilMeses: 60, valorResidual: '0.00', origen: 'FACTURA', estado: 'ACTIVO',
   fechaBaja: null, motivoBaja: null, vidaUtilImpositivaAnios: null, valorTerreno: '0.00', amortizaciones: [], amortizacionContabilizada: '0.00', residualContable: '1000.00', asientoAltaId: null, asientoBajaId: null,
   amortizacionInicial: '0.00', fechaAmortizacionInicial: null, centroCostoId: 'c1', bienPadreId: null, bienPadre: null,
-  componentes: [{ id: 'b2', numero: 8, descripcion: 'Motor', estado: 'ACTIVO' }],
+  componentes: [{ id: 'b2', numero: 8, descripcion: 'Motor', estado: 'ACTIVO' }], valorTotal: '1000.00', finVida: '2031-02', mejoras: [],
 };
 let llamadas: { url: string; metodo: string; body: unknown }[] = [];
 beforeEach(() => {
