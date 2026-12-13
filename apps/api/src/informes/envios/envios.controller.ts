@@ -4,7 +4,7 @@ import { ZodValidationPipe } from '../../comun/zod.pipe';
 import { DatosEnvio, EnviosProgramadosService, esquemaEnvio } from './envios.service';
 
 @Controller('informes/envios')
-@RequierePermiso('informes.programar')
+@RequierePermiso('informes.ver', 'informes.programar')
 export class EnviosProgramadosController {
   constructor(private readonly envios: EnviosProgramadosService) {}
 

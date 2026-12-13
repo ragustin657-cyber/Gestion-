@@ -19,14 +19,15 @@ export function proximoEnvio(despues: string, frecuencia: Frecuencia, dia: numbe
 /** Primer envío: hoy si hoy es un día programado; si no, el siguiente. */
 export const primerEnvio = (hoy: string, frecuencia: Frecuencia, dia: number | null) => proximoEnvio(texto(new Date(fecha(hoy).getTime() - DIA)), frecuencia, dia);
 
-/** Período del informe relativo al día del envío. */
+/** Período del informe relativo al día del envío, en días completos: termina ayer (el envío sale apenas empieza el día). */
 export function periodoDe(periodo: PeriodoEnvio, hoy: string): { desde: string; hasta: string } {
   const h = fecha(hoy);
+  const ayer = texto(new Date(h.getTime() - DIA));
   if (periodo === 'MES_ANTERIOR') {
     const desde = new Date(Date.UTC(h.getUTCFullYear(), h.getUTCMonth() - 1, 1));
     return { desde: texto(desde), hasta: texto(new Date(Date.UTC(h.getUTCFullYear(), h.getUTCMonth(), 0))) };
   }
-  if (periodo === 'MES_ACTUAL') return { desde: `${hoy.slice(0, 7)}-01`, hasta: hoy };
+  if (periodo === 'MES_ACTUAL') return { desde: `${ayer.slice(0, 7)}-01`, hasta: ayer };
   const dias = periodo === 'ULTIMOS_7' ? 7 : 30;
-  return { desde: texto(new Date(h.getTime() - (dias - 1) * DIA)), hasta: hoy };
+  return { desde: texto(new Date(h.getTime() - dias * DIA)), hasta: ayer };
 }

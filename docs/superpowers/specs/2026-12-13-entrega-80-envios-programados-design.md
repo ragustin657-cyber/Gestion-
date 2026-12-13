@@ -8,8 +8,9 @@ anterior cada día 1, o la antigüedad de clientes todos los lunes).
 - Envíos programados por empresa: nombre, informe, opciones, período, formato, frecuencia, destinatarios, activo.
 - Informes: ventas, márgenes, antigüedad de clientes, antigüedad de proveedores, rotación de stock.
 - Opciones: agrupar (ventas: cliente/artículo/mes; márgenes: artículo/cliente) y moneda (pesos, moneda de hoy, dólares).
-- Período relativo al día del envío: mes anterior, mes en curso hasta hoy, últimos 7 días, últimos 30 días.
-  La antigüedad usa como corte el día del envío (o el último día del mes anterior si se elige "mes anterior").
+- Período relativo al día del envío, en días completos (termina ayer, porque el envío sale apenas empieza el día):
+  mes anterior, mes en curso hasta ayer (el día 1, el mes anterior completo), últimos 7 y últimos 30 días.
+  La antigüedad usa como corte el último día del período. (Revisión E80.)
 - Formato: Excel o PDF, el mismo archivo que la exportación manual.
 - Frecuencia: diaria, semanal (día de la semana 1=lunes..7=domingo) o mensual (día 1 a 28).
 - Destinatarios: de 1 a 10 mails válidos.
@@ -17,7 +18,7 @@ anterior cada día 1, o la antigüedad de clientes todos los lunes).
   activar/pausar, "Enviar ahora" y baja.
 
 ## Reglas (decisiones mías)
-- Permiso nuevo `informes.programar` (administrar los envíos); se agrega al rol Administrador existente y al Contador demo.
+- Permiso nuevo `informes.programar` (administrar los envíos; también exige `informes.ver`); quien modifica un envío pasa a ser su responsable; se agrega al rol Administrador existente y al Contador demo.
 - El envío se arma con los permisos que tiene **hoy** quien lo creó en esa empresa: si ya no tiene acceso activo o
   le falta `informes.ver`, no se envía y queda el error "El usuario que programó el envío ya no puede ver informes".
 - Un proceso del servidor revisa cada 5 minutos los envíos activos con próximo envío vencido (fecha ≤ hoy en Argentina);

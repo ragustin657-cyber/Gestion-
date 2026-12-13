@@ -71,7 +71,8 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
   }
 
   private datos(d: DatosEnvio) {
-    return { ...d, agrupar: d.agrupar ?? null, dia: d.frecuencia === 'DIARIA' ? null : d.dia! };
+    const agrupa = d.informe === 'VENTAS' || d.informe === 'MARGENES';
+    return { ...d, agrupar: agrupa ? (d.agrupar ?? null) : null, dia: d.frecuencia === 'DIARIA' ? null : d.dia! };
   }
 
   async crear(d: DatosEnvio) {
@@ -88,10 +89,12 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
   async modificar(id: string, d: DatosEnvio) {
     const actual = await this.envio(id);
     const datos = this.datos(d);
-    // Si cambió el calendario, el próximo envío se recalcula desde hoy
-    const cambio = actual.frecuencia !== d.frecuencia || actual.dia !== datos.dia;
+    // Si cambió el calendario o se reactiva, el próximo envío se recalcula desde hoy (no sale con una fecha vieja)
+    const cambio = actual.frecuencia !== d.frecuencia || actual.dia !== datos.dia || (!actual.activo && d.activo);
     return this.tenant.transaccion(async (tx) => {
-      const e = await tx.envioProgramado.update({ where: { id }, data: { ...datos, ...(cambio ? { proximoEnvio: fecha(primerEnvio(hoyEn(ZONA_ARGENTINA), d.frecuencia, datos.dia)) } : {}) } });
+      // Quien modifica pasa a ser el responsable: el envío se arma con sus permisos
+      const creadoPor = this.cls.get<ContextoRequest>(CLAVE_CONTEXTO).usuarioId;
+      const e = await tx.envioProgramado.update({ where: { id }, data: { ...datos, creadoPor, ...(cambio ? { proximoEnvio: fecha(primerEnvio(hoyEn(ZONA_ARGENTINA), d.frecuencia, datos.dia)) } : {}) } });
       await this.auditoria.registrar(tx, { entidad: 'EnvioProgramado', entidadId: id, accion: 'MODIFICAR', datos });
       return e;
     });
@@ -119,10 +122,15 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
     const pendientes = await this.prisma.envioProgramado.findMany({ where: { activo: true, proximoEnvio: { lte: fecha(hoy) } }, orderBy: { proximoEnvio: 'asc' } });
     let enviados = 0;
     for (const e of pendientes) {
-      const siguiente = proximoEnvio(hoy, e.frecuencia, e.dia);
-      const tomado = await this.prisma.envioProgramado.updateMany({ where: { id: e.id, activo: true, proximoEnvio: e.proximoEnvio }, data: { proximoEnvio: fecha(siguiente) } });
-      if (tomado.count !== 1) continue;
-      if (!(await this.ejecutar(e, hoy))) enviados++;
+      // Una fila dañada no frena a las demás
+      try {
+        const siguiente = proximoEnvio(hoy, e.frecuencia, e.dia);
+        const tomado = await this.prisma.envioProgramado.updateMany({ where: { id: e.id, activo: true, proximoEnvio: e.proximoEnvio }, data: { proximoEnvio: fecha(siguiente) } });
+        if (tomado.count !== 1) continue;
+        if (!(await this.ejecutar(e, hoy))) enviados++;
+      } catch (x) {
+        this.log.error(`Envío ${e.id}: ${x instanceof Error ? x.message : String(x)}`);
+      }
     }
     return { enviados };
   }
@@ -169,7 +177,8 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
       error = x instanceof HttpException ? String((x.getResponse() as { message?: unknown }).message ?? x.message) : 'Error inesperado al armar el envío';
       if (!(x instanceof HttpException)) this.log.error(`Envío ${e.id}: ${x instanceof Error ? x.message : String(x)}`);
     }
-    await this.prisma.envioProgramado.update({ where: { id: e.id }, data: error ? { ultimoError: error } : { ultimoEnvio: new Date(), ultimoError: null } });
+    // updateMany: si lo eliminaron mientras salía, no falla
+    await this.prisma.envioProgramado.updateMany({ where: { id: e.id }, data: error ? { ultimoError: error } : { ultimoEnvio: new Date(), ultimoError: null } });
     return error;
   }
 }

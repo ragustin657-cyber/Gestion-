@@ -16,7 +16,7 @@ export const INFORMES: { value: Informe; label: string }[] = [
   { value: 'VENTAS', label: 'Ventas' }, { value: 'MARGENES', label: 'Márgenes' }, { value: 'ANTIGUEDAD_CLIENTES', label: 'Antigüedad de clientes' },
   { value: 'ANTIGUEDAD_PROVEEDORES', label: 'Antigüedad de proveedores' }, { value: 'ROTACION', label: 'Rotación de stock' },
 ];
-const PERIODOS = [{ value: 'MES_ANTERIOR', label: 'Mes anterior' }, { value: 'MES_ACTUAL', label: 'Mes en curso' }, { value: 'ULTIMOS_7', label: 'Últimos 7 días' }, { value: 'ULTIMOS_30', label: 'Últimos 30 días' }];
+const PERIODOS = [{ value: 'MES_ANTERIOR', label: 'Mes anterior' }, { value: 'MES_ACTUAL', label: 'Mes en curso hasta ayer' }, { value: 'ULTIMOS_7', label: 'Últimos 7 días completos' }, { value: 'ULTIMOS_30', label: 'Últimos 30 días completos' }];
 const DIAS_SEMANA = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 
 /** "Mensual, día 1" / "Semanal, los lunes" / "Diaria". */

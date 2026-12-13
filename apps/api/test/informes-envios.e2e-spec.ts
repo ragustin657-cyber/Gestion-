@@ -108,4 +108,35 @@ describe('E80: envíos programados de informes', () => {
     expect((await otra.http.get('/api/informes/envios')).body).toHaveLength(0);
     expect((await e.http.delete(`/api/informes/envios/${env.id}`)).status).toBe(200);
   });
+
+  it('revisión E80: permisos de quien edita, reactivación, fila dañada y agrupar sin sentido', async () => {
+    const e = await escenario();
+    // Programar sin poder ver informes: 403
+    const soloProgramar = await otroUsuario(app, prisma, e.empresaId, ['informes.programar']);
+    expect((await soloProgramar.http.post('/api/informes/envios', base)).status).toBe(403);
+    // Quien modifica pasa a ser el responsable del envío
+    const env = (await e.http.post('/api/informes/envios', base)).body;
+    const editor = await otroUsuario(app, prisma, e.empresaId, ['informes.ver', 'informes.programar']);
+    expect((await editor.http.put(`/api/informes/envios/${env.id}`, { ...base, destinatarios: ['otro@demo.com'] })).status).toBe(200);
+    expect((await prisma.envioProgramado.findUniqueOrThrow({ where: { id: env.id } })).creadoPor).toBe(editor.usuario.id);
+    // Al editor le sacan informes.ver: el envío ya no sale
+    const acceso = await prisma.usuarioEmpresa.findUniqueOrThrow({ where: { usuarioId_empresaId: { usuarioId: editor.usuario.id, empresaId: e.empresaId } } });
+    await prisma.rol.update({ where: { id: acceso.rolId }, data: { permisos: ['informes.programar'] } });
+    expect((await e.http.post(`/api/informes/envios/${env.id}/enviar`)).body.message).toBe('El usuario que programó el envío ya no puede ver informes');
+    // Reactivar un envío pausado no lo manda con una fecha vieja
+    await e.http.put(`/api/informes/envios/${env.id}`, { ...base, activo: false });
+    await prisma.envioProgramado.update({ where: { id: env.id }, data: { proximoEnvio: new Date('2026-01-01T00:00:00Z') } });
+    const re = (await e.http.put(`/api/informes/envios/${env.id}`, { ...base, activo: true })).body;
+    expect(re.proximoEnvio.slice(0, 10) > '2026-01-01').toBe(true);
+    // agrupar no aplica a la rotación
+    const rot = (await e.http.post('/api/informes/envios', { ...base, informe: 'ROTACION', agrupar: 'cliente' })).body;
+    expect(rot.agrupar).toBeNull();
+    // Una fila dañada no frena a las demás
+    const malo = (await e.http.post('/api/informes/envios', { ...base, frecuencia: 'DIARIA', dia: null })).body;
+    await prisma.envioProgramado.update({ where: { id: malo.id }, data: { frecuencia: 'MENSUAL', dia: 99, proximoEnvio: new Date('2026-12-01T00:00:00Z') } });
+    await prisma.envioProgramado.update({ where: { id: rot.id }, data: { proximoEnvio: new Date('2026-12-13T00:00:00Z') } });
+    await prisma.envioProgramado.update({ where: { id: env.id }, data: { activo: false } });
+    transporte.enviados.length = 0;
+    expect(await procesar('2026-12-13')).toEqual({ enviados: 1 });
+  });
 });
