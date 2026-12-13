@@ -10,7 +10,7 @@ import { anioAnterior, coeficientes, periodoAnterior, rotacion, TRAMOS } from '.
 import { antiguedad } from './fuentes/cuentas';
 import { valorStock } from './fuentes/stock';
 import { RenglonVendido, renglonesVendidos } from './fuentes/ventas';
-import { cotizacionesUsd, dividirImportes, mapaEnDolares, monedaInforme, renglonesEnDolares } from './dolares';
+import { antiguedadEnDolares, cotizacionesUsd, exigirDesdeLaMasAntigua, mapaEnDolares, monedaInforme, renglonesEnDolares } from './dolares';
 
 type Dec = Prisma.Decimal;
 const D = Prisma.Decimal;
@@ -109,10 +109,10 @@ export class InformesService {
     ]);
     if (moneda === 'USD') {
       const cot = await cotizacionesUsd(db, hasta);
+      exigirDesdeLaMasAntigua([act, rAnt, rAnio, serie], cot);
       [act, rAnt, rAnio, serie] = [act, rAnt, rAnio, serie].map((rs) => renglonesEnDolares(rs, cot));
-      const tramos = [...TRAMOS, 'aFavor', 'total'] as (keyof typeof clientes.totales)[];
-      clientes = { ...clientes, totales: dividirImportes(clientes.totales, tramos, () => cot(hasta)) };
-      proveedores = { ...proveedores, totales: dividirImportes(proveedores.totales, tramos, () => cot(hasta)) };
+      clientes = antiguedadEnDolares(clientes, () => cot(hasta));
+      proveedores = antiguedadEnDolares(proveedores, () => cot(hasta));
       stock = mapaEnDolares(stock, () => cot(hasta));
     }
     const { listas: [p, pa, py, s], aviso } = await this.reexpresar(db, [act, rAnt, rAnio, serie], hasta.toISOString().slice(0, 7), q.reexpresar === 'true');
@@ -174,8 +174,7 @@ export class InformesService {
     const r = await antiguedad(db, q.tipo, corte);
     if (moneda === 'ARS') return { moneda, ...r };
     const cot = await cotizacionesUsd(db, corte);
-    const campos = [...TRAMOS, 'aFavor', 'total'] as (keyof typeof r.totales)[];
-    return { moneda, filas: r.filas.map((f) => dividirImportes(f, campos, () => cot(corte))), totales: dividirImportes(r.totales, campos, () => cot(corte)) };
+    return { moneda, ...antiguedadEnDolares(r, () => cot(corte)) };
   }
 
   async rotacion(q: { desde?: string; hasta?: string; moneda?: string }) {

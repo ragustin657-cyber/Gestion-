@@ -41,18 +41,39 @@ export function renglonesEnDolares(rs: RenglonVendido[], cot: (fecha: Date) => D
   });
 }
 
-/** Divide los importes (texto con 2 decimales) de un objeto por la cotización del corte; sin importes no exige cotización. */
-export function dividirImportes<T extends object>(obj: T, campos: (keyof T)[], cot: () => Dec): T {
-  if (campos.every((c) => new D((obj[c] as unknown as string) ?? 0).isZero())) return obj;
-  const k = cot();
-  const r = { ...obj };
-  for (const c of campos) r[c] = new D(obj[c] as unknown as string).div(k).toFixed(2) as T[keyof T];
-  return r;
-}
-
 /** Mapa de importes (stock por artículo) dividido por la cotización del corte; vacío o en cero no exige cotización. */
 export function mapaEnDolares(m: Map<string, Dec>, cot: () => Dec): Map<string, Dec> {
   if ([...m.values()].every((v) => v.isZero())) return m;
   const k = cot();
   return new Map([...m].map(([id, v]) => [id, v.div(k).toDecimalPlaces(2)]));
+}
+
+const CAMPOS_ANTIGUEDAD = ['aVencer', 'd1_30', 'd31_60', 'd61_90', 'mas90', 'aFavor'] as const;
+type Tramos = Record<(typeof CAMPOS_ANTIGUEDAD)[number] | 'total', string>;
+
+/** Antigüedad en dólares: cada tramo de cada fila se convierte y los totales se suman de lo convertido (revisión E79). */
+export function antiguedadEnDolares<F extends Tramos>(r: { filas: F[]; totales: Tramos }, cot: () => Dec): { filas: F[]; totales: Tramos } {
+  if (r.filas.every((f) => CAMPOS_ANTIGUEDAD.every((c) => new D(f[c]).isZero()))) return r;
+  const k = cot();
+  const tot = Object.fromEntries([...CAMPOS_ANTIGUEDAD, 'total'].map((c) => [c, new D(0)])) as Record<keyof Tramos, Dec>;
+  const filas = r.filas.map((f) => {
+    const g = { ...f };
+    let total = new D(0);
+    for (const c of CAMPOS_ANTIGUEDAD) {
+      const v = new D(f[c]).div(k).toDecimalPlaces(2);
+      g[c] = v.toFixed(2) as F[typeof c];
+      total = total.plus(v);
+      tot[c] = tot[c].plus(v);
+    }
+    g.total = total.toFixed(2) as F['total'];
+    tot.total = tot.total.plus(total);
+    return g;
+  });
+  return { filas, totales: Object.fromEntries(Object.entries(tot).map(([c, v]) => [c, v.toFixed(2)])) as Tramos };
+}
+
+/** Exige cotización para la fecha más antigua de todas las listas (así el error nombra la que más atrás falta). */
+export function exigirDesdeLaMasAntigua(listas: { fecha: Date }[][], cot: (fecha: Date) => Dec) {
+  const fechas = listas.flat().map((r) => r.fecha.getTime());
+  if (fechas.length) cot(new Date(Math.min(...fechas)));
 }

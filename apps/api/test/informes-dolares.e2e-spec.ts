@@ -95,4 +95,27 @@ describe('E79: informes de gestión en dólares', () => {
     wb.worksheets[0].eachRow((row) => textos.push((row.values as unknown[]).slice(1).join(' ')));
     expect(textos.some((t) => t.includes('En dólares'))).toBe(true);
   });
+
+  it('revisión E79: antigüedad suma los importes convertidos, a favor con signo, y el stock inicial usa la cotización del día anterior', async () => {
+    const e = await preparar();
+    await e.cotizacionUsd('2026-12-31', 300);
+    // Cliente Y paga de más: queda a favor
+    await e.cobro(5000, '2026-11-05', e.y.id);
+    const usd = (await e.http.get('/api/informes/antiguedad?tipo=clientes&fecha=2026-12-31&moneda=USD')).body;
+    const campos = ['aVencer', 'd1_30', 'd31_60', 'd61_90', 'mas90', 'aFavor'] as const;
+    const suma = (xs: string[]) => xs.reduce((a, x) => a + Math.round(Number(x) * 100), 0);
+    for (const f of usd.filas) expect(Math.round(Number(f.total) * 100)).toBe(suma(campos.map((c) => f[c])));
+    for (const c of [...campos, 'total']) expect(Math.round(Number(usd.totales[c]) * 100)).toBe(suma(usd.filas.map((f: Record<string, string>) => f[c])));
+    expect(Number(usd.filas.find((f: { terceroId: string }) => f.terceroId === e.y.id).aFavor)).toBeLessThan(0);
+    // Stock anterior al desde: cotización del 31/10 (80), no la del 01/11
+    const b = await e.articulo();
+    await e.inicial(b.id, 10, 8, { fecha: '2026-10-20' });
+    await e.cotizacionUsd('2026-10-31', 80);
+    const r = (await e.http.get(`/api/informes/rotacion?${nov}&moneda=USD`)).body;
+    expect(r.filas.find((f: { articuloId: string }) => f.articuloId === b.id).stockInicial).toBe('1.00');
+    // Sin cotización para el día anterior al desde: 400 en rotación
+    await prisma.cotizacion.deleteMany({ where: { empresaId: e.empresaId, fecha: { lt: new Date('2026-11-01T00:00:00Z') } } });
+    const sin = await e.http.get(`/api/informes/rotacion?${nov}&moneda=USD`);
+    expect(sin.body.message).toBe('No hay cotización de USD para el 31/10/2026');
+  });
 });
