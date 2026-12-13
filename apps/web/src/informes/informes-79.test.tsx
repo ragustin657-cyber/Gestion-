@@ -23,6 +23,7 @@ beforeEach(() => {
     if (url.includes('/informes/ventas')) return json({ moneda, filas: [{ clave: 'c', nombre: 'Cliente X', ...tot }], totales: tot });
     if (url.includes('/informes/antiguedad')) return json({ moneda, filas: [{ terceroId: 't', nombre: 'Cliente X', ...tramos }], totales: tramos });
     if (url.includes('/informes/rotacion')) return json({ moneda, filas: [{ articuloId: 'a', codigo: 'A1', descripcion: 'Tornillo', ...rot }], totales: rot });
+    if (url.includes('/informes/tableros')) return json([]);
     if (url.includes('/informes/tablero')) return json({ moneda, periodo: { desde: '2026-12-01', hasta: '2026-12-13' }, indicadores: { ventas: { valor: '14.60', anterior: null, anioAnterior: '0.00' }, margenPct: { valor: '71.55', anterior: null, anioAnterior: null }, cobranzasVencidas: { valor: '0.00' }, deudaVencida: { valor: '0.00' }, stock: { valor: '5.00' }, presupuesto: null }, ventasPorMes: [], topClientes: [], topArticulos: [] });
     return json([]);
   }));

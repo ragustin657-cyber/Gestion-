@@ -12,6 +12,7 @@ type Rot = { stockInicial: string; stockFinal: string; costoVendido: string; rot
 export interface InformeRotacion { filas: (Rot & { articuloId: string; codigo: string; descripcion: string })[]; totales: Rot; moneda?: MonedaInforme }
 export interface Tablero {
   aviso?: string;
+  periodo: { desde: string; hasta: string };
   moneda?: MonedaInforme;
   indicadores: {
     ventas: { valor: string; anterior: string; anioAnterior: string };
