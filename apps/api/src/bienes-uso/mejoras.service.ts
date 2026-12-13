@@ -44,6 +44,10 @@ export class MejorasService {
       if (b.estado === 'BAJA') throw new BadRequestException('El bien está dado de baja');
       const mes = mesDe(d.fecha);
       if (mes < mesDe(b.fechaAlta)) throw new BadRequestException('La mejora no puede ser anterior al alta');
+      if (mes > mesDe(hoy())) throw new BadRequestException('La mejora no puede ser de un mes futuro');
+      // La venta en emisión dará de baja el valor que tenga el bien al pedir el CAE
+      const enVenta = await tx.comprobanteVentaRenglon.findFirst({ where: { bienUsoId: bienId, comprobante: { emisionEnCurso: { not: null }, estado: { not: 'AUTORIZADO' } } } });
+      if (enVenta) throw new BadRequestException(`El bien N° ${b.numero} se está vendiendo: no se le agregan mejoras`);
       if (b.fechaAmortizacionInicial && mes <= mesDe(b.fechaAmortizacionInicial)) throw new BadRequestException('La mejora debe ser posterior a la amortización acumulada de la carga inicial');
       if (b.mejoras.some((m) => mesDe(m.fecha) > mes)) throw new BadRequestException('Hay una mejora posterior: las mejoras se cargan en orden');
       if (await tx.amortizacionBien.count({ where: { bienId, mes: { gte: mes }, proceso: { estado: 'VIGENTE' } } })) throw new BadRequestException(`El bien tiene amortizaciones desde ${mmaaaa(mes)}: anúlelas primero`);

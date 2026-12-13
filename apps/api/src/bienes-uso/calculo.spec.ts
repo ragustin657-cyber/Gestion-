@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { acumuladaEsperada, DatosBien, mesesEntre, sumarMeses, ultimoMesAmortizable, valorTotal } from './calculo';
+import { acumuladaEsperada, DatosBien, mesesEntre, sumarMeses, ultimoMesAmortizable, valorTotal, componentesValor, repartir } from './calculo';
 
 const D = (n: number) => new Prisma.Decimal(n);
 const f = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -82,5 +82,13 @@ describe('cálculo de amortización', () => {
     expect(ultimoMesAmortizable(b)).toBe('2027-04');
     expect(acumuladaEsperada(b, '2026-10').toFixed(2)).toBe('1200.00');
     expect(acumuladaEsperada(b, '2026-11').toFixed(2)).toBe('1300.00');
+  });
+
+  it('reparto de un importe entre el bien y sus mejoras según su origen (ajuste por inflación)', () => {
+    const b = bien({ mejoras: [{ fecha: f('2026-10-20'), importe: D(300000), mesesAdicionales: 12 }] });
+    expect(componentesValor(b, '2026-09').map((c) => [c.origen, c.valor.toFixed(2)])).toEqual([['2026-03', '1200000.00']]);
+    expect(componentesValor(b, '2026-10').map((c) => [c.origen, c.valor.toFixed(2)])).toEqual([['2026-03', '1200000.00'], ['2026-10', '300000.00']]);
+    expect(repartir(D(20923.08), componentesValor(b, '2026-10')).map((c) => [c.origen, c.importe.toFixed(2)])).toEqual([['2026-03', '16738.46'], ['2026-10', '4184.62']]);
+    expect(repartir(D(0.01), componentesValor(b, '2026-10')).map((c) => c.importe.toFixed(2))).toEqual(['0.01', '0.00']);
   });
 });

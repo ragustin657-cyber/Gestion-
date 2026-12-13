@@ -5,7 +5,7 @@ import { ConfigComprasService } from '../compras/config/config-compras.service';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
 import { AmortizacionService, bloquearBienes } from './amortizacion.service';
 import { BienesService } from './bienes.service';
-import { mesDe, sumarMeses, valorTotal } from './calculo';
+import { componentesValor, Mes, mesDe, repartir, sumarMeses } from './calculo';
 
 const D = Prisma.Decimal;
 const mmaaaa = (m: string) => `${m.slice(5, 7)}/${m.slice(0, 4)}`;
@@ -27,6 +27,7 @@ export class BajasService {
     if (!b) throw new NotFoundException('Bien de uso inexistente');
     if (b.estado === 'BAJA') throw new BadRequestException('El bien ya está dado de baja');
     if (fecha < b.fechaAlta) throw new BadRequestException('La fecha de baja no puede ser anterior al alta');
+    if (b.mejoras.some((m) => fecha < m.fecha)) throw new BadRequestException('La fecha de baja no puede ser anterior a la última mejora');
     // E83: los componentes activos se dan de baja antes que el principal
     if (await tx.bienUso.count({ where: { bienPadreId: bienId, estado: 'ACTIVO' } })) throw new BadRequestException(`Dé de baja primero los componentes del bien N° ${b.numero}`);
     const mes = mesDe(fecha);
@@ -39,16 +40,21 @@ export class BajasService {
   /** Asiento de baja: amortización acumulada al debe, residual a la cuenta indicada, valor de origen al haber; fecha de origen = alta. */
   /** `fechaBaja`: por defecto la del asiento; en una venta, la del comprobante (el asiento puede ir al período siguiente). */
   async registrarBaja(tx: TxEmpresa, b: BienUso & { rubro: RubroBienUso; mejoras: MejoraBienUso[] }, fecha: Date, motivo: MotivoBajaBienUso, cuentaResidualId: string, comprobanteVentaRenglonId: string | null = null, fechaBaja: Date = fecha) {
-    const acumulada = await this.bienes.amortizadoVigente(tx, b.id);
-    // E84: el valor de origen con las mejoras
-    const valor = valorTotal(b);
-    const residual = valor.minus(acumulada);
-    const fechaOrigen = new Date(`${mesDe(b.fechaAlta)}-01T00:00:00Z`);
-    const renglones: RenglonAsiento[] = [
-      { cuentaContableId: b.rubro.cuentaAmortizacionId, debe: acumulada.toFixed(2), fechaOrigen },
-      { cuentaContableId: cuentaResidualId, centroCostoId: b.centroCostoId, debe: residual.toFixed(2), fechaOrigen },
-      { cuentaContableId: b.rubro.cuentaOrigenId, haber: valor.toFixed(2), fechaOrigen },
-    ];
+    // E84: cada componente (bien y mejoras) con su fecha de origen, para el ajuste por inflación
+    const partes = componentesValor(b, '9999-12');
+    const acum = new Map<Mes, Prisma.Decimal>(partes.map((p) => [p.origen, new D(0)]));
+    acum.set(partes[0].origen, new D(b.amortizacionInicial));
+    const registros = await tx.amortizacionBien.findMany({ where: { bienId: b.id, proceso: { estado: 'VIGENTE' } }, select: { mes: true, importe: true } });
+    for (const r of registros) for (const x of repartir(r.importe, componentesValor(b, r.mes))) acum.set(x.origen, acum.get(x.origen)!.plus(x.importe));
+    const renglones: RenglonAsiento[] = partes.flatMap((p) => {
+      const fechaOrigen = new Date(`${p.origen}-01T00:00:00Z`);
+      const a = acum.get(p.origen)!;
+      return [
+        { cuentaContableId: b.rubro.cuentaAmortizacionId, debe: a.toFixed(2), fechaOrigen },
+        { cuentaContableId: cuentaResidualId, centroCostoId: b.centroCostoId, debe: p.valor.minus(a).toFixed(2), fechaOrigen },
+        { cuentaContableId: b.rubro.cuentaOrigenId, haber: p.valor.toFixed(2), fechaOrigen },
+      ];
+    });
     const asiento = await this.asientos.generar(tx, { fecha, descripcion: `Baja del bien de uso N° ${b.numero} - ${b.descripcion}`, origenTipo: 'BIEN_USO_BAJA', origenId: b.id, renglones });
     return tx.bienUso.update({ where: { id: b.id }, data: { estado: 'BAJA', fechaBaja, motivoBaja: motivo, asientoBajaId: asiento.id, comprobanteVentaRenglonId } });
   }

@@ -42,6 +42,27 @@ const extender = (finVida: Mes, mejora: MejoraCalculo): Mes => {
   return sumarMeses(finVida < antes ? antes : finVida, mejora.mesesAdicionales);
 };
 
+/** Valor del bien (mes de alta) y de cada mejora hasta el mes (mes de la mejora), para reexpresar cada parte desde su origen. */
+export function componentesValor(b: DatosBien, hasta: Mes): { origen: Mes; valor: Dec }[] {
+  const r: { origen: Mes; valor: Dec }[] = [{ origen: mesDe(b.fechaAlta), valor: new D(b.valorOrigen) }];
+  for (const m of ordenadas(b)) {
+    const o = mesDe(m.fecha);
+    if (o > hasta) continue;
+    const x = r.find((c) => c.origen === o);
+    if (x) x.valor = x.valor.plus(m.importe);
+    else r.push({ origen: o, valor: new D(m.importe) });
+  }
+  return r;
+}
+
+/** Reparte un importe en proporción al valor de cada componente; el redondeo queda en el primero (el bien). */
+export function repartir(importe: Dec, partes: { origen: Mes; valor: Dec }[]): { origen: Mes; importe: Dec }[] {
+  const total = partes.reduce((s, p) => s.plus(p.valor), new D(0));
+  if (partes.length === 1 || total.isZero()) return [{ origen: partes[0].origen, importe: new D(importe) }];
+  const resto = partes.slice(1).map((p) => ({ origen: p.origen, importe: new D(importe).times(p.valor).div(total).toDecimalPlaces(2) }));
+  return [{ origen: partes[0].origen, importe: new D(importe).minus(resto.reduce((s, x) => s.plus(x.importe), new D(0))) }, ...resto];
+}
+
 /** Último mes de la vida útil, con los meses que agregan las mejoras. */
 export function finDeVida(b: DatosBien): Mes {
   return ordenadas(b).reduce(extender, sumarMeses(mesDe(b.fechaAlta), b.vidaUtilMeses - 1));

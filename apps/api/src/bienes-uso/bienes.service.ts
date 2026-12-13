@@ -96,9 +96,10 @@ export class BienesService {
   /** Al anular una factura de proveedor: rechaza si sus bienes ya tienen amortizaciones o baja; si no, los elimina. */
   async alAnularFactura(tx: TxEmpresa, renglonIds: string[]) {
     const bienes = await tx.bienUso.findMany({ where: { comprobanteCompraRenglonId: { in: renglonIds } }, orderBy: { numero: 'asc' } });
-    for (const b of bienes)
-      if (b.estado === 'BAJA' || (await this.tieneAmortizaciones(tx, b.id)) || (await tx.mejoraBienUso.count({ where: { bienId: b.id } })))
-        throw new BadRequestException(`El bien N° ${b.numero} ya tiene amortizaciones o baja: anúlelas primero`);
+    for (const b of bienes) {
+      if (b.estado === 'BAJA' || (await this.tieneAmortizaciones(tx, b.id))) throw new BadRequestException(`El bien N° ${b.numero} ya tiene amortizaciones o baja: anúlelas primero`);
+      if (await tx.mejoraBienUso.count({ where: { bienId: b.id } })) throw new BadRequestException(`El bien N° ${b.numero} tiene mejoras: elimínelas primero`);
+    }
     if (bienes.length) await tx.bienUso.deleteMany({ where: { id: { in: bienes.map((b) => b.id) } } });
   }
 
