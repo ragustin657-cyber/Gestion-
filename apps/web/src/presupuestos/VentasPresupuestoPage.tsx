@@ -54,9 +54,9 @@ export function VentasPresupuestoPage() {
         {editable && <Button size="xs" onClick={() => { op.setError(''); setElegido(null); setTotal(''); setModal(true); }}>Agregar o cambiar línea</Button>}
       </Group>
       <Group mb="md" align="flex-end">
-        <Select label="Ejercicio" w={180} allowDeselect={false} value={ejercicioId} onChange={(v) => { setEjercicioId(v); setId(null); }}
+        <Select label="Ejercicio" w={180} allowDeselect={false} value={ejercicioId} onChange={(v) => { setEjercicioId(v); setId(null); setDesde(''); setHasta(''); }}
           data={(ejercicios.data ?? []).map((e) => ({ value: e.id, label: `Ejercicio ${e.numero} (${e.desde.slice(0, 4)})` }))} />
-        <Select label="Presupuesto" w={220} allowDeselect={false} value={id} onChange={setId} data={(lista.data ?? []).map((p) => ({ value: p.id, label: `${p.nombre}${p.vigente ? ' (vigente)' : ''}` }))} />
+        <Select label="Presupuesto" w={220} allowDeselect={false} value={id} onChange={(v) => { setId(v); setDesde(''); setHasta(''); }} data={(lista.data ?? []).map((p) => ({ value: p.id, label: `${p.nombre}${p.vigente ? ' (vigente)' : ''}` }))} />
         <SegmentedControl data={[{ value: 'articulo', label: 'Por artículo' }, { value: 'cliente', label: 'Por cliente' }]} value={por} onChange={(v) => setPor(v as 'articulo' | 'cliente')} />
         <TextInput label="Desde" type="month" w={150} value={desde || d?.desde || ''} onChange={(e) => setDesde(e.currentTarget.value)} />
         <TextInput label="Hasta" type="month" w={150} value={hasta || d?.hasta || ''} onChange={(e) => setHasta(e.currentTarget.value)} />

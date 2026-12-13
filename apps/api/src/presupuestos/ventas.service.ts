@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { renglonesVendidos } from '../informes/fuentes/ventas';
 import { TenantPrisma } from '../prisma/tenant-prisma.service';
 import { repartir } from './calculo';
-import { coeficientesHoy, reexpresar } from './comparacion.service';
+import { coeficientesHoy, rangoMeses, reexpresar } from './comparacion.service';
 import { mesesDelEjercicio, mesTexto, mmaaaa, PresupuestosService } from './presupuestos.service';
 
 type Dec = Prisma.Decimal;
@@ -60,11 +60,7 @@ export class PresupuestoVentasService {
   async comparar(id: string, q: { por?: string; desde?: string; hasta?: string; moneda?: string }) {
     const db = this.tenant.db;
     const { p, ejercicio } = await this.presupuestos.presupuesto(db, id);
-    const meses = mesesDelEjercicio(ejercicio);
-    const desde = q.desde || meses[0];
-    const hasta = q.hasta || meses[meses.length - 1];
-    for (const m of [desde, hasta]) if (!meses.includes(m)) throw new BadRequestException(`El mes ${/^\d{4}-\d{2}$/.test(m) ? mmaaaa(m) : m} no pertenece al ejercicio`);
-    if (desde > hasta) throw new BadRequestException('El mes desde no puede ser posterior al mes hasta');
+    const { desde, hasta, meses: rango } = rangoMeses(ejercicio, q);
     const porCliente = q.por === 'cliente';
     type Fila = { id: string | null; nombre: string; presupuesto: Map<string, Dec>; real: Map<string, Dec>; presupuestada: boolean };
     const filas = new Map<string, Fila>();
@@ -94,7 +90,7 @@ export class PresupuestoVentasService {
     }
     let indiceBase: string | null = null;
     if (q.moneda === 'hoy') {
-      const c = await coeficientesHoy(db, meses.filter((m) => m >= desde && m <= hasta), hasta);
+      const c = await coeficientesHoy(db, rango, hasta);
       indiceBase = c.base;
       for (const f of filas.values()) { reexpresar(f.presupuesto, c.coef); reexpresar(f.real, c.coef); }
     }

@@ -23,6 +23,20 @@ type Linea = { cuentaId: string; centroId: string | null; ingreso: boolean; pres
 const suma = (m: Map<string, Dec>, meses?: string[]) => [...m].filter(([k]) => !meses || meses.includes(k)).reduce((s, [, v]) => s.plus(v), new D(0));
 const pct = (desvio: Dec, base: Dec) => (base.isZero() ? null : desvio.div(base.abs()).times(100).toFixed(2));
 
+/** Rango de meses del ejercicio; hasta por defecto es el mes actual si cae en el ejercicio. */
+export function rangoMeses(ejercicio: { desde: Date; hasta: Date }, q: { desde?: string; hasta?: string }) {
+  const meses = mesesDelEjercicio(ejercicio);
+  const hoy = hoyEn(ZONA_ARGENTINA).slice(0, 7);
+  const desde = q.desde || meses[0];
+  const hasta = q.hasta || (meses.includes(hoy) ? hoy : meses[meses.length - 1]);
+  for (const m of [desde, hasta]) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) throw new BadRequestException('Mes inválido: use AAAA-MM');
+    if (!meses.includes(m)) throw new BadRequestException(`El mes ${mmaaaa(m)} no pertenece al ejercicio`);
+  }
+  if (desde > hasta) throw new BadRequestException('El mes desde no puede ser posterior al mes hasta');
+  return { desde, hasta, meses: meses.filter((m) => m >= desde && m <= hasta) };
+}
+
 @Injectable()
 export class ComparacionService {
   constructor(private readonly tenant: TenantPrisma, private readonly presupuestos: PresupuestosService) {}
@@ -64,19 +78,6 @@ export class ComparacionService {
     return { lineas: [...lineas.values()], cuentas };
   }
 
-  private rango(ejercicio: { desde: Date; hasta: Date }, q: { desde?: string; hasta?: string }) {
-    const meses = mesesDelEjercicio(ejercicio);
-    const hoy = hoyEn(ZONA_ARGENTINA).slice(0, 7);
-    const desde = q.desde || meses[0];
-    const hasta = q.hasta || (meses.includes(hoy) ? hoy : meses[meses.length - 1]);
-    for (const m of [desde, hasta]) {
-      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) throw new BadRequestException('Mes inválido: use AAAA-MM');
-      if (!meses.includes(m)) throw new BadRequestException(`El mes ${mmaaaa(m)} no pertenece al ejercicio`);
-    }
-    if (desde > hasta) throw new BadRequestException('El mes desde no puede ser posterior al mes hasta');
-    return { desde, hasta, meses: meses.filter((m) => m >= desde && m <= hasta) };
-  }
-
   /** Resultado presupuestado y real del rango (para el tablero). */
   async resultado(tx: TxEmpresa, presupuestoId: string, desde: string, hasta: string) {
     const { ejercicio } = await this.presupuestos.presupuesto(tx, presupuestoId);
@@ -93,7 +94,7 @@ export class ComparacionService {
   async comparar(presupuestoId: string, q: { desde?: string; hasta?: string; agrupar?: string; centroCostoId?: string; moneda?: string }) {
     const db = this.tenant.db;
     const { p, ejercicio } = await this.presupuestos.presupuesto(db, presupuestoId);
-    const { desde, hasta, meses } = this.rango(ejercicio, q);
+    const { desde, hasta, meses } = rangoMeses(ejercicio, q);
     const agrupar = (['cuenta', 'rubro', 'centro'].includes(q.agrupar ?? '') ? q.agrupar : 'cuenta') as AgruparPresupuesto;
     const { lineas: todas, cuentas } = await this.lineas(db, presupuestoId, ejercicio.id, desde, hasta);
     const lineas = todas.filter((l) => !q.centroCostoId || l.centroId === q.centroCostoId).filter((l) => l.presupuesto.size || l.real.size || l.presupuestada);
