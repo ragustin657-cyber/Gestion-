@@ -38,7 +38,7 @@ describe('presupuestos: versiones y grilla', () => {
   it('valida líneas', async () => {
     const p = await prepararPresupuestos(app, prisma);
     const a = await p.crear('Original 2026');
-    expect((await p.linea(a.id, '1.1.01.001', { '2026-11': 1 })).body.message).toBe('La cuenta 1.1.01.001 no es de resultados');
+    expect((await p.linea(a.id, '1.1.01', { '2026-11': 1 })).body.message).toBe('La cuenta 1.1.01 no es imputable');
     expect((await p.linea(a.id, '4.1.01', { '2027-01': 1 })).body.message).toBe('El mes 01/2027 no pertenece al ejercicio');
     expect((await p.linea(a.id, '4.1.01', { '2026-01': -5 })).status).toBe(400);
   });
@@ -48,6 +48,10 @@ describe('presupuestos: versiones y grilla', () => {
     const a = await p.crear('Original 2026');
     await p.linea(a.id, '4.1.01', { '2026-03': 500 });
     const b = await p.crear('Revisado');
+    // E77: solo un aprobado puede ser vigente
+    const aprobar = (id: string) => prisma.presupuesto.update({ where: { id }, data: { estado: 'APROBADO' } });
+    await aprobar(a.id);
+    await aprobar(b.id);
     expect((await p.http.post(`/api/presupuestos/${a.id}/vigente`)).status).toBe(201);
     await p.http.post(`/api/presupuestos/${b.id}/vigente`);
     const vig = async () => (await prisma.presupuesto.findMany({ where: { empresaId: p.empresaId, vigente: true } })).map((x) => x.nombre).sort();
@@ -55,12 +59,13 @@ describe('presupuestos: versiones y grilla', () => {
     // Otro ejercicio: su vigente no se toca
     const sig = (await p.http.post('/api/contabilidad/ejercicios/siguiente')).body;
     const otro = (await p.http.post('/api/presupuestos', { ejercicioId: sig.id, nombre: 'Plan 2027' })).body;
+    await aprobar(otro.id);
     await p.http.post(`/api/presupuestos/${otro.id}/vigente`);
     await p.http.post(`/api/presupuestos/${a.id}/vigente`);
     expect(await vig()).toEqual(['Original 2026', 'Plan 2027']);
     const c = await p.crear('Copia', { copiarDeId: a.id });
     expect((await p.http.get(`/api/presupuestos/${c.id}/grilla`)).body.lineas[0].importes['2026-03']).toBe('500.00');
-    expect((await p.http.delete(`/api/presupuestos/${a.id}`)).body.message).toBe('Marque otro presupuesto como vigente antes de eliminarlo');
+    expect((await p.http.delete(`/api/presupuestos/${a.id}`)).body.message).toBe('Solo se eliminan presupuestos en borrador');
     expect((await p.http.delete(`/api/presupuestos/${c.id}`)).status).toBe(200);
     expect((await p.http.post('/api/presupuestos', { ejercicioId: p.ejercicio.id, nombre: 'Revisado' })).status).toBe(400);
   });

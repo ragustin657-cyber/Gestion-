@@ -9,12 +9,14 @@ import { RequierePermiso } from '../auth/requiere-permiso.decorator';
 import { ZodValidationPipe } from '../comun/zod.pipe';
 import { DatosLinea, DatosPresupuesto, esquemaLinea, esquemaModificacion, esquemaPresupuesto } from './dto';
 import { PresupuestosService } from './presupuestos.service';
+import { PresupuestoPatrimonialService } from './patrimonial.service';
+import { zMotivo } from '../compras/comun';
 
 const esquemaRepartir = z.object({ cuentaContableId: z.string().uuid(), centroCostoId: z.string().uuid().nullish(), total: z.number().min(0) });
 
 @Controller('presupuestos')
 export class PresupuestosController {
-  constructor(private readonly presupuestos: PresupuestosService, private readonly carga: CargaPresupuestoService, private readonly comparacion: ComparacionService) {}
+  constructor(private readonly presupuestos: PresupuestosService, private readonly carga: CargaPresupuestoService, private readonly comparacion: ComparacionService, private readonly patrimonial: PresupuestoPatrimonialService) {}
 
   @Get()
   @RequierePermiso('presupuesto.ver')
@@ -44,6 +46,46 @@ export class PresupuestosController {
   @RequierePermiso('presupuesto.editar')
   eliminar(@Param('id', ParseUUIDPipe) id: string) {
     return this.presupuestos.eliminar(id);
+  }
+
+  @Post(':id/presentar')
+  @HttpCode(200)
+  @RequierePermiso('presupuesto.editar')
+  presentar(@Param('id', ParseUUIDPipe) id: string) {
+    return this.presupuestos.transicion(id, 'presentar');
+  }
+
+  @Post(':id/aprobar')
+  @HttpCode(200)
+  @RequierePermiso('presupuesto.aprobar')
+  aprobar(@Param('id', ParseUUIDPipe) id: string) {
+    return this.presupuestos.transicion(id, 'aprobar');
+  }
+
+  @Post(':id/rechazar')
+  @HttpCode(200)
+  @RequierePermiso('presupuesto.aprobar')
+  rechazar(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(z.object({ motivo: zMotivo }))) d: { motivo: string }) {
+    return this.presupuestos.transicion(id, 'rechazar', d.motivo);
+  }
+
+  @Post(':id/reabrir')
+  @HttpCode(200)
+  @RequierePermiso('presupuesto.aprobar')
+  reabrir(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(z.object({ motivo: zMotivo }))) d: { motivo: string }) {
+    return this.presupuestos.transicion(id, 'reabrir', d.motivo);
+  }
+
+  @Get(':id/balance')
+  @RequierePermiso('presupuesto.ver')
+  balance(@Param('id', ParseUUIDPipe) id: string, @Query('mes') mes?: string) {
+    return this.patrimonial.balance(id, mes);
+  }
+
+  @Get(':id/financiero')
+  @RequierePermiso('presupuesto.ver')
+  financiero(@Param('id', ParseUUIDPipe) id: string, @Query('rubroEfectivo') rubro?: string) {
+    return this.patrimonial.financiero(id, rubro);
   }
 
   @Get(':id/grilla')

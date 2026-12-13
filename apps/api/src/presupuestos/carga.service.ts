@@ -116,7 +116,7 @@ export class CargaPresupuestoService {
         const [codigo = '', centro = ''] = f.celdas;
         const c = cuentas.get(codigo);
         if (!c) return errores.push({ linea, mensaje: `Cuenta inexistente: ${codigo}` });
-        if (!c.imputable || !RESULTADOS.includes(c.tipo)) return errores.push({ linea, mensaje: `La cuenta ${codigo} no es de resultados` });
+        if (!c.imputable) return errores.push({ linea, mensaje: `La cuenta ${codigo} no es imputable` });
         const cc = centro ? centros.get(centro) : null;
         if (centro && !cc) return errores.push({ linea, mensaje: `Centro de costo inexistente: ${centro}` });
         const clave = `${c.id}|${cc?.id ?? ''}`;
@@ -130,6 +130,7 @@ export class CargaPresupuestoService {
           // Con coma como separador de campos el punto es decimal, salvo un importe argentino entre comillas ("1.234,50")
           const n = numeroAR(t, f.numerico[j] || (f.sep === ',' && !t.includes(',')));
           if (n === null) return errores.push({ linea, mensaje: `Importe inválido en ${mmaaaa(m)}` });
+          if (new D(n).lt(0) && RESULTADOS.includes(c.tipo)) return errores.push({ linea, mensaje: `La cuenta ${codigo} no admite importes negativos` });
           importes[m] = new D(n).toDecimalPlaces(2);
         }
         lineas.push({ cuentaId: c.id, centroId: cc?.id ?? null, importes });

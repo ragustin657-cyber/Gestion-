@@ -3,11 +3,12 @@ import { CargaPresupuestoService } from './carga.service';
 import { ComparacionService } from './comparacion.service';
 import { PresupuestosController } from './presupuestos.controller';
 import { PresupuestosService } from './presupuestos.service';
+import { PresupuestoPatrimonialService } from './patrimonial.service';
 
 @Global()
 @Module({
   controllers: [PresupuestosController],
-  providers: [PresupuestosService, CargaPresupuestoService, ComparacionService],
+  providers: [PresupuestosService, PresupuestoPatrimonialService, CargaPresupuestoService, ComparacionService],
   exports: [PresupuestosService, ComparacionService],
 })
 export class PresupuestosModule {}
