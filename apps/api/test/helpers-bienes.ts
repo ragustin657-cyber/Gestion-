@@ -10,14 +10,14 @@ export async function prepararBienes<T extends Base = Awaited<ReturnType<typeof 
   const s = (base ?? (await sesionConPlan(app, prisma))) as T;
   const { proveedorId } = await datosCompras(prisma, s.empresaId);
   const rubro = async (nombre: string) => (await prisma.rubroBienUso.findFirstOrThrow({ where: { empresaId: s.empresaId, nombre } }));
-  const factura = (o: { neto: number; fecha?: string; cuenta?: string; bien?: object | null; moneda?: 'ARS' | 'USD'; cotizacion?: number }) =>
+  const factura = (o: { neto: number; fecha?: string; cuenta?: string; bien?: object | null; moneda?: 'ARS' | 'USD'; cotizacion?: number; renglon?: object }) =>
     s.cuenta(o.cuenta ?? '1.2.01.002').then((cuentaContableId) => s.http.post('/api/compras/comprobantes', {
       terceroId: proveedorId, tipo: 'FACTURA', letra: 'A', puntoVenta: 1, numero: ++numero,
       fechaEmision: o.fecha ?? '2026-03-15', fechaContable: o.fecha ?? '2026-03-15', monedaCodigo: o.moneda ?? 'ARS', cotizacion: o.cotizacion ?? null,
       totalDeclarado: Math.round(o.neto * 121) / 100,
-      renglones: [{ origen: 'DIRECTO', descripcion: 'Bien', cantidad: 1, precioUnitario: o.neto, alicuotaIva: 21, cuentaContableId, ...(o.bien === null ? {} : { bien: o.bien ?? { descripcion: 'Camioneta' } }) }],
+      renglones: [{ origen: 'DIRECTO', descripcion: 'Bien', cantidad: 1, precioUnitario: o.neto, alicuotaIva: 21, cuentaContableId, ...(o.bien === null ? {} : { bien: o.bien ?? { descripcion: 'Camioneta' } }), ...o.renglon }],
     }));
-  const facturaBien = async (o: { neto: number; fecha?: string; cuenta?: string; bien?: object; moneda?: 'ARS' | 'USD'; cotizacion?: number }) => {
+  const facturaBien = async (o: { neto: number; fecha?: string; cuenta?: string; bien?: object; moneda?: 'ARS' | 'USD'; cotizacion?: number; renglon?: object }) => {
     const r = await factura(o);
     if (r.status !== 201) throw new Error(`factura: ${JSON.stringify(r.body)}`);
     const bien = await prisma.bienUso.findFirstOrThrow({ where: { empresaId: s.empresaId, comprobanteCompraRenglonId: r.body.renglones[0].id } });

@@ -86,16 +86,16 @@ export class AmortizacionService {
       // Una venta en emisión dará de baja el bien con lo amortizado hasta hoy: no se amortiza mientras tanto
       const enVenta = await tx.comprobanteVentaRenglon.findFirst({ where: { bienUsoId: { in: items.map((i) => i.bien.id) }, comprobante: { emisionEnCurso: { not: null }, estado: { not: 'AUTORIZADO' } } } });
       if (enVenta) throw new BadRequestException(`El bien N° ${items.find((i) => i.bien.id === enVenta.bienUsoId)!.bien.numero} se está vendiendo (comprobante en emisión): espere a que termine`);
-      const grupos = new Map<string, { gasto: string; amort: string; origen: Mes; importe: Dec }>();
+      const grupos = new Map<string, { gasto: string; amort: string; centro: string | null; origen: Mes; importe: Dec }>();
       for (const i of items) {
         const origen = mesDe(i.bien.fechaAlta);
-        const k = `${i.bien.rubroId}|${origen}`;
-        const g = grupos.get(k) ?? { gasto: i.bien.rubro.cuentaGastoId, amort: i.bien.rubro.cuentaAmortizacionId, origen, importe: new D(0) };
+        const k = `${i.bien.rubroId}|${origen}|${i.bien.centroCostoId ?? ''}`;
+        const g = grupos.get(k) ?? { gasto: i.bien.rubro.cuentaGastoId, amort: i.bien.rubro.cuentaAmortizacionId, centro: i.bien.centroCostoId, origen, importe: new D(0) };
         g.importe = g.importe.plus(i.importe);
         grupos.set(k, g);
       }
       const renglones: RenglonAsiento[] = [...grupos.values()].flatMap((g) => [
-        { cuentaContableId: g.gasto, debe: g.importe.toFixed(2), fechaOrigen: inicioDeMes(g.origen) },
+        { cuentaContableId: g.gasto, centroCostoId: g.centro, debe: g.importe.toFixed(2), fechaOrigen: inicioDeMes(g.origen) },
         { cuentaContableId: g.amort, haber: g.importe.toFixed(2), fechaOrigen: inicioDeMes(g.origen) },
       ]);
       const id = randomUUID();

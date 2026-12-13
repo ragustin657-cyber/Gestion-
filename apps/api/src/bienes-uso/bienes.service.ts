@@ -46,6 +46,24 @@ export class BienesService {
     if (valorResidual.gte(valorOrigen)) throw new BadRequestException('El valor residual debe ser menor que el valor de origen');
   }
 
+  /** E83: centro de costo activo. */
+  private async validarCentro(tx: TxEmpresa, id: string | null | undefined) {
+    if (!id) return;
+    const c = await tx.centroCosto.findFirst({ where: { id, activo: true } });
+    if (!c) throw new BadRequestException('Centro de costo inexistente o inactivo');
+  }
+
+  /** E83: componentes de un solo nivel; el principal activo. */
+  private async validarPadre(tx: TxEmpresa, padreId: string | null | undefined, bienId?: string) {
+    if (!padreId) return;
+    if (padreId === bienId) throw new BadRequestException('Un bien no puede ser componente de sí mismo');
+    const p = await tx.bienUso.findUnique({ where: { id: padreId } });
+    if (!p) throw new BadRequestException('Bien principal inexistente');
+    if (p.bienPadreId) throw new BadRequestException('Un componente no puede tener componentes');
+    if (p.estado === 'BAJA') throw new BadRequestException('El bien principal está dado de baja');
+    if (bienId && (await tx.bienUso.count({ where: { bienPadreId: bienId } }))) throw new BadRequestException('Un bien con componentes no puede ser componente de otro');
+  }
+
   /** Número correlativo atómico (talonario BIEN_USO): dos altas simultáneas no chocan. */
   private siguienteNumero(tx: TxEmpresa) {
     return this.numeracion.siguiente(tx, 'BIEN_USO', 0);
@@ -57,14 +75,14 @@ export class BienesService {
   }
 
   /** Bienes de una factura de proveedor: uno por renglón a la cuenta de un rubro (sin asiento propio). */
-  async crearDesdeFactura(tx: TxEmpresa, fechaContable: Date, renglones: { id: string; rubroId: string; vidaRubro: number; valorPesos: Dec; bien: DatosBienRenglon }[]) {
+  async crearDesdeFactura(tx: TxEmpresa, fechaContable: Date, renglones: { id: string; rubroId: string; vidaRubro: number; valorPesos: Dec; bien: DatosBienRenglon; centroCostoId?: string | null }[]) {
     for (const r of renglones) {
       this.validarValores(r.valorPesos, new D(r.bien.valorResidual ?? 0));
       await tx.bienUso.create({
         data: {
           empresaId: this.tenant.empresaId, numero: await this.siguienteNumero(tx), descripcion: r.bien.descripcion, rubroId: r.rubroId, fechaAlta: fechaContable,
           valorOrigen: r.valorPesos, vidaUtilMeses: r.bien.vidaUtilMeses ?? r.vidaRubro, valorResidual: r.bien.valorResidual ?? 0, origen: 'FACTURA',
-          comprobanteCompraRenglonId: r.id, creadoPor: this.usuario(),
+          comprobanteCompraRenglonId: r.id, centroCostoId: r.centroCostoId ?? null, creadoPor: this.usuario(),
         },
       });
     }
@@ -93,12 +111,12 @@ export class BienesService {
   }
 
   async obtener(id: string, tx: TxEmpresa = this.tenant.db) {
-    const b = await tx.bienUso.findUnique({ where: { id }, include: { rubro: true, amortizaciones: { where: { proceso: { estado: 'VIGENTE' } }, include: { proceso: { select: { asientoId: true } } }, orderBy: { mes: 'asc' } } } });
+    const b = await tx.bienUso.findUnique({ where: { id }, include: { bienPadre: { select: { id: true, numero: true, descripcion: true } }, componentes: { select: { id: true, numero: true, descripcion: true, estado: true }, orderBy: { numero: 'asc' } }, rubro: true, amortizaciones: { where: { proceso: { estado: 'VIGENTE' } }, include: { proceso: { select: { asientoId: true } } }, orderBy: { mes: 'asc' } } } });
     if (!b) throw new NotFoundException('Bien de uso inexistente');
-    const { amortizaciones, rubro, ...resto } = b;
+    const { amortizaciones, rubro, bienPadre, componentes, ...resto } = b;
     const contabilizada = amortizaciones.reduce((s, a) => s.plus(a.importe), new D(b.amortizacionInicial));
     return {
-      ...bienSalida(resto as BienUso), rubro: { id: rubro.id, nombre: rubro.nombre },
+      ...bienSalida(resto as BienUso), rubro: { id: rubro.id, nombre: rubro.nombre }, bienPadre, componentes,
       amortizaciones: amortizaciones.map((a) => ({ mes: a.mes, importe: a.importe.toFixed(2), asientoId: a.proceso.asientoId })),
       amortizacionContabilizada: contabilizada.toFixed(2), residualContable: new D(b.valorOrigen).minus(contabilizada).toFixed(2),
     };
@@ -110,9 +128,12 @@ export class BienesService {
       if (!rubro || !rubro.activo) throw new BadRequestException('Rubro inexistente o inactivo');
       const valorOrigen = new D(d.valorOrigen), valorResidual = new D(d.valorResidual ?? 0);
       this.validarValores(valorOrigen, valorResidual);
+      await this.validarCentro(tx, d.centroCostoId);
+      await this.validarPadre(tx, d.bienPadreId);
       const datos = {
         empresaId: this.tenant.empresaId, numero: await this.siguienteNumero(tx), descripcion: d.descripcion, rubroId: rubro.id, fechaAlta: d.fechaAlta,
         valorOrigen, vidaUtilMeses: d.vidaUtilMeses ?? rubro.vidaUtilMeses, valorResidual, origen: d.origen, creadoPor: this.usuario(),
+        centroCostoId: d.centroCostoId ?? null, bienPadreId: d.bienPadreId ?? null,
       };
       if (d.origen === 'INICIAL') {
         if (d.amortizacionInicial === undefined || !d.fechaAmortizacionInicial) throw new BadRequestException('Indique la amortización acumulada y su fecha');
@@ -154,7 +175,9 @@ export class BienesService {
     return this.tenant.transaccion(async (tx) => {
       const b = await tx.bienUso.findUnique({ where: { id } });
       if (!b) throw new NotFoundException('Bien de uso inexistente');
-      const { descripcion, ...valores } = d;
+      const { descripcion, centroCostoId, bienPadreId, ...valores } = d;
+      if (centroCostoId !== undefined) await this.validarCentro(tx, centroCostoId);
+      if (bienPadreId !== undefined) await this.validarPadre(tx, bienPadreId, id);
       const cambia = Object.keys(valores).length > 0;
       if (cambia) {
         if (b.estado === 'BAJA') throw new BadRequestException('El bien está dado de baja');
@@ -169,7 +192,7 @@ export class BienesService {
         if (b.fechaAmortizacionInicial && mesDe(b.fechaAmortizacionInicial) < mesDe(valores.fechaAlta ?? b.fechaAlta))
           throw new BadRequestException('La fecha de la amortización acumulada no puede ser anterior al alta');
       }
-      await tx.bienUso.update({ where: { id }, data: { ...(descripcion ? { descripcion } : {}), ...valores } });
+      await tx.bienUso.update({ where: { id }, data: { ...(descripcion ? { descripcion } : {}), ...(centroCostoId !== undefined ? { centroCostoId } : {}), ...(bienPadreId !== undefined ? { bienPadreId } : {}), ...valores } });
       return this.obtener(id, tx);
     });
   }

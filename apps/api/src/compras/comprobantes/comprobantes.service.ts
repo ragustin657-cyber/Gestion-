@@ -386,7 +386,7 @@ export class ComprobantesService {
     // 11b. Bienes de uso al valor en pesos que debitó el asiento
     if (rubrosRenglon.size)
       await this.bienes.crearDesdeFactura(tx, d.fechaContable, [...rubrosRenglon].map(([i, rubro]) => ({
-        id: conIds[i].id, rubroId: rubro.id, vidaRubro: rubro.vidaUtilMeses, valorPesos: new D(asiento.pesos.get(`r${i}`)!), bien: d.renglones[i].bien!,
+        id: conIds[i].id, rubroId: rubro.id, vidaRubro: rubro.vidaUtilMeses, valorPesos: new D(asiento.pesos.get(`r${i}`)!), bien: d.renglones[i].bien!, centroCostoId: d.renglones[i].centroCostoId ?? null,
       })));
     const advertencias = await this.stock.alFacturar(tx, {
       id: comp.id, tipo: d.tipo, fecha: d.fechaContable, depositoId: d.depositoId ?? null, cotizacion, devuelveMercaderia: !!d.devuelveMercaderia,
