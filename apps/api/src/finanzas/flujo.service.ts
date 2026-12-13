@@ -5,13 +5,16 @@ import { ConsultasTesoreriaService } from '../tesoreria/operaciones/consultas.se
 import { hoy, saldoBanco, saldoCaja } from '../tesoreria/operaciones/tesoreria-comun';
 import { AlcanceSucursalService } from '../tesoreria/sucursales/alcance.service';
 import { Agrupar, periodos } from './periodos';
+import { ajustar, fechaConDemora } from './escenarios/escenarios';
+import { Aplicacion, EscenariosFlujoService } from './escenarios/escenarios.service';
 import { saldosAFecha } from './saldos';
 
 type Dec = Prisma.Decimal;
 const D = Prisma.Decimal;
 const DIA = 86400000;
-export const CONCEPTOS_INGRESO = ['cheques', 'transferencias', 'cobranzas', 'vencidoACobrar'] as const;
-export const CONCEPTOS_EGRESO = ['chequesPropios', 'ordenesPago', 'proveedores', 'vencidoAPagar'] as const;
+// E82: los conceptos de escenario (otros ingresos, sueldos, cargas, impuestos, otros egresos) quedan en cero sin escenario
+export const CONCEPTOS_INGRESO = ['cheques', 'transferencias', 'cobranzas', 'vencidoACobrar', 'otrosIngresos'] as const;
+export const CONCEPTOS_EGRESO = ['chequesPropios', 'ordenesPago', 'proveedores', 'vencidoAPagar', 'sueldos', 'cargasSociales', 'impuestos', 'otrosEgresos'] as const;
 type Concepto = (typeof CONCEPTOS_INGRESO)[number] | (typeof CONCEPTOS_EGRESO)[number];
 const ORDEN: Concepto[] = [...CONCEPTOS_INGRESO, ...CONCEPTOS_EGRESO];
 const VENCIDOS: Concepto[] = ['vencidoACobrar', 'vencidoAPagar'];
@@ -27,11 +30,11 @@ const fechaQ = (s: string | undefined, campo: string) => {
 };
 
 export interface ItemFlujo { concepto: Concepto; fecha: Date; descripcion: string; tercero: string; importe: Dec }
-export interface ParamsFlujo { hasta?: string; agrupar?: string; incluirVencidos?: string }
+export interface ParamsFlujo { hasta?: string; agrupar?: string; incluirVencidos?: string; escenarioId?: string }
 
 @Injectable()
 export class FlujoService {
-  constructor(private readonly tenant: TenantPrisma, private readonly consultas: ConsultasTesoreriaService, private readonly alcance: AlcanceSucursalService) {}
+  constructor(private readonly tenant: TenantPrisma, private readonly consultas: ConsultasTesoreriaService, private readonly alcance: AlcanceSucursalService, private readonly escenarios: EscenariosFlujoService) {}
 
   async razonSocial() {
     return (await this.tenant.db.empresa.findUniqueOrThrow({ where: { id: this.tenant.empresaId } })).razonSocial;
@@ -43,11 +46,13 @@ export class FlujoService {
     return new D(c.valor);
   }
 
-  /** Saldo inicial y partidas proyectadas (spec E15 §4). */
-  async partidas(): Promise<{ saldoInicial: Dec; items: ItemFlujo[] }> {
+  /** Saldo inicial y partidas proyectadas (spec E15 §4), con el escenario aplicado si lo hay (E82). */
+  async partidas(escenarioId?: string, hasta?: Date): Promise<{ saldoInicial: Dec; items: ItemFlujo[]; escenario: { id: string; nombre: string } | null }> {
     const db = this.tenant.db;
     const inicio = hoy();
     const sucursal = this.alcance.sucursalUsuario();
+    // Con alcance de sucursal el flujo solo muestra cajas y cheques: el escenario no se aplica
+    const ap: Aplicacion | null = escenarioId && !sucursal ? await this.escenarios.aplicacion(escenarioId, inicio, hasta ?? inicio) : null;
     let usd: Dec | null = null;
     const pesos = async (moneda: string, importe: Dec) => (moneda === 'ARS' || importe.isZero() ? importe : importe.times((usd ??= await this.cotizacionUsd(db, inicio))).toDecimalPlaces(2));
     const desdeHoy = (f: Date) => (f < inicio ? inicio : f);
@@ -60,7 +65,7 @@ export class FlujoService {
     const items: ItemFlujo[] = [];
     const cheques = await db.chequeTercero.findMany({ where: { AND: [{ estado: { in: ['EN_CARTERA', 'EN_TRANSITO'] } }, await this.consultas.visibilidadCheques(db)] }, orderBy: { fechaPago: 'asc' } });
     for (const c of cheques) items.push({ concepto: 'cheques', fecha: desdeHoy(c.fechaPago), descripcion: `Cheque ${c.banco} N° ${c.numero}`, tercero: c.libradorNombre, importe: await pesos(c.monedaCodigo, new D(c.importe)) });
-    if (sucursal) return { saldoInicial, items };
+    if (sucursal) return { saldoInicial, items, escenario: null };
 
     for (const t of await db.transferenciaRecibida.findMany({ where: { estado: 'PENDIENTE' } }))
       items.push({ concepto: 'transferencias', fecha: inicio, descripcion: 'Transferencia a acreditar', tercero: '', importe: await pesos(t.monedaCodigo, new D(t.importe)) });
@@ -89,9 +94,15 @@ export class FlujoService {
         const pendiente = m.saldoPesos.minus(enOp.get(m.movimientoId) ?? 0);
         if (pendiente.lte(0)) continue;
         const venc = m.fechaVencimiento < inicio;
-        items.push({ concepto: venc ? vencido : normal, fecha: venc ? inicio : m.fechaVencimiento, descripcion: descripciones.get(m.movimientoId) ?? m.origenTipo, tercero: terceros.get(m.terceroId) ?? '', importe: pendiente });
+        let fecha = venc ? inicio : m.fechaVencimiento, importe = pendiente;
+        if (ap && normal === 'cobranzas') {
+          if (ap.demoras.has(m.terceroId)) fecha = fechaConDemora(m.fechaVencimiento, ap.demoras.get(m.terceroId), inicio);
+          importe = ajustar(importe, Number(ap.escenario.ajusteCobranzas));
+        } else if (ap) importe = ajustar(importe, Number(ap.escenario.ajustePagos));
+        items.push({ concepto: venc ? vencido : normal, fecha, descripcion: descripciones.get(m.movimientoId) ?? m.origenTipo, tercero: terceros.get(m.terceroId) ?? '', importe });
       }
-    return { saldoInicial, items };
+    for (const p of ap?.proyectadas ?? []) items.push({ concepto: p.concepto, fecha: p.fecha, descripcion: p.descripcion, tercero: '', importe: p.importe });
+    return { saldoInicial, items, escenario: ap ? { id: ap.escenario.id, nombre: ap.escenario.nombre } : null };
   }
 
   private async descripciones(db: TxEmpresa, movs: { movimientoId: string; origenTipo: string; origenId: string }[]) {
@@ -115,7 +126,7 @@ export class FlujoService {
 
   async flujo(q: ParamsFlujo) {
     const { inicio, hasta, agrupar, ps, incluirVencidos } = this.parametros(q);
-    const { saldoInicial, items } = await this.partidas();
+    const { saldoInicial, items, escenario } = await this.partidas(q.escenarioId, hasta);
     let saldo = saldoInicial;
     let primerNegativo: string | null = null;
     const filas = ps.map((p) => {
@@ -128,13 +139,13 @@ export class FlujoService {
       const txt = (cs: readonly Concepto[]) => Object.fromEntries(cs.map((c) => [c, suma.get(c)!.toFixed(2)]));
       return { desde: iso(p.desde), hasta: iso(p.hasta), etiqueta: p.etiqueta, ingresos: txt(CONCEPTOS_INGRESO), egresos: txt(CONCEPTOS_EGRESO), totalIngresos: totalIngresos.toFixed(2), totalEgresos: totalEgresos.toFixed(2), saldo: saldo.toFixed(2) };
     });
-    return { desde: iso(inicio), hasta: iso(hasta), agrupar, incluirVencidos, saldoInicial: saldoInicial.toFixed(2), filas, primerNegativo };
+    return { desde: iso(inicio), hasta: iso(hasta), agrupar, incluirVencidos, saldoInicial: saldoInicial.toFixed(2), filas, primerNegativo, escenario };
   }
 
-  async detalle(q: { desde?: string; hasta?: string; incluirVencidos?: string }) {
+  async detalle(q: { desde?: string; hasta?: string; incluirVencidos?: string; escenarioId?: string }) {
     const desde = fechaQ(q.desde, 'desde'), hasta = fechaQ(q.hasta, 'hasta');
     if (!desde || !hasta) throw new BadRequestException('Indique desde y hasta');
-    const { items } = await this.partidas();
+    const { items } = await this.partidas(q.escenarioId, hasta);
     return items
       .filter((i) => i.fecha >= desde && i.fecha <= hasta && (q.incluirVencidos !== 'false' || !VENCIDOS.includes(i.concepto)))
       .sort((a, b) => ORDEN.indexOf(a.concepto) - ORDEN.indexOf(b.concepto) || a.fecha.getTime() - b.fecha.getTime())

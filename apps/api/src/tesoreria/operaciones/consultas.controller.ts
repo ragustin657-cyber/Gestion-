@@ -30,10 +30,15 @@ export class ConsultasTesoreriaController {
     const r = await this.flujos.flujo(q);
     if (!q.formato) return r;
     const imp = (titulo: string): Columna => ({ titulo, ancho: 62, importe: true });
-    const columnas: Columna[] = [{ titulo: 'Período', ancho: 90 }, imp('Cheques'), imp('Transferencias'), imp('Cobranzas'), imp('Vencido a cobrar'), imp('Cheques propios'), imp('OP'), imp('Proveedores'), imp('Vencido a pagar'), imp('Total ingresos'), imp('Total egresos'), imp('Saldo')];
-    const filas = [['Saldo inicial', null, null, null, null, null, null, null, null, null, null, r.saldoInicial], ...r.filas.map((f) => [f.etiqueta, f.ingresos.cheques, f.ingresos.transferencias, f.ingresos.cobranzas, f.ingresos.vencidoACobrar, f.egresos.chequesPropios, f.egresos.ordenesPago, f.egresos.proveedores, f.egresos.vencidoAPagar, f.totalIngresos, f.totalEgresos, f.saldo])];
+    // E82: las columnas de escenario solo cuando se aplicó uno
+    const ing: [string, string][] = [['cheques', 'Cheques'], ['transferencias', 'Transferencias'], ['cobranzas', 'Cobranzas'], ['vencidoACobrar', 'Vencido a cobrar'], ...(r.escenario ? [['otrosIngresos', 'Otros ingresos'] as [string, string]] : [])];
+    const egr: [string, string][] = [['chequesPropios', 'Cheques propios'], ['ordenesPago', 'OP'], ['proveedores', 'Proveedores'], ['vencidoAPagar', 'Vencido a pagar'],
+      ...(r.escenario ? ([['sueldos', 'Sueldos'], ['cargasSociales', 'Cargas sociales'], ['impuestos', 'Impuestos'], ['otrosEgresos', 'Otros egresos']] as [string, string][]) : [])];
+    const columnas: Columna[] = [{ titulo: 'Período', ancho: 90 }, ...ing.map(([, t]) => imp(t)), ...egr.map(([, t]) => imp(t)), imp('Total ingresos'), imp('Total egresos'), imp('Saldo')];
+    const filas = [['Saldo inicial', ...Array(ing.length + egr.length + 2).fill(null), r.saldoInicial],
+      ...r.filas.map((f) => [f.etiqueta, ...ing.map(([k]) => (f.ingresos as Record<string, string>)[k]), ...egr.map(([k]) => (f.egresos as Record<string, string>)[k]), f.totalIngresos, f.totalEgresos, f.saldo])];
     const titulo = 'Flujo de fondos proyectado';
-    const subtitulo = `Del ${r.desde.split('-').reverse().join('/')} al ${r.hasta.split('-').reverse().join('/')}${r.incluirVencidos ? '' : ' · sin vencidos'}`;
+    const subtitulo = `Del ${r.desde.split('-').reverse().join('/')} al ${r.hasta.split('-').reverse().join('/')}${r.incluirVencidos ? '' : ' · sin vencidos'}${r.escenario ? ` · Escenario: ${r.escenario.nombre}` : ''}`;
     if (q.formato === 'xlsx') {
       res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="flujo-${r.desde}.xlsx"` });
       return new StreamableFile(await tablaXlsx(titulo, subtitulo, columnas, filas));
@@ -46,7 +51,7 @@ export class ConsultasTesoreriaController {
   }
 
   @Get('flujo/detalle')
-  detalleFlujo(@Query() q: { desde?: string; hasta?: string; incluirVencidos?: string }) {
+  detalleFlujo(@Query() q: { desde?: string; hasta?: string; incluirVencidos?: string; escenarioId?: string }) {
     return this.flujos.detalle(q);
   }
 

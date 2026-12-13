@@ -1,4 +1,6 @@
 import { FlujoService } from '../finanzas/flujo.service';
+import { EscenariosFlujoController } from '../finanzas/escenarios/escenarios.controller';
+import { EscenariosFlujoService } from '../finanzas/escenarios/escenarios.service';
 import { Global, Module } from '@nestjs/common';
 import { CarteraService } from './operaciones/cartera.service';
 import { ConsultasTesoreriaController } from './operaciones/consultas.controller';
@@ -25,8 +27,8 @@ import { DiferenciaCambioService } from './operaciones/diferencia-cambio.service
 
 @Global()
 @Module({
-  controllers: [FondosFijosController, DiferenciaCambioController, TarjetasController, IngresosController, BancosCajasController, ChequesController, DepositosController, TrasladosController, ConsultasTesoreriaController],
-  providers: [FondosFijosService, DiferenciaCambioService, TarjetasService, CarteraService, IngresosService, BancosService, CajasService, ChequesPropiosService, RechazosService, DepositosService, AcreditacionesService, TrasladosService, ConsultasTesoreriaService, FlujoService],
+  controllers: [FondosFijosController, DiferenciaCambioController, TarjetasController, IngresosController, BancosCajasController, ChequesController, DepositosController, TrasladosController, ConsultasTesoreriaController, EscenariosFlujoController],
+  providers: [FondosFijosService, DiferenciaCambioService, TarjetasService, CarteraService, IngresosService, BancosService, CajasService, ChequesPropiosService, RechazosService, DepositosService, AcreditacionesService, TrasladosService, ConsultasTesoreriaService, FlujoService, EscenariosFlujoService],
   exports: [TarjetasService, CarteraService, ConsultasTesoreriaService, BancosService, IngresosService],
 })
 export class TesoreriaOperacionesModule {}

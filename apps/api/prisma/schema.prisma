@@ -3976,3 +3976,19 @@ model TableroPersonal {
 
   @@index([empresaId, usuarioId])
 }
+
+/// E82: escenario del flujo de fondos (demora, ajustes, sueldos, impuestos y partidas recurrentes)
+model EscenarioFlujo {
+  id              String   @id @default(uuid()) @db.Uuid
+  empresaId       String   @db.Uuid
+  nombre          String
+  demoraClientes  Boolean  @default(false)
+  ajusteCobranzas Decimal  @default(0) @db.Decimal(5, 2)
+  ajustePagos     Decimal  @default(0) @db.Decimal(5, 2)
+  sueldos         Boolean  @default(false)
+  impuestos       Boolean  @default(false)
+  partidas        Json     @default("[]")
+  creadoEn        DateTime @default(now())
+
+  @@index([empresaId])
+}
