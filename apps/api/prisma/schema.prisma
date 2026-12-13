@@ -3963,3 +3963,16 @@ model EnvioProgramado {
   @@index([activo, proximoEnvio])
   @@index([empresaId])
 }
+
+/// E81: tablero de dirección armado por un usuario (componentes en orden).
+model TableroPersonal {
+  id             String   @id @default(uuid()) @db.Uuid
+  empresaId      String   @db.Uuid
+  usuarioId      String   @db.Uuid
+  nombre         String
+  predeterminado Boolean  @default(false)
+  componentes    Json
+  creadoEn       DateTime @default(now())
+
+  @@index([empresaId, usuarioId])
+}

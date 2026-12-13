@@ -6,10 +6,12 @@ import { EnviosProgramadosService } from './envios/envios.service';
 import { ExportarInformesService } from './exportar-informes.service';
 import { InformesController } from './informes.controller';
 import { InformesService } from './informes.service';
+import { TablerosController } from './tableros/tableros.controller';
+import { TablerosService } from './tableros/tableros.service';
 
 @Module({
   imports: [ContabilidadModule, CorreoModule],
-  controllers: [EnviosProgramadosController, InformesController],
-  providers: [InformesService, ExportarInformesService, EnviosProgramadosService],
+  controllers: [EnviosProgramadosController, TablerosController, InformesController],
+  providers: [InformesService, ExportarInformesService, EnviosProgramadosService, TablerosService],
 })
 export class InformesModule {}
