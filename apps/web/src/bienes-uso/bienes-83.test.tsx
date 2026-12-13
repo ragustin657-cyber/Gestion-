@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '../auth/AuthContext';
-import { FichaBienPage, FormEdicionBien } from './BienesPage';
+import { BienesPage, FichaBienPage, FormEdicionBien } from './BienesPage';
 
 const BIEN = {
   id: 'b1', numero: 7, descripcion: 'Camión', rubro: { id: 'r', nombre: 'Rodados' }, fechaAlta: '2026-03-15', valorOrigen: '1000.00', vidaUtilMeses: 60, valorResidual: '0.00', origen: 'FACTURA', estado: 'ACTIVO',
@@ -22,7 +22,10 @@ beforeEach(() => {
     const json = (d: unknown) => new Response(JSON.stringify(d), { status: 200 });
     if (url.includes('/centros-costo')) return json([{ id: 'c1', codigo: 'ADM', nombre: 'Administración' }, { id: 'c2', codigo: 'VEN', nombre: 'Ventas' }]);
     if (url.includes('/bienes-uso/b1')) return json(BIEN);
-    if (url.match(/\/bienes-uso(\?|$)/)) return json([{ id: 'b3', numero: 9, descripcion: 'Acoplado', estado: 'ACTIVO', bienPadreId: null }, { id: 'b2', numero: 8, descripcion: 'Motor', estado: 'ACTIVO', bienPadreId: 'b1' }]);
+    if (url.match(/\/bienes-uso(\?|$)/)) return json([
+      { id: 'b3', numero: 9, descripcion: 'Acoplado', estado: 'ACTIVO', bienPadreId: null, bienPadre: null, rubro: 'Rodados', fechaAlta: '2026-03-15', valorOrigen: '1.00', acumulada: '0.00', residual: '1.00', motivoBaja: null },
+      { id: 'b2', numero: 8, descripcion: 'Motor', estado: 'ACTIVO', bienPadreId: 'b1', bienPadre: { id: 'b1', numero: 7, descripcion: 'Camión' }, rubro: 'Rodados', fechaAlta: '2026-03-15', valorOrigen: '1.00', acumulada: '0.00', residual: '1.00', motivoBaja: null },
+    ]);
     return json([]);
   }));
 });
@@ -49,5 +52,11 @@ describe('bienes de uso: centro de costo y componentes (web, E83)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(guardado).toBe(true));
     expect(llamadas.find((l) => l.metodo === 'PUT')!.body).toEqual({ centroCostoId: 'c2', bienPadreId: 'b3' });
+  });
+
+  it('el listado muestra de qué bien es componente', async () => {
+    envolver(<BienesPage />);
+    expect(await screen.findByRole('columnheader', { name: 'Componente de' })).toBeInTheDocument();
+    expect(await screen.findByText('N° 7 — Camión')).toBeInTheDocument();
   });
 });

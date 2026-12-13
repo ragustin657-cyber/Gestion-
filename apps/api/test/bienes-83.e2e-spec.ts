@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { crearApp, limpiarBase } from './helpers';
 import { prepararBienes } from './helpers-bienes';
+import { prepararVentas } from './helpers-ventas';
 
 describe('bienes de uso: centro de costo y componentes (E83)', () => {
   let app: INestApplication;
@@ -74,5 +75,40 @@ describe('bienes de uso: centro de costo y componentes (E83)', () => {
     // Desvincular
     expect((await b.http.put(`/api/bienes-uso/${motor.body.id}`, { bienPadreId: null, descripcion: 'Motor suelto' })).body.bienPadre).toBeNull();
     expect((await b.http.get('/api/bienes-uso')).body.find((x: { id: string }) => x.id === motor.body.id).bienPadreId).toBeNull();
+  });
+
+  it('revisión: otra empresa, ciclos simultáneos, listado, venta del principal y anular la baja de un componente', async () => {
+    const v = await prepararVentas(app, prisma);
+    const b = await prepararBienes(app, prisma, v);
+    const { bien: camion } = await b.facturaBien({ neto: 1200000 });
+    const ajeno = await prisma.centroCosto.create({ data: { empresaId: randomUUID(), codigo: 'X', nombre: 'Ajeno' } });
+    expect((await b.http.put(`/api/bienes-uso/${camion.id}`, { centroCostoId: ajeno.id })).body.message).toBe('Centro de costo inexistente o inactivo');
+    const rubro = await b.rubro('Rodados');
+    const alta = async (descripcion: string, extra: object = {}) => (await b.http.post('/api/bienes-uso', { origen: 'MANUAL', descripcion, rubroId: rubro.id, fechaAlta: '2026-03-15', valorOrigen: 300000, vidaUtilMeses: 24, cuentaContrapartidaId: b.cuentaCapital, ...extra })).body;
+    // Vincular A→B y B→A al mismo tiempo: uno solo puede quedar
+    const a = await alta('A'), c = await alta('B');
+    const r = await Promise.all([b.http.put(`/api/bienes-uso/${a.id}`, { bienPadreId: c.id }), b.http.put(`/api/bienes-uso/${c.id}`, { bienPadreId: a.id })]);
+    expect(r.map((x) => x.status).sort()).toEqual([200, 400]);
+    // El listado muestra el principal
+    const motor = await alta('Motor', { bienPadreId: camion.id });
+    expect((await b.http.get('/api/bienes-uso')).body.find((x: { id: string }) => x.id === motor.id).bienPadre).toEqual({ id: camion.id, numero: camion.numero, descripcion: 'Camioneta' });
+    // Venta del principal con componentes activos
+    await b.generar('2026-09');
+    const venta = v.datos({ fecha: '2026-10-15', fechaVencimiento: '2026-11-15', renglones: [{ bienUsoId: camion.id, descripcion: 'Camioneta', cantidad: 1, precioUnitario: 1100000, alicuota: 21 }] });
+    expect((await v.http.post('/api/ventas/comprobantes', venta)).body.message).toBe(`Dé de baja primero los componentes del bien N° ${camion.numero}`);
+    // Con la venta del principal en emisión no se le agregan componentes
+    await b.http.put(`/api/bienes-uso/${motor.id}`, { bienPadreId: null });
+    const guardada = await v.http.post('/api/ventas/comprobantes', venta);
+    expect(guardada.status).toBe(201);
+    await prisma.comprobanteVenta.update({ where: { id: guardada.body.id }, data: { emisionEnCurso: new Date() } });
+    expect((await b.http.put(`/api/bienes-uso/${motor.id}`, { bienPadreId: camion.id })).body.message).toBe(`El bien N° ${camion.numero} se está vendiendo: no se le agregan componentes`);
+    await prisma.comprobanteVenta.update({ where: { id: guardada.body.id }, data: { emisionEnCurso: null } });
+    // Anular la baja de un componente con el principal dado de baja
+    expect((await b.http.put(`/api/bienes-uso/${motor.id}`, { bienPadreId: (await alta('P')).id })).status).toBe(200);
+    const padre = (await b.http.get(`/api/bienes-uso/${motor.id}`)).body.bienPadre;
+    await b.generar('2026-10');
+    expect((await b.http.post(`/api/bienes-uso/${motor.id}/baja`, { fecha: '2026-11-05', motivo: 'DESUSO' })).status).toBe(201);
+    expect((await b.http.post(`/api/bienes-uso/${padre.id}/baja`, { fecha: '2026-11-05', motivo: 'DESUSO' })).status).toBe(201);
+    expect((await b.http.post(`/api/bienes-uso/${motor.id}/baja/anular`)).body.message).toBe('El bien principal está dado de baja: anule primero su baja');
   });
 });

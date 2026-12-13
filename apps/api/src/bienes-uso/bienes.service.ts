@@ -1,3 +1,4 @@
+import { bloquearBienes } from './amortizacion.service';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { NumeracionService } from '../numeracion/numeracion.service';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
@@ -57,10 +58,14 @@ export class BienesService {
   private async validarPadre(tx: TxEmpresa, padreId: string | null | undefined, bienId?: string) {
     if (!padreId) return;
     if (padreId === bienId) throw new BadRequestException('Un bien no puede ser componente de sí mismo');
+    // Mismo bloqueo que bajas, ventas y amortizaciones: evita ciclos y componentes de un principal que se da de baja
+    await bloquearBienes(tx, this.tenant.empresaId);
     const p = await tx.bienUso.findUnique({ where: { id: padreId } });
     if (!p) throw new BadRequestException('Bien principal inexistente');
     if (p.bienPadreId) throw new BadRequestException('Un componente no puede tener componentes');
     if (p.estado === 'BAJA') throw new BadRequestException('El bien principal está dado de baja');
+    const enVenta = await tx.comprobanteVentaRenglon.findFirst({ where: { bienUsoId: padreId, comprobante: { emisionEnCurso: { not: null }, estado: { not: 'AUTORIZADO' } } } });
+    if (enVenta) throw new BadRequestException(`El bien N° ${p.numero} se está vendiendo: no se le agregan componentes`);
     if (bienId && (await tx.bienUso.count({ where: { bienPadreId: bienId } }))) throw new BadRequestException('Un bien con componentes no puede ser componente de otro');
   }
 
@@ -101,12 +106,13 @@ export class BienesService {
     const db = this.tenant.db;
     const bienes = await db.bienUso.findMany({
       where: { ...(f.rubroId ? { rubroId: f.rubroId } : {}), ...(f.estado === 'ACTIVO' || f.estado === 'BAJA' ? { estado: f.estado } : {}), ...(f.q ? { descripcion: { contains: f.q, mode: 'insensitive' } } : {}) },
-      include: { rubro: { select: { nombre: true } } }, orderBy: { numero: 'asc' },
+      include: { rubro: { select: { nombre: true } }, bienPadre: { select: { id: true, numero: true, descripcion: true } } }, orderBy: { numero: 'asc' },
     });
     const m = mesDe(hoy());
     return bienes.map((b) => {
       const acumulada = acumuladaEsperada(b, m);
-      return { ...bienSalida(b), rubro: b.rubro.nombre, acumulada: acumulada.toFixed(2), residual: new D(b.valorOrigen).minus(acumulada).toFixed(2) };
+      const { bienPadre, ...resto } = b;
+      return { ...bienSalida(resto), bienPadre, rubro: b.rubro.nombre, acumulada: acumulada.toFixed(2), residual: new D(b.valorOrigen).minus(acumulada).toFixed(2) };
     });
   }
 

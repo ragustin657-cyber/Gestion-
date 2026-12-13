@@ -65,6 +65,8 @@ export class BajasService {
       if (!b) throw new NotFoundException('Bien de uso inexistente');
       if (b.estado !== 'BAJA' || !b.asientoBajaId) throw new BadRequestException('El bien no está dado de baja');
       if (b.motivoBaja === 'VENTA') throw new BadRequestException('La baja por venta no se anula: el bien se vendió con un comprobante autorizado');
+      // E83: un componente no vuelve a estar activo bajo un principal dado de baja
+      if (b.bienPadreId && (await tx.bienUso.findUnique({ where: { id: b.bienPadreId } }))?.estado === 'BAJA') throw new BadRequestException('El bien principal está dado de baja: anule primero su baja');
       await this.asientos.contraasiento(tx, b.asientoBajaId, b.fechaBaja!, `Anulación de la baja del bien de uso N° ${b.numero}`);
       await tx.bienUso.update({ where: { id }, data: { estado: 'ACTIVO', fechaBaja: null, motivoBaja: null, asientoBajaId: null } });
       return this.bienes.obtener(id, tx);

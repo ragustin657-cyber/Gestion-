@@ -110,15 +110,15 @@ export function BienesPage() {
       </Group>
       {errorConsulta(q.error)}
       <Table withTableBorder striped highlightOnHover>
-        <Table.Thead><Table.Tr><Table.Th>N°</Table.Th><Table.Th>Descripción</Table.Th><Table.Th>Rubro</Table.Th><Table.Th>Alta</Table.Th><Table.Th ta="right">Valor de origen</Table.Th><Table.Th ta="right">Amort. acumulada</Table.Th><Table.Th ta="right">Residual</Table.Th><Table.Th>Estado</Table.Th></Table.Tr></Table.Thead>
+        <Table.Thead><Table.Tr><Table.Th>N°</Table.Th><Table.Th>Descripción</Table.Th><Table.Th>Rubro</Table.Th><Table.Th>Componente de</Table.Th><Table.Th>Alta</Table.Th><Table.Th ta="right">Valor de origen</Table.Th><Table.Th ta="right">Amort. acumulada</Table.Th><Table.Th ta="right">Residual</Table.Th><Table.Th>Estado</Table.Th></Table.Tr></Table.Thead>
         <Table.Tbody>
           {(q.data ?? []).map((b) => (
             <Table.Tr key={b.id} style={{ cursor: 'pointer' }} onClick={() => navegar(`/contabilidad/bienes/${b.id}`)}>
-              <Table.Td>{b.numero}</Table.Td><Table.Td>{b.descripcion}</Table.Td><Table.Td>{b.rubro}</Table.Td><Table.Td>{formatoFecha(b.fechaAlta)}</Table.Td>
+              <Table.Td>{b.numero}</Table.Td><Table.Td>{b.descripcion}</Table.Td><Table.Td>{b.rubro}</Table.Td><Table.Td>{b.bienPadre ? `N° ${b.bienPadre.numero} — ${b.bienPadre.descripcion}` : ''}</Table.Td><Table.Td>{formatoFecha(b.fechaAlta)}</Table.Td>
               <Table.Td ta="right">{formatoMoneda(b.valorOrigen)}</Table.Td><Table.Td ta="right">{formatoMoneda(b.acumulada)}</Table.Td><Table.Td ta="right">{formatoMoneda(b.residual)}</Table.Td><Table.Td>{estado(b)}</Table.Td>
             </Table.Tr>
           ))}
-          {q.data && !q.data.length && <Table.Tr><Table.Td colSpan={8}><Text size="sm" c="dimmed">Sin bienes</Text></Table.Td></Table.Tr>}
+          {q.data && !q.data.length && <Table.Tr><Table.Td colSpan={9}><Text size="sm" c="dimmed">Sin bienes</Text></Table.Td></Table.Tr>}
         </Table.Tbody>
       </Table>
       <Modal opened={alta} onClose={() => setAlta(false)} title="Nuevo bien de uso" size="lg">{alta && <AltaBien onClose={() => setAlta(false)} />}</Modal>

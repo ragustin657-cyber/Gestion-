@@ -11,6 +11,7 @@ export interface BienRenglon { descripcion: string; vidaUtilMeses: string; valor
 export interface Bien {
   id: string; numero: number; descripcion: string; rubro: string; fechaAlta: string; valorOrigen: string; vidaUtilMeses: number; valorResidual: string;
   origen: 'FACTURA' | 'MANUAL' | 'INICIAL'; estado: 'ACTIVO' | 'BAJA'; fechaBaja: string | null; motivoBaja: string | null; acumulada: string; residual: string;
+  bienPadre?: { id: string; numero: number; descripcion: string } | null;
 }
 export const ORIGENES: Record<string, string> = { FACTURA: 'Factura', MANUAL: 'Alta manual', INICIAL: 'Carga inicial' };
 export const MOTIVOS: Record<string, string> = { DESUSO: 'Desuso', SINIESTRO: 'Siniestro', ROBO: 'Robo', VENTA: 'Venta' };
