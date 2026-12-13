@@ -34,6 +34,8 @@ describe('escenarios del flujo de fondos (E82)', () => {
     // Última liquidación cerrada que todavía no se pagó: su neto entra en la fecha de pago
     const r2 = proyeccionSueldos({ anio: 2026, mes: 11, fechaPago: f('2026-12-04'), neto: new D(1000), cargas: new D(400) }, f('2026-12-01'), f('2026-12-31'));
     expect(corto(r2)).toEqual([['sueldos', '2026-12-04', '1000.00'], ['cargasSociales', '2026-12-10', '400.00']]);
+    const pagada = proyeccionSueldos({ anio: 2026, mes: 11, fechaPago: f('2026-12-04'), neto: new D(1000), cargas: new D(400), pendiente: new D(0) }, f('2026-12-01'), f('2026-12-31'));
+    expect(corto(pagada)).toEqual([['cargasSociales', '2026-12-10', '400.00']]);
   });
 
   it('impuestos: períodos siguientes a la última posición', () => {

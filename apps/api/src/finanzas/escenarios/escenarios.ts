@@ -43,7 +43,7 @@ export function recurrentes(ps: PartidaManual[], inicio: Date, hasta: Date): Pro
  * Sueldos: el neto de la última liquidación mensual se repite cada mes siguiente el mismo día de pago (tope 28);
  * las cargas sociales de cada período (incluido el de la última liquidación) vencen el día 10 del mes siguiente.
  */
-export function proyeccionSueldos(u: { anio: number; mes: number; fechaPago: Date; neto: Dec; cargas: Dec } | null, inicio: Date, hasta: Date): Proyectada[] {
+export function proyeccionSueldos(u: { anio: number; mes: number; fechaPago: Date; neto: Dec; cargas: Dec; pendiente?: Dec } | null, inicio: Date, hasta: Date): Proyectada[] {
   if (!u) return [];
   const r: Proyectada[] = [];
   const dia = Math.min(28, u.fechaPago.getUTCDate());
@@ -54,7 +54,9 @@ export function proyeccionSueldos(u: { anio: number; mes: number; fechaPago: Dat
     // k = 0: la última liquidación, si su pago todavía no llegó
     const pm = sumarMeses(pago0.anio, pago0.mes, k);
     const f = k === 0 ? u.fechaPago : fechaDe(pm.anio, pm.mes, dia);
-    if (dentro(f, inicio, hasta)) r.push({ concepto: 'sueldos', fecha: f, descripcion: `Sueldos ${mesTexto(per.anio, per.mes)} (proyectado)`, importe: u.neto });
+    // De la última liquidación solo lo que falta pagar
+    const importe = k === 0 ? (u.pendiente ?? u.neto) : u.neto;
+    if (dentro(f, inicio, hasta) && importe.gt(0)) r.push({ concepto: 'sueldos', fecha: f, descripcion: `Sueldos ${mesTexto(per.anio, per.mes)} (proyectado)`, importe });
     const v = sumarMeses(per.anio, per.mes, 1);
     const fc = fechaDe(v.anio, v.mes, 10);
     if (dentro(fc, inicio, hasta)) r.push({ concepto: 'cargasSociales', fecha: fc, descripcion: `Cargas sociales ${mesTexto(per.anio, per.mes)} (proyectado)`, importe: u.cargas });
