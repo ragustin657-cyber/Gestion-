@@ -2482,6 +2482,7 @@ model Presupuesto {
   creadoEn      DateTime             @default(now())
   actualizadoEn DateTime             @updatedAt
   importes      PresupuestoImporte[]
+  ventas        PresupuestoVenta[]
 
   @@unique([empresaId, ejercicioId, nombre])
 }
@@ -3908,4 +3909,19 @@ model DistribucionResultados {
 
   @@unique([empresaId, numero])
   @@index([empresaId, ejercicioId])
+}
+
+/// E78: presupuesto de ventas por artículo o por cliente (neto en pesos)
+model PresupuestoVenta {
+  id            String      @id @default(uuid()) @db.Uuid
+  empresaId     String      @db.Uuid
+  presupuestoId String      @db.Uuid
+  presupuesto   Presupuesto @relation(fields: [presupuestoId], references: [id], onDelete: Cascade)
+  articuloId    String?     @db.Uuid
+  terceroId     String?     @db.Uuid
+  anio          Int
+  mes           Int
+  importe       Decimal     @db.Decimal(18, 2)
+
+  @@index([empresaId, presupuestoId])
 }
