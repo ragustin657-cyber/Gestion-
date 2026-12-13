@@ -1,6 +1,7 @@
 import { BadRequestException, Controller, Get, Param, ParseUUIDPipe, Query, Res, StreamableFile } from '@nestjs/common';
 import type { Response } from 'express';
-import { Columna, tablaPdf, tablaXlsx } from '../../contabilidad/consultas/exportar';
+import { tablaPdf, tablaXlsx } from '../../contabilidad/consultas/exportar';
+import { columnasFlujo, CONCEPTOS_ESCENARIO } from '../../finanzas/exportar-flujo';
 import { FlujoService, ParamsFlujo } from '../../finanzas/flujo.service';
 import { RequierePermiso } from '../../auth/requiere-permiso.decorator';
 import { ConsultasTesoreriaService, FiltroCheques } from './consultas.service';
@@ -29,11 +30,14 @@ export class ConsultasTesoreriaController {
   async flujo(@Query() q: ParamsFlujo & { formato?: string }, @Res({ passthrough: true }) res: Response) {
     const r = await this.flujos.flujo(q);
     if (!q.formato) return r;
-    const imp = (titulo: string): Columna => ({ titulo, ancho: 62, importe: true });
-    const columnas: Columna[] = [{ titulo: 'Período', ancho: 90 }, imp('Cheques'), imp('Transferencias'), imp('Cobranzas'), imp('Vencido a cobrar'), imp('Cheques propios'), imp('OP'), imp('Proveedores'), imp('Vencido a pagar'), imp('Total ingresos'), imp('Total egresos'), imp('Saldo')];
-    const filas = [['Saldo inicial', null, null, null, null, null, null, null, null, null, null, r.saldoInicial], ...r.filas.map((f) => [f.etiqueta, f.ingresos.cheques, f.ingresos.transferencias, f.ingresos.cobranzas, f.ingresos.vencidoACobrar, f.egresos.chequesPropios, f.egresos.ordenesPago, f.egresos.proveedores, f.egresos.vencidoAPagar, f.totalIngresos, f.totalEgresos, f.saldo])];
+    // E82: las columnas de escenario solo si tienen algún importe
+    const valor = (f: (typeof r.filas)[number], k: string) => ({ ...f.ingresos, ...f.egresos } as Record<string, string>)[k];
+    const extra = CONCEPTOS_ESCENARIO.filter((k) => r.filas.some((f) => Number(valor(f, k) ?? 0) !== 0));
+    const { ing, egr, columnas } = columnasFlujo(extra);
+    const filas = [['Saldo inicial', ...Array(ing.length + egr.length + 2).fill(null), r.saldoInicial],
+      ...r.filas.map((f) => [f.etiqueta, ...[...ing, ...egr].map((k) => valor(f, k)), f.totalIngresos, f.totalEgresos, f.saldo])];
     const titulo = 'Flujo de fondos proyectado';
-    const subtitulo = `Del ${r.desde.split('-').reverse().join('/')} al ${r.hasta.split('-').reverse().join('/')}${r.incluirVencidos ? '' : ' · sin vencidos'}`;
+    const subtitulo = `Del ${r.desde.split('-').reverse().join('/')} al ${r.hasta.split('-').reverse().join('/')}${r.incluirVencidos ? '' : ' · sin vencidos'}${r.escenario ? ` · Escenario: ${r.escenario.nombre}` : ''}`;
     if (q.formato === 'xlsx') {
       res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="flujo-${r.desde}.xlsx"` });
       return new StreamableFile(await tablaXlsx(titulo, subtitulo, columnas, filas));
@@ -46,7 +50,7 @@ export class ConsultasTesoreriaController {
   }
 
   @Get('flujo/detalle')
-  detalleFlujo(@Query() q: { desde?: string; hasta?: string; incluirVencidos?: string }) {
+  detalleFlujo(@Query() q: { desde?: string; hasta?: string; incluirVencidos?: string; escenarioId?: string }) {
     return this.flujos.detalle(q);
   }
 
