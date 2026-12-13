@@ -11,7 +11,7 @@ import { mesActual, mesCorto, pctTexto, rangoMes, seriesVentas, Tablero } from '
 const num = (n: number) => n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Indicador con su variación contra el período anterior (verde si sube, rojo si baja). */
-export function TarjetaIndicador({ titulo, valor, anterior, formato, destino }: { titulo: string; valor: string | null; anterior?: string | null; formato: 'moneda' | 'pct'; destino: string }) {
+export function TarjetaIndicador({ titulo, valor, anterior, formato, destino, moneda }: { titulo: string; valor: string | null; anterior?: string | null; formato: 'moneda' | 'pct'; destino: string; moneda?: string }) {
   const navegar = useNavigate();
   let variacion: { texto: string; sube: boolean } | null = null;
   if (valor !== null && anterior !== undefined && anterior !== null) {
@@ -23,15 +23,18 @@ export function TarjetaIndicador({ titulo, valor, anterior, formato, destino }: 
     <UnstyledButton onClick={() => navegar(destino)}>
       <Paper withBorder p="md" radius="md" h="100%">
         <Text size="xs" c="dimmed" tt="uppercase" fw={600}>{titulo}</Text>
-        <Text size="xl" fw={700} mt={4}>{formato === 'pct' ? pctTexto(valor) : formatoMoneda(valor)}</Text>
+        <Text size="xl" fw={700} mt={4}>{formato === 'pct' ? pctTexto(valor) : formatoMoneda(valor, moneda)}</Text>
         {variacion && <Text size="sm" c={variacion.sube ? 'teal' : 'red'} data-variacion={variacion.sube ? 'sube' : 'baja'}>{variacion.texto}</Text>}
       </Paper>
     </UnstyledButton>
   );
 }
 
-/** Enlace de una tarjeta: lleva "en moneda de hoy" al informe. */
-export const destinoTarjeta = (base: string, reexpresar: boolean) => (reexpresar ? `${base}${base.includes('?') ? '&' : '?'}reexpresar=true` : base);
+/** Enlace de una tarjeta: lleva "en moneda de hoy" o "en dólares" al informe. */
+export const destinoTarjeta = (base: string, reexpresar: boolean, dolares = false) => {
+  const extra = dolares ? 'moneda=USD' : reexpresar ? 'reexpresar=true' : '';
+  return extra ? `${base}${base.includes('?') ? '&' : '?'}${extra}` : base;
+};
 /** Enlace de la tarjeta de presupuesto con el período que muestra. */
 export const destinoPresupuesto = (d: { id?: string; desde?: string; hasta?: string }) =>
   `/informes/presupuesto-real${d.id || d.desde ? '?' : ''}${[d.id ? `id=${d.id}` : '', d.desde && d.hasta ? `desde=${d.desde}&hasta=${d.hasta}` : ''].filter(Boolean).join('&')}`;
@@ -56,9 +59,10 @@ export function TableroPage() {
   const [mes, setMes] = useState(mesActual());
   const [rango, setRango] = useState(rangoMes(mesActual()));
   const [reexpresar, setReexpresar] = useState(false);
+  const [dolares, setDolares] = useState(false);
   const q = useQuery({
-    queryKey: ['/informes/tablero', rango, reexpresar],
-    queryFn: () => api<Tablero>('/informes/tablero', { query: { ...rango, reexpresar: String(reexpresar) } }),
+    queryKey: ['/informes/tablero', rango, reexpresar, dolares],
+    queryFn: () => api<Tablero>('/informes/tablero', { query: { ...rango, reexpresar: String(reexpresar && !dolares), ...(dolares ? { moneda: 'USD' } : {}) } }),
     enabled: !!rango.desde && !!rango.hasta,
   });
   const p = `desde=${rango.desde}&hasta=${rango.hasta}`;
@@ -72,33 +76,34 @@ export function TableroPage() {
           <TextInput label="Mes" type="month" w={160} value={mes} onChange={(e) => elegirMes(e.currentTarget.value)} />
           <TextInput label="Desde" type="date" w={160} value={rango.desde} onChange={(e) => { const v = e.currentTarget.value; setMes(''); setRango((r) => ({ ...r, desde: v })); }} />
           <TextInput label="Hasta" type="date" w={160} value={rango.hasta} onChange={(e) => { const v = e.currentTarget.value; setMes(''); setRango((r) => ({ ...r, hasta: v })); }} />
-          <Checkbox label="En moneda de hoy" checked={reexpresar} onChange={(e) => setReexpresar(e.currentTarget.checked)} mb={8} />
+          <Checkbox label="En moneda de hoy" checked={reexpresar} onChange={(e) => { const v = e.currentTarget.checked; setReexpresar(v); if (v) setDolares(false); }} mb={8} />
+          <Checkbox label="En dólares" checked={dolares} onChange={(e) => { const v = e.currentTarget.checked; setDolares(v); if (v) setReexpresar(false); }} mb={8} />
         </Group>
       </Group>
       {errorConsulta(q.error)}
       {t?.aviso && <Alert color="orange" mb="md">{t.aviso}</Alert>}
       {t && <>
         <SimpleGrid cols={{ base: 1, sm: 2, lg: t.indicadores.presupuesto ? 3 : 5 }} mb="lg">
-          <TarjetaIndicador titulo="Ventas" valor={t.indicadores.ventas.valor} anterior={t.indicadores.ventas.anterior} formato="moneda" destino={destinoTarjeta(`/informes/ventas?${p}&agrupar=mes`, reexpresar)} />
-          <TarjetaIndicador titulo="Margen bruto" valor={t.indicadores.margenPct.valor} anterior={t.indicadores.margenPct.anterior} formato="pct" destino={destinoTarjeta(`/informes/margenes?${p}`, reexpresar)} />
-          <TarjetaIndicador titulo="Cobranzas vencidas" valor={t.indicadores.cobranzasVencidas.valor} formato="moneda" destino={`/informes/antiguedad?tipo=clientes&fecha=${rango.hasta}`} />
-          <TarjetaIndicador titulo="Deuda vencida" valor={t.indicadores.deudaVencida.valor} formato="moneda" destino={`/informes/antiguedad?tipo=proveedores&fecha=${rango.hasta}`} />
-          <TarjetaIndicador titulo="Stock valorizado" valor={t.indicadores.stock.valor} formato="moneda" destino={`/informes/rotacion?${p}`} />
+          <TarjetaIndicador titulo="Ventas" valor={t.indicadores.ventas.valor} anterior={t.indicadores.ventas.anterior} formato="moneda" moneda={t.moneda} destino={destinoTarjeta(`/informes/ventas?${p}&agrupar=mes`, reexpresar, dolares)} />
+          <TarjetaIndicador titulo="Margen bruto" valor={t.indicadores.margenPct.valor} anterior={t.indicadores.margenPct.anterior} formato="pct" destino={destinoTarjeta(`/informes/margenes?${p}`, reexpresar, dolares)} />
+          <TarjetaIndicador titulo="Cobranzas vencidas" valor={t.indicadores.cobranzasVencidas.valor} formato="moneda" moneda={t.moneda} destino={destinoTarjeta(`/informes/antiguedad?tipo=clientes&fecha=${rango.hasta}`, false, dolares)} />
+          <TarjetaIndicador titulo="Deuda vencida" valor={t.indicadores.deudaVencida.valor} formato="moneda" moneda={t.moneda} destino={destinoTarjeta(`/informes/antiguedad?tipo=proveedores&fecha=${rango.hasta}`, false, dolares)} />
+          <TarjetaIndicador titulo="Stock valorizado" valor={t.indicadores.stock.valor} formato="moneda" moneda={t.moneda} destino={destinoTarjeta(`/informes/rotacion?${p}`, false, dolares)} />
           {t.indicadores.presupuesto && <TarjetaPresupuesto datos={t.indicadores.presupuesto} destino={destinoPresupuesto(t.indicadores.presupuesto)} />}
         </SimpleGrid>
-        <Text size="sm" c="dimmed" mb="xs">Año anterior: ventas {formatoMoneda(t.indicadores.ventas.anioAnterior)} · margen {pctTexto(t.indicadores.margenPct.anioAnterior)}</Text>
+        <Text size="sm" c="dimmed" mb="xs">Año anterior: ventas {formatoMoneda(t.indicadores.ventas.anioAnterior, t.moneda)} · margen {pctTexto(t.indicadores.margenPct.anioAnterior)}</Text>
         <Title order={5} mb="xs">Ventas por mes</Title>
-        <CompositeChart h={260} mb="lg" dataKey="mes" data={seriesVentas(t.ventasPorMes)} valueFormatter={(v) => formatoMoneda(v)}
+        <CompositeChart h={260} mb="lg" dataKey="mes" data={seriesVentas(t.ventasPorMes)} valueFormatter={(v) => formatoMoneda(v, t.moneda)}
           series={[{ name: 'ventas', label: 'Ventas', color: 'indigo.5', type: 'bar' }, { name: 'margen', label: 'Margen', color: 'teal.6', type: 'line' }]} withLegend />
         <SimpleGrid cols={{ base: 1, md: 2 }}>
           <div>
             <Title order={5} mb="xs">Principales clientes</Title>
-            <BarChart h={Math.max(120, t.topClientes.length * 32)} orientation="vertical" dataKey="nombre" yAxisProps={{ width: 140 }} valueFormatter={(v) => formatoMoneda(v)}
+            <BarChart h={Math.max(120, t.topClientes.length * 32)} orientation="vertical" dataKey="nombre" yAxisProps={{ width: 140 }} valueFormatter={(v) => formatoMoneda(v, t.moneda)}
               data={t.topClientes.map((c) => ({ nombre: c.nombre, ventas: Number(c.ventas) }))} series={[{ name: 'ventas', label: 'Ventas', color: 'indigo.5' }]} />
           </div>
           <div>
             <Title order={5} mb="xs">Principales artículos</Title>
-            <BarChart h={Math.max(120, t.topArticulos.length * 32)} orientation="vertical" dataKey="nombre" yAxisProps={{ width: 140 }} valueFormatter={(v) => formatoMoneda(v)}
+            <BarChart h={Math.max(120, t.topArticulos.length * 32)} orientation="vertical" dataKey="nombre" yAxisProps={{ width: 140 }} valueFormatter={(v) => formatoMoneda(v, t.moneda)}
               data={t.topArticulos.map((a) => ({ nombre: `${a.codigo} ${a.descripcion}`, ventas: Number(a.ventas), margen: Number(a.margen) }))}
               series={[{ name: 'ventas', label: 'Ventas', color: 'indigo.5' }, { name: 'margen', label: 'Margen', color: 'teal.6' }]} />
           </div>

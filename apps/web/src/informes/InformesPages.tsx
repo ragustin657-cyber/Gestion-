@@ -10,16 +10,16 @@ import { InformeAntiguedad, InformeRotacion, InformeVentas, mesActual, mesCorto,
 
 type Col<T> = { campo: keyof T & string; titulo: string; tipo?: 'moneda' | 'pct' | 'num'; render?: (f: T) => ReactNode };
 
-function celda<T>(c: Col<T>, v: unknown, f?: T): ReactNode {
+function celda<T>(c: Col<T>, v: unknown, f?: T, moneda = 'ARS'): ReactNode {
   if (c.render && f) return c.render(f);
-  if (c.tipo === 'moneda') return formatoMoneda(v as string);
+  if (c.tipo === 'moneda') return formatoMoneda(v as string, moneda);
   if (c.tipo === 'pct') return pctTexto(v as string | null);
   if (c.tipo === 'num') return v === null || v === undefined ? '—' : Number(v).toLocaleString('es-AR', { maximumFractionDigits: 2 });
   return v as ReactNode;
 }
 
 /** Tabla con orden por columna y fila de totales. */
-function TablaInforme<T extends object>({ filas, cols, totales, clave }: { filas: T[]; cols: Col<T>[]; totales?: Partial<Record<keyof T, unknown>>; clave: (f: T) => string }) {
+function TablaInforme<T extends object>({ filas, cols, totales, clave, moneda }: { filas: T[]; cols: Col<T>[]; totales?: Partial<Record<keyof T, unknown>>; clave: (f: T) => string; moneda?: string }) {
   const { ordenadas, ordenar, orden } = useOrden(filas);
   const der = (c: Col<T>) => (c.tipo ? 'right' : undefined);
   return (
@@ -28,11 +28,11 @@ function TablaInforme<T extends object>({ filas, cols, totales, clave }: { filas
         <Table.Tr>{cols.map((c) => <Table.Th key={c.campo} ta={der(c)} style={{ cursor: 'pointer' }} onClick={() => ordenar(c.campo)}>{c.titulo}{orden?.campo === c.campo ? (orden.desc ? ' ↓' : ' ↑') : ''}</Table.Th>)}</Table.Tr>
       </Table.Thead>
       <Table.Tbody>
-        {ordenadas.map((f) => <Table.Tr key={clave(f)}>{cols.map((c) => <Table.Td key={c.campo} ta={der(c)}>{celda(c, f[c.campo], f)}</Table.Td>)}</Table.Tr>)}
+        {ordenadas.map((f) => <Table.Tr key={clave(f)}>{cols.map((c) => <Table.Td key={c.campo} ta={der(c)}>{celda(c, f[c.campo], f, moneda)}</Table.Td>)}</Table.Tr>)}
         {!filas.length && <Table.Tr><Table.Td colSpan={cols.length}><Text c="dimmed" size="sm">Sin datos en el período</Text></Table.Td></Table.Tr>}
       </Table.Tbody>
       {totales && <Table.Tfoot>
-        <Table.Tr data-testid="fila-total">{cols.map((c, i) => <Table.Th key={c.campo} ta={der(c)}>{i === 0 ? 'Total' : c.campo in totales ? celda({ ...c, render: undefined }, totales[c.campo]) : ''}</Table.Th>)}</Table.Tr>
+        <Table.Tr data-testid="fila-total">{cols.map((c, i) => <Table.Th key={c.campo} ta={der(c)}>{i === 0 ? 'Total' : c.campo in totales ? celda({ ...c, render: undefined }, totales[c.campo], undefined, moneda) : ''}</Table.Th>)}</Table.Tr>
       </Table.Tfoot>}
     </Table>
   );
@@ -69,7 +69,8 @@ function InformeVentasBase({ tipo }: { tipo: 'ventas' | 'margenes' }) {
   const inicial = params.get('agrupar');
   const [agrupar, setAgrupar] = useState(opciones.some((o) => o.value === inicial) ? inicial! : opciones[0].value);
   const [reexpresar, setReexpresar] = useState(params.get('reexpresar') === 'true');
-  const query = { desde, hasta, agrupar, reexpresar: String(reexpresar) };
+  const [dolares, setDolares] = useState(params.get('moneda') === 'USD');
+  const query = { desde, hasta, agrupar, reexpresar: String(reexpresar && !dolares), ...(dolares ? { moneda: 'USD' } : {}) };
   const q = useQuery({ queryKey: [`/informes/${tipo}`, query], queryFn: () => api<InformeVentas>(`/informes/${tipo}`, { query }), enabled: !!desde && !!hasta });
   type F = InformeVentas['filas'][number];
   const cols: Col<F>[] = [
@@ -83,12 +84,13 @@ function InformeVentasBase({ tipo }: { tipo: 'ventas' | 'margenes' }) {
       <Group mb="md" align="flex-end">
         {campos}
         <div><Text size="sm" fw={500} mb={2}>Agrupar por</Text><SegmentedControl data={opciones} value={agrupar} onChange={setAgrupar} /></div>
-        <Checkbox label="En moneda de hoy" checked={reexpresar} onChange={(e) => setReexpresar(e.currentTarget.checked)} mb={8} />
+        <Checkbox label="En moneda de hoy" checked={reexpresar} onChange={(e) => { const v = e.currentTarget.checked; setReexpresar(v); if (v) setDolares(false); }} mb={8} />
+        <Checkbox label="En dólares" checked={dolares} onChange={(e) => { const v = e.currentTarget.checked; setDolares(v); if (v) setReexpresar(false); }} mb={8} />
       </Group>
       {errorConsulta(q.error)}
       {q.data?.aviso && <Alert color="orange" mb="md">{q.data.aviso}</Alert>}
       {q.data && <>
-        <TablaInforme key={agrupar} filas={q.data.filas} cols={cols} totales={q.data.totales} clave={(f) => f.clave} />
+        <TablaInforme key={agrupar} filas={q.data.filas} cols={cols} totales={q.data.totales} clave={(f) => f.clave} moneda={q.data.moneda} />
         {tipo === 'margenes' && <Text size="sm" c="dimmed" mt="xs">Cobertura (ventas con costo sobre el total): {pctTexto(q.data.totales.cobertura)}</Text>}
       </>}
     </Paper>
@@ -102,7 +104,7 @@ export const MargenesPage = () => <InformeVentasBase tipo="margenes" />;
 export function TablaAntiguedad({ datos }: { datos: InformeAntiguedad }) {
   type F = InformeAntiguedad['filas'][number];
   const m = (campo: keyof F & string, titulo: string): Col<F> => ({ campo, titulo, tipo: 'moneda' });
-  return <TablaInforme filas={datos.filas} totales={datos.totales} clave={(f) => f.terceroId}
+  return <TablaInforme filas={datos.filas} totales={datos.totales} clave={(f) => f.terceroId} moneda={datos.moneda}
     cols={[{ campo: 'nombre', titulo: 'Tercero' }, m('aVencer', 'A vencer'), m('d1_30', '1–30'), m('d31_60', '31–60'), m('d61_90', '61–90'), m('mas90', 'Más de 90'), m('aFavor', 'A favor'), m('total', 'Total')]} />;
 }
 
@@ -110,7 +112,8 @@ export function AntiguedadPage() {
   const [params] = useSearchParams();
   const [tipo, setTipo] = useState(params.get('tipo') === 'proveedores' ? 'proveedores' : 'clientes');
   const [fecha, setFecha] = useState(params.get('fecha') ?? hoy());
-  const query = { tipo, fecha };
+  const [dolares, setDolares] = useState(params.get('moneda') === 'USD');
+  const query = { tipo, fecha, ...(dolares ? { moneda: 'USD' } : {}) };
   const q = useQuery({ queryKey: ['/informes/antiguedad', query], queryFn: () => api<InformeAntiguedad>('/informes/antiguedad', { query }), enabled: !!fecha });
   return (
     <Paper withBorder p="md" radius="md">
@@ -118,6 +121,7 @@ export function AntiguedadPage() {
       <Group mb="md" align="flex-end">
         <SegmentedControl data={[{ value: 'clientes', label: 'Clientes' }, { value: 'proveedores', label: 'Proveedores' }]} value={tipo} onChange={setTipo} />
         <TextInput label="Al" type="date" w={160} value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} />
+        <Checkbox label="En dólares" checked={dolares} onChange={(e) => setDolares(e.currentTarget.checked)} mb={8} />
       </Group>
       {errorConsulta(q.error)}
       {q.data && <TablaAntiguedad datos={q.data} />}
@@ -126,8 +130,9 @@ export function AntiguedadPage() {
 }
 
 export function RotacionPage() {
-  const { desde, hasta, campos } = usePeriodo();
-  const query = { desde, hasta };
+  const { desde, hasta, campos, params } = usePeriodo();
+  const [dolares, setDolares] = useState(params.get('moneda') === 'USD');
+  const query = { desde, hasta, ...(dolares ? { moneda: 'USD' } : {}) };
   const q = useQuery({ queryKey: ['/informes/rotacion', query], queryFn: () => api<InformeRotacion>('/informes/rotacion', { query }), enabled: !!desde && !!hasta });
   type F = InformeRotacion['filas'][number];
   const cols: Col<F>[] = [
@@ -138,9 +143,9 @@ export function RotacionPage() {
   return (
     <Paper withBorder p="md" radius="md">
       <Encabezado titulo="Rotación de stock" ruta="/informes/rotacion" query={query} archivo={`rotacion-${desde}-${hasta}`} />
-      <Group mb="md" align="flex-end">{campos}</Group>
+      <Group mb="md" align="flex-end">{campos}<Checkbox label="En dólares" checked={dolares} onChange={(e) => setDolares(e.currentTarget.checked)} mb={8} /></Group>
       {errorConsulta(q.error)}
-      {q.data && <TablaInforme filas={q.data.filas} cols={cols} totales={q.data.totales} clave={(f) => f.articuloId} />}
+      {q.data && <TablaInforme filas={q.data.filas} cols={cols} totales={q.data.totales} clave={(f) => f.articuloId} moneda={q.data.moneda} />}
     </Paper>
   );
 }
