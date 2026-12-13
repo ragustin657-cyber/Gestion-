@@ -1,11 +1,11 @@
-import { Badge, Button, Group, Modal, NumberInput, Paper, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { Anchor, Badge, Button, Group, Modal, NumberInput, Paper, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api/cliente';
 import { useAuth } from '../auth/AuthContext';
 import { formatoFecha, formatoMoneda, hoy } from '../compras/formato';
-import { useTodasLasCuentas } from '../contabilidad/comun';
+import { useCentrosCosto, useTodasLasCuentas } from '../contabilidad/comun';
 import { errorConsulta, useOperacion } from '../tesoreria/comun';
 import { numeroCelda } from '../presupuestos/PresupuestosPage';
 import { Bien, MOTIVOS, ORIGENES, TipoImpositivo, useRubros } from './comun';
@@ -39,17 +39,25 @@ export function DatosImpositivosBien({ bien, puedeEditar, alGuardar }: { bien: D
 const estado = (b: { estado: string; motivoBaja: string | null }) =>
   b.estado === 'ACTIVO' ? <Badge variant="light" color="green">Activo</Badge> : <Badge variant="light" color="gray">{`Baja (${MOTIVOS[b.motivoBaja ?? ''] ?? ''})`}</Badge>;
 
+/** E83: bienes que pueden ser principales (activos y que no son componentes), sin el propio. */
+function usePrincipales(excluir?: string) {
+  const q = useQuery({ queryKey: ['/bienes-uso', 'principales'], queryFn: () => api<{ id: string; numero: number; descripcion: string; estado: string; bienPadreId: string | null }[]>('/bienes-uso', { query: { estado: 'ACTIVO' } }) });
+  return (q.data ?? []).filter((b) => !b.bienPadreId && b.id !== excluir).map((b) => ({ value: b.id, label: `N° ${b.numero} — ${b.descripcion}` }));
+}
+
 function AltaBien({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const rubros = useRubros();
   const cuentas = useTodasLasCuentas();
+  const centros = useCentrosCosto();
+  const principales = usePrincipales();
   const op = useOperacion();
-  const [f, setF] = useState({ origen: 'MANUAL', descripcion: '', rubroId: null as string | null, fechaAlta: hoy(), valorOrigen: '', vidaUtilMeses: '', valorResidual: '', cuentaContrapartidaId: null as string | null, amortizacionInicial: '', fechaAmortizacionInicial: '' });
+  const [f, setF] = useState({ centroCostoId: null as string | null, bienPadreId: null as string | null, origen: 'MANUAL', descripcion: '', rubroId: null as string | null, fechaAlta: hoy(), valorOrigen: '', vidaUtilMeses: '', valorResidual: '', cuentaContrapartidaId: null as string | null, amortizacionInicial: '', fechaAmortizacionInicial: '' });
   const rubro = rubros.data?.find((r) => r.id === f.rubroId);
   const guardar = async () => {
     const n = (s: string) => (s ? Number(s.replace(',', '.')) : undefined);
     const body = {
-      origen: f.origen, descripcion: f.descripcion, rubroId: f.rubroId, fechaAlta: f.fechaAlta, valorOrigen: n(f.valorOrigen), vidaUtilMeses: n(f.vidaUtilMeses), valorResidual: n(f.valorResidual),
+      origen: f.origen, descripcion: f.descripcion, rubroId: f.rubroId, fechaAlta: f.fechaAlta, valorOrigen: n(f.valorOrigen), vidaUtilMeses: n(f.vidaUtilMeses), valorResidual: n(f.valorResidual), centroCostoId: f.centroCostoId, bienPadreId: f.bienPadreId,
       ...(f.origen === 'MANUAL' ? { cuentaContrapartidaId: f.cuentaContrapartidaId } : { amortizacionInicial: n(f.amortizacionInicial) ?? 0, fechaAmortizacionInicial: f.fechaAmortizacionInicial }),
     };
     const r = await op.ejecutar(() => api<{ numero: number }>('/bienes-uso', { metodo: 'POST', body }), (x) => `Bien N° ${x.numero} dado de alta`);
@@ -66,6 +74,8 @@ function AltaBien({ onClose }: { onClose: () => void }) {
         <TextInput label="Valor de origen" inputMode="decimal" value={f.valorOrigen} onChange={(e) => setF({ ...f, valorOrigen: e.currentTarget.value })} />
         <TextInput label="Vida útil (meses)" inputMode="numeric" placeholder={rubro ? String(rubro.vidaUtilMeses) : ''} value={f.vidaUtilMeses} onChange={(e) => setF({ ...f, vidaUtilMeses: e.currentTarget.value })} />
         <TextInput label="Valor residual" inputMode="decimal" placeholder="0" value={f.valorResidual} onChange={(e) => setF({ ...f, valorResidual: e.currentTarget.value })} />
+        <Select label="Centro de costo" clearable searchable data={centros} value={f.centroCostoId} onChange={(v) => setF({ ...f, centroCostoId: v })} />
+        <Select label="Componente de" clearable searchable data={principales} value={f.bienPadreId} onChange={(v) => setF({ ...f, bienPadreId: v })} />
         {f.origen === 'MANUAL'
           ? <Select label="Cuenta de contrapartida" searchable data={cuentas} value={f.cuentaContrapartidaId} onChange={(v) => setF({ ...f, cuentaContrapartidaId: v })} />
           : <>
@@ -100,15 +110,15 @@ export function BienesPage() {
       </Group>
       {errorConsulta(q.error)}
       <Table withTableBorder striped highlightOnHover>
-        <Table.Thead><Table.Tr><Table.Th>N°</Table.Th><Table.Th>Descripción</Table.Th><Table.Th>Rubro</Table.Th><Table.Th>Alta</Table.Th><Table.Th ta="right">Valor de origen</Table.Th><Table.Th ta="right">Amort. acumulada</Table.Th><Table.Th ta="right">Residual</Table.Th><Table.Th>Estado</Table.Th></Table.Tr></Table.Thead>
+        <Table.Thead><Table.Tr><Table.Th>N°</Table.Th><Table.Th>Descripción</Table.Th><Table.Th>Rubro</Table.Th><Table.Th>Componente de</Table.Th><Table.Th>Alta</Table.Th><Table.Th ta="right">Valor de origen</Table.Th><Table.Th ta="right">Amort. acumulada</Table.Th><Table.Th ta="right">Residual</Table.Th><Table.Th>Estado</Table.Th></Table.Tr></Table.Thead>
         <Table.Tbody>
           {(q.data ?? []).map((b) => (
             <Table.Tr key={b.id} style={{ cursor: 'pointer' }} onClick={() => navegar(`/contabilidad/bienes/${b.id}`)}>
-              <Table.Td>{b.numero}</Table.Td><Table.Td>{b.descripcion}</Table.Td><Table.Td>{b.rubro}</Table.Td><Table.Td>{formatoFecha(b.fechaAlta)}</Table.Td>
+              <Table.Td>{b.numero}</Table.Td><Table.Td>{b.descripcion}</Table.Td><Table.Td>{b.rubro}</Table.Td><Table.Td>{b.bienPadre ? `N° ${b.bienPadre.numero} — ${b.bienPadre.descripcion}` : ''}</Table.Td><Table.Td>{formatoFecha(b.fechaAlta)}</Table.Td>
               <Table.Td ta="right">{formatoMoneda(b.valorOrigen)}</Table.Td><Table.Td ta="right">{formatoMoneda(b.acumulada)}</Table.Td><Table.Td ta="right">{formatoMoneda(b.residual)}</Table.Td><Table.Td>{estado(b)}</Table.Td>
             </Table.Tr>
           ))}
-          {q.data && !q.data.length && <Table.Tr><Table.Td colSpan={8}><Text size="sm" c="dimmed">Sin bienes</Text></Table.Td></Table.Tr>}
+          {q.data && !q.data.length && <Table.Tr><Table.Td colSpan={9}><Text size="sm" c="dimmed">Sin bienes</Text></Table.Td></Table.Tr>}
         </Table.Tbody>
       </Table>
       <Modal opened={alta} onClose={() => setAlta(false)} title="Nuevo bien de uso" size="lg">{alta && <AltaBien onClose={() => setAlta(false)} />}</Modal>
@@ -116,7 +126,7 @@ export function BienesPage() {
   );
 }
 
-type BienEditable = { id: string; origen: string; descripcion: string; vidaUtilMeses: number; valorResidual: string; fechaAlta: string; valorOrigen: string };
+type BienEditable = { id: string; origen: string; descripcion: string; vidaUtilMeses: number; valorResidual: string; fechaAlta: string; valorOrigen: string; centroCostoId?: string | null; bienPadreId?: string | null };
 
 /** Edición: descripción, vida útil y residual; en la carga inicial también fecha y valor de origen (spec E17). */
 export function FormEdicionBien({ bien, conAmortizaciones = false, onGuardado }: { bien: BienEditable; conAmortizaciones?: boolean; onGuardado: () => void }) {
@@ -126,6 +136,10 @@ export function FormEdicionBien({ bien, conAmortizaciones = false, onGuardado }:
   const ar = (v: string) => Number(v).toLocaleString('es-AR', { maximumFractionDigits: 2 });
   const original = { descripcion: bien.descripcion, vidaUtilMeses: String(bien.vidaUtilMeses), valorResidual: ar(bien.valorResidual), fechaAlta: bien.fechaAlta, valorOrigen: ar(bien.valorOrigen) };
   const [f, setF] = useState(original);
+  const centros = useCentrosCosto();
+  const principales = usePrincipales(bien.id);
+  const [centro, setCentro] = useState(bien.centroCostoId ?? null);
+  const [padre, setPadre] = useState(bien.bienPadreId ?? null);
   const guardar = async () => {
     // Solo lo modificado: con amortizaciones la API acepta cambiar la descripción y nada más
     const body: Record<string, unknown> = {};
@@ -134,6 +148,8 @@ export function FormEdicionBien({ bien, conAmortizaciones = false, onGuardado }:
     if (f.valorResidual !== original.valorResidual) body.valorResidual = numeroCelda(f.valorResidual);
     if (inicial && f.fechaAlta !== original.fechaAlta) body.fechaAlta = f.fechaAlta;
     if (inicial && f.valorOrigen !== original.valorOrigen) body.valorOrigen = numeroCelda(f.valorOrigen);
+    if (centro !== (bien.centroCostoId ?? null)) body.centroCostoId = centro;
+    if (padre !== (bien.bienPadreId ?? null)) body.bienPadreId = padre;
     if (!Object.keys(body).length) { onGuardado(); return; }
     if (await op.ejecutar(() => api(`/bienes-uso/${bien.id}`, { metodo: 'PUT', body }), () => 'Bien actualizado')) onGuardado();
   };
@@ -145,8 +161,10 @@ export function FormEdicionBien({ bien, conAmortizaciones = false, onGuardado }:
         <TextInput label="Valor residual" inputMode="decimal" disabled={conAmortizaciones} value={f.valorResidual} onChange={(e) => setF({ ...f, valorResidual: e.currentTarget.value })} />
         {inicial && <TextInput label="Fecha de alta" type="date" disabled={conAmortizaciones} value={f.fechaAlta} onChange={(e) => setF({ ...f, fechaAlta: e.currentTarget.value })} />}
         {inicial && <TextInput label="Valor de origen" inputMode="decimal" disabled={conAmortizaciones} value={f.valorOrigen} onChange={(e) => setF({ ...f, valorOrigen: e.currentTarget.value })} />}
+        <Select label="Centro de costo" clearable searchable data={centros} value={centro} onChange={setCentro} />
+        <Select label="Componente de" clearable searchable data={principales} value={padre} onChange={setPadre} />
       </SimpleGrid>
-      <Text size="xs" c="dimmed">Con amortizaciones contabilizadas solo se cambia la descripción.</Text>
+      <Text size="xs" c="dimmed">Con amortizaciones contabilizadas solo se cambian la descripción, el centro de costo y el bien principal.</Text>
       {op.alerta}
       <Group><Button loading={op.enviando} onClick={() => void guardar()}>Guardar</Button></Group>
     </Stack>
@@ -155,6 +173,8 @@ export function FormEdicionBien({ bien, conAmortizaciones = false, onGuardado }:
 
 interface Ficha extends Omit<Bien, 'rubro' | 'acumulada' | 'residual'> {
   rubro: { id: string; nombre: string; tipoImpositivo?: TipoImpositivo; vidaUtilImpositivaAnios?: number | null }; vidaUtilImpositivaAnios: number | null; valorTerreno: string; amortizaciones: { mes: string; importe: string; asientoId: string }[]; amortizacionContabilizada: string; residualContable: string; asientoAltaId: string | null; asientoBajaId: string | null; amortizacionInicial: string; fechaAmortizacionInicial: string | null;
+  centroCostoId: string | null; bienPadreId: string | null; bienPadre: { id: string; numero: number; descripcion: string } | null;
+  componentes: { id: string; numero: number; descripcion: string; estado: string }[];
 }
 
 export function FichaBienPage() {
@@ -178,6 +198,7 @@ export function FichaBienPage() {
     if (await op.ejecutar(() => api(`/bienes-uso/${id}/baja/anular`, { metodo: 'POST' }), () => 'Baja anulada')) refrescar();
   };
   const b = q.data;
+  const centros = useCentrosCosto();
   return (
     <Paper withBorder p="md" radius="md">
       {errorConsulta(q.error)}
@@ -202,7 +223,15 @@ export function FichaBienPage() {
           <Text size="sm"><b>Amortización contabilizada:</b> {formatoMoneda(b.amortizacionContabilizada)}</Text>
           <Text size="sm"><b>Residual contable:</b> {formatoMoneda(b.residualContable)}</Text>
           <Text size="sm"><b>Estado:</b> {estado(b)} {b.fechaBaja ? formatoFecha(b.fechaBaja) : ''}</Text>
+          {b.centroCostoId && <Text size="sm"><b>Centro de costo:</b> {centros.find((c) => c.value === b.centroCostoId)?.label ?? ''}</Text>}
+          {b.bienPadre && <Text size="sm"><b>Componente de:</b> <Anchor size="sm" component={Link} to={`/contabilidad/bienes/${b.bienPadre.id}`}>{`N° ${b.bienPadre.numero} — ${b.bienPadre.descripcion}`}</Anchor></Text>}
         </SimpleGrid>
+        {b.componentes.length > 0 && <>
+          <Title order={5} mb="xs">Componentes</Title>
+          <Stack gap={2} mb="md">
+            {b.componentes.map((c) => <Group key={c.id} gap="xs"><Anchor size="sm" component={Link} to={`/contabilidad/bienes/${c.id}`}>{`N° ${c.numero} — ${c.descripcion}`}</Anchor>{c.estado === 'BAJA' && <Badge size="xs" variant="light" color="gray">Baja</Badge>}</Group>)}
+          </Stack>
+        </>}
         <DatosImpositivosBien key={`${b.id}-${b.vidaUtilImpositivaAnios}-${b.valorTerreno}`} bien={b} puedeEditar={puede('bienes.gestionar')} alGuardar={refrescar} />
         <Title order={5} mb="xs">Amortizaciones</Title>
         <Table withTableBorder striped>
@@ -214,7 +243,7 @@ export function FichaBienPage() {
         </Table>
       </>}
       <Modal opened={editando} onClose={() => setEditando(false)} title="Editar bien" size="lg">
-        {editando && b && <FormEdicionBien bien={{ id: b.id, origen: b.origen, descripcion: b.descripcion, vidaUtilMeses: b.vidaUtilMeses, valorResidual: b.valorResidual, fechaAlta: b.fechaAlta, valorOrigen: b.valorOrigen }} conAmortizaciones={b.amortizaciones.length > 0} onGuardado={() => { setEditando(false); refrescar(); }} />}
+        {editando && b && <FormEdicionBien bien={{ id: b.id, origen: b.origen, descripcion: b.descripcion, vidaUtilMeses: b.vidaUtilMeses, valorResidual: b.valorResidual, fechaAlta: b.fechaAlta, valorOrigen: b.valorOrigen, centroCostoId: b.centroCostoId, bienPadreId: b.bienPadreId }} conAmortizaciones={b.amortizaciones.length > 0} onGuardado={() => { setEditando(false); refrescar(); }} />}
       </Modal>
       <Modal opened={!!baja} onClose={() => setBaja(null)} title="Dar de baja">
         {baja && <Stack>

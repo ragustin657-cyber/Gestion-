@@ -2433,6 +2433,11 @@ model BienUso {
   /// Amortización impositiva (E44): vida útil en años (pisa al rubro) y terreno de los inmuebles
   vidaUtilImpositivaAnios    Int?
   valorTerreno               Decimal            @default(0) @db.Decimal(18, 2)
+  /// E83: centro de costo del gasto de amortización y bien principal (componentes, un nivel)
+  centroCostoId              String?            @db.Uuid
+  bienPadreId                String?            @db.Uuid
+  bienPadre                  BienUso?           @relation("ComponentesBien", fields: [bienPadreId], references: [id])
+  componentes                BienUso[]          @relation("ComponentesBien")
 
   @@unique([empresaId, numero])
   @@index([empresaId, comprobanteCompraRenglonId])
