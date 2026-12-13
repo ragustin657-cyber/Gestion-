@@ -3925,3 +3925,41 @@ model PresupuestoVenta {
 
   @@index([empresaId, presupuestoId])
 }
+
+enum InformeProgramado {
+  VENTAS
+  MARGENES
+  ANTIGUEDAD_CLIENTES
+  ANTIGUEDAD_PROVEEDORES
+  ROTACION
+}
+
+enum FrecuenciaEnvio {
+  DIARIA
+  SEMANAL
+  MENSUAL
+}
+
+/// E80: envío programado de un informe de gestión por mail.
+model EnvioProgramado {
+  id            String            @id @default(uuid()) @db.Uuid
+  empresaId     String            @db.Uuid
+  nombre        String
+  informe       InformeProgramado
+  agrupar       String?
+  moneda        String            @default("ARS")
+  periodo       String
+  formato       String            @default("xlsx")
+  frecuencia    FrecuenciaEnvio
+  dia           Int?
+  destinatarios String[]
+  activo        Boolean           @default(true)
+  proximoEnvio  DateTime          @db.Date
+  ultimoEnvio   DateTime?
+  ultimoError   String?
+  creadoPor     String            @db.Uuid
+  creadoEn      DateTime          @default(now())
+
+  @@index([activo, proximoEnvio])
+  @@index([empresaId])
+}
