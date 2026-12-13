@@ -12,3 +12,7 @@ ADD COLUMN     "presentadoPor" UUID;
 
 -- Los presupuestos vigentes ya estaban en uso: quedan aprobados.
 UPDATE "Presupuesto" SET "estado" = 'APROBADO', "aprobadoEn" = CURRENT_TIMESTAMP WHERE "vigente" = true;
+
+-- Permiso nuevo para los administradores de las empresas existentes (las nuevas lo reciben con todos los permisos).
+UPDATE "Rol" SET "permisos" = array_append("permisos", 'presupuesto.aprobar')
+WHERE "nombre" = 'Administrador' AND NOT ('presupuesto.aprobar' = ANY("permisos"));

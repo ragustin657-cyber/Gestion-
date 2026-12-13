@@ -96,4 +96,50 @@ describe('presupuesto patrimonial, financiero y aprobación (entrega 77)', () =>
     expect(re.body).toMatchObject({ estado: 'BORRADOR', vigente: false });
     expect(await prisma.auditoria.count({ where: { entidad: 'Presupuesto', entidadId: p.id } })).toBeGreaterThanOrEqual(5);
   });
+
+  it('revisión: las líneas patrimoniales no entran en la comparación ni en el tablero', async () => {
+    const e = await prepararPresupuestos(app, prisma);
+    const p = await e.crear('Integral');
+    await e.linea(p.id, '4.1.01', { '2026-11': 100000 });
+    await e.linea(p.id, '1.1.01.002', { '2026-11': 1000000 });
+    for (const agrupar of ['cuenta', 'rubro', 'centro']) {
+      const c = await e.http.get(`/api/presupuestos/${p.id}/comparacion?desde=2026-11&hasta=2026-11&agrupar=${agrupar}`);
+      expect(c.status).toBe(200);
+      expect(c.body.totales.resultado.presupuesto).toBe('100000.00');
+    }
+    await prisma.presupuesto.update({ where: { id: p.id }, data: { estado: 'APROBADO' } });
+    await e.http.post(`/api/presupuestos/${p.id}/vigente`);
+    const t = (await e.http.get('/api/informes/tablero?desde=2026-11-01&hasta=2026-11-30')).body.indicadores.presupuesto;
+    expect(t.resultadoPresupuestado).toBe('100000.00');
+  });
+
+  it('revisión: se importan negativos en cuentas patrimoniales (exportar e importar el mismo presupuesto)', async () => {
+    const e = await prepararPresupuestos(app, prisma);
+    const p = await e.crear('Integral');
+    const meses = Array.from({ length: 12 }, (_, i) => `${String(i + 1).padStart(2, '0')}/2026`).join(';');
+    const fila = (cuenta: string, abril: string) => `${cuenta};;0;0;0;${abril};0;0;0;0;0;0;0;0`;
+    const csv = [`Cuenta;Centro de costo;${meses}`, fila('1.1.01.002', '-1.200.000'), fila('4.1.01', '5.000')].join('\n');
+    const r = await e.http.post(`/api/presupuestos/${p.id}/importar`).attach('archivo', Buffer.from(csv), 'p.csv');
+    expect(r.body.errores).toBeUndefined();
+    expect(r.status).toBe(201);
+    expect(r.body.lineas.find((l: { codigo: string }) => l.codigo === '1.1.01.002').importes['2026-04']).toBe('-1200000.00');
+    const mal = [`Cuenta;Centro de costo;${meses}`, fila('4.1.01', '-5')].join('\n');
+    expect((await e.http.post(`/api/presupuestos/${p.id}/importar`).attach('archivo', Buffer.from(mal), 'p.csv')).body.errores).toEqual([{ linea: 2, mensaje: 'La cuenta 4.1.01 no admite importes negativos' }]);
+    // Ida y vuelta por Excel
+    await e.linea(p.id, '1.1.01.002', { '2026-04': -1200000 });
+    const x = await e.http.get(`/api/presupuestos/${p.id}/exportar`).buffer(true).parse((res, cb) => { const d: Buffer[] = []; res.on('data', (c: Buffer) => d.push(c)); res.on('end', () => cb(null, Buffer.concat(d))); });
+    const vuelta = await e.http.post(`/api/presupuestos/${p.id}/importar`).attach('archivo', x.body as Buffer, 'p.xlsx');
+    expect(vuelta.body.errores).toBeUndefined();
+    expect(vuelta.status).toBe(201);
+  });
+
+  it('revisión: traer el real del ejercicio anterior conserva las líneas patrimoniales', async () => {
+    const e = await prepararPresupuestos(app, prisma);
+    const p = await e.crear('Integral');
+    await e.linea(p.id, '1.1.01.002', { '2026-04': -1000 });
+    await prisma.ejercicio.create({ data: { empresaId: e.empresaId, numero: 0, desde: new Date('2025-01-01T00:00:00Z'), hasta: new Date('2025-12-31T00:00:00Z'), estado: 'CERRADO' } });
+    const r = await e.http.post(`/api/presupuestos/${p.id}/desde-real`, { ajustePct: 0 });
+    expect(r.status).toBe(201);
+    expect(r.body.lineas.map((l: { codigo: string }) => l.codigo)).toEqual(['1.1.01.002']);
+  });
 });

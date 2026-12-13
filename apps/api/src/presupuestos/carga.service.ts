@@ -50,7 +50,9 @@ export class CargaPresupuestoService {
           AND c."tipo" IN ('RESULTADO_POSITIVO', 'RESULTADO_NEGATIVO')
         GROUP BY 1, 2, 3, 4, 7`;
       const factor = new D(1).plus(new D(ajustePct).div(100));
-      await tx.presupuestoImporte.deleteMany({ where: { presupuestoId: id } });
+      // Solo se reemplazan las líneas de resultados: las patrimoniales (E77) se conservan
+      const resultados = await tx.cuentaContable.findMany({ where: { tipo: { in: ['RESULTADO_POSITIVO', 'RESULTADO_NEGATIVO'] } }, select: { id: true } });
+      await tx.presupuestoImporte.deleteMany({ where: { presupuestoId: id, cuentaContableId: { in: resultados.map((c) => c.id) } } });
       const data: Prisma.PresupuestoImporteCreateManyInput[] = [];
       for (const f of filas) {
         const i = mesesAnt.indexOf(mesTexto(f.anio, f.mes));
@@ -128,10 +130,13 @@ export class CargaPresupuestoService {
           const t = f.celdas[j] ?? '';
           if (!t || /^0+([.,]0+)?$/.test(t)) continue;
           // Con coma como separador de campos el punto es decimal, salvo un importe argentino entre comillas ("1.234,50")
-          const n = numeroAR(t, f.numerico[j] || (f.sep === ',' && !t.includes(',')));
+          // E77: las cuentas patrimoniales admiten variaciones negativas ("-1.200.000")
+          const negativo = t.startsWith('-');
+          const abs = negativo ? t.slice(1).trim() : t;
+          const n = numeroAR(abs, f.numerico[j] || (f.sep === ',' && !abs.includes(',')));
           if (n === null) return errores.push({ linea, mensaje: `Importe inválido en ${mmaaaa(m)}` });
-          if (new D(n).lt(0) && RESULTADOS.includes(c.tipo)) return errores.push({ linea, mensaje: `La cuenta ${codigo} no admite importes negativos` });
-          importes[m] = new D(n).toDecimalPlaces(2);
+          if (negativo && RESULTADOS.includes(c.tipo)) return errores.push({ linea, mensaje: `La cuenta ${codigo} no admite importes negativos` });
+          importes[m] = new D(n).toDecimalPlaces(2).times(negativo ? -1 : 1);
         }
         lineas.push({ cuentaId: c.id, centroId: cc?.id ?? null, importes });
       });

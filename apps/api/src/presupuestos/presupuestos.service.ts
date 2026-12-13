@@ -114,6 +114,8 @@ export class PresupuestosService {
 
   marcarVigente(id: string) {
     return this.tenant.transaccion(async (tx) => {
+      // Mismo bloqueo que las transiciones: un reabrir simultáneo no deja vigente un borrador
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`presupuesto:${id}`}))`;
       const { p } = await this.presupuesto(tx, id);
       if (p.estado !== 'APROBADO') throw new BadRequestException('Solo un presupuesto aprobado puede ser vigente');
       await tx.presupuesto.updateMany({ where: { ejercicioId: p.ejercicioId, vigente: true, id: { not: id } }, data: { vigente: false } });
