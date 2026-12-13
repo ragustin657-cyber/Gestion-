@@ -56,6 +56,7 @@ export const PERMISOS = {
   'sueldos.liquidar': 'Liquidar sueldos',
   'ganancias.configurar': 'Configurar las tablas de Ganancias de cuarta categoría',
   'informes.ver': 'Ver informes de gestión',
+  'informes.programar': 'Programar envíos de informes por mail',
   'venta.maestros': 'Editar vendedores',
   'comisiones.liquidar': 'Liquidar comisiones de vendedores',
   'cobranzas.gestionar': 'Registrar gestiones de cobranza',
