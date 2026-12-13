@@ -58,11 +58,11 @@ describe('presupuestos: carga asistida', () => {
     const a = await p.crear('Original 2026');
     const meses = Array.from({ length: 12 }, (_, i) => `${String(i + 1).padStart(2, '0')}/2026`).join(';');
     const fila = (cuenta: string, centro = '', marzo = '1.000,50') => `${cuenta};${centro};0;0;${marzo};0;0;0;0;0;0;0;0;0`;
-    const csv = [`Cuenta;Centro de costo;${meses}`, fila('4.1.01'), fila('9.9.99'), fila('1.1.01.001'), fila('5.2.01', 'XX'), fila('4.1.01'), fila('5.2.02', '', 'abc')].join('\n');
+    const csv = [`Cuenta;Centro de costo;${meses}`, fila('4.1.01'), fila('9.9.99'), fila('1.1.01'), fila('5.2.01', 'XX'), fila('4.1.01'), fila('5.2.02', '', 'abc')].join('\n');
     const r = await p.http.post(`/api/presupuestos/${a.id}/importar`).attach('archivo', Buffer.from(csv), 'p.csv');
     expect(r.status).toBe(400);
     expect(r.body.errores).toEqual([
-      { linea: 3, mensaje: 'Cuenta inexistente: 9.9.99' }, { linea: 4, mensaje: 'La cuenta 1.1.01.001 no es de resultados' },
+      { linea: 3, mensaje: 'Cuenta inexistente: 9.9.99' }, { linea: 4, mensaje: 'La cuenta 1.1.01 no es imputable' },
       { linea: 5, mensaje: 'Centro de costo inexistente: XX' }, { linea: 6, mensaje: 'Línea repetida' }, { linea: 7, mensaje: 'Importe inválido en 03/2026' },
     ]);
     expect((await grilla(p, a.id)).lineas).toEqual([]);

@@ -12,7 +12,7 @@ const mes = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Mes inválido');
 export const esquemaLinea = z.object({
   cuentaContableId: uuid,
   centroCostoId: uuid.nullish(),
-  importes: z.record(mes, z.number().min(0, 'No puede ser negativo')),
+  importes: z.record(mes, z.number().min(-1e15).max(1e15)),
   /** true: solo cambian los meses enviados (0 borra ese mes); false: se reemplaza la línea entera. */
   parcial: z.boolean().optional(),
 });

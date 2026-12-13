@@ -2471,12 +2471,26 @@ model Presupuesto {
   nombre        String
   vigente       Boolean              @default(false)
   observaciones String?
+  /// E77: circuito de aprobación
+  estado        EstadoPresupuesto    @default(BORRADOR)
+  presentadoPor String?              @db.Uuid
+  presentadoEn  DateTime?
+  aprobadoPor   String?              @db.Uuid
+  aprobadoEn    DateTime?
+  motivoRechazo String?
   creadoPor     String
   creadoEn      DateTime             @default(now())
   actualizadoEn DateTime             @updatedAt
   importes      PresupuestoImporte[]
 
   @@unique([empresaId, ejercicioId, nombre])
+}
+
+enum EstadoPresupuesto {
+  BORRADOR
+  PRESENTADO
+  APROBADO
+  RECHAZADO
 }
 
 model PresupuestoImporte {

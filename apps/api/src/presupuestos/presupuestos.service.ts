@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Ejercicio, Presupuesto, Prisma } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
+import { AuditoriaService } from '../auditoria/auditoria.service';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../contexto/contexto';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
 import { DatosLinea, DatosPresupuesto } from './dto';
@@ -27,7 +28,7 @@ export function mesesDelEjercicio(e: Pick<Ejercicio, 'desde' | 'hasta'>): string
 
 @Injectable()
 export class PresupuestosService {
-  constructor(private readonly tenant: TenantPrisma, private readonly cls: ClsService) {}
+  constructor(private readonly tenant: TenantPrisma, private readonly cls: ClsService, private readonly auditoria: AuditoriaService) {}
 
   async razonSocial() {
     return (await this.tenant.db.empresa.findUniqueOrThrow({ where: { id: this.tenant.empresaId } })).razonSocial;
@@ -40,16 +41,19 @@ export class PresupuestosService {
     if (!p) throw new NotFoundException('Presupuesto inexistente');
     const ejercicio = await tx.ejercicio.findUniqueOrThrow({ where: { id: p.ejercicioId } });
     if (paraModificar && ejercicio.estado === 'CERRADO') throw new BadRequestException('El ejercicio está cerrado');
+    if (paraModificar && p.estado !== 'BORRADOR' && p.estado !== 'RECHAZADO') throw new BadRequestException('Solo se modifican presupuestos en borrador');
     // Toda modificación (líneas, cargas masivas, importación) actualiza la fecha de modificación
     if (paraModificar) await tx.presupuesto.update({ where: { id }, data: { actualizadoEn: new Date() } });
     return { p, ejercicio };
   }
 
-  /** Valida cuenta de resultados imputable, centro activo y meses del ejercicio. */
-  async validarLinea(tx: TxEmpresa, ejercicio: Ejercicio, d: { cuentaContableId: string; centroCostoId?: string | null; meses: string[] }) {
+  /** Valida cuenta imputable (E77: también patrimoniales; las de resultados sin negativos), centro activo y meses del ejercicio. */
+  async validarLinea(tx: TxEmpresa, ejercicio: Ejercicio, d: { cuentaContableId: string; centroCostoId?: string | null; meses: string[]; importes?: number[]; soloResultados?: boolean }) {
     const c = await tx.cuentaContable.findUnique({ where: { id: d.cuentaContableId } });
     if (!c) throw new BadRequestException('Cuenta contable inexistente');
-    if (!c.imputable || !RESULTADOS.includes(c.tipo)) throw new BadRequestException(`La cuenta ${c.codigo} no es de resultados`);
+    if (!c.imputable) throw new BadRequestException(`La cuenta ${c.codigo} no es imputable`);
+    if (d.soloResultados && !RESULTADOS.includes(c.tipo)) throw new BadRequestException(`La cuenta ${c.codigo} no es de resultados`);
+    if (RESULTADOS.includes(c.tipo) && d.importes?.some((v) => v < 0)) throw new BadRequestException(`La cuenta ${c.codigo} no admite importes negativos`);
     if (d.centroCostoId) {
       const cc = await tx.centroCosto.findUnique({ where: { id: d.centroCostoId } });
       if (!cc || !cc.activo) throw new BadRequestException('Centro de costo inexistente o inactivo');
@@ -66,7 +70,7 @@ export class PresupuestosService {
     for (const f of filas) {
       const t = r.get(f.presupuestoId) ?? { ingresos: new D(0), egresos: new D(0) };
       if (tipos.get(f.cuentaContableId) === 'RESULTADO_POSITIVO') t.ingresos = t.ingresos.plus(f.importe);
-      else t.egresos = t.egresos.plus(f.importe);
+      else if (tipos.get(f.cuentaContableId) === 'RESULTADO_NEGATIVO') t.egresos = t.egresos.plus(f.importe);
       r.set(f.presupuestoId, t);
     }
     return r;
@@ -110,7 +114,10 @@ export class PresupuestosService {
 
   marcarVigente(id: string) {
     return this.tenant.transaccion(async (tx) => {
+      // Mismo bloqueo que las transiciones: un reabrir simultáneo no deja vigente un borrador
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`presupuesto:${id}`}))`;
       const { p } = await this.presupuesto(tx, id);
+      if (p.estado !== 'APROBADO') throw new BadRequestException('Solo un presupuesto aprobado puede ser vigente');
       await tx.presupuesto.updateMany({ where: { ejercicioId: p.ejercicioId, vigente: true, id: { not: id } }, data: { vigente: false } });
       return tx.presupuesto.update({ where: { id }, data: { vigente: true } });
     });
@@ -118,6 +125,8 @@ export class PresupuestosService {
 
   eliminar(id: string) {
     return this.tenant.transaccion(async (tx) => {
+      const previo = await tx.presupuesto.findUnique({ where: { id } });
+      if (previo && previo.estado !== 'BORRADOR' && previo.estado !== 'RECHAZADO') throw new BadRequestException('Solo se eliminan presupuestos en borrador');
       const { p } = await this.presupuesto(tx, id, true);
       if (p.vigente) throw new BadRequestException('Marque otro presupuesto como vigente antes de eliminarlo');
       await tx.presupuesto.delete({ where: { id } });
@@ -143,17 +152,18 @@ export class PresupuestosService {
     let ingresos = new D(0), egresos = new D(0);
     const filas = [...lineas.values()].map((l) => {
       const c = cuentas.get(l.cuentaContableId)!;
+      const resultados = RESULTADOS.includes(c.tipo);
       const signo = c.tipo === 'RESULTADO_POSITIVO' ? 1 : -1;
       let total = new D(0);
       for (const m of meses) {
         const v = l.importes.get(m) ?? new D(0);
         total = total.plus(v);
-        porMes.set(m, porMes.get(m)!.plus(v.times(signo)));
+        if (resultados) porMes.set(m, porMes.get(m)!.plus(v.times(signo)));
       }
-      if (signo > 0) ingresos = ingresos.plus(total); else egresos = egresos.plus(total);
+      if (resultados) { if (signo > 0) ingresos = ingresos.plus(total); else egresos = egresos.plus(total); }
       const cc = l.centroCostoId ? centros.get(l.centroCostoId) : null;
       return {
-        cuentaContableId: c.id, codigo: c.codigo, nombre: c.nombre, tipo: signo > 0 ? 'INGRESO' : 'EGRESO', centroCostoId: l.centroCostoId, centroCosto: cc?.nombre ?? null, centroCodigo: cc?.codigo ?? '',
+        cuentaContableId: c.id, codigo: c.codigo, nombre: c.nombre, tipo: resultados ? (signo > 0 ? 'INGRESO' : 'EGRESO') : c.tipo, centroCostoId: l.centroCostoId, centroCosto: cc?.nombre ?? null, centroCodigo: cc?.codigo ?? '',
         importes: Object.fromEntries(meses.map((m) => [m, (l.importes.get(m) ?? new D(0)).toFixed(2)])), total: total.toFixed(2),
       };
     }).sort((a, b) => a.codigo.localeCompare(b.codigo, 'es', { numeric: true }) || a.centroCodigo.localeCompare(b.centroCodigo))
@@ -176,7 +186,7 @@ export class PresupuestosService {
   guardarLinea(id: string, d: DatosLinea) {
     return this.tenant.transaccion(async (tx) => {
       const { ejercicio } = await this.presupuesto(tx, id, true);
-      await this.validarLinea(tx, ejercicio, { cuentaContableId: d.cuentaContableId, centroCostoId: d.centroCostoId, meses: Object.keys(d.importes) });
+      await this.validarLinea(tx, ejercicio, { cuentaContableId: d.cuentaContableId, centroCostoId: d.centroCostoId, meses: Object.keys(d.importes), importes: Object.values(d.importes) });
       if (d.parcial) {
         for (const [m, v] of Object.entries(d.importes)) {
           const clave = { presupuestoId: id, cuentaContableId: d.cuentaContableId, centroCostoId: d.centroCostoId ?? null, anio: Number(m.slice(0, 4)), mes: Number(m.slice(5, 7)) };
@@ -194,6 +204,33 @@ export class PresupuestosService {
       await this.presupuesto(tx, id, true);
       await tx.presupuestoImporte.deleteMany({ where: { presupuestoId: id, cuentaContableId, centroCostoId } });
       return this.grilla(id, tx);
+    });
+  }
+
+  /** Circuito de aprobación (E77): presentar, aprobar, rechazar y reabrir. */
+  transicion(id: string, accion: 'presentar' | 'aprobar' | 'rechazar' | 'reabrir', motivo?: string) {
+    return this.tenant.transaccion(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`presupuesto:${id}`}))`;
+      const p = await tx.presupuesto.findUnique({ where: { id } });
+      if (!p) throw new NotFoundException('Presupuesto inexistente');
+      const usuario = this.cls.get<ContextoRequest>(CLAVE_CONTEXTO).usuarioId;
+      let data: Prisma.PresupuestoUpdateInput;
+      if (accion === 'presentar') {
+        if (p.estado !== 'BORRADOR' && p.estado !== 'RECHAZADO') throw new BadRequestException('Solo se presentan presupuestos en borrador');
+        data = { estado: 'PRESENTADO', presentadoPor: usuario, presentadoEn: new Date() };
+      } else if (accion === 'aprobar' || accion === 'rechazar') {
+        if (p.estado !== 'PRESENTADO') throw new BadRequestException('El presupuesto no está presentado');
+        if (accion === 'aprobar' && p.presentadoPor === usuario) throw new BadRequestException('No puede aprobar un presupuesto que presentó');
+        data = accion === 'aprobar'
+          ? { estado: 'APROBADO', aprobadoPor: usuario, aprobadoEn: new Date(), motivoRechazo: null }
+          : { estado: 'RECHAZADO', motivoRechazo: motivo ?? null };
+      } else {
+        if (p.estado !== 'APROBADO') throw new BadRequestException('El presupuesto no está aprobado');
+        data = { estado: 'BORRADOR', vigente: false, aprobadoPor: null, aprobadoEn: null };
+      }
+      const r = await tx.presupuesto.update({ where: { id }, data });
+      await this.auditoria.registrar(tx, { entidad: 'Presupuesto', entidadId: id, accion: 'MODIFICAR', datos: { accion, motivo: motivo ?? null } });
+      return r;
     });
   }
 }

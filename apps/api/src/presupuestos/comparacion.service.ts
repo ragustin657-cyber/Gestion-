@@ -28,6 +28,8 @@ export class ComparacionService {
       return l;
     };
     for (const i of await tx.presupuestoImporte.findMany({ where: { presupuestoId } })) {
+      // E77: las líneas patrimoniales no son parte de la comparación de resultados
+      if (!cuentas.has(i.cuentaContableId)) continue;
       const l = linea(i.cuentaContableId, i.centroCostoId);
       l.presupuestada = true;
       const m = mesTexto(i.anio, i.mes);

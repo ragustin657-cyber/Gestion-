@@ -20,8 +20,10 @@ describe('pulido 17: presupuestos, flujo e informes', () => {
     const p = await prepararPresupuestos(app, prisma);
     const a = await p.crear('A');
     const b = await p.crear('B');
+    await prisma.presupuesto.update({ where: { id: a.id }, data: { estado: 'APROBADO' } });
     await p.http.post(`/api/presupuestos/${a.id}/vigente`);
     await expect(prisma.presupuesto.update({ where: { id: b.id }, data: { vigente: true } })).rejects.toThrow();
+    await prisma.presupuesto.update({ where: { id: b.id }, data: { estado: 'APROBADO' } });
     expect((await p.http.post(`/api/presupuestos/${b.id}/vigente`)).status).toBe(201);
     expect((await prisma.presupuesto.findMany({ where: { empresaId: p.empresaId, vigente: true } })).map((x) => x.nombre)).toEqual(['B']);
   });
@@ -30,6 +32,7 @@ describe('pulido 17: presupuestos, flujo e informes', () => {
     const p = await prepararPresupuestos(app, prisma);
     const a = await p.crear('Plan');
     await p.linea(a.id, '4.1.01', { '2026-11': 100000, '2026-12': 100000 });
+    await prisma.presupuesto.update({ where: { id: a.id }, data: { estado: 'APROBADO' } });
     await p.http.post(`/api/presupuestos/${a.id}/vigente`);
     const t = (await p.http.get('/api/informes/tablero?desde=2026-11-01&hasta=2026-12-31')).body.indicadores.presupuesto;
     expect(t).toMatchObject({ id: a.id, resultadoPresupuestado: '100000.00', desde: '2026-11', hasta: '2026-11' });
