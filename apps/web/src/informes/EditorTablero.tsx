@@ -1,6 +1,7 @@
 import { ActionIcon, Button, Group, Modal, Select, Stack, Switch, Table, Text, TextInput } from '@mantine/core';
 import { useState } from 'react';
 import { api } from '../api/cliente';
+import { useAuth } from '../auth/AuthContext';
 import { useTodasLasCuentas } from '../contabilidad/comun';
 import { useOperacion } from '../tesoreria/comun';
 
@@ -28,7 +29,10 @@ export function mover<T>(xs: T[], i: number, d: -1 | 1): T[] {
 /** E81: editor de un tablero personal (nuevo o existente). */
 export function EditorTablero({ tablero, abierto, cerrar, guardado }: { tablero: TableroPersonal | null; abierto: boolean; cerrar: () => void; guardado: (id: string | null) => void }) {
   const op = useOperacion();
+  const { puede } = useAuth();
   const cuentas = useTodasLasCuentas();
+  // Sin permiso no se ofrecen (el indicador volvería "Sin permiso")
+  const disponibles = (Object.keys(NOMBRES) as TipoComponente[]).filter((t) => (t !== 'disponibilidades' || puede('tesoreria.ver')) && (t !== 'saldoCuenta' || puede('plancuentas.ver')));
   const [nombre, setNombre] = useState(tablero?.nombre ?? '');
   const [predeterminado, setPredeterminado] = useState(tablero?.predeterminado ?? false);
   const [comps, setComps] = useState<Componente[]>(tablero?.componentes ?? ESTANDAR);
@@ -71,7 +75,7 @@ export function EditorTablero({ tablero, abierto, cerrar, guardado }: { tablero:
           </Table.Tbody>
         </Table>
         <Group align="flex-end">
-          <Select label="Agregar componente" w={240} data={Object.entries(NOMBRES).map(([value, label]) => ({ value, label }))} value={nuevo} onChange={(v) => setNuevo(v as TipoComponente | null)} />
+          <Select label="Agregar componente" w={240} data={disponibles.map((value) => ({ value, label: NOMBRES[value] }))} value={nuevo} onChange={(v) => setNuevo(v as TipoComponente | null)} />
           {nuevo === 'saldoCuenta' && <Select label="Cuenta" searchable w={280} data={cuentas} value={cuenta} onChange={setCuenta} />}
           <Button variant="light" disabled={!nuevo || (nuevo === 'saldoCuenta' && !cuenta) || comps.length >= 20} onClick={agregar}>Agregar</Button>
         </Group>

@@ -61,7 +61,8 @@ export function TarjetaPresupuesto({ datos, destino }: { datos: { nombre: string
 /** E81: tarjeta de un indicador sin variación (disponibilidades, saldo de cuenta). */
 export function TarjetaSimple({ titulo, valor, cargando, moneda, destino, sinEjercicio }: { titulo: string; valor: string | null | undefined; cargando?: boolean; moneda?: string; destino: string; sinEjercicio?: boolean }) {
   const navegar = useNavigate();
-  const texto = cargando ? '…' : sinEjercicio ? 'Sin ejercicio' : valor === null ? 'Sin permiso' : formatoMoneda(valor, moneda);
+  // undefined sin cargar = la consulta falló (el error se muestra arriba): no se muestra $ 0,00
+  const texto = cargando ? '…' : sinEjercicio ? 'Sin ejercicio' : valor === null ? 'Sin permiso' : valor === undefined ? '—' : formatoMoneda(valor, moneda);
   return (
     <UnstyledButton onClick={() => navegar(destino)}>
       <Paper withBorder p="md" radius="md" h="100%">
@@ -151,7 +152,10 @@ export function TableroPage() {
     return null;
   };
   const tarjetas = comps.map(tarjeta).filter(Boolean);
-  const graficos = comps.map(grafico).filter(Boolean);
+  // "Ventas por mes" va a todo el ancho; los demás gráficos de a dos (como el tablero de siempre)
+  const anchos = comps.map((c, i) => (c.tipo === 'ventasPorMes' ? grafico(c, i) : null)).filter(Boolean);
+  const pares = comps.map((c, i) => (c.tipo !== 'ventasPorMes' ? grafico(c, i) : null)).filter(Boolean);
+  const conPresupuesto = comps.some((c) => c.tipo === 'presupuesto') && !!t?.indicadores.presupuesto;
   return (
     <Paper withBorder p="md" radius="md">
       <Group justify="space-between" mb="md" align="flex-end">
@@ -174,9 +178,10 @@ export function TableroPage() {
       {errorConsulta(extra.error)}
       {t?.aviso && <Alert color="orange" mb="md">{t.aviso}</Alert>}
       {t && <>
-        {tarjetas.length > 0 && <SimpleGrid cols={{ base: 1, sm: 2, lg: Math.min(5, tarjetas.length) }} mb="lg">{tarjetas}</SimpleGrid>}
+        {tarjetas.length > 0 && <SimpleGrid cols={{ base: 1, sm: 2, lg: conPresupuesto ? 3 : Math.min(5, tarjetas.length) }} mb="lg">{tarjetas}</SimpleGrid>}
         {comps.some((c) => c.tipo === 'ventas') && <Text size="sm" c="dimmed" mb="xs">Año anterior: ventas {formatoMoneda(t.indicadores.ventas.anioAnterior, t.moneda)} · margen {pctTexto(t.indicadores.margenPct.anioAnterior)}</Text>}
-        <SimpleGrid cols={{ base: 1, md: graficos.length > 1 ? 2 : 1 }}>{graficos}</SimpleGrid>
+        {anchos}
+        {pares.length > 0 && <SimpleGrid data-testid="graficos-pares" cols={{ base: 1, md: pares.length > 1 ? 2 : 1 }}>{pares}</SimpleGrid>}
       </>}
       {editor && <EditorTablero key={editor.tablero?.id ?? 'nuevo'} tablero={editor.tablero} abierto cerrar={() => setEditor(null)} guardado={guardado} />}
     </Paper>

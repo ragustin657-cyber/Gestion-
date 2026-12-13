@@ -68,4 +68,22 @@ describe('E81: tableros configurables', () => {
     const lejos = (await e.http.get(`/api/informes/indicadores?hasta=2030-01-31&cuentas=${ventas.id}`)).body;
     expect(lejos.cuentas[0].saldo).toBeNull();
   });
+
+  it('revisión E81: el saldo de cuenta excluye los asientos de cierre y un id inválido da 400', async () => {
+    const e = await escenarioInformes(app, prisma);
+    const rubro = await prisma.cuentaContable.findFirstOrThrow({ where: { empresaId: e.empresaId, codigo: '4' } });
+    const antes = (await e.http.get(`/api/informes/indicadores?hasta=2026-11-30&cuentas=${rubro.id}`)).body.cuentas[0].saldo;
+    expect(Number(antes)).toBeGreaterThan(0);
+    // Un asiento de cierre que cancela una cuenta del rubro no cambia el saldo mostrado
+    const imputable = await prisma.cuentaContable.findFirstOrThrow({ where: { empresaId: e.empresaId, codigo: { startsWith: '4.' }, imputable: true } });
+    const ej = await prisma.ejercicio.findFirstOrThrow({ where: { empresaId: e.empresaId, desde: { lte: new Date('2026-11-30T00:00:00Z') }, hasta: { gte: new Date('2026-11-30T00:00:00Z') } } });
+    const ultimo = await prisma.asiento.aggregate({ where: { empresaId: e.empresaId }, _max: { numero: true } });
+    await prisma.asiento.create({ data: {
+      empresaId: e.empresaId, numero: (ultimo._max.numero ?? 0) + 1, fecha: new Date('2026-11-30T00:00:00Z'), descripcion: 'Cierre', origenTipo: 'CIERRE', origenId: ej.id, creadoPor: 'test', tipo: 'CIERRE', ejercicioId: ej.id,
+      renglones: { create: [{ empresaId: e.empresaId, cuentaContableId: imputable.id, debe: 12345 }, { empresaId: e.empresaId, cuentaContableId: imputable.id, haber: 0 }] },
+    } });
+    expect((await e.http.get(`/api/informes/indicadores?hasta=2026-11-30&cuentas=${rubro.id}`)).body.cuentas[0].saldo).toBe(antes);
+    const mal = await e.http.get('/api/informes/indicadores?hasta=2026-11-30&cuentas=no-es-uuid');
+    expect([mal.status, mal.body.message]).toEqual([400, 'Cuenta contable inexistente']);
+  });
 });

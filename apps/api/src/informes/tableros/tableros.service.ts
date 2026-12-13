@@ -89,6 +89,8 @@ export class TablerosService {
   async modificar(id: string, d: DatosTablero) {
     await this.propio(id);
     return this.tenant.transaccion(async (tx) => {
+      // Mismo bloqueo que el alta: un solo predeterminado por usuario
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`tableros:${this.ctx.usuarioId}`}))`;
       await this.validarCuentas(tx, d);
       if (d.predeterminado) await tx.tableroPersonal.updateMany({ where: { usuarioId: this.ctx.usuarioId, id: { not: id } }, data: { predeterminado: false } });
       return tx.tableroPersonal.update({ where: { id }, data: { nombre: d.nombre, predeterminado: d.predeterminado, componentes: this.componentes(d) } });
@@ -107,6 +109,7 @@ export class TablerosService {
     const hasta = fechaQuery(q.hasta, true)!;
     const db = this.tenant.db;
     const ids = [...new Set((q.cuentas ?? '').split(',').map((s) => s.trim()).filter(Boolean))].slice(0, 20);
+    if (ids.some((id) => !z.string().uuid().safeParse(id).success)) throw new BadRequestException('Cuenta contable inexistente');
     let disp: Dec | null = null;
     if (q.disponibilidades === 'true' && this.puede('tesoreria.ver')) disp = await disponibilidades(db, hasta);
     let cuentas: { id: string; codigo: string; nombre: string; saldo: Dec | null }[] | null = null;
@@ -114,7 +117,7 @@ export class TablerosService {
       const elegidas = await db.cuentaContable.findMany({ where: { id: { in: ids } } });
       if (elegidas.length !== ids.length) throw new BadRequestException('Cuenta contable inexistente');
       const ej = await db.ejercicio.findFirst({ where: { desde: { lte: hasta }, hasta: { gte: hasta } } });
-      const saldos = ej ? await saldosPorCuenta(db, { ejercicioId: ej.id, hasta }) : null;
+      const saldos = ej ? await saldosPorCuenta(db, { ejercicioId: ej.id, hasta, excluirTipos: ['REFUNDICION', 'CIERRE'] }) : null;
       const todas = saldos ? await db.cuentaContable.findMany({ where: { id: { in: [...saldos.keys()] } }, select: { id: true, codigo: true } }) : [];
       cuentas = ids.map((id) => {
         const c = elegidas.find((x) => x.id === id)!;
