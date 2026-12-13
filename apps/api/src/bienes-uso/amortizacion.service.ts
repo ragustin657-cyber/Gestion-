@@ -27,7 +27,7 @@ async function contabilizadas(tx: TxEmpresa, bienIds: string[]): Promise<Map<str
 
 /** Amortización pendiente de cada bien hasta el mes (esperada − contabilizada − inicial), spec §4. */
 export async function calcularAmortizacion(tx: TxEmpresa, mes: Mes, bienId?: string) {
-  const bienes = await tx.bienUso.findMany({ where: { fechaAlta: { lte: finDeMes(mes) }, ...(bienId ? { id: bienId } : {}) }, include: { rubro: true }, orderBy: { numero: 'asc' } });
+  const bienes = await tx.bienUso.findMany({ where: { fechaAlta: { lte: finDeMes(mes) }, ...(bienId ? { id: bienId } : {}) }, include: { rubro: true, mejoras: true }, orderBy: { numero: 'asc' } });
   const hechas = await contabilizadas(tx, bienes.map((b) => b.id));
   return bienes.map((b) => ({ bien: b, importe: acumuladaEsperada(b, mes).minus(b.amortizacionInicial).minus(hechas.get(b.id) ?? 0) })).filter((x) => !x.importe.isZero());
 }

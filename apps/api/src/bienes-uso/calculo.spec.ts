@@ -76,4 +76,11 @@ describe('cálculo de amortización', () => {
     expect(acumuladaEsperada(b, '2025-07').toFixed(2)).toBe('800.00');
     expect(acumuladaEsperada(b, '2025-12').toFixed(2)).toBe('1800.00');
   });
+
+  it('mejora sobre un bien ya amortizado: los meses cuentan desde la mejora', () => {
+    const b = bien({ fechaAlta: f('2026-03-15'), valorOrigen: D(1200), vidaUtilMeses: 3, mejoras: [{ fecha: f('2026-11-03'), importe: D(600), mesesAdicionales: 6 }] });
+    expect(ultimoMesAmortizable(b)).toBe('2027-04');
+    expect(acumuladaEsperada(b, '2026-10').toFixed(2)).toBe('1200.00');
+    expect(acumuladaEsperada(b, '2026-11').toFixed(2)).toBe('1300.00');
+  });
 });

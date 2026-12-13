@@ -9,14 +9,16 @@ import { PlanillaImpositivaController } from './planilla-impositiva.controller';
 import { PlanillaImpositivaService } from './planilla-impositiva.service';
 import { PlanillaService } from './planilla.service';
 import { BienesService } from './bienes.service';
+import { MejorasController } from './mejoras.controller';
+import { MejorasService } from './mejoras.service';
 import { RubrosController } from './rubros.controller';
 import { RubrosService } from './rubros.service';
 
 @Global()
 @Module({
   imports: [ContabilidadModule],
-  controllers: [RubrosController, AmortizacionController, PlanillaController, PlanillaImpositivaController, BienesController],
-  providers: [RubrosService, BienesService, AmortizacionService, BajasService, PlanillaService, PlanillaImpositivaService],
+  controllers: [RubrosController, AmortizacionController, PlanillaController, PlanillaImpositivaController, MejorasController, BienesController],
+  providers: [RubrosService, BienesService, MejorasService, AmortizacionService, BajasService, PlanillaService, PlanillaImpositivaService],
   exports: [RubrosService, BienesService, AmortizacionService, BajasService, PlanillaImpositivaService, PlanillaService],
 })
 export class BienesUsoModule {}

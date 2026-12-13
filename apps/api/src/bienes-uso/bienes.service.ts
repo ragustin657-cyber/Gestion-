@@ -8,7 +8,7 @@ import { ClsService } from 'nestjs-cls';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../contexto/contexto';
 import { AsientosService } from '../contabilidad/asientos/asientos.service';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
-import { acumuladaEsperada, mesDe } from './calculo';
+import { acumuladaEsperada, finDeVida, mesDe, valorTotal } from './calculo';
 import { DatosBien, DatosBienRenglon, EdicionBien, ImpositivoBien } from './dto';
 
 type Dec = Prisma.Decimal;
@@ -97,7 +97,7 @@ export class BienesService {
   async alAnularFactura(tx: TxEmpresa, renglonIds: string[]) {
     const bienes = await tx.bienUso.findMany({ where: { comprobanteCompraRenglonId: { in: renglonIds } }, orderBy: { numero: 'asc' } });
     for (const b of bienes)
-      if (b.estado === 'BAJA' || (await this.tieneAmortizaciones(tx, b.id)))
+      if (b.estado === 'BAJA' || (await this.tieneAmortizaciones(tx, b.id)) || (await tx.mejoraBienUso.count({ where: { bienId: b.id } })))
         throw new BadRequestException(`El bien N° ${b.numero} ya tiene amortizaciones o baja: anúlelas primero`);
     if (bienes.length) await tx.bienUso.deleteMany({ where: { id: { in: bienes.map((b) => b.id) } } });
   }
@@ -106,25 +106,29 @@ export class BienesService {
     const db = this.tenant.db;
     const bienes = await db.bienUso.findMany({
       where: { ...(f.rubroId ? { rubroId: f.rubroId } : {}), ...(f.estado === 'ACTIVO' || f.estado === 'BAJA' ? { estado: f.estado } : {}), ...(f.q ? { descripcion: { contains: f.q, mode: 'insensitive' } } : {}) },
-      include: { rubro: { select: { nombre: true } }, bienPadre: { select: { id: true, numero: true, descripcion: true } } }, orderBy: { numero: 'asc' },
+      include: { rubro: { select: { nombre: true } }, bienPadre: { select: { id: true, numero: true, descripcion: true } }, mejoras: true }, orderBy: { numero: 'asc' },
     });
     const m = mesDe(hoy());
     return bienes.map((b) => {
       const acumulada = acumuladaEsperada(b, m);
-      const { bienPadre, ...resto } = b;
-      return { ...bienSalida(resto), bienPadre, rubro: b.rubro.nombre, acumulada: acumulada.toFixed(2), residual: new D(b.valorOrigen).minus(acumulada).toFixed(2) };
+      const { bienPadre, mejoras: _m, ...resto } = b;
+      const total = valorTotal(b);
+      return { ...bienSalida(resto), bienPadre, rubro: b.rubro.nombre, valorTotal: total.toFixed(2), acumulada: acumulada.toFixed(2), residual: total.minus(acumulada).toFixed(2) };
     });
   }
 
   async obtener(id: string, tx: TxEmpresa = this.tenant.db) {
-    const b = await tx.bienUso.findUnique({ where: { id }, include: { bienPadre: { select: { id: true, numero: true, descripcion: true } }, componentes: { select: { id: true, numero: true, descripcion: true, estado: true }, orderBy: { numero: 'asc' } }, rubro: true, amortizaciones: { where: { proceso: { estado: 'VIGENTE' } }, include: { proceso: { select: { asientoId: true } } }, orderBy: { mes: 'asc' } } } });
+    const b = await tx.bienUso.findUnique({ where: { id }, include: { bienPadre: { select: { id: true, numero: true, descripcion: true } }, componentes: { select: { id: true, numero: true, descripcion: true, estado: true }, orderBy: { numero: 'asc' } }, mejoras: { orderBy: [{ fecha: 'asc' }, { creadoEn: 'asc' }] }, rubro: true, amortizaciones: { where: { proceso: { estado: 'VIGENTE' } }, include: { proceso: { select: { asientoId: true } } }, orderBy: { mes: 'asc' } } } });
     if (!b) throw new NotFoundException('Bien de uso inexistente');
-    const { amortizaciones, rubro, bienPadre, componentes, ...resto } = b;
+    const { amortizaciones, rubro, bienPadre, componentes, mejoras, ...resto } = b;
+    const total = valorTotal(b);
     const contabilizada = amortizaciones.reduce((s, a) => s.plus(a.importe), new D(b.amortizacionInicial));
     return {
       ...bienSalida(resto as BienUso), rubro: { id: rubro.id, nombre: rubro.nombre }, bienPadre, componentes,
       amortizaciones: amortizaciones.map((a) => ({ mes: a.mes, importe: a.importe.toFixed(2), asientoId: a.proceso.asientoId })),
-      amortizacionContabilizada: contabilizada.toFixed(2), residualContable: new D(b.valorOrigen).minus(contabilizada).toFixed(2),
+      amortizacionContabilizada: contabilizada.toFixed(2), residualContable: total.minus(contabilizada).toFixed(2),
+      valorTotal: total.toFixed(2), finVida: finDeVida(b),
+      mejoras: mejoras.map((m) => ({ id: m.id, fecha: dia(m.fecha), descripcion: m.descripcion, importe: m.importe.toFixed(2), mesesAdicionales: m.mesesAdicionales, asientoId: m.asientoId })),
     };
   }
 
@@ -188,6 +192,7 @@ export class BienesService {
       if (cambia) {
         if (b.estado === 'BAJA') throw new BadRequestException('El bien está dado de baja');
         if (await this.tieneAmortizaciones(tx, id)) throw new BadRequestException('El bien ya tiene amortizaciones: anúlelas para modificarlo');
+        if (await tx.mejoraBienUso.count({ where: { bienId: id } })) throw new BadRequestException('El bien tiene mejoras: elimínelas para modificarlo');
         // El rubro nunca cambia (el saldo quedaría en la cuenta del otro rubro); fecha y valor solo en la carga inicial
         if ((valores.rubroId && valores.rubroId !== b.rubroId) || (b.origen !== 'INICIAL' && (valores.fechaAlta || valores.valorOrigen !== undefined)))
           throw new BadRequestException('La fecha, el valor y el rubro salen de la factura o del asiento de alta');
@@ -209,6 +214,7 @@ export class BienesService {
       if (!b) throw new NotFoundException('Bien de uso inexistente');
       if (b.origen === 'FACTURA') throw new BadRequestException('Un bien dado de alta por factura se elimina anulando la factura');
       if (b.estado === 'BAJA' || (await this.tieneAmortizaciones(tx, id))) throw new BadRequestException('El bien ya tiene amortizaciones o baja: anúlelas primero');
+      if (await tx.mejoraBienUso.count({ where: { bienId: id } })) throw new BadRequestException('El bien tiene mejoras: elimínelas primero');
       if (b.asientoAltaId) await this.asientos.contraasiento(tx, b.asientoAltaId, hoy(), `Eliminación del bien de uso N° ${b.numero}`, b.fechaAlta);
       await tx.bienUso.delete({ where: { id } });
       return { ok: true };

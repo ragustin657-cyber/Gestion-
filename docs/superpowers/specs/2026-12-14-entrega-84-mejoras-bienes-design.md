@@ -11,7 +11,7 @@ quedan mal. Una mejora suma valor al bien y puede extender su vida útil.
   anterior) se reparte en los meses que quedan de vida útil, con los que agrega la mejora.
 - Reglas (como la baja): amortización generada hasta el mes anterior, sin amortizaciones desde su mes, no anterior al
   alta ni a la acumulada de la carga inicial, en orden (no anterior a otra mejora), con vida útil agotada debe
-  agregar meses, contrapartida imputable y distinta de la cuenta del rubro.
+  agregar meses (contados desde la mejora), contrapartida imputable y distinta de la cuenta del rubro.
 - Eliminar: solo la última, sin amortizaciones desde su mes, con contraasiento.
 - Valor total = origen + mejoras: en la ficha, el listado, la baja (asiento por el total) y la planilla anexa (la
   mejora va en altas o al inicio según su fecha, reexpresada desde su mes).
