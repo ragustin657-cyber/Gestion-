@@ -10,7 +10,7 @@ import { useAuth } from '../auth/AuthContext';
 import { formatoMoneda } from '../compras/formato';
 import { useCentrosCosto, useEjercicios } from '../contabilidad/comun';
 import { errorConsulta, useOperacion } from '../tesoreria/comun';
-import { Grilla, LineaGrilla, mmaaaa, PresupuestoLista } from './comun';
+import { enBorrador, ESTADOS_PRESUPUESTO, Grilla, LineaGrilla, mmaaaa, PresupuestoLista } from './comun';
 
 const mostrar = (v: string) => (Number(v) ? Number(v).toLocaleString('es-AR', { maximumFractionDigits: 2 }) : '');
 /** '1.500,50' o '1500,50' (formato argentino) y '1500.50' (punto decimal) → 1500.5; vacío → 0; inválido → NaN. */
@@ -23,17 +23,23 @@ export function numeroCelda(t: string): number {
 }
 
 /** Se edita con permiso y si el ejercicio no está cerrado. */
-export const puedeEditarPresupuesto = (permiso: boolean, g: { ejercicioCerrado?: boolean }) => permiso && !g.ejercicioCerrado;
+export const puedeEditarPresupuesto = (permiso: boolean, g: { ejercicioCerrado?: boolean; presupuesto?: Grilla['presupuesto'] }) => permiso && !g.ejercicioCerrado && enBorrador(g.presupuesto?.estado);
+const tipoPorCodigo = (c: string): LineaGrilla['tipo'] => ({ 1: 'ACTIVO', 2: 'PASIVO', 3: 'PATRIMONIO_NETO', 4: 'INGRESO' } as Record<string, LineaGrilla['tipo']>)[c[0]] ?? 'EGRESO';
+const esResultados = (l: LineaGrilla) => l.tipo === 'INGRESO' || l.tipo === 'EGRESO';
 
 /** Celda editable: guarda al salir solo si el valor cambió. */
 function Celda({ linea, mes, valor, onGuardar }: { linea: LineaGrilla; mes: string; valor: string; onGuardar: (v: number) => void }) {
   const [texto, setTexto] = useState(mostrar(valor));
+  // E77: las cuentas patrimoniales llevan la variación del mes, que puede ser negativa
+  const admiteNegativo = !esResultados(linea);
   useEffect(() => setTexto(mostrar(valor)), [valor]);
   return <TextInput size="xs" w={100} styles={{ input: { textAlign: 'right' } }} aria-label={`${linea.codigo} ${mmaaaa(mes)}`} value={texto} inputMode="decimal"
     onChange={(e) => setTexto(e.currentTarget.value)}
     onBlur={() => {
-      const n = numeroCelda(texto);
-      if (Number.isNaN(n) || n < 0) { setTexto(mostrar(valor)); return; }
+      const t = texto.trim();
+      const negativo = admiteNegativo && t.startsWith('-');
+      const n = negativo ? -numeroCelda(t.slice(1)) : numeroCelda(t);
+      if (Number.isNaN(n) || (n < 0 && !admiteNegativo)) { setTexto(mostrar(valor)); return; }
       if (Math.round(n * 100) !== Math.round(Number(valor) * 100)) onGuardar(Math.round(n * 100) / 100);
     }} />;
 }
@@ -78,7 +84,11 @@ export function PresupuestosPage() {
     const r = await op.ejecutar(() => api<{ id: string }>('/presupuestos', { metodo: 'POST', body: { ejercicioId, nombre: nuevo!.nombre, copiarDeId: nuevo!.copiarDeId } }), () => 'Presupuesto creado');
     if (r) { setNuevo(null); refrescar(); navegar(`/informes/presupuestos/${r.id}`); }
   };
-  const accion = async (ruta: string, metodo: 'POST' | 'DELETE', msg: string) => { if (await op.ejecutar(() => api(ruta, { metodo }), () => msg)) refrescar(); };
+  const accion = async (ruta: string, metodo: 'POST' | 'DELETE', msg: string, body?: unknown) => { if (await op.ejecutar(() => api(ruta, { metodo, body }), () => msg)) refrescar(); };
+  const conMotivo = async (ruta: string, pregunta: string, msg: string) => {
+    const motivo = window.prompt(pregunta)?.trim();
+    if (motivo) await accion(ruta, 'POST', msg, { motivo });
+  };
   return (
     <Paper withBorder p="md" radius="md">
       <Group justify="space-between" mb="md">
@@ -89,21 +99,28 @@ export function PresupuestosPage() {
       {op.alerta}
       {errorConsulta(lista.error)}
       <Table withTableBorder striped highlightOnHover>
-        <Table.Thead><Table.Tr><Table.Th>Nombre</Table.Th><Table.Th ta="right">Ingresos</Table.Th><Table.Th ta="right">Egresos</Table.Th><Table.Th ta="right">Resultado</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+        <Table.Thead><Table.Tr><Table.Th>Nombre</Table.Th><Table.Th>Estado</Table.Th><Table.Th ta="right">Ingresos</Table.Th><Table.Th ta="right">Egresos</Table.Th><Table.Th ta="right">Resultado</Table.Th><Table.Th /></Table.Tr></Table.Thead>
         <Table.Tbody>
           {(lista.data ?? []).map((p) => (
             <Table.Tr key={p.id}>
               <Table.Td style={{ cursor: 'pointer' }} onClick={() => navegar(`/informes/presupuestos/${p.id}`)}>{p.nombre} {p.vigente && <Badge size="sm" variant="light" color="green">Vigente</Badge>}</Table.Td>
+              <Table.Td><Badge size="sm" variant="light" color={ESTADOS_PRESUPUESTO[p.estado][1]}>{ESTADOS_PRESUPUESTO[p.estado][0]}</Badge>{p.estado === 'RECHAZADO' && p.motivoRechazo && <Text size="xs" c="dimmed">Motivo: {p.motivoRechazo}</Text>}</Table.Td>
               <Table.Td ta="right">{formatoMoneda(p.totalIngresos)}</Table.Td><Table.Td ta="right">{formatoMoneda(p.totalEgresos)}</Table.Td>
               <Table.Td ta="right">{formatoMoneda(Number(p.totalIngresos) - Number(p.totalEgresos))}</Table.Td>
-              <Table.Td>{puede('presupuesto.editar') && <Group gap={4} justify="flex-end">
-                {!p.vigente && <Button size="xs" variant="subtle" onClick={() => void accion(`/presupuestos/${p.id}/vigente`, 'POST', 'Presupuesto marcado como vigente')}>Marcar vigente</Button>}
-                <Button size="xs" variant="subtle" onClick={() => setNuevo({ nombre: `${p.nombre} (copia)`, copiarDeId: p.id })}>Copiar</Button>
-                {!p.vigente && <Button size="xs" variant="subtle" color="red" onClick={() => { if (window.confirm(`¿Eliminar el presupuesto ${p.nombre}?`)) void accion(`/presupuestos/${p.id}`, 'DELETE', 'Presupuesto eliminado'); }}>Eliminar</Button>}
-              </Group>}</Table.Td>
+              <Table.Td><Group gap={4} justify="flex-end">
+                {puede('presupuesto.editar') && enBorrador(p.estado) && <Button size="xs" variant="subtle" onClick={() => void accion(`/presupuestos/${p.id}/presentar`, 'POST', 'Presupuesto presentado')}>Presentar</Button>}
+                {puede('presupuesto.aprobar') && p.estado === 'PRESENTADO' && <>
+                  <Button size="xs" variant="subtle" color="green" onClick={() => void accion(`/presupuestos/${p.id}/aprobar`, 'POST', 'Presupuesto aprobado')}>Aprobar</Button>
+                  <Button size="xs" variant="subtle" color="red" onClick={() => void conMotivo(`/presupuestos/${p.id}/rechazar`, 'Motivo del rechazo', 'Presupuesto rechazado')}>Rechazar</Button>
+                </>}
+                {puede('presupuesto.editar') && p.estado === 'APROBADO' && !p.vigente && <Button size="xs" variant="subtle" onClick={() => void accion(`/presupuestos/${p.id}/vigente`, 'POST', 'Presupuesto marcado como vigente')}>Marcar vigente</Button>}
+                {puede('presupuesto.aprobar') && p.estado === 'APROBADO' && <Button size="xs" variant="subtle" color="orange" onClick={() => void conMotivo(`/presupuestos/${p.id}/reabrir`, 'Motivo para reabrir', 'Presupuesto vuelto a borrador')}>Reabrir</Button>}
+                {puede('presupuesto.editar') && <Button size="xs" variant="subtle" onClick={() => setNuevo({ nombre: `${p.nombre} (copia)`, copiarDeId: p.id })}>Copiar</Button>}
+                {puede('presupuesto.editar') && enBorrador(p.estado) && <Button size="xs" variant="subtle" color="red" onClick={() => { if (window.confirm(`¿Eliminar el presupuesto ${p.nombre}?`)) void accion(`/presupuestos/${p.id}`, 'DELETE', 'Presupuesto eliminado'); }}>Eliminar</Button>}
+              </Group></Table.Td>
             </Table.Tr>
           ))}
-          {lista.data && !lista.data.length && <Table.Tr><Table.Td colSpan={5}><Text size="sm" c="dimmed">Sin presupuestos en el ejercicio</Text></Table.Td></Table.Tr>}
+          {lista.data && !lista.data.length && <Table.Tr><Table.Td colSpan={6}><Text size="sm" c="dimmed">Sin presupuestos en el ejercicio</Text></Table.Td></Table.Tr>}
         </Table.Tbody>
       </Table>
       <Modal opened={!!nuevo} onClose={() => setNuevo(null)} title={nuevo?.copiarDeId ? 'Copiar presupuesto' : 'Nuevo presupuesto'}>
@@ -122,7 +139,8 @@ export function EditorPresupuestoPage() {
   const qc = useQueryClient();
   const { puede } = useAuth();
   const op = useOperacion();
-  const cuentas = useCuentasImputables().filter((c) => /^[45]/.test(c.label));
+  // E77: también cuentas patrimoniales (variación del mes)
+  const cuentas = useCuentasImputables();
   const centros = useCentrosCosto();
   const [modal, setModal] = useState<null | 'linea' | 'repartir' | 'real'>(null);
   const [form, setForm] = useState<{ cuenta: string | null; centro: string | null; total: number | string; ajuste: number | string }>({ cuenta: null, centro: null, total: '', ajuste: 0 });
@@ -143,7 +161,7 @@ export function EditorPresupuestoPage() {
       const etiqueta = cuentas.find((c) => c.value === form.cuenta)?.label ?? '';
       const [codigo, ...resto] = etiqueta.split(' ');
       if (g0.lineas.some((l) => l.cuentaContableId === form.cuenta && l.centroCostoId === form.centro)) { op.setError('La línea ya está en el presupuesto'); return; }
-      qc.setQueryData(['/presupuestos/grilla', id], { ...g0, lineas: [...g0.lineas, { cuentaContableId: form.cuenta!, codigo, nombre: resto.join(' '), tipo: codigo.startsWith('4') ? 'INGRESO' : 'EGRESO', centroCostoId: form.centro, centroCosto: centros.find((c) => c.value === form.centro)?.label ?? null, importes: Object.fromEntries(g0.meses.map((m) => [m, '0.00'])), total: '0.00' }] });
+      qc.setQueryData(['/presupuestos/grilla', id], { ...g0, lineas: [...g0.lineas, { cuentaContableId: form.cuenta!, codigo, nombre: resto.join(' '), tipo: tipoPorCodigo(codigo), centroCostoId: form.centro, centroCosto: centros.find((c) => c.value === form.centro)?.label ?? null, importes: Object.fromEntries(g0.meses.map((m) => [m, '0.00'])), total: '0.00' }] });
       setModal(null);
       return;
     }
@@ -167,7 +185,7 @@ export function EditorPresupuestoPage() {
       {errorConsulta(q.error)}
       {g && <>
         <Group justify="space-between" mb="md">
-          <Title order={3}>{g.presupuesto.nombre} {g.presupuesto.vigente && <Badge variant="light" color="green">Vigente</Badge>}</Title>
+          <Title order={3}>{g.presupuesto.nombre} {g.presupuesto.estado && <Badge variant="light" color={ESTADOS_PRESUPUESTO[g.presupuesto.estado][1]}>{ESTADOS_PRESUPUESTO[g.presupuesto.estado][0]}</Badge>} {g.presupuesto.vigente && <Badge variant="light" color="green">Vigente</Badge>}</Title>
           <Group gap="xs">
             {editable && <>
               <Button size="xs" variant="default" onClick={() => { setForm({ cuenta: null, centro: null, total: '', ajuste: 0 }); setModal('linea'); }}>Agregar línea</Button>
@@ -180,7 +198,8 @@ export function EditorPresupuestoPage() {
         </Group>
         {op.alerta}
         {errores.length > 0 && <Alert color="red" mb="sm" title="El archivo tiene errores: no se importó nada">{errores.map((e) => <Text size="sm" key={`${e.linea}-${e.mensaje}`}>{e.linea ? `Línea ${e.linea}: ` : ''}{e.mensaje}</Text>)}</Alert>}
-        <Text size="sm" c="dimmed" mb="sm">Importes en positivo: ingresos para las cuentas de ventas e ingresos, gastos para las de costos y gastos. Ingresos {formatoMoneda(g.totales.ingresos)} · Egresos {formatoMoneda(g.totales.egresos)}.</Text>
+        {!enBorrador(g.presupuesto.estado) && <Alert color="blue" mb="sm">El presupuesto está {ESTADOS_PRESUPUESTO[g.presupuesto.estado!][0].toLowerCase()}: solo se modifica en borrador.</Alert>}
+        <Text size="sm" c="dimmed" mb="sm">Resultados en positivo: ingresos para las cuentas de ventas e ingresos, gastos para las de costos y gastos. Cuentas patrimoniales: la variación del mes, negativa si disminuyen. Ingresos {formatoMoneda(g.totales.ingresos)} · Egresos {formatoMoneda(g.totales.egresos)}.</Text>
         <GrillaPresupuesto grilla={g} editable={editable} onCambiar={(l, imp) => void guardarLinea(l, imp)} />
       </>}
       <Modal opened={!!modal} onClose={() => setModal(null)} title={modal === 'linea' ? 'Agregar línea' : modal === 'repartir' ? 'Repartir total anual' : 'Traer real del ejercicio anterior'}>

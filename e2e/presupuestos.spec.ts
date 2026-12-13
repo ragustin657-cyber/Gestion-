@@ -10,7 +10,7 @@ async function ingresar(page: Page, email: string, password: string) {
   await expect(page.getByText('Estás trabajando en')).toBeVisible();
 }
 
-test('presupuesto: el contador crea uno, reparte ventas, lo marca vigente y ve la comparación', async ({ page }) => {
+test('presupuesto: el contador crea uno, reparte ventas y lo presenta; el administrador lo aprueba y lo marca vigente', async ({ page }) => {
   await ingresar(page, 'contador@demo.com', 'contador1234');
   await page.goto('/informes/presupuestos');
   await page.getByRole('button', { name: 'Nuevo presupuesto' }).click();
@@ -25,8 +25,23 @@ test('presupuesto: el contador crea uno, reparte ventas, lo marca vigente y ve l
   await dlg.getByRole('button', { name: 'Repartir' }).click();
   await expect(page.getByRole('cell', { name: '$ 1.200.000,00' }).first()).toBeVisible();
   await page.goto('/informes/presupuestos');
+  // E77: el contador lo presenta y otro usuario lo aprueba antes de marcarlo vigente
+  await page.getByRole('row', { name: new RegExp(nombre) }).getByRole('button', { name: 'Presentar' }).click();
+  await expect(page.getByRole('row', { name: new RegExp(nombre) }).getByText('Presentado')).toBeVisible();
+  await ingresar(page, 'admin@demo.com', 'admin1234');
+  await page.goto('/informes/presupuestos');
+  await page.getByRole('row', { name: new RegExp(nombre) }).getByRole('button', { name: 'Aprobar' }).click();
   await page.getByRole('row', { name: new RegExp(nombre) }).getByRole('button', { name: 'Marcar vigente' }).click();
   await expect(page.getByRole('row', { name: new RegExp(nombre) }).getByText('Vigente')).toBeVisible();
   await page.goto('/informes/presupuesto-real');
   await expect(page.getByRole('cell', { name: /^4\.1\.01 / })).toBeVisible();
+});
+
+test('E77: balance presupuestado y presupuesto financiero abren', async ({ page }) => {
+  await ingresar(page, 'contador@demo.com', 'contador1234');
+  await page.goto('/informes/presupuesto-balance');
+  await expect(page.getByRole('heading', { name: 'Balance presupuestado' })).toBeVisible();
+  await page.goto('/informes/presupuesto-financiero');
+  await expect(page.getByRole('heading', { name: 'Presupuesto financiero' })).toBeVisible();
+  await expect(page.getByLabel('Rubro de disponibilidades')).toHaveValue('1.1.01');
 });

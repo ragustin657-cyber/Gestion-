@@ -227,6 +227,8 @@ export const MENU: NodoMenu[] = [
       { titulo: 'Rotación de stock', ruta: '/informes/rotacion', permiso: 'informes.ver' },
       { titulo: 'Presupuestos', ruta: '/informes/presupuestos', permiso: 'presupuesto.ver' },
       { titulo: 'Presupuesto contra real', ruta: '/informes/presupuesto-real', permiso: 'presupuesto.ver' },
+      { titulo: 'Balance presupuestado', ruta: '/informes/presupuesto-balance', permiso: 'presupuesto.ver' },
+      { titulo: 'Presupuesto financiero', ruta: '/informes/presupuesto-financiero', permiso: 'presupuesto.ver' },
     ],
   },
   {
