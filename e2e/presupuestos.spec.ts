@@ -45,3 +45,10 @@ test('E77: balance presupuestado y presupuesto financiero abren', async ({ page 
   await expect(page.getByRole('heading', { name: 'Presupuesto financiero' })).toBeVisible();
   await expect(page.getByLabel('Rubro de disponibilidades')).toHaveValue('1.1.01');
 });
+
+test('E78: presupuesto de ventas abre con la casilla de moneda de hoy', async ({ page }) => {
+  await ingresar(page, 'contador@demo.com', 'contador1234');
+  await page.goto('/informes/presupuesto-ventas');
+  await expect(page.getByRole('heading', { name: 'Presupuesto de ventas' })).toBeVisible();
+  await expect(page.getByLabel('En moneda de hoy')).toBeVisible();
+});

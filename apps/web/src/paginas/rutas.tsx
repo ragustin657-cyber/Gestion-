@@ -103,6 +103,7 @@ import { LiquidacionPage } from '../sueldos/LiquidacionPage';
 import { LiquidacionesPage } from '../sueldos/LiquidacionesPage';
 import { EditorPresupuestoPage, PresupuestosPage } from '../presupuestos/PresupuestosPage';
 import { BalancePresupuestadoPage, FinancieroPresupuestoPage } from '../presupuestos/BalancePresupuestadoPage';
+import { VentasPresupuestoPage } from '../presupuestos/VentasPresupuestoPage';
 import { ArticulosPage } from './ArticulosPage';
 import { AuditoriaPage } from './AuditoriaPage';
 import { EmpresaPage } from './EmpresaPage';
@@ -272,6 +273,7 @@ export const RUTAS_PAGINAS: { ruta: string; elemento: ReactNode }[] = [
   { ruta: '/informes/presupuesto-real', elemento: <ComparacionPage /> },
   { ruta: '/informes/presupuesto-balance', elemento: <BalancePresupuestadoPage /> },
   { ruta: '/informes/presupuesto-financiero', elemento: <FinancieroPresupuestoPage /> },
+  { ruta: '/informes/presupuesto-ventas', elemento: <VentasPresupuestoPage /> },
   { ruta: '/sueldos/empleados', elemento: <EmpleadosPage /> },
   { ruta: '/sueldos/convenios', elemento: <ConveniosPage /> },
   { ruta: '/sueldos/conceptos', elemento: <ConceptosPage /> },
