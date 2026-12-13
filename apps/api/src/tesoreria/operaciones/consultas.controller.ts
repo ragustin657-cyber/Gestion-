@@ -1,6 +1,7 @@
 import { BadRequestException, Controller, Get, Param, ParseUUIDPipe, Query, Res, StreamableFile } from '@nestjs/common';
 import type { Response } from 'express';
-import { Columna, tablaPdf, tablaXlsx } from '../../contabilidad/consultas/exportar';
+import { tablaPdf, tablaXlsx } from '../../contabilidad/consultas/exportar';
+import { columnasFlujo, CONCEPTOS_ESCENARIO } from '../../finanzas/exportar-flujo';
 import { FlujoService, ParamsFlujo } from '../../finanzas/flujo.service';
 import { RequierePermiso } from '../../auth/requiere-permiso.decorator';
 import { ConsultasTesoreriaService, FiltroCheques } from './consultas.service';
@@ -29,14 +30,12 @@ export class ConsultasTesoreriaController {
   async flujo(@Query() q: ParamsFlujo & { formato?: string }, @Res({ passthrough: true }) res: Response) {
     const r = await this.flujos.flujo(q);
     if (!q.formato) return r;
-    const imp = (titulo: string): Columna => ({ titulo, ancho: 62, importe: true });
-    // E82: las columnas de escenario solo cuando se aplicó uno
-    const ing: [string, string][] = [['cheques', 'Cheques'], ['transferencias', 'Transferencias'], ['cobranzas', 'Cobranzas'], ['vencidoACobrar', 'Vencido a cobrar'], ...(r.escenario ? [['otrosIngresos', 'Otros ingresos'] as [string, string]] : [])];
-    const egr: [string, string][] = [['chequesPropios', 'Cheques propios'], ['ordenesPago', 'OP'], ['proveedores', 'Proveedores'], ['vencidoAPagar', 'Vencido a pagar'],
-      ...(r.escenario ? ([['sueldos', 'Sueldos'], ['cargasSociales', 'Cargas sociales'], ['impuestos', 'Impuestos'], ['otrosEgresos', 'Otros egresos']] as [string, string][]) : [])];
-    const columnas: Columna[] = [{ titulo: 'Período', ancho: 90 }, ...ing.map(([, t]) => imp(t)), ...egr.map(([, t]) => imp(t)), imp('Total ingresos'), imp('Total egresos'), imp('Saldo')];
+    // E82: las columnas de escenario solo si tienen algún importe
+    const valor = (f: (typeof r.filas)[number], k: string) => ({ ...f.ingresos, ...f.egresos } as Record<string, string>)[k];
+    const extra = CONCEPTOS_ESCENARIO.filter((k) => r.filas.some((f) => Number(valor(f, k) ?? 0) !== 0));
+    const { ing, egr, columnas } = columnasFlujo(extra);
     const filas = [['Saldo inicial', ...Array(ing.length + egr.length + 2).fill(null), r.saldoInicial],
-      ...r.filas.map((f) => [f.etiqueta, ...ing.map(([k]) => (f.ingresos as Record<string, string>)[k]), ...egr.map(([k]) => (f.egresos as Record<string, string>)[k]), f.totalIngresos, f.totalEgresos, f.saldo])];
+      ...r.filas.map((f) => [f.etiqueta, ...[...ing, ...egr].map((k) => valor(f, k)), f.totalIngresos, f.totalEgresos, f.saldo])];
     const titulo = 'Flujo de fondos proyectado';
     const subtitulo = `Del ${r.desde.split('-').reverse().join('/')} al ${r.hasta.split('-').reverse().join('/')}${r.incluirVencidos ? '' : ' · sin vencidos'}${r.escenario ? ` · Escenario: ${r.escenario.nombre}` : ''}`;
     if (q.formato === 'xlsx') {

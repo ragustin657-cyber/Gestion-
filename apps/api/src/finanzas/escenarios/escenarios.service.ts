@@ -56,6 +56,8 @@ export class EscenariosFlujoService {
   }
 
   private async nombreLibre(tx: TxEmpresa, nombre: string, id?: string) {
+    // Serializa altas y cambios de nombre de la empresa
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`escenarios-flujo:${this.tenant.empresaId}`}))`;
     if (await tx.escenarioFlujo.findFirst({ where: { nombre: { equals: nombre, mode: 'insensitive' }, ...(id ? { id: { not: id } } : {}) } })) throw new BadRequestException('Ya existe un escenario con ese nombre');
   }
 
@@ -102,7 +104,10 @@ export class EscenariosFlujoService {
   /** Demora promedio de cobro por cliente en los últimos 12 meses, ponderada por importe (días entre vencimiento y cobro). */
   private async demoras(db: TxEmpresa, inicio: Date) {
     const desde = new Date(Date.UTC(inicio.getUTCFullYear() - 1, inicio.getUTCMonth(), inicio.getUTCDate()));
-    const aps = await db.aplicacionCobro.findMany({ where: { anulada: false, fecha: { gte: desde, lte: inicio } }, select: { terceroId: true, fecha: true, debitoMovId: true, importePesosDebito: true } });
+    const todas = await db.aplicacionCobro.findMany({ where: { anulada: false, fecha: { gte: desde, lte: inicio } }, select: { terceroId: true, fecha: true, creditoMovId: true, debitoMovId: true, importePesosDebito: true } });
+    // Solo cobros (recibos y cobranzas): una nota de crédito aplicada no dice cuándo paga el cliente
+    const cobros = new Set((await db.movimientoCuentaCorriente.findMany({ where: { id: { in: [...new Set(todas.map((a) => a.creditoMovId))] }, origenTipo: { in: ['RECIBO', 'COBRO'] } }, select: { id: true } })).map((m) => m.id));
+    const aps = todas.filter((a) => cobros.has(a.creditoMovId));
     const vtos = new Map((await db.movimientoCuentaCorriente.findMany({ where: { id: { in: [...new Set(aps.map((a) => a.debitoMovId))] } }, select: { id: true, fechaVencimiento: true } })).map((m) => [m.id, m.fechaVencimiento]));
     const acum = new Map<string, { dias: Dec; peso: Dec }>();
     for (const a of aps) {
@@ -134,13 +139,13 @@ export class EscenariosFlujoService {
     const ps = await db.posicionIva.findMany({ where: { estado: 'CERRADA' }, orderBy: [{ anio: 'desc' }, { mes: 'desc' }], take: 3 });
     if (!ps.length) return null;
     const total = ps.reduce((s, p) => s.plus(p.impuestoAPagar), new D(0));
-    return { anio: ps[0].anio, mes: ps[0].mes, importe: total.div(ps.length).toDecimalPlaces(2) };
+    return { anio: ps[0].anio, mes: ps[0].mes, importe: total.div(ps.length).toDecimalPlaces(2), ultimo: new D(ps[0].impuestoAPagar) };
   }
 
   private async ultimoIibb(db: TxEmpresa) {
     const p = await db.posicionIibb.findFirst({ orderBy: [{ anio: 'desc' }, { mes: 'desc' }] });
     if (!p) return null;
     const total = (p.detalle as { aPagar?: string }[]).reduce((s, d) => s.plus(d.aPagar ?? 0), new D(0));
-    return { anio: p.anio, mes: p.mes, importe: total };
+    return { anio: p.anio, mes: p.mes, importe: total, ultimo: total };
   }
 }

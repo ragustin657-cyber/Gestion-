@@ -51,31 +51,37 @@ export function proyeccionSueldos(u: { anio: number; mes: number; fechaPago: Dat
   const pago0 = { anio: u.fechaPago.getUTCFullYear(), mes: u.fechaPago.getUTCMonth() + 1 };
   for (let k = 0; k < 36; k++) {
     const per = sumarMeses(u.anio, u.mes, k);
-    // k = 0: la última liquidación, si su pago todavía no llegó
+    // k = 0: la última liquidación, solo lo que falta pagar
     const pm = sumarMeses(pago0.anio, pago0.mes, k);
     const f = k === 0 ? u.fechaPago : fechaDe(pm.anio, pm.mes, dia);
-    // De la última liquidación solo lo que falta pagar
     const importe = k === 0 ? (u.pendiente ?? u.neto) : u.neto;
-    if (dentro(f, inicio, hasta) && importe.gt(0)) r.push({ concepto: 'sueldos', fecha: f, descripcion: `Sueldos ${mesTexto(per.anio, per.mes)} (proyectado)`, importe });
+    // Un sueldo que debió pagarse en el último mes y sigue pendiente va a hoy (más atrás se toma como dato desactualizado)
+    const fecha = f < inicio && f.getTime() >= inicio.getTime() - 31 * DIA ? inicio : f;
+    if (dentro(fecha, inicio, hasta) && importe.gt(0)) r.push({ concepto: 'sueldos', fecha, descripcion: `Sueldos ${mesTexto(per.anio, per.mes)} (proyectado)`, importe });
     const v = sumarMeses(per.anio, per.mes, 1);
     const fc = fechaDe(v.anio, v.mes, 10);
-    if (dentro(fc, inicio, hasta)) r.push({ concepto: 'cargasSociales', fecha: fc, descripcion: `Cargas sociales ${mesTexto(per.anio, per.mes)} (proyectado)`, importe: u.cargas });
+    if (dentro(fc, inicio, hasta) && u.cargas.gt(0)) r.push({ concepto: 'cargasSociales', fecha: fc, descripcion: `Cargas sociales ${mesTexto(per.anio, per.mes)} (proyectado)`, importe: u.cargas });
     if (fechaDe(v.anio, v.mes, 1) > hasta) break;
   }
   return r;
 }
 
-/** Impuestos: cada período posterior a la última posición, IVA el día 20 y Ingresos Brutos el 15 del mes siguiente. */
-export function proyeccionImpuestos(iva: { anio: number; mes: number; importe: Dec } | null, iibb: { anio: number; mes: number; importe: Dec } | null, inicio: Date, hasta: Date): Proyectada[] {
+/**
+ * Impuestos: la última posición con su importe real si su vencimiento todavía no llegó, y cada período siguiente
+ * con `importe` (IVA: promedio; IIBB: el de la última), el día 20 (IVA) y el 15 (IIBB) del mes siguiente.
+ */
+type Posicion = { anio: number; mes: number; importe: Dec; ultimo: Dec } | null;
+export function proyeccionImpuestos(iva: Posicion, iibb: Posicion, inicio: Date, hasta: Date): Proyectada[] {
   const r: Proyectada[] = [];
   for (const [p, nombre, dia] of [[iva, 'IVA', 20], [iibb, 'Ingresos Brutos', 15]] as const) {
-    if (!p || new D(p.importe).lte(0)) continue;
-    for (let k = 1; k < 36; k++) {
+    if (!p) continue;
+    for (let k = 0; k < 36; k++) {
       const per = sumarMeses(p.anio, p.mes, k);
       const v = sumarMeses(per.anio, per.mes, 1);
       const f = fechaDe(v.anio, v.mes, dia);
       if (f > hasta) break;
-      if (f >= inicio) r.push({ concepto: 'impuestos', fecha: f, descripcion: `${nombre} ${mesTexto(per.anio, per.mes)} (proyectado)`, importe: new D(p.importe) });
+      const importe = new D(k === 0 ? p.ultimo : p.importe);
+      if (f >= inicio && importe.gt(0)) r.push({ concepto: 'impuestos', fecha: f, descripcion: `${nombre} ${mesTexto(per.anio, per.mes)}${k === 0 ? '' : ' (proyectado)'}`, importe });
     }
   }
   return r;

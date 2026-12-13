@@ -145,6 +145,7 @@ export class FlujoService {
   async detalle(q: { desde?: string; hasta?: string; incluirVencidos?: string; escenarioId?: string }) {
     const desde = fechaQ(q.desde, 'desde'), hasta = fechaQ(q.hasta, 'hasta');
     if (!desde || !hasta) throw new BadRequestException('Indique desde y hasta');
+    if (hasta.getTime() - desde.getTime() > 731 * DIA) throw new BadRequestException('El detalle admite hasta 24 meses');
     const { items } = await this.partidas(q.escenarioId, hasta);
     return items
       .filter((i) => i.fecha >= desde && i.fecha <= hasta && (q.incluirVencidos !== 'false' || !VENCIDOS.includes(i.concepto)))
