@@ -20,25 +20,40 @@ export function mesesEntre(desde: Mes, hasta: Mes): number {
   return Math.max(0, n(hasta) - n(desde) + 1);
 }
 
+/** E84: mejora que suma valor (y opcionalmente meses de vida útil) desde su mes. */
+export interface MejoraCalculo { fecha: Date; importe: Dec; mesesAdicionales: number }
+
 export interface DatosBien {
   fechaAlta: Date; valorOrigen: Dec; valorResidual: Dec; vidaUtilMeses: number;
   amortizacionInicial: Dec; fechaAmortizacionInicial: Date | null; fechaBaja: Date | null;
+  mejoras?: MejoraCalculo[];
+}
+
+const ordenadas = (b: DatosBien) => [...(b.mejoras ?? [])].sort((x, y) => x.fecha.getTime() - y.fecha.getTime());
+
+/** Valor de origen más las mejoras hasta el mes (todas si no se indica). */
+export function valorTotal(b: DatosBien, hasta?: Mes): Dec {
+  return (b.mejoras ?? []).filter((m) => !hasta || mesDe(m.fecha) <= hasta).reduce((s, m) => s.plus(m.importe), new D(b.valorOrigen));
+}
+
+/** Último mes de la vida útil, con los meses que agregan las mejoras. */
+export function finDeVida(b: DatosBien): Mes {
+  return sumarMeses(mesDe(b.fechaAlta), b.vidaUtilMeses - 1 + (b.mejoras ?? []).reduce((s, m) => s + m.mesesAdicionales, 0));
 }
 
 /** Último mes que se amortiza: fin de la vida útil o el anterior al de la baja. */
 export function ultimoMesAmortizable(b: DatosBien): Mes {
-  const finVida = sumarMeses(mesDe(b.fechaAlta), b.vidaUtilMeses - 1);
+  const finVida = finDeVida(b);
   if (!b.fechaBaja) return finVida;
   const antesBaja = sumarMeses(mesDe(b.fechaBaja), -1);
   return antesBaja < finVida ? antesBaja : finVida;
 }
 
-/** Amortización acumulada que el bien debería tener al cierre del mes `hasta` (spec §4). */
-export function acumuladaEsperada(b: DatosBien, hasta: Mes): Dec {
+/** Acumulada sin mejoras ni baja (spec E17 §4). */
+function acumuladaBase(b: DatosBien, m: Mes): Dec {
   const amortizable = new D(b.valorOrigen).minus(b.valorResidual);
-  const tope = ultimoMesAmortizable(b);
-  const m = hasta < tope ? hasta : tope;
   const finVida = sumarMeses(mesDe(b.fechaAlta), b.vidaUtilMeses - 1);
+  if (m > finVida) m = finVida;
   if (b.fechaAmortizacionInicial) {
     const mi = mesDe(b.fechaAmortizacionInicial);
     const inicial = new D(b.amortizacionInicial);
@@ -52,4 +67,33 @@ export function acumuladaEsperada(b: DatosBien, hasta: Mes): Dec {
   const meses = mesesEntre(mesDe(b.fechaAlta), m);
   if (meses >= b.vidaUtilMeses) return amortizable;
   return amortizable.times(meses).div(b.vidaUtilMeses).toDecimalPlaces(2);
+}
+
+/**
+ * Amortización acumulada que el bien debería tener al cierre del mes `hasta`.
+ * E84: cada mejora parte de lo acumulado al mes anterior y reparte lo que falta (con su importe) en los meses
+ * que quedan de vida útil (con los que agrega), desde su mes.
+ */
+export function acumuladaEsperada(b: DatosBien, hasta: Mes): Dec {
+  const tope = ultimoMesAmortizable(b);
+  const m = hasta < tope ? hasta : tope;
+  let f = (x: Mes) => acumuladaBase(b, x);
+  let amortizable = new D(b.valorOrigen).minus(b.valorResidual);
+  let finVida = sumarMeses(mesDe(b.fechaAlta), b.vidaUtilMeses - 1);
+  for (const mj of ordenadas(b)) {
+    const e = mesDe(mj.fecha);
+    const previa = f;
+    const a0 = previa(sumarMeses(e, -1));
+    const total = amortizable.plus(mj.importe);
+    finVida = sumarMeses(finVida, mj.mesesAdicionales);
+    const restantes = Math.max(1, mesesEntre(e, finVida));
+    amortizable = total;
+    f = (x: Mes) => {
+      if (x < e) return previa(x);
+      const k = mesesEntre(e, x);
+      if (k >= restantes) return total;
+      return D.min(total, a0.plus(total.minus(a0).times(k).div(restantes)).toDecimalPlaces(2));
+    };
+  }
+  return f(m);
 }
