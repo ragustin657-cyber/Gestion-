@@ -4,13 +4,15 @@ import { hoy } from '../compras/formato';
 export interface MesVentas { mes: string; ventas: string; costo: string; margen: string }
 export interface FilaVentas { clave: string; nombre: string; ventas: string; costo: string; margen: string; margenPct: string | null; sinCosto: string }
 export interface Totales { ventas: string; costo: string; margen: string; margenPct: string | null; sinCosto: string; cobertura: string | null }
-export interface InformeVentas { filas: FilaVentas[]; totales: Totales; aviso?: string }
+export type MonedaInforme = 'ARS' | 'USD';
+export interface InformeVentas { filas: FilaVentas[]; totales: Totales; aviso?: string; moneda?: MonedaInforme }
 type Tramos = { aVencer: string; d1_30: string; d31_60: string; d61_90: string; mas90: string; aFavor: string; total: string };
-export interface InformeAntiguedad { filas: (Tramos & { terceroId: string; nombre: string })[]; totales: Tramos }
+export interface InformeAntiguedad { filas: (Tramos & { terceroId: string; nombre: string })[]; totales: Tramos; moneda?: MonedaInforme }
 type Rot = { stockInicial: string; stockFinal: string; costoVendido: string; rotacion: string | null; diasCobertura: string | null };
-export interface InformeRotacion { filas: (Rot & { articuloId: string; codigo: string; descripcion: string })[]; totales: Rot }
+export interface InformeRotacion { filas: (Rot & { articuloId: string; codigo: string; descripcion: string })[]; totales: Rot; moneda?: MonedaInforme }
 export interface Tablero {
   aviso?: string;
+  moneda?: MonedaInforme;
   indicadores: {
     ventas: { valor: string; anterior: string; anioAnterior: string };
     margenPct: { valor: string | null; anterior: string | null; anioAnterior: string | null };

@@ -10,6 +10,7 @@ import { anioAnterior, coeficientes, periodoAnterior, rotacion, TRAMOS } from '.
 import { antiguedad } from './fuentes/cuentas';
 import { valorStock } from './fuentes/stock';
 import { RenglonVendido, renglonesVendidos } from './fuentes/ventas';
+import { antiguedadEnDolares, cotizacionesUsd, exigirDesdeLaMasAntigua, mapaEnDolares, monedaInforme, renglonesEnDolares } from './dolares';
 
 type Dec = Prisma.Decimal;
 const D = Prisma.Decimal;
@@ -69,8 +70,9 @@ export class InformesService {
   }
 
   /** Renglones vendidos, reexpresados por mes si se pide y hay índices (si no, aviso y nominal). */
-  async vendidos(tx: TxEmpresa, desde: Date, hasta: Date, reexpresar: boolean): Promise<{ rs: RenglonVendido[]; aviso?: string }> {
+  async vendidos(tx: TxEmpresa, desde: Date, hasta: Date, reexpresar: boolean, dolares = false): Promise<{ rs: RenglonVendido[]; aviso?: string }> {
     const rs = await renglonesVendidos(tx, desde, hasta);
+    if (dolares) return { rs: renglonesEnDolares(rs, await cotizacionesUsd(tx, hasta)) };
     const r = await this.reexpresar(tx, [rs], hasta.toISOString().slice(0, 7), reexpresar);
     return { rs: r.listas[0], ...(r.aviso ? { aviso: r.aviso } : {}) };
   }
@@ -92,24 +94,34 @@ export class InformesService {
   }
 
   /** Tablero de dirección (spec §4). */
-  async tablero(q: { desde?: string; hasta?: string; reexpresar?: string }) {
+  async tablero(q: { desde?: string; hasta?: string; reexpresar?: string; moneda?: string }) {
     const db = this.tenant.db;
+    const moneda = monedaInforme(q);
     const { desde, hasta: hastaPedido } = this.periodo(q);
     // Un período que termina en el futuro se mide hasta hoy: vencidos, stock y comparaciones con la misma cantidad de días
     const hoy = new Date(`${hoyEn(ZONA_ARGENTINA)}T00:00:00Z`);
     const hasta = hastaPedido > hoy && desde <= hoy ? hoy : hastaPedido;
     const ant = periodoAnterior(desde, hasta), anio = anioAnterior(desde, hasta);
     const inicioSerie = new Date(Date.UTC(hastaPedido.getUTCFullYear(), hastaPedido.getUTCMonth() - 11, 1));
-    const [act, rAnt, rAnio, serie, clientes, proveedores, stock] = await Promise.all([
+    let [act, rAnt, rAnio, serie, clientes, proveedores, stock] = await Promise.all([
       renglonesVendidos(db, desde, hasta), renglonesVendidos(db, ant.desde, ant.hasta), renglonesVendidos(db, anio.desde, anio.hasta),
       renglonesVendidos(db, inicioSerie, hasta), antiguedad(db, 'clientes', hasta), antiguedad(db, 'proveedores', hasta), valorStock(db, hasta),
     ]);
+    if (moneda === 'USD') {
+      const cot = await cotizacionesUsd(db, hasta);
+      exigirDesdeLaMasAntigua([act, rAnt, rAnio, serie], cot);
+      [act, rAnt, rAnio, serie] = [act, rAnt, rAnio, serie].map((rs) => renglonesEnDolares(rs, cot));
+      clientes = antiguedadEnDolares(clientes, () => cot(hasta));
+      proveedores = antiguedadEnDolares(proveedores, () => cot(hasta));
+      stock = mapaEnDolares(stock, () => cot(hasta));
+    }
     const { listas: [p, pa, py, s], aviso } = await this.reexpresar(db, [act, rAnt, rAnio, serie], hasta.toISOString().slice(0, 7), q.reexpresar === 'true');
     const [rp, ra, ry] = [p, pa, py].map((x) => resumir(x));
     const vencido = (t: Record<string, string>) => TRAMOS.filter((k) => k !== 'aVencer').reduce((acc, k) => acc.plus(t[k]), cero).toFixed(2);
     const meses = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(inicioSerie.getUTCFullYear(), inicioSerie.getUTCMonth() + i, 1)).toISOString().slice(0, 7));
     const porMes = new Map(this.agrupar(s, 'mes').map((f) => [f.clave, f]));
     return {
+      moneda,
       periodo: { desde: q.desde, hasta: hasta.toISOString().slice(0, 10) },
       ...(aviso ? { aviso } : {}),
       indicadores: {
@@ -118,7 +130,7 @@ export class InformesService {
         cobranzasVencidas: { valor: vencido(clientes.totales) },
         deudaVencida: { valor: vencido(proveedores.totales) },
         stock: { valor: [...stock.values()].reduce((acc, v) => acc.plus(v), cero).toFixed(2) },
-        presupuesto: await this.tarjetaPresupuesto(desde, hastaPedido),
+        presupuesto: moneda === 'USD' ? null : await this.tarjetaPresupuesto(desde, hastaPedido),
       },
       ventasPorMes: meses.map((mes) => {
         const f = porMes.get(mes);
@@ -145,25 +157,39 @@ export class InformesService {
     return filas.map(({ _ventas, _margen, _costo, cobertura, ...f }) => { void _ventas; void _margen; void _costo; void cobertura; return f; });
   }
 
-  async ventas(q: { desde?: string; hasta?: string; agrupar?: string; reexpresar?: string }) {
+  async ventas(q: { desde?: string; hasta?: string; agrupar?: string; reexpresar?: string; moneda?: string }) {
+    const moneda = monedaInforme(q);
     const { desde, hasta } = this.periodo(q);
     const por = (['cliente', 'articulo', 'mes'].includes(q.agrupar ?? '') ? q.agrupar : 'cliente') as Agrupar;
-    const { rs, aviso } = await this.vendidos(this.tenant.db, desde, hasta, q.reexpresar === 'true');
+    const { rs, aviso } = await this.vendidos(this.tenant.db, desde, hasta, q.reexpresar === 'true', moneda === 'USD');
     const { _ventas, _margen, _costo, ...totales } = resumir(rs);
     void _ventas; void _margen; void _costo;
-    return { filas: this.agrupar(rs, por), totales, ...(aviso ? { aviso } : {}) };
+    return { moneda, filas: this.agrupar(rs, por), totales, ...(aviso ? { aviso } : {}) };
   }
 
-  async antiguedad(q: { tipo?: string; fecha?: string }) {
+  async antiguedad(q: { tipo?: string; fecha?: string; moneda?: string }) {
     if (q.tipo !== 'clientes' && q.tipo !== 'proveedores') throw new BadRequestException('Tipo inválido: use clientes o proveedores');
-    return antiguedad(this.tenant.db, q.tipo, fechaQuery(q.fecha, true)!);
+    const moneda = monedaInforme(q);
+    const db = this.tenant.db, corte = fechaQuery(q.fecha, true)!;
+    const r = await antiguedad(db, q.tipo, corte);
+    if (moneda === 'ARS') return { moneda, ...r };
+    const cot = await cotizacionesUsd(db, corte);
+    return { moneda, ...antiguedadEnDolares(r, () => cot(corte)) };
   }
 
-  async rotacion(q: { desde?: string; hasta?: string }) {
+  async rotacion(q: { desde?: string; hasta?: string; moneda?: string }) {
     const db = this.tenant.db;
+    const moneda = monedaInforme(q);
     const { desde, hasta } = this.periodo(q);
     const dias = Math.round((hasta.getTime() - desde.getTime()) / 86400000) + 1;
-    const [inicial, final, rs] = await Promise.all([valorStock(db, desde, false), valorStock(db, hasta), renglonesVendidos(db, desde, hasta)]);
+    let [inicial, final, rs] = await Promise.all([valorStock(db, desde, false), valorStock(db, hasta), renglonesVendidos(db, desde, hasta)]);
+    if (moneda === 'USD') {
+      // Stock inicial: su corte es el día anterior al desde
+      const cot = await cotizacionesUsd(db, hasta);
+      inicial = mapaEnDolares(inicial, () => cot(new Date(desde.getTime() - 86400000)));
+      final = mapaEnDolares(final, () => cot(hasta));
+      rs = renglonesEnDolares(rs, cot);
+    }
     const costo = new Map<string, Dec>();
     for (const r of rs) if (r.articuloId && r.costo !== null) costo.set(r.articuloId, (costo.get(r.articuloId) ?? cero).plus(r.costo));
     const ids = [...new Set([...inicial.keys(), ...final.keys(), ...costo.keys()])];
@@ -174,17 +200,18 @@ export class InformesService {
       ti = ti.plus(si); tf = tf.plus(sf); tc = tc.plus(cv);
       return { articuloId: a.id, codigo: a.codigo, descripcion: a.descripcion, stockInicial: si.toFixed(2), stockFinal: sf.toFixed(2), costoVendido: cv.toFixed(2), ...rotacion(cv, si, sf, dias) };
     }).filter((f) => Number(f.stockInicial) || Number(f.stockFinal) || Number(f.costoVendido));
-    return { filas, totales: { stockInicial: ti.toFixed(2), stockFinal: tf.toFixed(2), costoVendido: tc.toFixed(2), ...rotacion(tc, ti, tf, dias) } };
+    return { moneda, filas, totales: { stockInicial: ti.toFixed(2), stockFinal: tf.toFixed(2), costoVendido: tc.toFixed(2), ...rotacion(tc, ti, tf, dias) } };
   }
 
-  async margenes(q: { desde?: string; hasta?: string; agrupar?: string; reexpresar?: string }) {
+  async margenes(q: { desde?: string; hasta?: string; agrupar?: string; reexpresar?: string; moneda?: string }) {
+    const moneda = monedaInforme(q);
     const { desde, hasta } = this.periodo(q);
-    const { rs, aviso } = await this.vendidos(this.tenant.db, desde, hasta, q.reexpresar === 'true');
+    const { rs, aviso } = await this.vendidos(this.tenant.db, desde, hasta, q.reexpresar === 'true', moneda === 'USD');
     // Filas y totales solo con lo que tiene costo; la cobertura dice qué parte de las ventas lo tiene
     const conCosto = rs.filter((r) => r.costo !== null);
     const { _ventas, _margen, _costo, ...totales } = resumir(conCosto);
     void _ventas; void _margen; void _costo;
     const filas = this.agrupar(conCosto, q.agrupar === 'cliente' ? 'cliente' : 'articulo').sort((a, b) => new D(b.margen).cmp(a.margen));
-    return { filas, totales: { ...totales, sinCosto: resumir(rs).sinCosto, cobertura: resumir(rs).cobertura }, ...(aviso ? { aviso } : {}) };
+    return { moneda, filas, totales: { ...totales, sinCosto: resumir(rs).sinCosto, cobertura: resumir(rs).cobertura }, ...(aviso ? { aviso } : {}) };
   }
 }
