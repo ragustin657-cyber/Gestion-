@@ -10,13 +10,19 @@ import { ZodValidationPipe } from '../comun/zod.pipe';
 import { DatosLinea, DatosPresupuesto, esquemaLinea, esquemaModificacion, esquemaPresupuesto } from './dto';
 import { PresupuestosService } from './presupuestos.service';
 import { PresupuestoPatrimonialService } from './patrimonial.service';
+import { DatosVenta, PresupuestoVentasService } from './ventas.service';
 import { zMotivo } from '../compras/comun';
 
+const mesVenta = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Mes inválido');
+const esquemaVenta = z.object({
+  articuloId: z.string().uuid().nullish(), terceroId: z.string().uuid().nullish(),
+  importes: z.record(mesVenta, z.number().min(0, 'No puede ser negativo').max(1e15)).optional(), total: z.number().min(0).max(1e15).optional(),
+});
 const esquemaRepartir = z.object({ cuentaContableId: z.string().uuid(), centroCostoId: z.string().uuid().nullish(), total: z.number().min(0) });
 
 @Controller('presupuestos')
 export class PresupuestosController {
-  constructor(private readonly presupuestos: PresupuestosService, private readonly carga: CargaPresupuestoService, private readonly comparacion: ComparacionService, private readonly patrimonial: PresupuestoPatrimonialService) {}
+  constructor(private readonly presupuestos: PresupuestosService, private readonly carga: CargaPresupuestoService, private readonly comparacion: ComparacionService, private readonly patrimonial: PresupuestoPatrimonialService, private readonly ventas: PresupuestoVentasService) {}
 
   @Get()
   @RequierePermiso('presupuesto.ver')
@@ -88,6 +94,26 @@ export class PresupuestosController {
     return this.patrimonial.financiero(id, rubro);
   }
 
+  @Put(':id/ventas')
+  @RequierePermiso('presupuesto.editar')
+  guardarVenta(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(esquemaVenta)) d: DatosVenta) {
+    return this.ventas.guardar(id, d);
+  }
+
+  @Delete(':id/ventas')
+  @HttpCode(200)
+  @RequierePermiso('presupuesto.editar')
+  eliminarVenta(@Param('id', ParseUUIDPipe) id: string, @Query('articuloId') articuloId?: string, @Query('terceroId') terceroId?: string) {
+    for (const x of [articuloId, terceroId]) if (x && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x)) throw new BadRequestException('Identificador inválido');
+    return this.ventas.eliminar(id, { articuloId, terceroId });
+  }
+
+  @Get(':id/ventas')
+  @RequierePermiso('presupuesto.ver')
+  compararVentas(@Param('id', ParseUUIDPipe) id: string, @Query() q: { por?: string; desde?: string; hasta?: string; moneda?: string }) {
+    return this.ventas.comparar(id, q);
+  }
+
   @Get(':id/grilla')
   @RequierePermiso('presupuesto.ver')
   grilla(@Param('id', ParseUUIDPipe) id: string) {
@@ -114,7 +140,7 @@ export class PresupuestosController {
 
   @Get(':id/comparacion')
   @RequierePermiso('presupuesto.ver')
-  async comparar(@Param('id', ParseUUIDPipe) id: string, @Query() q: { desde?: string; hasta?: string; agrupar?: string; centroCostoId?: string; formato?: string }, @Res({ passthrough: true }) res: Response) {
+  async comparar(@Param('id', ParseUUIDPipe) id: string, @Query() q: { desde?: string; hasta?: string; agrupar?: string; centroCostoId?: string; formato?: string; moneda?: string }, @Res({ passthrough: true }) res: Response) {
     const r = await this.comparacion.comparar(id, q);
     if (!q.formato) return r;
     const imp = (titulo: string): Columna => ({ titulo, ancho: 95, importe: true });
@@ -123,7 +149,7 @@ export class PresupuestosController {
     const filas = [...r.filas.map((f) => [`${f.nombre}${f.sinPresupuesto ? ' (sin presupuestar)' : ''}`, f.presupuesto, f.real, f.desvio, f.desvioPct]),
       ...[['Ingresos', t.ingresos], ['Egresos', t.egresos], ['Resultado', t.resultado]].map(([n, x]) => { const v = x as typeof t.ingresos; return [n as string, v.presupuesto, v.real, v.desvio, v.desvioPct]; })];
     const titulo = `Presupuesto contra real - ${r.presupuesto.nombre}`.replace(/[*?:\\/\[\]]/g, "-");
-    const subtitulo = `${r.desde.split('-').reverse().join('/')} a ${r.hasta.split('-').reverse().join('/')}`;
+    const subtitulo = `${r.desde.split('-').reverse().join('/')} a ${r.hasta.split('-').reverse().join('/')}${r.indiceBase ? ` - en moneda de ${r.indiceBase.split('-').reverse().join('/')}` : ''}`;
     const nombre = `presupuesto-real-${r.desde}-${r.hasta}`;
     if (q.formato === 'xlsx') {
       res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${nombre}.xlsx"` });

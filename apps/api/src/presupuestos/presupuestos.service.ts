@@ -99,6 +99,8 @@ export class PresupuestosService {
         if (!origen || origen.ejercicioId !== d.ejercicioId) throw new BadRequestException('Solo se copian presupuestos del mismo ejercicio');
         const imps = await tx.presupuestoImporte.findMany({ where: { presupuestoId: origen.id } });
         if (imps.length) await tx.presupuestoImporte.createMany({ data: imps.map(({ id, presupuestoId, ...x }) => { void id; void presupuestoId; return { ...x, presupuestoId: p.id }; }) });
+        const ventas = await tx.presupuestoVenta.findMany({ where: { presupuestoId: origen.id } });
+        if (ventas.length) await tx.presupuestoVenta.createMany({ data: ventas.map(({ id, presupuestoId, ...x }) => { void id; void presupuestoId; return { ...x, presupuestoId: p.id }; }) });
       }
       return p;
     });

@@ -1,5 +1,5 @@
 import { BarChart } from '@mantine/charts';
-import { Badge, Button, Group, Paper, SegmentedControl, Select, Table, Text, TextInput, Title } from '@mantine/core';
+import { Badge, Button, Checkbox, Group, Paper, SegmentedControl, Select, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconDownload } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -50,11 +50,12 @@ export function ComparacionPage() {
   const [hasta, setHasta] = useState(params.get('hasta') ?? '');
   const [agrupar, setAgrupar] = useState('cuenta');
   const [centro, setCentro] = useState<string | null>(null);
+  const [hoy, setHoy] = useState(false);
   const centros = useCentrosCosto();
   useEffect(() => {
     if (!id && lista.data?.length) setId((lista.data.find((p) => p.vigente) ?? lista.data[lista.data.length - 1]).id);
   }, [lista.data, id]);
-  const query = { ...(desde ? { desde } : {}), ...(hasta ? { hasta } : {}), agrupar, ...(centro ? { centroCostoId: centro } : {}) };
+  const query = { ...(desde ? { desde } : {}), ...(hasta ? { hasta } : {}), agrupar, ...(centro ? { centroCostoId: centro } : {}), ...(hoy ? { moneda: 'hoy' } : {}) };
   const q = useQuery({ queryKey: ['/presupuestos/comparacion', id, query], queryFn: () => api<Comparacion>(`/presupuestos/${id}/comparacion`, { query }), enabled: !!id });
   return (
     <Paper withBorder p="md" radius="md">
@@ -71,7 +72,9 @@ export function ComparacionPage() {
         <TextInput label="Hasta" type="month" w={160} value={hasta || q.data?.hasta || ''} onChange={(e) => setHasta(e.currentTarget.value)} />
         <SegmentedControl data={[{ value: 'cuenta', label: 'Cuenta' }, { value: 'rubro', label: 'Rubro' }, { value: 'centro', label: 'Centro de costo' }]} value={agrupar} onChange={setAgrupar} />
         <Select label="Centro de costo" w={200} clearable placeholder="Todos" data={centros} value={centro} onChange={setCentro} />
+        <Checkbox label="En moneda de hoy" checked={hoy} onChange={(e) => setHoy(e.currentTarget.checked)} mb={8} />
       </Group>
+      {q.data?.indiceBase && <Text size="sm" c="dimmed" mb="xs">Importes en moneda de {mmaaaa(q.data.indiceBase)}</Text>}
       {!lista.isLoading && !lista.data?.length && <Text c="dimmed">Todavía no hay presupuestos. Creá uno en Informes de gestión → Presupuestos.</Text>}
       {errorConsulta(q.error)}
       {q.data && <>

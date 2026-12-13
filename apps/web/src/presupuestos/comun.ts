@@ -10,7 +10,7 @@ export interface Grilla {
 export interface FilaComparacion { clave: string; nombre: string; tipo: 'INGRESO' | 'EGRESO' | 'RESULTADO'; presupuesto: string; real: string; desvio: string; desvioPct: string | null; favorable: boolean; sinPresupuesto: boolean }
 type Total = { presupuesto: string; real: string; desvio: string; desvioPct: string | null };
 export interface Comparacion {
-  presupuesto: { id: string; nombre: string }; desde: string; hasta: string; agrupar: string;
+  presupuesto: { id: string; nombre: string }; desde: string; hasta: string; agrupar: string; moneda?: 'NOMINAL' | 'HOY'; indiceBase?: string | null;
   filas: FilaComparacion[]; totales: { ingresos: Total; egresos: Total; resultado: Total }; serie: { mes: string; presupuesto: string; real: string }[];
 }
 export type EstadoPresupuesto = 'BORRADOR' | 'PRESENTADO' | 'APROBADO' | 'RECHAZADO';

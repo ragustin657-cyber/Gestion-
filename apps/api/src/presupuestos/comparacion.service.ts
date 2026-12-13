@@ -3,6 +3,18 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
 import { mesesDelEjercicio, mesTexto, mmaaaa, PresupuestosService } from './presupuestos.service';
+import { coeficientes } from '../informes/calculo';
+
+/** E78: coeficientes para llevar los meses a la moneda del último índice publicado hasta `hasta`; 400 si falta alguno. */
+export async function coeficientesHoy(tx: TxEmpresa, meses: string[], hasta: string): Promise<{ coef: Map<string, Prisma.Decimal>; base: string }> {
+  const indices = new Map((await tx.indiceInflacion.findMany()).map((f) => [mesTexto(f.anio, f.mes), new Prisma.Decimal(f.valor)]));
+  const c = coeficientes(meses, indices, hasta);
+  if ('faltan' in c) throw new BadRequestException(`Faltan los índices de: ${c.faltan.join(', ')}`);
+  return c;
+}
+export const reexpresar = (m: Map<string, Prisma.Decimal>, coef: Map<string, Prisma.Decimal>) => {
+  for (const [k, v] of m) m.set(k, v.times(coef.get(k) ?? 1).toDecimalPlaces(2));
+};
 
 type Dec = Prisma.Decimal;
 const D = Prisma.Decimal;
@@ -10,6 +22,20 @@ export type AgruparPresupuesto = 'cuenta' | 'rubro' | 'centro';
 type Linea = { cuentaId: string; centroId: string | null; ingreso: boolean; presupuesto: Map<string, Dec>; real: Map<string, Dec>; presupuestada: boolean };
 const suma = (m: Map<string, Dec>, meses?: string[]) => [...m].filter(([k]) => !meses || meses.includes(k)).reduce((s, [, v]) => s.plus(v), new D(0));
 const pct = (desvio: Dec, base: Dec) => (base.isZero() ? null : desvio.div(base.abs()).times(100).toFixed(2));
+
+/** Rango de meses del ejercicio; hasta por defecto es el mes actual si cae en el ejercicio. */
+export function rangoMeses(ejercicio: { desde: Date; hasta: Date }, q: { desde?: string; hasta?: string }) {
+  const meses = mesesDelEjercicio(ejercicio);
+  const hoy = hoyEn(ZONA_ARGENTINA).slice(0, 7);
+  const desde = q.desde || meses[0];
+  const hasta = q.hasta || (meses.includes(hoy) ? hoy : meses[meses.length - 1]);
+  for (const m of [desde, hasta]) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) throw new BadRequestException('Mes inválido: use AAAA-MM');
+    if (!meses.includes(m)) throw new BadRequestException(`El mes ${mmaaaa(m)} no pertenece al ejercicio`);
+  }
+  if (desde > hasta) throw new BadRequestException('El mes desde no puede ser posterior al mes hasta');
+  return { desde, hasta, meses: meses.filter((m) => m >= desde && m <= hasta) };
+}
 
 @Injectable()
 export class ComparacionService {
@@ -52,19 +78,6 @@ export class ComparacionService {
     return { lineas: [...lineas.values()], cuentas };
   }
 
-  private rango(ejercicio: { desde: Date; hasta: Date }, q: { desde?: string; hasta?: string }) {
-    const meses = mesesDelEjercicio(ejercicio);
-    const hoy = hoyEn(ZONA_ARGENTINA).slice(0, 7);
-    const desde = q.desde || meses[0];
-    const hasta = q.hasta || (meses.includes(hoy) ? hoy : meses[meses.length - 1]);
-    for (const m of [desde, hasta]) {
-      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) throw new BadRequestException('Mes inválido: use AAAA-MM');
-      if (!meses.includes(m)) throw new BadRequestException(`El mes ${mmaaaa(m)} no pertenece al ejercicio`);
-    }
-    if (desde > hasta) throw new BadRequestException('El mes desde no puede ser posterior al mes hasta');
-    return { desde, hasta, meses: meses.filter((m) => m >= desde && m <= hasta) };
-  }
-
   /** Resultado presupuestado y real del rango (para el tablero). */
   async resultado(tx: TxEmpresa, presupuestoId: string, desde: string, hasta: string) {
     const { ejercicio } = await this.presupuestos.presupuesto(tx, presupuestoId);
@@ -78,13 +91,19 @@ export class ComparacionService {
     return { presupuestado, real };
   }
 
-  async comparar(presupuestoId: string, q: { desde?: string; hasta?: string; agrupar?: string; centroCostoId?: string }) {
+  async comparar(presupuestoId: string, q: { desde?: string; hasta?: string; agrupar?: string; centroCostoId?: string; moneda?: string }) {
     const db = this.tenant.db;
     const { p, ejercicio } = await this.presupuestos.presupuesto(db, presupuestoId);
-    const { desde, hasta, meses } = this.rango(ejercicio, q);
+    const { desde, hasta, meses } = rangoMeses(ejercicio, q);
     const agrupar = (['cuenta', 'rubro', 'centro'].includes(q.agrupar ?? '') ? q.agrupar : 'cuenta') as AgruparPresupuesto;
     const { lineas: todas, cuentas } = await this.lineas(db, presupuestoId, ejercicio.id, desde, hasta);
     const lineas = todas.filter((l) => !q.centroCostoId || l.centroId === q.centroCostoId).filter((l) => l.presupuesto.size || l.real.size || l.presupuestada);
+    let indiceBase: string | null = null;
+    if (q.moneda === 'hoy') {
+      const c = await coeficientesHoy(db, meses, hasta);
+      indiceBase = c.base;
+      for (const l of lineas) { reexpresar(l.presupuesto, c.coef); reexpresar(l.real, c.coef); }
+    }
     const centros = new Map((await db.centroCosto.findMany()).map((c) => [c.id, c]));
     const porCodigo = new Map([...(await db.cuentaContable.findMany({ where: { codigo: { in: [...new Set([...cuentas.values()].map((c) => c.codigo.split('.').slice(0, 2).join('.')))] } } }))].map((c) => [c.codigo, c]));
 
@@ -124,7 +143,7 @@ export class ComparacionService {
       return { mes: m, presupuesto: pr.toFixed(2), real: re.toFixed(2) };
     });
     return {
-      presupuesto: { id: p.id, nombre: p.nombre }, desde, hasta, agrupar, filas,
+      presupuesto: { id: p.id, nombre: p.nombre }, desde, hasta, agrupar, moneda: indiceBase ? 'HOY' : 'NOMINAL', indiceBase, filas,
       totales: { ingresos: txt(tot((l) => l.ingreso)), egresos: txt(tot((l) => !l.ingreso)), resultado: txt(tot(() => true, -1)) },
       serie,
     };
