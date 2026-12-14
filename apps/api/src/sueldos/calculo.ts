@@ -9,8 +9,8 @@ export type ClaseConcepto = 'REMUNERATIVO' | 'NO_REMUNERATIVO' | 'DESCUENTO';
 export type TipoConcepto = 'BASICO' | 'ANTIGUEDAD' | 'PORCENTAJE' | 'HORAS_EXTRA' | 'AUSENCIA' | 'FIJO' | 'DESCUENTO_LEY' | 'VACACIONES' | 'GANANCIAS' | 'GANANCIAS_AJUSTE' | 'EMBARGO';
 export interface ConceptoCalc { id: string; codigo: string; nombre: string; clase: ClaseConcepto; tipo: TipoConcepto; parametros: Record<string, unknown>; orden: number; soloAfiliados: boolean; asignacion?: boolean }
 /** diasSinGoce: días de licencia sin goce dentro del período que se liquida (mes o semestre del SAC, E95). */
-export interface EmpleadoCalc { fechaIngreso: Date; fechaEgreso: Date | null; afiliadoSindicato: boolean; basicoMensual: Dec; horasMensuales: number; diasSinGoce?: number }
-export interface NovedadCalc { tipo: 'HORAS_EXTRA_50' | 'HORAS_EXTRA_100' | 'AUSENCIA_INJUSTIFICADA' | 'IMPORTE'; conceptoId?: string | null; cantidad?: Dec | null; importe?: Dec | null }
+export interface EmpleadoCalc { fechaIngreso: Date; fechaEgreso: Date | null; afiliadoSindicato: boolean; basicoMensual: Dec; horasMensuales: number; diasSinGoce?: number; /** E97: con DIARIA u HORARIA, basicoMensual es el valor del jornal o de la hora */ remuneracion?: 'MENSUAL' | 'DIARIA' | 'HORARIA' }
+export interface NovedadCalc { tipo: 'HORAS_EXTRA_50' | 'HORAS_EXTRA_100' | 'AUSENCIA_INJUSTIFICADA' | 'IMPORTE' | 'DIAS_TRABAJADOS' | 'HORAS_TRABAJADAS'; conceptoId?: string | null; cantidad?: Dec | null; importe?: Dec | null }
 export interface RenglonCalc { conceptoId: string; codigo: string; nombre: string; clase: ClaseConcepto; cantidad: Dec | null; base: Dec | null; porcentaje: Dec | null; importe: Dec; orden: number; vacacionPeriodoId?: string; anioAjusteGanancias?: number; embargoId?: string }
 export interface VacacionCalc { periodoId: string; dias: number }
 export interface ResultadoCalc { renglones: RenglonCalc[]; totalRemunerativo: Dec; totalNoRemunerativo: Dec; totalDescuentos: Dec; neto: Dec; diasTrabajados: number; antiguedadAnios: number; asignaciones?: Dec }
@@ -49,19 +49,31 @@ export function diasTrabajados(ingreso: Date, egreso: Date | null, anio: number,
 
 const num = (p: Record<string, unknown>, k: string) => new D(Number(p[k] ?? 0));
 
+/** Mensual equivalente de un jornalizado (E97): 25 jornales o las horas mensuales del convenio; el básico mensual si es mensualizado. */
+function mensualEquivalente(e: EmpleadoCalc): Dec {
+  if (e.remuneracion === 'DIARIA') return new D(e.basicoMensual).times(25);
+  if (e.remuneracion === 'HORARIA') return new D(e.basicoMensual).times(e.horasMensuales);
+  return new D(e.basicoMensual);
+}
+const esJornalizado = (e: EmpleadoCalc) => e.remuneracion === 'DIARIA' || e.remuneracion === 'HORARIA';
+
 /** Liquida un empleado en un mes (spec §4, §11). */
 export function liquidarMes(e: EmpleadoCalc, conceptos: ConceptoCalc[], novedades: NovedadCalc[], anio: number, mes: number, baseMaxima: Dec | null = null, vacaciones: VacacionCalc[] = []): ResultadoCalc {
   const dias = diasPagosMes(e.fechaIngreso, e.fechaEgreso, anio, mes, e.diasSinGoce ?? 0);
   const anios = antiguedadAnios(e.fechaIngreso, finDeMes(anio, mes));
   const cant = (t: NovedadCalc['tipo']) => novedades.filter((n) => n.tipo === t).reduce((s, n) => s.plus(n.cantidad ?? 0), new D(0));
   const ausencias = cant('AUSENCIA_INJUSTIFICADA');
-  const basicoProp = r2(new D(e.basicoMensual).times(dias).div(30));
+  // Jornalizados (E97): valor × días u horas cargados como novedad; mensualizados: proporcional a los días pagos
+  const jornalizado = esJornalizado(e);
+  const unidades = e.remuneracion === 'DIARIA' ? cant('DIAS_TRABAJADOS') : e.remuneracion === 'HORARIA' ? cant('HORAS_TRABAJADAS') : null;
+  const mensual = mensualEquivalente(e);
+  const basicoProp = unidades ? r2(new D(e.basicoMensual).times(unidades)) : r2(mensual.times(dias).div(30));
   const antigProp = (c: ConceptoCalc) => r2(basicoProp.times(num(c.parametros, 'pctPorAnio')).div(100).times(anios));
   const pctAntig = conceptos.find((c) => c.tipo === 'ANTIGUEDAD');
-  const antigCompleta = pctAntig ? new D(e.basicoMensual).times(num(pctAntig.parametros, 'pctPorAnio')).div(100).times(anios) : new D(0);
+  const antigCompleta = pctAntig ? mensual.times(num(pctAntig.parametros, 'pctPorAnio')).div(100).times(anios) : new D(0);
   const antiguedadProp = pctAntig ? antigProp(pctAntig) : new D(0);
-  const valorDia = new D(e.basicoMensual).plus(antigCompleta).div(30);
-  const valorHora = new D(e.basicoMensual).plus(antigCompleta).div(e.horasMensuales);
+  const valorDia = mensual.plus(antigCompleta).div(30);
+  const valorHora = mensual.plus(antigCompleta).div(e.horasMensuales);
 
   const renglones: RenglonCalc[] = [];
   let remu = new D(0), noRemu = new D(0), asig = new D(0);
@@ -77,7 +89,7 @@ export function liquidarMes(e: EmpleadoCalc, conceptos: ConceptoCalc[], novedade
   const calcular = (c: ConceptoCalc) => {
     const p = c.parametros;
     switch (c.tipo) {
-      case 'BASICO': return agregar(c, basicoProp, { cantidad: new D(dias) });
+      case 'BASICO': return agregar(c, basicoProp, { cantidad: unidades ?? new D(dias) });
       case 'ANTIGUEDAD': return agregar(c, antigProp(c), { cantidad: new D(anios), porcentaje: num(p, 'pctPorAnio') });
       case 'PORCENTAJE': {
         if (p.pierdeConAusencia && ausencias.gt(0)) return;
@@ -89,7 +101,8 @@ export function liquidarMes(e: EmpleadoCalc, conceptos: ConceptoCalc[], novedade
         const horas = cant(recargo.eq(100) ? 'HORAS_EXTRA_100' : 'HORAS_EXTRA_50');
         return agregar(c, horas.times(valorHora).times(new D(1).plus(recargo.div(100))), { cantidad: horas });
       }
-      case 'AUSENCIA': return agregar(c, valorDia.times(ausencias).neg(), { cantidad: ausencias });
+      // Al jornalizado no se le descuenta la ausencia: el día no trabajado no se carga (E97)
+      case 'AUSENCIA': return jornalizado ? undefined : agregar(c, valorDia.times(ausencias).neg(), { cantidad: ausencias });
       case 'VACACIONES': {
         // Vacaciones (divisor 25) y descuento de sus días (divisor 30, negativo) con básico + antigüedad del mes completo
         const divisor = num(p, 'divisor');
@@ -97,8 +110,10 @@ export function liquidarMes(e: EmpleadoCalc, conceptos: ConceptoCalc[], novedade
         // Solo con el pago y el descuento activos: uno sin el otro descontaría días sin pagarlos (o pagaría de más)
         const vac = conceptos.filter((x) => x.tipo === 'VACACIONES');
         if (!vac.some((x) => x.parametros.descuenta === true) || !vac.some((x) => x.parametros.descuenta !== true)) return undefined;
+        // El jornalizado no cobra los días de vacaciones como trabajados: no hay descuento (E97)
+        if (p.descuenta === true && jornalizado) return undefined;
         const signo = p.descuenta === true ? -1 : 1;
-        for (const v of vacaciones) agregar(c, new D(e.basicoMensual).plus(antigCompleta).div(divisor).times(v.dias).times(signo), { cantidad: new D(v.dias), vacacionPeriodoId: v.periodoId });
+        for (const v of vacaciones) agregar(c, mensual.plus(antigCompleta).div(divisor).times(v.dias).times(signo), { cantidad: new D(v.dias), vacacionPeriodoId: v.periodoId });
         return undefined;
       }
       case 'FIJO': return agregar(c, importeFijo(novedades, c.id) ?? num(p, 'importe'));
@@ -254,7 +269,9 @@ export function aniosIndemnizables(ingreso: Date, egreso: Date): number {
 
 /** Remuneración del mes completo (sin egreso ni novedades): base de la mejor remuneración. */
 export function remuneracionMesCompleto(e: EmpleadoCalc, conceptos: ConceptoCalc[], anio: number, mes: number): Dec {
-  return liquidarMes({ ...e, fechaEgreso: null, diasSinGoce: 0 }, conceptos, [], anio, mes).totalRemunerativo;
+  // Jornalizados (E97): 25 jornales o las horas mensuales del convenio
+  const nov: NovedadCalc[] = e.remuneracion === 'DIARIA' ? [{ tipo: 'DIAS_TRABAJADOS', cantidad: new D(25) }] : e.remuneracion === 'HORARIA' ? [{ tipo: 'HORAS_TRABAJADAS', cantidad: new D(e.horasMensuales) }] : [];
+  return liquidarMes({ ...e, fechaEgreso: null, diasSinGoce: 0 }, conceptos, nov, anio, mes).totalRemunerativo;
 }
 
 /** Liquidación final (spec E20 §4): días del mes, SAC proporcional, vacaciones no gozadas y, según la causa, indemnización, preaviso e integración. */

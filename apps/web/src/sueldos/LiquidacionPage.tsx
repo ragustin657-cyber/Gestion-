@@ -9,7 +9,7 @@ import { formatoFecha, formatoMoneda, hoy } from '../compras/formato';
 import { errorConsulta, opcionesCajas, opcionesCuentas, useCajas, useCuentasBancarias, useOperacion } from '../tesoreria/comun';
 import { PanelPagos } from './PanelPagos';
 import { DialogoBaja, TarjetaEgreso } from './DialogoBaja';
-import { DESTINOS_CONTRIBUCION, DestinoContribucion, formatoCuil, useConceptos, LiquidacionDetalle, Novedad, periodoLiquidacion, Recibo } from './comun';
+import { DESTINOS_CONTRIBUCION, DestinoContribucion, FormaRemuneracion, formatoCuil, useConceptos, useConvenios, useEmpleados, LiquidacionDetalle, Novedad, periodoLiquidacion, Recibo } from './comun';
 
 const cantidad = (x: Recibo['renglones'][number]) =>
   x.porcentaje !== null && x.base !== null ? `${formatoMoneda(x.base)} × ${Number(x.porcentaje).toLocaleString('es-AR')} %` : x.cantidad !== null ? Number(x.cantidad).toLocaleString('es-AR') : '';
@@ -39,14 +39,21 @@ export function TablaRecibo({ recibo }: { recibo: Recibo }) {
   );
 }
 
-const CAMPOS: { tipo: Novedad['tipo']; etiqueta: string; importe?: boolean }[] = [
+/** Liquidaciones con novedades: la mensual y la final (en la final un jornalizado carga sus días u horas, E97). */
+export const conNovedades = (tipo: string) => tipo === 'MENSUAL' || tipo === 'FINAL';
+
+const CAMPOS_BASE: { tipo: Novedad['tipo']; etiqueta: string; importe?: boolean }[] = [
   { tipo: 'HORAS_EXTRA_50', etiqueta: 'Horas extra 50 %' },
   { tipo: 'HORAS_EXTRA_100', etiqueta: 'Horas extra 100 %' },
   { tipo: 'AUSENCIA_INJUSTIFICADA', etiqueta: 'Días de ausencia injustificada' },
 ];
 
-/** Novedades del mes de un empleado: horas extra y ausencias. */
-export function PanelNovedades({ novedades, onCambiar, deshabilitado, conceptosFijos = [] }: { novedades: Novedad[]; onCambiar: (n: Novedad[]) => void; deshabilitado?: boolean; conceptosFijos?: { id: string; codigo: string; nombre: string }[] }) {
+/** Novedades del mes de un empleado: días u horas trabajados (jornalizados, E97), horas extra y ausencias. */
+export function PanelNovedades({ novedades, onCambiar, deshabilitado, conceptosFijos = [], remuneracion = 'MENSUAL' }: { novedades: Novedad[]; onCambiar: (n: Novedad[]) => void; deshabilitado?: boolean; conceptosFijos?: { id: string; codigo: string; nombre: string }[]; remuneracion?: FormaRemuneracion }) {
+  const CAMPOS = [
+    ...(remuneracion === 'DIARIA' ? [{ tipo: 'DIAS_TRABAJADOS' as const, etiqueta: 'Días trabajados' }] : remuneracion === 'HORARIA' ? [{ tipo: 'HORAS_TRABAJADAS' as const, etiqueta: 'Horas trabajadas' }] : []),
+    ...CAMPOS_BASE,
+  ];
   const inicial = () => Object.fromEntries(CAMPOS.map((c) => [c.tipo, novedades.find((n) => n.tipo === c.tipo)?.cantidad ?? 0])) as Record<string, number>;
   // Las novedades cargadas por una liquidación de comisiones (E24) se muestran pero no se editan ni se envían
   const deComisiones = novedades.filter((n) => n.liquidacionComisionesId);
@@ -54,9 +61,10 @@ export function PanelNovedades({ novedades, onCambiar, deshabilitado, conceptosF
   const inicialImportes = () => Object.fromEntries(conceptosFijos.map((c) => [c.id, manuales.find((n) => n.tipo === 'IMPORTE' && n.conceptoId === c.id)?.importe ?? 0])) as Record<string, number>;
   const [valores, setValores] = useState(inicial);
   const [importes, setImportes] = useState(inicialImportes);
-  useEffect(() => { setValores(inicial()); setImportes(inicialImportes()); }, [JSON.stringify(novedades), conceptosFijos.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setValores(inicial()); setImportes(inicialImportes()); }, [JSON.stringify(novedades), conceptosFijos.length, remuneracion]); // eslint-disable-line react-hooks/exhaustive-deps
   // Se conservan las novedades de importe de conceptos que no se muestran (p. ej. inactivos)
-  const otras = manuales.filter((n) => !CAMPOS.some((c) => c.tipo === n.tipo) && !(n.tipo === 'IMPORTE' && conceptosFijos.some((c) => c.id === n.conceptoId)));
+  // Días u horas que no corresponden a la remuneración actual de la categoría se descartan (E97)
+  const otras = manuales.filter((n) => !CAMPOS.some((c) => c.tipo === n.tipo) && n.tipo !== 'DIAS_TRABAJADOS' && n.tipo !== 'HORAS_TRABAJADAS' && !(n.tipo === 'IMPORTE' && conceptosFijos.some((c) => c.id === n.conceptoId)));
   const guardar = () => onCambiar([
     ...CAMPOS.filter((c) => Number(valores[c.tipo]) > 0).map((c) => ({ tipo: c.tipo, cantidad: Number(valores[c.tipo]) })),
     ...conceptosFijos.filter((c) => Number(importes[c.id]) > 0).map((c) => ({ tipo: 'IMPORTE' as const, conceptoId: c.id, importe: Number(importes[c.id]) })),
@@ -160,6 +168,10 @@ export function LiquidacionPage() {
   const origenes = [...opcionesCuentas(bancos).map((o) => ({ ...o, value: `b:${o.value}` })), ...opcionesCajas(cajas).map((o) => ({ ...o, value: `c:${o.value}` }))];
   const l = q.data;
   const recibo = l?.recibos.find((r) => r.empleadoId === elegido) ?? null;
+  // Remuneración de la categoría del empleado elegido (jornalizados, E97)
+  const empleadosQ = useEmpleados(), conveniosQ = useConvenios();
+  const categoriaElegido = empleadosQ.data?.find((e) => e.id === elegido)?.categoriaId;
+  const remuneracion = conveniosQ.data?.flatMap((c) => c.categorias).find((c) => c.id === categoriaElegido)?.remuneracion ?? 'MENSUAL';
   const liquidar = puede('sueldos.liquidar');
   const accion = async (fn: () => Promise<unknown>, mensaje: string) => {
     const r = await op.ejecutar(fn, () => mensaje);
@@ -268,8 +280,8 @@ export function LiquidacionPage() {
         {recibo && (
           <Stack>
             <Text size="sm">CUIL {formatoCuil(recibo.cuil)} · {recibo.categoria} · Ingreso {formatoFecha(recibo.fechaIngreso)} · Antigüedad {recibo.antiguedadAnios} años · Días trabajados {recibo.diasTrabajados}</Text>
-            {l.tipo === 'MENSUAL' && (
-              <PanelNovedades novedades={recibo.novedades} conceptosFijos={conceptosFijos} deshabilitado={!liquidar || l.estado === 'CERRADA'}
+            {conNovedades(l.tipo) && (
+              <PanelNovedades novedades={recibo.novedades} conceptosFijos={conceptosFijos} remuneracion={remuneracion} deshabilitado={!liquidar || l.estado === 'CERRADA'}
                 onCambiar={(n) => accion(() => api(`/sueldos/liquidaciones/${id}/novedades`, { metodo: 'PUT', body: { empleadoId: recibo.empleadoId, novedades: n } }), 'Novedades guardadas')} />
             )}
             <TablaRecibo recibo={recibo} />

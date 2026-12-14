@@ -2548,6 +2548,15 @@ enum TipoNovedad {
   HORAS_EXTRA_100
   AUSENCIA_INJUSTIFICADA
   IMPORTE
+  DIAS_TRABAJADOS
+  HORAS_TRABAJADAS
+}
+
+/// Cómo se expresa la escala de la categoría (E97): básico mensual, valor del jornal o valor de la hora
+enum FormaRemuneracion {
+  MENSUAL
+  DIARIA
+  HORARIA
 }
 
 enum TipoLicencia {
@@ -2655,6 +2664,7 @@ model Categoria {
   nombre     String
   orden      Int
   activa     Boolean  @default(true)
+  remuneracion FormaRemuneracion @default(MENSUAL)
   escalas    Escala[]
 
   @@unique([empresaId, convenioId, nombre])

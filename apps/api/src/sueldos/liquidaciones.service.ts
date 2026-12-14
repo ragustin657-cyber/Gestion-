@@ -24,7 +24,7 @@ const f2 = (x: Prisma.Decimal | null) => (x === null ? null : new D(x).toFixed(2
 const semestre = (mes: number): 1 | 2 => (mes <= 6 ? 1 : 2);
 const mesesSemestre = (s: 1 | 2) => (s === 1 ? [1, 2, 3, 4, 5, 6] : [7, 8, 9, 10, 11, 12]);
 
-export interface NovedadEntrada { tipo: 'HORAS_EXTRA_50' | 'HORAS_EXTRA_100' | 'AUSENCIA_INJUSTIFICADA' | 'IMPORTE'; conceptoId?: string | null; cantidad?: number | null; importe?: number | null; detalle?: string | null }
+export interface NovedadEntrada { tipo: 'HORAS_EXTRA_50' | 'HORAS_EXTRA_100' | 'AUSENCIA_INJUSTIFICADA' | 'IMPORTE' | 'DIAS_TRABAJADOS' | 'HORAS_TRABAJADAS'; conceptoId?: string | null; cantidad?: number | null; importe?: number | null; detalle?: string | null }
 
 const aCalc = (c: Concepto): ConceptoCalc => ({ id: c.id, codigo: c.codigo, nombre: c.nombre, clase: c.clase, tipo: c.tipo, parametros: (c.parametros ?? {}) as Record<string, unknown>, orden: c.orden, soloAfiliados: c.soloAfiliados, asignacion: esAsignacion(c) });
 
@@ -70,11 +70,12 @@ export class LiquidacionesService {
   }
 
   /** Mejor remuneración del último año y del semestre (spec E20 §4): manual, o el máximo entre los recibos mensuales cerrados y el mes completo del egreso. */
-  private async mejoresRemuneraciones(tx: TxEmpresa, empleadoId: string, eg: { fechaEgreso: Date; mejorRemuneracion: Prisma.Decimal | null }, mesCompleto: Prisma.Decimal) {
+  private async mejoresRemuneraciones(tx: TxEmpresa, empleadoId: string, eg: { fechaEgreso: Date; mejorRemuneracion: Prisma.Decimal | null }, mesCompleto: Prisma.Decimal, jornalizado = false) {
     if (eg.mejorRemuneracion) return { mejor: new D(eg.mejorRemuneracion), mejorSemestre: new D(eg.mejorRemuneracion) };
     const anio = eg.fechaEgreso.getUTCFullYear(), mes = eg.fechaEgreso.getUTCMonth() + 1, idx = anio * 12 + mes;
     const rs = await tx.reciboSueldo.findMany({ where: { empleadoId, liquidacion: { tipo: 'MENSUAL', estado: 'CERRADA' } }, include: { liquidacion: { select: { anio: true, mes: true } }, renglones: { where: { vacacionPeriodoId: { not: null } } } } });
-    let mejor = new D(mesCompleto), mejorSemestre = new D(mesCompleto);
+    // Jornalizados (E97): lo devengado en los meses cerrados; el mensual equivalente solo si no hay ninguno
+    let mejor = new D(jornalizado ? 0 : mesCompleto), mejorSemestre = new D(jornalizado ? 0 : mesCompleto);
     for (const r of rs) {
       const i = r.liquidacion.anio * 12 + r.liquidacion.mes;
       // Base indemnizatoria: sin la diferencia neta de vacaciones (150 + 151), E21 §11.3; el SAC sí la incluye
@@ -82,6 +83,8 @@ export class LiquidacionesService {
       if (i >= idx - 12 && i <= idx && sinVacaciones.gt(mejor)) mejor = sinVacaciones;
       if (r.liquidacion.anio === anio && semestre(r.liquidacion.mes) === semestre(mes) && i <= idx && new D(r.totalRemunerativo).gt(mejorSemestre)) mejorSemestre = new D(r.totalRemunerativo);
     }
+    if (jornalizado && mejor.isZero()) mejor = new D(mesCompleto);
+    if (jornalizado && mejorSemestre.isZero()) mejorSemestre = new D(mesCompleto);
     return { mejor, mejorSemestre };
   }
 
@@ -182,6 +185,7 @@ export class LiquidacionesService {
     const conceptoEmbargo = await tx.concepto.findFirst({ where: { tipo: 'EMBARGO', activo: true }, orderBy: { codigo: 'asc' } });
     const tipoConcepto = new Map(conceptos.map((c) => [c.id, c.tipo]));
     let embargosSinConcepto = false;
+    const sinUnidades: number[] = [];
     for (const e of empleados) {
       const cat = categorias.get(e.categoriaId)!;
       if (!cat.activa) { errores.push({ empleadoId: e.id, mensaje: `La categoría ${cat.nombre} está inactiva` }); continue; }
@@ -190,11 +194,13 @@ export class LiquidacionesService {
       const cs = conceptos.filter((c) => !c.convenioId || c.convenioId === cat.convenioId).map(aCalc);
       const invalido = cs.map((c) => ({ c, error: validarConcepto(c.tipo, c.clase, c.parametros) })).find((x) => x.error);
       if (invalido) { errores.push({ empleadoId: e.id, mensaje: `El concepto ${invalido.c.codigo} ${invalido.c.nombre} tiene parámetros inválidos: ${invalido.error}` }); continue; }
-      const calcE = { fechaIngreso: e.fechaIngreso, fechaEgreso: e.fechaEgreso, afiliadoSindicato: e.afiliadoSindicato, basicoMensual: basico, horasMensuales: cat.convenio.horasMensuales, diasSinGoce: sinGoce.get(e.id) ?? 0 };
+      const calcE = { fechaIngreso: e.fechaIngreso, fechaEgreso: e.fechaEgreso, afiliadoSindicato: e.afiliadoSindicato, basicoMensual: basico, horasMensuales: cat.convenio.horasMensuales, diasSinGoce: sinGoce.get(e.id) ?? 0, remuneracion: cat.remuneracion };
+      // Jornalizados sin días u horas cargados en la mensual o la final (E97)
+      if (l.tipo !== 'SAC' && cat.remuneracion !== 'MENSUAL' && !novedades.some((n) => n.empleadoId === e.id && n.tipo === (cat.remuneracion === 'DIARIA' ? 'DIAS_TRABAJADOS' : 'HORAS_TRABAJADAS') && Number(n.cantidad) > 0)) sinUnidades.push(e.legajo);
       let r: ResultadoCalc;
       if (l.tipo === 'FINAL' && egreso) {
         const nov: NovedadCalc[] = novedades.filter((n) => n.empleadoId === e.id).map((n) => ({ tipo: n.tipo, conceptoId: n.conceptoId, cantidad: n.cantidad ? new D(n.cantidad) : null, importe: n.importe ? new D(n.importe) : null }));
-        const { mejor, mejorSemestre } = await this.mejoresRemuneraciones(tx, e.id, egreso, remuneracionMesCompleto(calcE, cs, l.anio, l.mes));
+        const { mejor, mejorSemestre } = await this.mejoresRemuneraciones(tx, e.id, egreso, remuneracionMesCompleto(calcE, cs, l.anio, l.mes), cat.remuneracion !== 'MENSUAL');
         const tope = await topeVigente(tx, cat.convenioId, l.anio, l.mes);
         if (!tope && (egreso.causa === 'DESPIDO_SIN_CAUSA' || egreso.causa === 'FALLECIMIENTO')) aviso = [aviso, `No hay tope indemnizatorio cargado para ${cat.convenio.nombre}`].filter(Boolean).join('. ');
         const vac = await this.vacacionesFinal(tx, e, egreso.fechaEgreso, cat.convenio);
@@ -256,6 +262,7 @@ export class LiquidacionesService {
     if (conceptoGanancias && !conceptoAjuste && (await this.retencion.pendientesSinConcepto(tx, empleados.map((e) => e.id), l))) {
       aviso = [aviso, 'Hay saldos de la liquidación anual de Ganancias sin aplicar: active un concepto de ajuste anual de Ganancias'].filter(Boolean).join('. ');
     }
+    if (sinUnidades.length) aviso = [aviso, `Sin días u horas trabajados cargados: legajo ${sinUnidades.join(', ')}`].filter(Boolean).join('. ');
     if (embargosSinConcepto) aviso = [aviso, 'Hay embargos vigentes: active un concepto de embargo'].filter(Boolean).join('. ');
     return { errores, ...(aviso ? { aviso } : {}) };
   }
@@ -311,6 +318,14 @@ export class LiquidacionesService {
       const sinGoce = (await diasSinGoceEntre(tx, [emp], new Date(Date.UTC(l.anio, l.mes - 1, 1)), new Date(Date.UTC(l.anio, l.mes, 0)))).get(emp.id) ?? 0;
       const trabajados = diasPagosMes(emp.fechaIngreso, emp.fechaEgreso, l.anio, l.mes, sinGoce);
       if (ausencias > trabajados) throw new BadRequestException(`Las ausencias (${ausencias} días) superan los días trabajados del mes (${trabajados})`);
+      // Jornalizados (E97): días u horas trabajados según la remuneración de la categoría
+      const remuneracion = (await tx.categoria.findUnique({ where: { id: emp.categoriaId } }))?.remuneracion ?? 'MENSUAL';
+      const suma = (t: NovedadEntrada['tipo']) => novedades.filter((n) => n.tipo === t).reduce((a, n) => a + (n.cantidad ?? 0), 0);
+      const dias = suma('DIAS_TRABAJADOS'), horas = suma('HORAS_TRABAJADAS');
+      if (dias && remuneracion !== 'DIARIA') throw new BadRequestException('Los días trabajados solo se cargan a empleados jornalizados por día');
+      if (horas && remuneracion !== 'HORARIA') throw new BadRequestException('Las horas trabajadas solo se cargan a empleados jornalizados por hora');
+      if (dias > trabajados) throw new BadRequestException(`Los días trabajados (${dias}) superan los días del mes (${trabajados})`);
+      if (horas > trabajados * 24) throw new BadRequestException(`Las horas trabajadas (${horas}) superan las 24 por día del mes (${trabajados * 24})`);
       // Las novedades cargadas por una liquidación de comisiones (E24) no se tocan desde acá
       await tx.novedad.deleteMany({ where: { liquidacionId: id, empleadoId, liquidacionComisionesId: null } });
       const data = novedades.filter((n) => (n.cantidad ?? 0) || (n.importe ?? 0)).map((n) => ({ empresaId: this.tenant.empresaId, liquidacionId: id, empleadoId, tipo: n.tipo, conceptoId: n.conceptoId ?? null, cantidad: n.cantidad ?? null, importe: n.importe ?? null, detalle: n.detalle ?? null }));
