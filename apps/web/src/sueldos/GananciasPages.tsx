@@ -1,4 +1,4 @@
-import { ActionIcon, Alert, Button, FileButton, Group, Modal, NumberInput, Paper, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { ActionIcon, Alert, Button, Checkbox, FileButton, Group, Modal, NumberInput, Paper, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, subirLista } from '../api/cliente';
@@ -8,18 +8,20 @@ import { errorConsulta, useOperacion } from '../tesoreria/comun';
 /** Tabla de ARCA de un semestre (importes anuales, spec E31 §3). */
 export interface TablaGananciasWeb {
   gni: string; deduccionEspecial: string; conyuge: string; hijo: string; hijoIncapacitado: string;
+  /** Deducción específica J/P/R (E103); las tablas viejas no la traen. */
+  deduccionEspecifica?: string;
   topes: { hipotecario: string; seguroMuerte: string; seguroMixto: string; seguroRetiro: string; sepelio: string };
   tramos: { desde: string; hasta: string | null; fijo: string; porcentaje: string }[];
 }
 export interface DatosTablaGanancias {
-  gni: number; deduccionEspecial: number; conyuge: number; hijo: number; hijoIncapacitado: number;
+  gni: number; deduccionEspecial: number; conyuge: number; hijo: number; hijoIncapacitado: number; deduccionEspecifica: number;
   topes: { hipotecario: number; seguroMuerte: number; seguroMixto: number; seguroRetiro: number; sepelio: number };
   tramos: { desde: number; hasta: number | null; fijo: number; porcentaje: number }[];
 }
 export interface HojaGanancias {
   mes: number; bruta: string; aportes: string; gananciaNeta: string;
   deducciones: { tipo: string; nombre: string; informado: string; computado: string }[];
-  personales: { gni: string; especial: string; cargas: string };
+  personales: { gni: string; especial: string; cargas: string; especifica?: string };
   sujeta: string; tramo: { desde: string; fijo: string; porcentaje: string }; impuesto: string;
   retenidoAnterior: string; pagosACuenta?: string; calculado: string; topeMes: string; importe: string; noRetenido: string; avisos: string[];
 }
@@ -51,6 +53,7 @@ export function FormTablaGanancias({ inicial, onGuardar, enviando }: { inicial: 
   const completo = generales.every((x) => x !== '' && !Number.isNaN(Number(x))) && v.tramos.every((t) => t.fijo !== '' && t.porcentaje !== '');
   const guardar = () => onGuardar({
     gni: Number(v.gni), deduccionEspecial: Number(v.deduccionEspecial), conyuge: Number(v.conyuge), hijo: Number(v.hijo), hijoIncapacitado: Number(v.hijoIncapacitado),
+    deduccionEspecifica: Number(v.deduccionEspecifica || 0),
     topes: { hipotecario: Number(v.topes.hipotecario), seguroMuerte: Number(v.topes.seguroMuerte), seguroMixto: Number(v.topes.seguroMixto), seguroRetiro: Number(v.topes.seguroRetiro), sepelio: Number(v.topes.sepelio) },
     tramos: v.tramos.map((t) => ({ desde: Number(t.desde), hasta: t.hasta === null || t.hasta === '' ? null : Number(t.hasta), fijo: Number(t.fijo), porcentaje: Number(t.porcentaje) })),
   });
@@ -63,6 +66,7 @@ export function FormTablaGanancias({ inicial, onGuardar, enviando }: { inicial: 
         {importe('Cónyuge o conviviente', v.conyuge, (x) => setV({ ...v, conyuge: x }))}
         {importe('Hijo', v.hijo, (x) => setV({ ...v, hijo: x }))}
         {importe('Hijo incapacitado', v.hijoIncapacitado, (x) => setV({ ...v, hijoIncapacitado: x }))}
+        {importe('Deducción específica (jubilados)', v.deduccionEspecifica ?? '', (x) => setV({ ...v, deduccionEspecifica: x }))}
         {importe('Tope intereses hipotecarios', v.topes.hipotecario, (x) => setV({ ...v, topes: { ...v.topes, hipotecario: x } }))}
         {importe('Tope seguro de muerte', v.topes.seguroMuerte, (x) => setV({ ...v, topes: { ...v.topes, seguroMuerte: x } }))}
         {importe('Tope seguros mixtos', v.topes.seguroMixto, (x) => setV({ ...v, topes: { ...v.topes, seguroMixto: x } }))}
@@ -137,6 +141,7 @@ export function HojaGananciasVista({ hoja }: { hoja: HojaGanancias }) {
           {hoja.deducciones.map((d) => <Table.Tr key={d.tipo}><Table.Td>{`${d.nombre} (informado ${formatoMoneda(d.informado)})`}</Table.Td><Table.Td ta="right">{menos(d.computado)}</Table.Td></Table.Tr>)}
           {fila('Ganancia no imponible', menos(hoja.personales.gni))}
           {fila('Deducción especial', menos(hoja.personales.especial))}
+          {Number(hoja.personales.especifica ?? 0) !== 0 && fila('Deducción específica', menos(hoja.personales.especifica!))}
           {fila('Cargas de familia', menos(hoja.personales.cargas))}
           {fila('Ganancia sujeta a impuesto', formatoMoneda(hoja.sujeta), true)}
           {fila(`Escala: ${formatoMoneda(hoja.tramo.fijo)} más el ${porc(hoja.tramo.porcentaje)} sobre el excedente de ${formatoMoneda(hoja.tramo.desde)}`, formatoMoneda(hoja.impuesto))}
@@ -191,6 +196,12 @@ interface DatosF572Web {
   otrosEmpleadores: { cuit: string; nombre: string; meses: { mes: number; bruta: string; aportes: string; retenido: string }[] }[];
   deducciones: { tipo: string; codigo: string; prestador: string; meses: { mes: number; importe: string }[] }[];
   pagosACuenta?: PagoACuentaWeb[];
+  beneficios?: { jubilado: boolean };
+}
+
+/** F.572 sección 5 (E103): jubilado, pensionado o retirado con deducción específica. */
+export function CasillaJubilado({ valor, onChange }: { valor: boolean; onChange: (v: boolean) => void }) {
+  return <Checkbox label="Jubilado, pensionado o retirado: deducción específica (sección 5)" checked={valor} onChange={(e) => onChange(e.currentTarget.checked)} />;
 }
 export interface PagoACuentaWeb { tipo: string; codigo: string; meses: { mes: number; importe: string }[] }
 
@@ -321,6 +332,7 @@ export function GananciasEmpleado({ empleadoId, editable }: { empleadoId: string
           })}
           <Group><Button size="xs" variant="light" onClick={() => setEdicion({ ...edicion, deducciones: [...edicion.deducciones, { tipo: 'CUOTAS_MEDICAS', codigo: '', prestador: '', meses: Array.from({ length: 12 }, (_, k) => ({ mes: k + 1, importe: '0' })) }] })}>Agregar deducción</Button></Group>
           <EditorPagosACuenta pagos={edicion.pagosACuenta ?? []} onChange={(p) => setEdicion({ ...edicion, pagosACuenta: p })} />
+          <CasillaJubilado valor={!!edicion.beneficios?.jubilado} onChange={(j) => setEdicion({ ...edicion, beneficios: { jubilado: j } })} />
           {edicion.otrosEmpleadores.length > 0 && <Text size="sm" c="dimmed">{`Otros empleadores: ${edicion.otrosEmpleadores.map((o) => o.nombre || o.cuit).join(', ')} (se editan reimportando el F.572)`}</Text>}
           <Group justify="flex-end"><Button loading={op.enviando} onClick={async () => { if (await op.ejecutar(() => api(rutaF, { metodo: 'PUT', body: { datos: edicion } }), () => 'F.572 guardado')) { setEdicion(null); void refrescar(); } }}>Guardar</Button></Group>
         </Stack>}

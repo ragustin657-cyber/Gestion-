@@ -49,9 +49,9 @@ export class AnualGananciasService {
     const a = o.modo === 'INFORMATIVA'
       ? { ...acumulado, pagosACuenta: new D(0), f572: { ...acumulado.f572, deducciones: acumulado.f572.deducciones.filter((d) => !SIN_INFORMATIVA.includes(d.tipo)) } }
       : acumulado;
-    const { deducciones, cargas, detalle } = prepararDatos(a, { tabla, c1, c2, mes: o.mes, modo: o.modo === 'INFORMATIVA' ? 'MENSUAL' : o.modo });
+    const { deducciones, cargas, detalle, jubilado } = prepararDatos(a, { tabla, c1, c2, mes: o.mes, modo: o.modo === 'INFORMATIVA' ? 'MENSUAL' : o.modo });
     const res = retencionGanancias({
-      mes: o.mes, tabla, deducciones, cargas, bruta: brutaGravada(a), aportes: aportesTotales(a),
+      mes: o.mes, tabla, deducciones, cargas, jubilado, bruta: brutaGravada(a), aportes: aportesTotales(a),
       retenidoAnterior: new D(0), retenidoEmpresa: new D(0), brutaRecibo: new D('1e15'),
     });
     const impuesto = new D(res.hoja.impuesto);

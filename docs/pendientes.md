@@ -86,7 +86,8 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
    - ~~deducción del 10 % del alquiler;~~ hecho (100): tipo de deducción del F.572 con el alquiler pagado, 10 % sin tope en el cálculo, el F.1359 (05, campo 30) y el certificado;
    - autorretención;
    - ~~retribuciones no habituales separadas;~~ hecho (102): marca de concepto, prorrateo RG 4003 en la mensual sobre el 20 % y campo propio en el F.1359;
-   - beneficios y ajustes del F.572 (secciones 5 y 6).
+   - ~~beneficios del F.572 (sección 5)~~ hecho (103): deducción específica de jubilados, pensionados y retirados en el cálculo, la hoja y el F.1359;
+   - ajustes del F.572 (sección 6): retroactivos de otros empleadores y SGR.
 
 ### 1.7 Cobranzas, comisiones, tarjetas y correo
 

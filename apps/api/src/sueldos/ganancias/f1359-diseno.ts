@@ -23,7 +23,7 @@ export const F1359_01: CampoLsd<DatosCabecera>[] = [
 
 export const F1359_02: CampoLsd<DatosF1359Empleado>[] = [
   tipo('02'), cuil, c('Período trabajado desde', 8, 'N', (d) => d.desde), c('Período trabajado hasta', 8, 'N', (d) => d.hasta), c('Meses', 2, 'N', (d) => d.meses),
-  c('Beneficio', 1, 'N', fijo('1')), c('Personal de pozo', 1, 'N', cero), c('Actor', 1, 'N', cero), c('Medida cautelar', 1, 'N', cero), c('Poder judicial', 1, 'N', cero),
+  c('Beneficio', 1, 'N', (d) => d.beneficio ?? 1), c('Personal de pozo', 1, 'N', cero), c('Actor', 1, 'N', cero), c('Medida cautelar', 1, 'N', cero), c('Poder judicial', 1, 'N', cero),
 ];
 
 export const F1359_03: CampoLsd<DatosF1359Empleado>[] = [
@@ -57,7 +57,7 @@ export const F1359_06: CampoLsd<DatosF1359Empleado>[] = [
   c('Hijos al 100 %', 2, 'N', (d) => d.r06.hijos100), i15('Hijos ($)', (d) => d.r06.hijos), c('Hijos incapacitados al 50 %', 2, 'N', (d) => d.r06.incapacitados50),
   c('Hijos incapacitados al 100 %', 2, 'N', (d) => d.r06.incapacitados100), i15('Hijos incapacitados ($)', (d) => d.r06.incapacitados),
   i15('Total cargas de familia', (d) => d.r06.totalCargas), i15('Deducción especial', (d) => d.r06.especial), i15('Deducción especial adicional doceava parte', cero),
-  i15('Deducción específica', cero), i15('Total deducciones art. 30', (d) => d.r06.total), c('Hijos 18 a 24 educación al 50 %', 2, 'N', cero), c('Hijos 18 a 24 educación al 100 %', 2, 'N', cero),
+  i15('Deducción específica', (d) => d.r06.especifica ?? 0), i15('Total deducciones art. 30', (d) => d.r06.total), c('Hijos 18 a 24 educación al 50 %', 2, 'N', cero), c('Hijos 18 a 24 educación al 100 %', 2, 'N', cero),
 ];
 
 export const F1359_07: CampoLsd<DatosF1359Empleado>[] = [

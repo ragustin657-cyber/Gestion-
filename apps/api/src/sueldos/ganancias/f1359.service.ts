@@ -28,7 +28,7 @@ export class F1359Service {
       !iguales(d.r04.totalExento, s([d.r04.asignaciones, d.r04.intereses, d.r04.indemnizaciones, d.r04.cursos, d.r04.indumentaria])) && 'total exento',
       !iguales(d.r05.total, s(r05)) && 'total deducciones generales',
       !iguales(d.r06.totalCargas, s([d.r06.conyuge, d.r06.hijos, d.r06.incapacitados])) && 'total cargas',
-      !iguales(d.r06.total, s([d.r06.gni, d.r06.especial, d.r06.totalCargas])) && 'total art. 30',
+      !iguales(d.r06.total, s([d.r06.gni, d.r06.especial, d.r06.especifica ?? '0', d.r06.totalCargas])) && 'total art. 30',
       !iguales(d.r08.sujeta, D.max(new D(d.r03.total).minus(d.r05.total).minus(d.r06.total), 0)) && 'remuneración sujeta',
       !iguales(d.r08.subtotal, new D(d.r08.determinado).minus(d.r08.retenido)) && 'subtotal',
       !iguales(d.r08.saldo, new D(d.r08.subtotal).minus(d.r07.total)) && 'saldo',

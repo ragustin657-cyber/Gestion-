@@ -4,7 +4,7 @@ const importe = z.number().min(0).max(1e13);
 
 /** Tabla de ARCA de un semestre (importes anuales) con la escala del art. 94 (spec E31 §3). */
 export const esquemaTablaGanancias = z.object({
-  gni: importe, deduccionEspecial: importe, conyuge: importe, hijo: importe, hijoIncapacitado: importe,
+  gni: importe, deduccionEspecial: importe, conyuge: importe, hijo: importe, hijoIncapacitado: importe, deduccionEspecifica: importe.default(0),
   topes: z.object({ hipotecario: importe, seguroMuerte: importe, seguroMixto: importe, seguroRetiro: importe, sepelio: importe }),
   tramos: z.array(z.object({ desde: importe, hasta: importe.nullable(), fijo: importe, porcentaje: z.number().min(0).max(100) })).min(1, 'Cargue la escala'),
 }).superRefine((d, ctx) => {

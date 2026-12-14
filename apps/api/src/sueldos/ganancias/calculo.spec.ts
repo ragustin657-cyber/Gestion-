@@ -5,7 +5,7 @@ import { cargaAcumulada, tablaAcumulada } from './tablas';
 const D = (x: number) => new Prisma.Decimal(x);
 const TABLA: TablaCalc = {
   gni: D(1200000), deduccionEspecial: D(4800000), conyuge: D(1200000), hijo: D(600000), hijoIncapacitado: D(1200000),
-  topeHipotecario: D(120000), topeSeguroMuerte: D(60000), topeSeguroMixto: D(60000), topeSeguroRetiro: D(60000), topeSepelio: D(12000),
+  topeHipotecario: D(120000), topeSeguroMuerte: D(60000), topeSeguroMixto: D(60000), topeSeguroRetiro: D(60000), topeSepelio: D(12000), deduccionEspecifica: D(0),
   tramos: [{ desde: D(0), hasta: D(1200000), fijo: D(0), porcentaje: D(5) }, { desde: D(1200000), hasta: D(2400000), fijo: D(60000), porcentaje: D(10) }, { desde: D(2400000), hasta: null, fijo: D(180000), porcentaje: D(15) }],
 };
 // La tabla llega acumulada al mes (E32): con la misma tabla en los dos semestres equivale al × mes/12 de la E31
@@ -63,6 +63,20 @@ describe('Ganancias de cuarta: cálculo de la retención', () => {
     // 40 % con tope GNI = 100.000; 10 % sin tope = 300.000; base del 5 %: 1.660.000 − 400.000 = 1.260.000 → 63.000
     expect(c).toEqual({ ALQUILER: '100000.00', ALQUILER_10: '300000.00', CUOTAS_MEDICAS: '63000.00' });
     expect(r.hoja.deducciones.find((x) => x.tipo === 'ALQUILER_10')!.nombre).toBe('Alquiler de casa habitación – 10 % (art. 85 inc. k)');
+  });
+
+  it('jubilado: la deducción específica reemplaza a GNI y especial si es mayor (E103)', () => {
+    const conEsp = (x: number) => tablaAcumulada({ ...TABLA, deduccionEspecifica: D(x) }, { ...TABLA, deduccionEspecifica: D(x) }, 1).tabla;
+    const r = retencionGanancias({ ...base({ jubilado: true }), tabla: conEsp(8000000) });
+    expect([r.hoja.personales.gni, r.hoja.personales.especial, r.hoja.personales.especifica, r.hoja.sujeta]).toEqual(['0.00', '0.00', '666666.67', '993333.33']);
+    // Menor que GNI + especial (500.000 al mes 1): prevalece la mayor
+    const m = retencionGanancias({ ...base({ jubilado: true }), tabla: conEsp(3000000) });
+    expect([m.hoja.personales.gni, m.hoja.personales.especifica]).toEqual(['100000.00', '0.00']);
+    // Sin beneficio no se aplica
+    expect(retencionGanancias({ ...base(), tabla: conEsp(8000000) }).hoja.personales.especifica).toBe('0.00');
+    // Beneficio sin específica en la tabla: aviso
+    const s0 = retencionGanancias(base({ jubilado: true }));
+    expect([s0.hoja.personales.especifica, s0.hoja.avisos.includes('Beneficio de jubilado sin deducción específica en la tabla')]).toEqual(['0.00', true]);
   });
 
   it('devolución', () => {

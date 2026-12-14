@@ -45,13 +45,13 @@ export class RetencionGananciasService {
     if (esFinal) tabla = tablaFinal(c1, c2, mes, anio);
     else ({ tabla, avisos } = tablaAcumulada(c1, c2, mes, anio));
     const a = await acumuladoEmpleado(tx, empleadoId, anio, { fechaPago: l.fechaPago, mes, excluirLiquidacionId: l.id, incluirRecibo: r.renglones });
-    const { deducciones, cargas } = prepararDatos(a, { tabla, c1, c2, mes, modo: esFinal ? 'FINAL' : 'MENSUAL' });
+    const { deducciones, cargas, jubilado } = prepararDatos(a, { tabla, c1, c2, mes, modo: esFinal ? 'FINAL' : 'MENSUAL' });
     // No habituales sobre el 20 %: la mensual imputa la parte proporcional; la final, todo (RG 4003, E102)
     const diferido = esFinal ? new D(0) : diferidoNoHabitual(a, mes);
     const retenidoEmpresa = a.retenido.plus(a.previo.retenido);
     const brutaRecibo = new D(r.totalRemunerativo).plus(r.totalNoRemunerativo);
     const res = retencionGanancias({
-      mes, deducciones, cargas, brutaRecibo, retenidoEmpresa, pagosACuenta: a.pagosACuenta, netoRecibo: new D(r.neto), tabla,
+      mes, deducciones, cargas, jubilado, brutaRecibo, retenidoEmpresa, pagosACuenta: a.pagosACuenta, netoRecibo: new D(r.neto), tabla,
       bruta: brutaGravada(a).minus(diferido), aportes: aportesTotales(a), retenidoAnterior: retenidoEmpresa.plus(a.otros.retenido),
     });
     if (diferido.gt(0)) avisos.push(`Retribuciones no habituales: ${diferido.toFixed(2)} se imputan en los meses que restan del año (RG 4003)`);
