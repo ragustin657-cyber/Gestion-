@@ -48,4 +48,7 @@ export const RENGLONES_FIJOS: { codigo: string; nombre: string; codigoArca: stri
   { codigo: '331', nombre: 'SAC sobre vacaciones no gozadas', codigoArca: '520018', clase: 'NO_REMUNERATIVO' },
   { codigo: '340', nombre: 'Gratificación por cese', codigoArca: '520010', clase: 'NO_REMUNERATIVO' },
   { codigo: '350', nombre: 'Descuento por falta de preaviso', codigoArca: '820000', clase: 'DESCUENTO' },
+  { codigo: '360', nombre: 'Indemnización agravada (art. 182)', codigoArca: '520014', clase: 'NO_REMUNERATIVO' },
+  { codigo: '361', nombre: 'Agravamiento por despido discriminatorio (art. 245 bis)', codigoArca: '520014', clase: 'NO_REMUNERATIVO' },
+  { codigo: '362', nombre: 'Otros importes del egreso', codigoArca: '550000', clase: 'NO_REMUNERATIVO' },
 ];

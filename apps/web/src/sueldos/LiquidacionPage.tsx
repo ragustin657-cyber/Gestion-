@@ -194,7 +194,7 @@ export function LiquidacionPage() {
       {l.egreso?.empleado && (
         <Modal opened={editarEgreso} onClose={() => setEditarEgreso(false)} title="Editar egreso">
           <DialogoBaja empleado={l.egreso.empleado} causaInicial={l.egreso.causa} textoBoton="Guardar" enviando={op.enviando}
-            inicial={{ fechaEgreso: l.egreso.fechaEgreso, fechaPago: l.fechaPago, preavisoOtorgado: l.egreso.preavisoOtorgado, descontarPreaviso: l.egreso.descontarPreaviso, gratificacion: Number(l.egreso.gratificacion) || undefined, mejorRemuneracion: l.egreso.mejorRemuneracion ? Number(l.egreso.mejorRemuneracion) : undefined }}
+            inicial={{ fechaEgreso: l.egreso.fechaEgreso, fechaPago: l.fechaPago, preavisoOtorgado: l.egreso.preavisoOtorgado, descontarPreaviso: l.egreso.descontarPreaviso, agravantes: l.egreso.agravantes, gratificacion: Number(l.egreso.gratificacion) || undefined, mejorRemuneracion: l.egreso.mejorRemuneracion ? Number(l.egreso.mejorRemuneracion) : undefined }}
             onConfirmar={async ({ empleadoId: _e, ...d }) => { if (await accion(() => api(`/sueldos/egresos/${id}`, { metodo: 'PUT', body: d }), 'Egreso actualizado')) setEditarEgreso(false); }} />
           {op.alerta}
         </Modal>

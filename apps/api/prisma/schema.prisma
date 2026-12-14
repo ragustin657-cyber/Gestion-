@@ -2939,6 +2939,8 @@ model EgresoEmpleado {
   preavisoOtorgado  Boolean     @default(false)
   /// Renuncia sin preaviso: se descuentan 15 días (E91)
   descontarPreaviso Boolean     @default(false)
+  /// Indemnizaciones agravadas y otros importes (E92)
+  agravantes        Json        @default("[]")
   mejorRemuneracion Decimal?    @db.Decimal(18, 2)
   gratificacion     Decimal     @default(0) @db.Decimal(18, 2)
   creadoPor         String

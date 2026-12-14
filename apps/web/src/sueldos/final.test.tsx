@@ -16,7 +16,7 @@ describe('liquidación final (web)', () => {
     expect(screen.getByLabelText('Preaviso otorgado')).toBeInTheDocument();
     expect(screen.queryByLabelText('Gratificación')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Dar de baja' }));
-    expect(enviados).toEqual([{ empleadoId: 'e1', causa: 'DESPIDO_SIN_CAUSA', fechaEgreso: '2026-11-15', preavisoOtorgado: false, descontarPreaviso: false, fechaPago: '2026-11-19' }]);
+    expect(enviados).toEqual([{ empleadoId: 'e1', causa: 'DESPIDO_SIN_CAUSA', fechaEgreso: '2026-11-15', preavisoOtorgado: false, descontarPreaviso: false, agravantes: [], fechaPago: '2026-11-19' }]);
   });
 
   it('mutuo acuerdo muestra gratificación', () => {

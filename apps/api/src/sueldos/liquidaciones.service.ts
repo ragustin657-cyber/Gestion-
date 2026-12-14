@@ -4,7 +4,7 @@ import { ClsService } from 'nestjs-cls';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../contexto/contexto';
 import { NumeracionService } from '../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
-import { ConceptoCalc, diasTrabajados, diasVacacionesCorresponden, liquidarFinal, liquidarMes, liquidarSac, NovedadCalc, remuneracionMesCompleto, ResultadoCalc, validarConcepto } from './calculo';
+import { Agravante, ConceptoCalc, diasTrabajados, diasVacacionesCorresponden, liquidarFinal, liquidarMes, liquidarSac, NovedadCalc, remuneracionMesCompleto, ResultadoCalc, validarConcepto } from './calculo';
 import { basicosVigentes, topeVigente } from './maestros.service';
 import { ContabilizacionService } from './contabilizacion.service';
 import { ContribucionesService } from './contribuciones.service';
@@ -87,7 +87,7 @@ export class LiquidacionesService {
     const eg = await tx.egresoEmpleado.findUnique({ where: { liquidacionId } });
     if (!eg) return null;
     const e = await tx.empleado.findUnique({ where: { id: eg.empleadoId }, select: { id: true, legajo: true, apellido: true, nombre: true } });
-    return { causa: eg.causa, fechaEgreso: eg.fechaEgreso.toISOString().slice(0, 10), preavisoOtorgado: eg.preavisoOtorgado, descontarPreaviso: eg.descontarPreaviso, mejorRemuneracion: eg.mejorRemuneracion?.toFixed(2) ?? null, gratificacion: eg.gratificacion.toFixed(2), empleado: e };
+    return { causa: eg.causa, fechaEgreso: eg.fechaEgreso.toISOString().slice(0, 10), preavisoOtorgado: eg.preavisoOtorgado, descontarPreaviso: eg.descontarPreaviso, agravantes: eg.agravantes, mejorRemuneracion: eg.mejorRemuneracion?.toFixed(2) ?? null, gratificacion: eg.gratificacion.toFixed(2), empleado: e };
   }
 
   /** Días de vacaciones para la final (E21 §6): pendientes de años anteriores, tomados y saldo inicial del año del egreso. */
@@ -189,7 +189,7 @@ export class LiquidacionesService {
         const vac = await this.vacacionesFinal(tx, e, egreso.fechaEgreso);
         const vacMes = vacacionesMes.filter((v) => v.empleadoId === e.id && v.desde <= egreso.fechaEgreso)
           .map((v) => ({ periodoId: v.id, dias: Math.round(((v.hasta < egreso.fechaEgreso ? v.hasta : egreso.fechaEgreso).getTime() - v.desde.getTime()) / 86400000) + 1 }));
-        r = liquidarFinal(calcE, cs, nov, { causa: egreso.causa, fechaEgreso: egreso.fechaEgreso, preavisoOtorgado: egreso.preavisoOtorgado, descontarPreaviso: egreso.descontarPreaviso, mejorRemuneracion: mejor, mejorRemuneracionSemestre: mejorSemestre, topeIndemnizatorio: tope, baseMaxima: param.baseMaxima, gratificacion: egreso.gratificacion, ...vac, vacaciones: vacMes });
+        r = liquidarFinal(calcE, cs, nov, { causa: egreso.causa, fechaEgreso: egreso.fechaEgreso, preavisoOtorgado: egreso.preavisoOtorgado, descontarPreaviso: egreso.descontarPreaviso, agravantes: egreso.agravantes as Agravante[], mejorRemuneracion: mejor, mejorRemuneracionSemestre: mejorSemestre, topeIndemnizatorio: tope, baseMaxima: param.baseMaxima, gratificacion: egreso.gratificacion, ...vac, vacaciones: vacMes });
       } else if (l.tipo === 'SAC') {
         const mejor = mejores.get(e.id);
         if (!mejor) continue; // sin sueldos cerrados en el semestre

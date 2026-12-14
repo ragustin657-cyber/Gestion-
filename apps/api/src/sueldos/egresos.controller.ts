@@ -7,6 +7,11 @@ import { EgresosService } from './egresos.service';
 const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida');
 const datos = {
   causa: z.enum(['RENUNCIA', 'DESPIDO_SIN_CAUSA', 'DESPIDO_CON_CAUSA', 'MUTUO_ACUERDO', 'FALLECIMIENTO', 'JUBILACION']), fechaEgreso: fecha, preavisoOtorgado: z.boolean().default(false), descontarPreaviso: z.boolean().default(false),
+  agravantes: z.array(z.discriminatedUnion('tipo', [
+    z.object({ tipo: z.literal('MATERNIDAD_MATRIMONIO') }),
+    z.object({ tipo: z.literal('DISCRIMINATORIO'), porcentaje: z.number() }),
+    z.object({ tipo: z.literal('OTRO'), descripcion: z.string().max(100), importe: z.number().max(1e13) }),
+  ])).max(20).default([]),
   mejorRemuneracion: z.number().positive().nullish(), gratificacion: z.number().min(0).default(0), fechaPago: fecha,
 };
 const esquemaAlta = z.object({ empleadoId: z.string().uuid(), ...datos });
