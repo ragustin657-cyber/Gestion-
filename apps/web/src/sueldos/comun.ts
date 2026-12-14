@@ -46,7 +46,8 @@ export const periodoLiquidacion = (l: { tipo: string; anio: number; mes: number;
       : `${String(l.mes).padStart(2, '0')}/${l.anio}`;
 export type CausaEgreso = 'RENUNCIA' | 'DESPIDO_SIN_CAUSA' | 'DESPIDO_CON_CAUSA' | 'MUTUO_ACUERDO' | 'FALLECIMIENTO' | 'JUBILACION';
 export const CAUSAS_EGRESO: Record<CausaEgreso, string> = { RENUNCIA: 'Renuncia', DESPIDO_SIN_CAUSA: 'Despido sin causa', DESPIDO_CON_CAUSA: 'Despido con causa', MUTUO_ACUERDO: 'Mutuo acuerdo', FALLECIMIENTO: 'Fallecimiento', JUBILACION: 'Jubilación' };
-export interface Egreso { causa: CausaEgreso; fechaEgreso: string; preavisoOtorgado: boolean; descontarPreaviso?: boolean; mejorRemuneracion: string | null; gratificacion: string; empleado: { id: string; legajo: number; apellido: string; nombre: string } | null }
+export type Agravante = { tipo: 'MATERNIDAD_MATRIMONIO' } | { tipo: 'DISCRIMINATORIO'; porcentaje: number } | { tipo: 'OTRO'; descripcion: string; importe: number };
+export interface Egreso { causa: CausaEgreso; fechaEgreso: string; preavisoOtorgado: boolean; descontarPreaviso?: boolean; agravantes?: Agravante[]; mejorRemuneracion: string | null; gratificacion: string; empleado: { id: string; legajo: number; apellido: string; nombre: string } | null }
 export const formatoCuil = (c: string) => (c.length === 11 ? `${c.slice(0, 2)}-${c.slice(2, 10)}-${c.slice(10)}` : c);
 
 export const useConvenios = () => useQuery({ queryKey: ['/sueldos/convenios'], queryFn: () => api<Convenio[]>('/sueldos/convenios') });
