@@ -4,9 +4,9 @@ import { ClsService } from 'nestjs-cls';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../contexto/contexto';
 import { NumeracionService } from '../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
-import { Agravante, ConceptoCalc, diasHabiles, diasPagosMes, diasTrabajados, diasVacacionesCorresponden, liquidarFinal, liquidarMes, liquidarSac, NovedadCalc, remuneracionMesCompleto, ResultadoCalc, validarConcepto } from './calculo';
+import { Agravante, ConceptoCalc, diasHabiles, diasPagosMes, diasTrabajados, diasVacacionesCorresponden, liquidarFinal, liquidarMes, liquidarQuincena, liquidarSac, NovedadCalc, remuneracionMesCompleto, ResultadoCalc, validarConcepto } from './calculo';
 import { basicosVigentes, topeVigente } from './maestros.service';
-import { ContabilizacionService } from './contabilizacion.service';
+import { CODIGO_ANTICIPO, ContabilizacionService } from './contabilizacion.service';
 import { ContribucionesService } from './contribuciones.service';
 import { PagosSueldosService } from './pagos.service';
 import { RetencionGananciasService, SinTablaGanancias } from './ganancias/retencion.service';
@@ -56,11 +56,13 @@ export class LiquidacionesService {
     return l;
   }
 
-  crear(d: { tipo: 'MENSUAL' | 'SAC'; anio: number; mes: number; fechaPago: string }) {
+  crear(d: { tipo: 'MENSUAL' | 'SAC' | 'QUINCENA'; anio: number; mes: number; fechaPago: string }) {
     return this.tenant.transaccion(async (tx) => {
       if (d.tipo === 'SAC' && d.mes !== 6 && d.mes !== 12) throw new BadRequestException('El SAC se liquida en junio o diciembre');
       if (await tx.liquidacion.findFirst({ where: { tipo: d.tipo, anio: d.anio, mes: d.mes } }))
-        throw new BadRequestException(`Ya existe la liquidación ${d.tipo === 'SAC' ? 'de SAC' : 'mensual'} de ${mmaaaa(d.anio, d.mes)}`);
+        throw new BadRequestException(`Ya existe la liquidación ${d.tipo === 'SAC' ? 'de SAC' : d.tipo === 'QUINCENA' ? 'de la primera quincena' : 'mensual'} de ${mmaaaa(d.anio, d.mes)}`);
+      if (d.tipo === 'QUINCENA' && (await tx.liquidacion.count({ where: { tipo: 'MENSUAL', anio: d.anio, mes: d.mes, estado: 'CERRADA' } })))
+        throw new BadRequestException(`La liquidación mensual de ${mmaaaa(d.anio, d.mes)} ya está cerrada`);
       if (d.tipo === 'SAC' && !(await this.mensualesCerradas(tx, d.anio, semestre(d.mes))).length) throw new BadRequestException('No hay liquidaciones mensuales cerradas en el semestre');
       const numero = await this.numeracion.siguiente(tx, 'LIQUIDACION_SUELDO', 0);
       const l = await tx.liquidacion.create({ data: { empresaId: this.tenant.empresaId, numero, tipo: d.tipo, anio: d.anio, mes: d.mes, fechaPago: aFecha(d.fechaPago), creadoPor: this.usuario() } });
@@ -138,7 +140,8 @@ export class LiquidacionesService {
   /** Recalcula los recibos del borrador (conserva el número de los que ya lo tenían). */
   private async calcular(tx: TxEmpresa, l: Liquidacion): Promise<{ errores: { empleadoId: string; mensaje: string }[]; aviso?: string }> {
     const ini = new Date(Date.UTC(l.anio, l.tipo === 'SAC' ? (semestre(l.mes) === 1 ? 0 : 6) : l.mes - 1, 1));
-    const fin = new Date(Date.UTC(l.anio, l.mes, 0));
+    // Primera quincena (E98): días 1 a 15
+    const fin = new Date(Date.UTC(l.anio, l.tipo === 'QUINCENA' ? l.mes - 1 : l.mes, l.tipo === 'QUINCENA' ? 15 : 0));
     const previos = new Map((await tx.reciboSueldo.findMany({ where: { liquidacionId: l.id } })).map((r) => [r.empleadoId, r]));
     // Con fecha de egreso decide la fecha (un empleado dado de baja en el período cobra sus días aunque esté inactivo);
     // los que ya tienen recibo numerado (liquidación reabierta) se conservan siempre.
@@ -147,12 +150,13 @@ export class LiquidacionesService {
     // Quienes tienen una liquidación final con egreso en el período (mes de la mensual o semestre del SAC) no entran
     const conFinal = l.tipo === 'FINAL' ? new Set<string>() : new Set((await tx.egresoEmpleado.findMany({
       // egreso hasta el fin del período: también los que se fueron en un mes anterior (su recibo numerado no se conserva)
-      where: { fechaEgreso: { lte: fin }, liquidacion: { tipo: 'FINAL' } }, select: { empleadoId: true },
+      // En la quincena también quedan afuera quienes ya tienen la final del mes cerrada (E98)
+      where: { liquidacion: { tipo: 'FINAL' }, OR: [{ fechaEgreso: { lte: fin } }, ...(l.tipo === 'QUINCENA' ? [{ liquidacion: { estado: 'CERRADA' as const, anio: l.anio, mes: l.mes } }] : [])] }, select: { empleadoId: true },
     })).map((x) => x.empleadoId));
     const empleados = l.tipo === 'FINAL'
       ? await tx.empleado.findMany({ where: { id: egreso?.empleadoId ?? '00000000-0000-0000-0000-000000000000' } })
       : (await tx.empleado.findMany({
-        where: { fechaIngreso: { lte: fin }, OR: [{ activo: true, fechaEgreso: null }, { fechaEgreso: { gte: l.tipo === 'SAC' ? fin : ini } }] },
+        where: { ...(l.tipo === 'QUINCENA' ? { pagoQuincenal: true } : {}), fechaIngreso: { lte: fin }, OR: [{ activo: true, fechaEgreso: null }, { fechaEgreso: { gte: l.tipo === 'SAC' ? fin : ini } }] },
         orderBy: { legajo: 'asc' },
       })).filter((e) => !conFinal.has(e.id));
     // Recibos numerados de empleados que ya no corresponden (baja cargada después del cierre): quedan como se emitieron,
@@ -185,6 +189,11 @@ export class LiquidacionesService {
     const conceptoEmbargo = await tx.concepto.findFirst({ where: { tipo: 'EMBARGO', activo: true }, orderBy: { codigo: 'asc' } });
     const tipoConcepto = new Map(conceptos.map((c) => [c.id, c.tipo]));
     let embargosSinConcepto = false;
+    // Primera quincena del mes (E98): sus días u horas se suman en la mensual/final y su neto se descuenta como anticipo
+    const quincena = l.tipo === 'MENSUAL' || l.tipo === 'FINAL' ? await tx.liquidacion.findFirst({ where: { tipo: 'QUINCENA', anio: l.anio, mes: l.mes } }) : null;
+    const novQuincena = quincena ? await tx.novedad.findMany({ where: { liquidacionId: quincena.id, tipo: { in: ['DIAS_TRABAJADOS', 'HORAS_TRABAJADAS'] } } }) : [];
+    const recibosQuincena = quincena ? new Map((await tx.reciboSueldo.findMany({ where: { liquidacionId: quincena.id } })).map((r) => [r.empleadoId, r])) : new Map<string, { neto: Prisma.Decimal }>();
+    if (quincena?.estado === 'BORRADOR' && empleados.some((e) => recibosQuincena.has(e.id))) aviso = [aviso, `La primera quincena de ${mmaaaa(l.anio, l.mes)} no está cerrada: no se descuenta el anticipo`].filter(Boolean).join('. ');
     const sinUnidades: number[] = [];
     for (const e of empleados) {
       const cat = categorias.get(e.categoriaId)!;
@@ -196,10 +205,10 @@ export class LiquidacionesService {
       if (invalido) { errores.push({ empleadoId: e.id, mensaje: `El concepto ${invalido.c.codigo} ${invalido.c.nombre} tiene parámetros inválidos: ${invalido.error}` }); continue; }
       const calcE = { fechaIngreso: e.fechaIngreso, fechaEgreso: e.fechaEgreso, afiliadoSindicato: e.afiliadoSindicato, basicoMensual: basico, horasMensuales: cat.convenio.horasMensuales, diasSinGoce: sinGoce.get(e.id) ?? 0, remuneracion: cat.remuneracion };
       // Jornalizados sin días u horas cargados en la mensual o la final (E97)
-      if (l.tipo !== 'SAC' && cat.remuneracion !== 'MENSUAL' && !novedades.some((n) => n.empleadoId === e.id && n.tipo === (cat.remuneracion === 'DIARIA' ? 'DIAS_TRABAJADOS' : 'HORAS_TRABAJADAS') && Number(n.cantidad) > 0)) sinUnidades.push(e.legajo);
+      if (l.tipo !== 'SAC' && cat.remuneracion !== 'MENSUAL' && ![...novedades, ...novQuincena].some((n) => n.empleadoId === e.id && n.tipo === (cat.remuneracion === 'DIARIA' ? 'DIAS_TRABAJADOS' : 'HORAS_TRABAJADAS') && Number(n.cantidad) > 0)) sinUnidades.push(e.legajo);
       let r: ResultadoCalc;
       if (l.tipo === 'FINAL' && egreso) {
-        const nov: NovedadCalc[] = novedades.filter((n) => n.empleadoId === e.id).map((n) => ({ tipo: n.tipo, conceptoId: n.conceptoId, cantidad: n.cantidad ? new D(n.cantidad) : null, importe: n.importe ? new D(n.importe) : null }));
+        const nov: NovedadCalc[] = [...novedades.filter((n) => n.empleadoId === e.id), ...novQuincena.filter((n) => n.empleadoId === e.id)].map((n) => ({ tipo: n.tipo, conceptoId: n.conceptoId, cantidad: n.cantidad ? new D(n.cantidad) : null, importe: n.importe ? new D(n.importe) : null }));
         const { mejor, mejorSemestre } = await this.mejoresRemuneraciones(tx, e.id, egreso, remuneracionMesCompleto(calcE, cs, l.anio, l.mes), cat.remuneracion !== 'MENSUAL');
         const tope = await topeVigente(tx, cat.convenioId, l.anio, l.mes);
         if (!tope && (egreso.causa === 'DESPIDO_SIN_CAUSA' || egreso.causa === 'FALLECIMIENTO')) aviso = [aviso, `No hay tope indemnizatorio cargado para ${cat.convenio.nombre}`].filter(Boolean).join('. ');
@@ -207,18 +216,25 @@ export class LiquidacionesService {
         const vacMes = vacacionesMes.filter((v) => v.empleadoId === e.id && v.desde <= egreso.fechaEgreso)
           .map((v) => ({ periodoId: v.id, dias: Math.round(((v.hasta < egreso.fechaEgreso ? v.hasta : egreso.fechaEgreso).getTime() - v.desde.getTime()) / 86400000) + 1 }));
         r = liquidarFinal(calcE, cs, nov, { causa: egreso.causa, fechaEgreso: egreso.fechaEgreso, preavisoOtorgado: egreso.preavisoOtorgado, descontarPreaviso: egreso.descontarPreaviso, agravantes: egreso.agravantes as Agravante[], mejorRemuneracion: mejor, mejorRemuneracionSemestre: mejorSemestre, topeIndemnizatorio: tope, baseMaxima: param.baseMaxima, gratificacion: egreso.gratificacion, ...vac, vacaciones: vacMes, diasSinGoceSemestre: (await diasSinGoceEntre(tx, [{ ...e, fechaEgreso: egreso.fechaEgreso }], new Date(Date.UTC(l.anio, l.mes <= 6 ? 0 : 6, 1)), egreso.fechaEgreso)).get(e.id) ?? 0 });
+      } else if (l.tipo === 'QUINCENA') {
+        // Días de la quincena dentro de la relación laboral, menos las licencias sin goce de esos días
+        const desde = e.fechaIngreso > ini ? e.fechaIngreso : ini, hasta = e.fechaEgreso && e.fechaEgreso < fin ? e.fechaEgreso : fin;
+        const diasQ = hasta < desde ? 0 : Math.max(0, Math.round((hasta.getTime() - desde.getTime()) / 86400000) + 1 - (sinGoce.get(e.id) ?? 0));
+        if (!diasQ) continue;
+        const nov: NovedadCalc[] = novedades.filter((n) => n.empleadoId === e.id).map((n) => ({ tipo: n.tipo, conceptoId: n.conceptoId, cantidad: n.cantidad ? new D(n.cantidad) : null, importe: n.importe ? new D(n.importe) : null }));
+        r = liquidarQuincena(calcE, cs, nov, l.anio, l.mes, diasQ);
       } else if (l.tipo === 'SAC') {
         const mejor = mejores.get(e.id);
         if (!mejor) continue; // sin sueldos cerrados en el semestre
         r = liquidarSac(calcE, cs, mejor, l.anio, semestre(l.mes), param.baseMaxima);
       } else {
-        const nov: NovedadCalc[] = novedades.filter((n) => n.empleadoId === e.id).map((n) => ({ tipo: n.tipo, conceptoId: n.conceptoId, cantidad: n.cantidad ? new D(n.cantidad) : null, importe: n.importe ? new D(n.importe) : null }));
+        const nov: NovedadCalc[] = [...novedades.filter((n) => n.empleadoId === e.id), ...novQuincena.filter((n) => n.empleadoId === e.id)].map((n) => ({ tipo: n.tipo, conceptoId: n.conceptoId, cantidad: n.cantidad ? new D(n.cantidad) : null, importe: n.importe ? new D(n.importe) : null }));
         r = liquidarMes(calcE, cs, nov, l.anio, l.mes, param.baseMaxima, vacacionesMes.filter((v) => v.empleadoId === e.id).map((v) => ({ periodoId: v.id, dias: v.dias })));
       }
       // Mes entero de licencia sin goce (E95): no hay recibo (no se pagan fijos ni se descuentan aportes)
       if (l.tipo === 'MENSUAL' && (sinGoce.get(e.id) ?? 0) > 0 && r.diasTrabajados === 0) continue;
       let hojaGanancias: HojaGanancias | null = null;
-      if (conceptoGanancias) {
+      if (conceptoGanancias && l.tipo !== 'QUINCENA') {
         try {
           hojaGanancias = await this.retencion.aplicar(tx, l, e.id, r, conceptoGanancias);
           if (conceptoAjuste) await this.retencion.ajustes(tx, l, e.id, r, conceptoAjuste, conceptoGanancias);
@@ -228,7 +244,7 @@ export class LiquidacionesService {
           continue;
         }
       }
-      const embs = await this.embargos.vigentes(tx, e.id, l);
+      const embs = l.tipo === 'QUINCENA' ? [] : await this.embargos.vigentes(tx, e.id, l);
       if (embs.length && !conceptoEmbargo) embargosSinConcepto = true;
       else if (embs.length && conceptoEmbargo) {
         if (!param.salarioMinimo && embs.some((x) => x.tipo === 'COMUN')) { errores.push({ empleadoId: e.id, mensaje: `Falta el salario mínimo vital y móvil de ${mmaaaa(l.anio, l.mes)}` }); continue; }
@@ -240,6 +256,13 @@ export class LiquidacionesService {
           r.totalDescuentos = new D(r.totalDescuentos).plus(x.importe);
           r.neto = new D(r.neto).minus(x.importe);
         }
+      }
+      // Anticipo de la primera quincena cerrada (E98), después de Ganancias y embargos
+      const anticipo = quincena?.estado === 'CERRADA' ? recibosQuincena.get(e.id) : undefined;
+      if (anticipo && new D(anticipo.neto).gt(0)) {
+        r.renglones.push({ conceptoId: 'FINAL', codigo: CODIGO_ANTICIPO, nombre: 'Anticipo primera quincena', clase: 'DESCUENTO', cantidad: null, base: null, porcentaje: null, importe: new D(anticipo.neto), orden: 690 });
+        r.totalDescuentos = new D(r.totalDescuentos).plus(anticipo.neto);
+        r.neto = new D(r.neto).minus(anticipo.neto);
       }
       vigentes.add(e.id);
       const datos = {
@@ -310,22 +333,43 @@ export class LiquidacionesService {
     return this.tenant.transaccion(async (tx) => {
       const l = await this.liquidacion(tx, id, true);
       if (l.tipo === 'SAC') throw new BadRequestException('El SAC no tiene novedades');
+      if (l.tipo === 'QUINCENA' && novedades.some((n) => n.tipo !== 'DIAS_TRABAJADOS' && n.tipo !== 'HORAS_TRABAJADAS')) throw new BadRequestException('En la primera quincena solo se cargan días u horas trabajados');
       const emp = await tx.empleado.findUnique({ where: { id: empleadoId } });
       if (!emp) throw new BadRequestException('Empleado inexistente');
       if (l.tipo === 'FINAL' && (await tx.egresoEmpleado.findUnique({ where: { liquidacionId: id } }))?.empleadoId !== empleadoId) throw new BadRequestException('La liquidación final es de otro empleado');
       // Las ausencias no pueden superar los días trabajados del mes (E22 §2.2)
       const ausencias = novedades.filter((n) => n.tipo === 'AUSENCIA_INJUSTIFICADA').reduce((t, n) => t + (n.cantidad ?? 0), 0);
       const sinGoce = (await diasSinGoceEntre(tx, [emp], new Date(Date.UTC(l.anio, l.mes - 1, 1)), new Date(Date.UTC(l.anio, l.mes, 0)))).get(emp.id) ?? 0;
-      const trabajados = diasPagosMes(emp.fechaIngreso, emp.fechaEgreso, l.anio, l.mes, sinGoce);
+      // En la quincena, los días 1 a 15 (E98)
+      const quin = l.tipo === 'QUINCENA';
+      const iniQ = new Date(Date.UTC(l.anio, l.mes - 1, 1)), finQ = new Date(Date.UTC(l.anio, l.mes - 1, 15));
+      const dQ = emp.fechaIngreso > iniQ ? emp.fechaIngreso : iniQ, hQ = emp.fechaEgreso && emp.fechaEgreso < finQ ? emp.fechaEgreso : finQ;
+      const trabajados = quin
+        ? Math.max(0, (hQ < dQ ? 0 : Math.round((hQ.getTime() - dQ.getTime()) / 86400000) + 1) - ((await diasSinGoceEntre(tx, [emp], iniQ, finQ)).get(emp.id) ?? 0))
+        : diasPagosMes(emp.fechaIngreso, emp.fechaEgreso, l.anio, l.mes, sinGoce);
       if (ausencias > trabajados) throw new BadRequestException(`Las ausencias (${ausencias} días) superan los días trabajados del mes (${trabajados})`);
       // Jornalizados (E97): días u horas trabajados según la remuneración de la categoría
       const remuneracion = (await tx.categoria.findUnique({ where: { id: emp.categoriaId } }))?.remuneracion ?? 'MENSUAL';
       const suma = (t: NovedadEntrada['tipo']) => novedades.filter((n) => n.tipo === t).reduce((a, n) => a + (n.cantidad ?? 0), 0);
-      const dias = suma('DIAS_TRABAJADOS'), horas = suma('HORAS_TRABAJADAS');
+      // En la mensual y la final se suman los de la primera quincena (E98)
+      const q = !quin ? await tx.liquidacion.findFirst({ where: { tipo: 'QUINCENA', anio: l.anio, mes: l.mes } }) : null;
+      const deQ = q ? await tx.novedad.findMany({ where: { liquidacionId: q.id, empleadoId, tipo: { in: ['DIAS_TRABAJADOS', 'HORAS_TRABAJADAS'] } } }) : [];
+      const sumaQ = (t: string) => deQ.filter((n) => n.tipo === t).reduce((a, n) => a + Number(n.cantidad ?? 0), 0);
+      const dias = suma('DIAS_TRABAJADOS') + sumaQ('DIAS_TRABAJADOS'), horas = suma('HORAS_TRABAJADAS') + sumaQ('HORAS_TRABAJADAS');
       if (dias && remuneracion !== 'DIARIA') throw new BadRequestException('Los días trabajados solo se cargan a empleados jornalizados por día');
       if (horas && remuneracion !== 'HORARIA') throw new BadRequestException('Las horas trabajadas solo se cargan a empleados jornalizados por hora');
-      if (dias > trabajados) throw new BadRequestException(`Los días trabajados (${dias}) superan los días del mes (${trabajados})`);
-      if (horas > trabajados * 24) throw new BadRequestException(`Las horas trabajadas (${horas}) superan las 24 por día del mes (${trabajados * 24})`);
+      const periodo = quin ? 'de la quincena' : 'del mes';
+      if (dias > trabajados) throw new BadRequestException(`Los días trabajados (${dias}) superan los días ${periodo} (${trabajados})`);
+      if (horas > trabajados * 24) throw new BadRequestException(`Las horas trabajadas (${horas}) superan las 24 por día ${periodo} (${trabajados * 24})`);
+      if (quin) {
+        // Tope del mes: lo de la quincena más lo ya cargado en la mensual o la final del mes (E98)
+        const delMes = await tx.novedad.findMany({ where: { empleadoId, tipo: { in: ['DIAS_TRABAJADOS', 'HORAS_TRABAJADAS'] }, liquidacion: { anio: l.anio, mes: l.mes, tipo: { in: ['MENSUAL', 'FINAL'] } } } });
+        const mesDias = dias + delMes.filter((n) => n.tipo === 'DIAS_TRABAJADOS').reduce((a, n) => a + Number(n.cantidad ?? 0), 0);
+        const mesHoras = horas + delMes.filter((n) => n.tipo === 'HORAS_TRABAJADAS').reduce((a, n) => a + Number(n.cantidad ?? 0), 0);
+        const pagosMes = diasPagosMes(emp.fechaIngreso, emp.fechaEgreso, l.anio, l.mes, sinGoce);
+        if (mesDias > pagosMes) throw new BadRequestException(`Los días trabajados del mes (${mesDias}) superan los días del mes (${pagosMes})`);
+        if (mesHoras > pagosMes * 24) throw new BadRequestException(`Las horas trabajadas del mes (${mesHoras}) superan las 24 por día del mes (${pagosMes * 24})`);
+      }
       // Las novedades cargadas por una liquidación de comisiones (E24) no se tocan desde acá
       await tx.novedad.deleteMany({ where: { liquidacionId: id, empleadoId, liquidacionComisionesId: null } });
       const data = novedades.filter((n) => (n.cantidad ?? 0) || (n.importe ?? 0)).map((n) => ({ empresaId: this.tenant.empresaId, liquidacionId: id, empleadoId, tipo: n.tipo, conceptoId: n.conceptoId ?? null, cantidad: n.cantidad ?? null, importe: n.importe ?? null, detalle: n.detalle ?? null }));
@@ -352,7 +396,16 @@ export class LiquidacionesService {
     return this.tenant.transaccion(async (tx) => {
       await this.bloquear(tx, id);
       const l = await this.liquidacion(tx, id, true);
-      if (await this.retencion.concepto(tx)) {
+      // La mensual o la final no se cierran con la primera quincena del mes en borrador (E98)
+      // La quincena no se cierra con la mensual del mes ya cerrada: nada descontaría el anticipo (E98)
+      if (l.tipo === 'QUINCENA' && (await tx.liquidacion.count({ where: { tipo: 'MENSUAL', anio: l.anio, mes: l.mes, estado: 'CERRADA' } })))
+        throw new BadRequestException(`La liquidación mensual de ${mmaaaa(l.anio, l.mes)} ya está cerrada`);
+      if (l.tipo === 'MENSUAL' || l.tipo === 'FINAL') {
+        const q = await tx.liquidacion.findFirst({ where: { tipo: 'QUINCENA', anio: l.anio, mes: l.mes, estado: 'BORRADOR' } });
+        const propios = q ? (await tx.reciboSueldo.findMany({ where: { liquidacionId: id }, select: { empleadoId: true } })).map((r) => r.empleadoId) : [];
+        if (q && (await tx.reciboSueldo.count({ where: { liquidacionId: q.id, empleadoId: { in: propios } } }))) throw new BadRequestException(`Cierre primero la primera quincena de ${mmaaaa(l.anio, l.mes)}`);
+      }
+      if (l.tipo !== 'QUINCENA' && (await this.retencion.concepto(tx))) {
         // Ganancias (E31 §6): los cierres de la empresa se serializan y van en orden de fecha de pago dentro del año
         await tx.$queryRawUnsafe(`SELECT id FROM "ConfiguracionSueldos" WHERE "empresaId" = $1::uuid FOR UPDATE`, this.tenant.empresaId);
         const anio = l.fechaPago.getUTCFullYear();
@@ -376,8 +429,11 @@ export class LiquidacionesService {
       // Copia de los parámetros previsionales usados (el F.931 de un mes cerrado no cambia si se editan después), E22 §2.7
       const param = await this.contribuciones.parametros(tx, l.anio, l.mes);
       const cerrada = await tx.liquidacion.update({ where: { id }, data: { estado: 'CERRADA', cerradoPor: this.usuario(), cerradoEn: new Date(), baseMaximaAportes: param.baseMaxima, detraccion: param.detraccion } });
-      await this.contabilizacion.contabilizar(tx, cerrada);
-      await this.retencion.guardarDistracto(tx, cerrada);
+      // La primera quincena es un anticipo: no se contabiliza (lo hace la mensual) (E98)
+      if (cerrada.tipo !== 'QUINCENA') {
+        await this.contabilizacion.contabilizar(tx, cerrada);
+        await this.retencion.guardarDistracto(tx, cerrada);
+      }
       return this.obtener(id, tx);
     });
   }
@@ -391,6 +447,10 @@ export class LiquidacionesService {
       if (l.tipo === 'MENSUAL') {
         const sac = await tx.liquidacion.findFirst({ where: { tipo: 'SAC', anio: l.anio, mes: semestre(l.mes) === 1 ? 6 : 12, estado: 'CERRADA' } });
         if (sac) throw new BadRequestException(`La liquidación se usó en el SAC de ${mmaaaa(sac.anio, sac.mes)}: reábralo primero`);
+      }
+      if (l.tipo === 'QUINCENA') {
+        const usada = await tx.liquidacion.findFirst({ where: { anio: l.anio, mes: l.mes, tipo: { in: ['MENSUAL', 'FINAL'] }, estado: 'CERRADA', recibos: { some: { renglones: { some: { codigo: CODIGO_ANTICIPO, conceptoId: null } } } } } });
+        if (usada) throw new BadRequestException(`La primera quincena se descontó en la liquidación ${usada.tipo === 'FINAL' ? 'final' : 'mensual'} de ${mmaaaa(l.anio, l.mes)}: reábrala primero`);
       }
       await this.pagos.validarReapertura(tx, l);
       await this.contabilizacion.anular(tx, l);
@@ -421,6 +481,7 @@ export class LiquidacionesService {
       await this.bloquear(tx, id);
       const l = await this.liquidacion(tx, id);
       if (l.estado !== 'CERRADA') throw new BadRequestException('La liquidación no está cerrada');
+      if (l.tipo === 'QUINCENA') throw new BadRequestException('La primera quincena no se contabiliza: lo hace la liquidación mensual');
       await this.contabilizacion.contabilizar(tx, l);
       return this.obtener(id, tx);
     });

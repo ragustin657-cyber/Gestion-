@@ -128,6 +128,18 @@ export function liquidarMes(e: EmpleadoCalc, conceptos: ConceptoCalc[], novedade
   return { renglones, totalRemunerativo: remu, totalNoRemunerativo: noRemu, totalDescuentos: desc, neto: remu.plus(noRemu).minus(desc), diasTrabajados: dias, antiguedadAnios: anios, asignaciones: asig };
 }
 
+/**
+ * Primera quincena como anticipo (E98): básico y antigüedad de los días 1 a 15 con los aportes de ley estimados.
+ * El mensualizado se liquida como un jornalizado de básico ÷ 30 por los días de la quincena; el jornalizado, por lo cargado.
+ */
+export function liquidarQuincena(e: EmpleadoCalc, conceptos: ConceptoCalc[], novedades: NovedadCalc[], anio: number, mes: number, diasQuincena: number): ResultadoCalc {
+  const cs = conceptos.filter((c) => c.tipo === 'BASICO' || c.tipo === 'ANTIGUEDAD' || c.tipo === 'DESCUENTO_LEY');
+  const jornalizado = esJornalizado(e);
+  const eq: EmpleadoCalc = jornalizado ? { ...e, diasSinGoce: 0 } : { ...e, remuneracion: 'DIARIA', basicoMensual: new D(e.basicoMensual).div(30), diasSinGoce: 0 };
+  const nov: NovedadCalc[] = jornalizado ? novedades.filter((n) => n.tipo === 'DIAS_TRABAJADOS' || n.tipo === 'HORAS_TRABAJADAS') : [{ tipo: 'DIAS_TRABAJADOS', cantidad: new D(diasQuincena) }];
+  return { ...liquidarMes(eq, cs, nov, anio, mes), diasTrabajados: diasQuincena };
+}
+
 /** Importe de un concepto fijo según las novedades: la suma de todas las de importe (p. ej. comisiones y una manual, E24), o null si no hay. */
 function importeFijo(novedades: NovedadCalc[], conceptoId: string): Dec | null {
   const propias = novedades.filter((n) => n.tipo === 'IMPORTE' && n.conceptoId === conceptoId && n.importe);

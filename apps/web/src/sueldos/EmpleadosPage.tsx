@@ -15,10 +15,10 @@ type Form = {
   id?: string; apellido: string; nombre: string; cuil: string; domicilio: string; fechaIngreso: string; fechaEgreso: string; categoriaId: string | null; centroCostoId: string | null;
   afiliadoSindicato: boolean; obraSocial: string; formaPago: 'EFECTIVO' | 'TRANSFERENCIA'; cbu: string; activo: boolean;
   codigoSituacion: number; codigoCondicion: number; codigoActividad: number; codigoModalidad: number; codigoZona: number | null; codigoObraSocial: string;
-  conyuge: boolean; cantidadHijos: number; adherentesObraSocial: number; trabajadorConvencionado: boolean;
+  conyuge: boolean; cantidadHijos: number; adherentesObraSocial: number; trabajadorConvencionado: boolean; pagoQuincenal: boolean;
 };
 const vacio: Form = { apellido: '', nombre: '', cuil: '', domicilio: '', fechaIngreso: '', fechaEgreso: '', categoriaId: null, centroCostoId: null, afiliadoSindicato: true, obraSocial: '', formaPago: 'TRANSFERENCIA', cbu: '', activo: true,
-  codigoSituacion: 1, codigoCondicion: 1, codigoActividad: 49, codigoModalidad: 8, codigoZona: null, codigoObraSocial: '000000', conyuge: false, cantidadHijos: 0, adherentesObraSocial: 0, trabajadorConvencionado: true };
+  codigoSituacion: 1, codigoCondicion: 1, codigoActividad: 49, codigoModalidad: 8, codigoZona: null, codigoObraSocial: '000000', conyuge: false, cantidadHijos: 0, adherentesObraSocial: 0, trabajadorConvencionado: true, pagoQuincenal: false };
 
 type PeriodoFicha = { anio: number; desde: string; hasta: string; dias: number; diasSaldo: number; liquidado: boolean };
 /** Período en la ficha, con los días hábiles que descuenta si difieren de los corridos (E94). */
@@ -258,6 +258,7 @@ export function EmpleadosPage() {
               {campo('cbu', 'CBU')}
             </SimpleGrid>
             <Checkbox label="Afiliado al sindicato" checked={form.afiliadoSindicato} onChange={(e) => setForm({ ...form, afiliadoSindicato: e.currentTarget.checked })} />
+            <Checkbox label="Pago quincenal (primera quincena como anticipo)" checked={form.pagoQuincenal} onChange={(e) => setForm({ ...form, pagoQuincenal: e.currentTarget.checked })} />
             {form.id && <VacacionesEmpleado empleadoId={form.id} />}
             {form.id && <EmbargosEmpleado empleadoId={form.id} editable={editable} />}
             {form.id && <ReduccionesEmpleado empleadoId={form.id} editable={editable} />}

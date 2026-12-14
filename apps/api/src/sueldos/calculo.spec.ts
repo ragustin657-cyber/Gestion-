@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { diasHabiles, diasVacacionesCorresponden, aniosIndemnizables, antiguedadAnios, antiguedadDetalle, calcularContribuciones, DatosFinal, liquidarFinal, remuneracionMesCompleto, ConceptoCalc, ContribucionCalc, diasTrabajados, EmpleadoCalc, liquidarMes, liquidarSac, validarConcepto } from './calculo';
+import { liquidarQuincena, diasHabiles, diasVacacionesCorresponden, aniosIndemnizables, antiguedadAnios, antiguedadDetalle, calcularContribuciones, DatosFinal, liquidarFinal, remuneracionMesCompleto, ConceptoCalc, ContribucionCalc, diasTrabajados, EmpleadoCalc, liquidarMes, liquidarSac, validarConcepto } from './calculo';
 
 const D = (n: number) => new Prisma.Decimal(n);
 const f = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -366,6 +366,22 @@ describe('cálculo de sueldos', () => {
       const eq = remuneracionMesCompleto(empleado({ basicoMensual: D(250000) }), COMERCIO, 2026, 11).toFixed(2);
       expect(remuneracionMesCompleto(jornal(), COMERCIO, 2026, 11).toFixed(2)).toBe(eq);
       expect(remuneracionMesCompleto(empleado({ remuneracion: 'HORARIA', basicoMensual: D(1250) }), COMERCIO, 2026, 11).toFixed(2)).toBe(eq);
+    });
+  });
+  describe('primera quincena (E98)', () => {
+    it('mensualizado: la mitad del básico y la antigüedad, con aportes estimados; sin presentismo ni horas extra', () => {
+      const r = liquidarQuincena(empleado(), COMERCIO, [{ tipo: 'HORAS_EXTRA_50', cantidad: D(4) }], 2026, 11, 15);
+      expect(mapa(r)).toEqual({ '100': '500000.00', '110': '25000.00', '500': '57750.00', '510': '15750.00', '520': '15750.00', '530': '2625.00', '540': '10500.00' });
+      expect([r.totalRemunerativo.toFixed(2), r.neto.toFixed(2), r.diasTrabajados]).toEqual(['525000.00', '422625.00', 15]);
+    });
+    it('mensualizado con menos días: proporcional', () => {
+      expect(mapa(liquidarQuincena(empleado(), COMERCIO, [], 2026, 11, 6))['100']).toBe('200000.00');
+    });
+    it('jornalizado: valor × días u horas cargados en la quincena', () => {
+      const r = liquidarQuincena(empleado({ remuneracion: 'DIARIA', basicoMensual: D(10000) }), COMERCIO, [{ tipo: 'DIAS_TRABAJADOS', cantidad: D(8) }, { tipo: 'AUSENCIA_INJUSTIFICADA', cantidad: D(1) }], 2026, 11, 15);
+      expect(mapa(r)).toMatchObject({ '100': '80000.00', '110': '4000.00' });
+      expect(r.diasTrabajados).toBe(15);
+      expect(mapa(liquidarQuincena(empleado({ remuneracion: 'HORARIA', basicoMensual: D(1000) }), COMERCIO, [{ tipo: 'HORAS_TRABAJADAS', cantidad: D(40) }], 2026, 11, 15))['100']).toBe('40000.00');
     });
   });
 });

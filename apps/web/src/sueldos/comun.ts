@@ -7,7 +7,7 @@ export interface Categoria { id: string; convenioId: string; nombre: string; ord
 export interface Convenio { id: string; nombre: string; codigo: string; horasMensuales: number; activo: boolean; vacacionesHabiles: boolean; diasVacacionesAdicionales: number; categorias: Categoria[] }
 export interface Empleado {
   id: string; legajo: number; apellido: string; nombre: string; cuil: string; domicilio: string; fechaIngreso: string; fechaEgreso: string | null;
-  categoriaId: string; categoria: string; centroCostoId: string | null; afiliadoSindicato: boolean; obraSocial: string; formaPago: 'EFECTIVO' | 'TRANSFERENCIA'; cbu: string | null; activo: boolean;
+  categoriaId: string; categoria: string; centroCostoId: string | null; afiliadoSindicato: boolean; pagoQuincenal?: boolean; obraSocial: string; formaPago: 'EFECTIVO' | 'TRANSFERENCIA'; cbu: string | null; activo: boolean;
 }
 import type { HojaGanancias } from './GananciasPages';
 
@@ -18,9 +18,9 @@ export interface Recibo {
   id: string; empleadoId: string; numero: number | null; legajo: number; apellido: string; nombre: string; cuil: string; categoria: string; basico: string; fechaIngreso: string;
   antiguedadAnios: number; diasTrabajados: number; totalRemunerativo: string; totalNoRemunerativo: string; totalDescuentos: string; neto: string; renglones: RenglonRecibo[]; novedades: Novedad[]; pagado?: boolean; sinNeto?: boolean; hojaGanancias?: HojaGanancias | null;
 }
-export interface LiquidacionLista { empleado?: { legajo: number; apellido: string; nombre: string } | null; id: string; numero: number; tipo: 'MENSUAL' | 'SAC' | 'FINAL'; anio: number; mes: number; fechaPago: string; estado: 'BORRADOR' | 'CERRADA'; empleados: number; totalNeto: string }
+export interface LiquidacionLista { empleado?: { legajo: number; apellido: string; nombre: string } | null; id: string; numero: number; tipo: 'MENSUAL' | 'SAC' | 'FINAL' | 'QUINCENA'; anio: number; mes: number; fechaPago: string; estado: 'BORRADOR' | 'CERRADA'; empleados: number; totalNeto: string }
 export interface LiquidacionDetalle {
-  id: string; numero: number; tipo: 'MENSUAL' | 'SAC' | 'FINAL'; anio: number; mes: number; fechaPago: string; estado: 'BORRADOR' | 'CERRADA'; egreso?: Egreso | null;
+  id: string; numero: number; tipo: 'MENSUAL' | 'SAC' | 'FINAL' | 'QUINCENA'; anio: number; mes: number; fechaPago: string; estado: 'BORRADOR' | 'CERRADA'; egreso?: Egreso | null;
   ultimoDepositoFecha: string | null; ultimoDepositoBanco: string | null; ultimoDepositoPeriodo: string | null; numeroLsd?: number | null;
   errores: { empleadoId: string; mensaje: string }[]; aviso?: string; recibos: Recibo[];
   asiento?: { id: string; numero: number } | null; contribuciones?: ResumenContribuciones; pagos?: PagoSueldos[]; pendientePago?: string;
@@ -43,6 +43,7 @@ export const TIPOS_CONCEPTO: Record<string, string> = {
 };
 export const periodoLiquidacion = (l: { tipo: string; anio: number; mes: number; empleado?: { apellido: string; nombre: string } | null }) =>
   l.tipo === 'SAC' ? `SAC ${l.mes === 6 ? '1.er' : '2.º'} semestre ${l.anio}`
+    : l.tipo === 'QUINCENA' ? `1.ª quincena ${String(l.mes).padStart(2, '0')}/${l.anio}`
     : l.tipo === 'FINAL' ? `Final ${String(l.mes).padStart(2, '0')}/${l.anio}${l.empleado ? ` - ${l.empleado.apellido}, ${l.empleado.nombre}` : ''}`
       : `${String(l.mes).padStart(2, '0')}/${l.anio}`;
 export type CausaEgreso = 'RENUNCIA' | 'DESPIDO_SIN_CAUSA' | 'DESPIDO_CON_CAUSA' | 'MUTUO_ACUERDO' | 'FALLECIMIENTO' | 'JUBILACION';

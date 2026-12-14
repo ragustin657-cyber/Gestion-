@@ -10,13 +10,17 @@ import { LiquidacionLista, periodoLiquidacion } from './comun';
 
 /** Último día del mes 'AAAA-MM'. */
 const finDeMes = (m: string) => { const [a, n] = m.split('-').map(Number); return new Date(Date.UTC(a, n, 0)).toISOString().slice(0, 10); };
+type TipoNueva = 'MENSUAL' | 'SAC' | 'QUINCENA';
+export const TIPOS_NUEVA_LIQUIDACION: { value: TipoNueva; label: string }[] = [{ value: 'MENSUAL', label: 'Mensual' }, { value: 'QUINCENA', label: 'Primera quincena' }, { value: 'SAC', label: 'SAC (aguinaldo)' }];
+/** Fecha de pago sugerida: el 16 para la primera quincena (E98), fin de mes para el resto. */
+export const fechaPagoSugerida = (tipo: TipoNueva, mes: string) => (tipo === 'QUINCENA' ? `${mes}-16` : finDeMes(mes));
 
 export function LiquidacionesPage() {
   const { puede } = useAuth();
   const navegar = useNavigate();
   const op = useOperacion();
   const q = useQuery({ queryKey: ['/sueldos/liquidaciones'], queryFn: () => api<LiquidacionLista[]>('/sueldos/liquidaciones') });
-  const [nueva, setNueva] = useState<{ tipo: 'MENSUAL' | 'SAC'; mes: string; fechaPago: string } | null>(null);
+  const [nueva, setNueva] = useState<{ tipo: TipoNueva; mes: string; fechaPago: string } | null>(null);
   const crear = async () => {
     if (!nueva) return;
     const [anio, mes] = nueva.mes.split('-').map(Number);
@@ -46,8 +50,8 @@ export function LiquidacionesPage() {
       <Modal opened={!!nueva} onClose={() => setNueva(null)} title="Nueva liquidación">
         {nueva && (
           <Stack>
-            <Select label="Tipo" data={[{ value: 'MENSUAL', label: 'Mensual' }, { value: 'SAC', label: 'SAC (aguinaldo)' }]} value={nueva.tipo} onChange={(v) => setNueva({ ...nueva, tipo: (v ?? 'MENSUAL') as 'MENSUAL' | 'SAC' })} />
-            <TextInput type="month" label={nueva.tipo === 'SAC' ? 'Mes (junio o diciembre)' : 'Mes'} value={nueva.mes} onChange={(e) => setNueva({ ...nueva, mes: e.currentTarget.value, fechaPago: e.currentTarget.value ? finDeMes(e.currentTarget.value) : nueva.fechaPago })} />
+            <Select label="Tipo" data={TIPOS_NUEVA_LIQUIDACION} value={nueva.tipo} onChange={(v) => { const tipo = (v ?? 'MENSUAL') as TipoNueva; setNueva({ ...nueva, tipo, fechaPago: nueva.mes ? fechaPagoSugerida(tipo, nueva.mes) : nueva.fechaPago }); }} />
+            <TextInput type="month" label={nueva.tipo === 'SAC' ? 'Mes (junio o diciembre)' : 'Mes'} value={nueva.mes} onChange={(e) => setNueva({ ...nueva, mes: e.currentTarget.value, fechaPago: e.currentTarget.value ? fechaPagoSugerida(nueva.tipo, e.currentTarget.value) : nueva.fechaPago })} />
             <TextInput type="date" label="Fecha de pago" value={nueva.fechaPago} onChange={(e) => setNueva({ ...nueva, fechaPago: e.currentTarget.value })} />
             {op.alerta}
             <Button onClick={crear} loading={op.enviando}>Crear y calcular</Button>
