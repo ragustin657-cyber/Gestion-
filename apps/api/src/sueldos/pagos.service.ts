@@ -16,6 +16,12 @@ const mmaaaa = (anio: number, mes: number) => `${String(mes).padStart(2, '0')}/$
 const pesos = (d: Dec) => `$ ${Number(d).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const ORIGEN_PAGO_SUELDOS = 'PAGO_SUELDOS';
 export const ORIGEN_PAGO_CARGAS = 'PAGO_CARGAS_SOCIALES';
+/** Código de impuesto del VEP, descripción y componente del detalle del F.931. */
+const CODIGOS_VEP: [string, string, string][] = [
+  ['301', 'Aportes de seguridad social', 'aportesSS'], ['351', 'Contribuciones de seguridad social', 'contribucionesSS'],
+  ['302', 'Aportes de obra social', 'aportesOS'], ['352', 'Contribuciones de obra social', 'contribucionesOS'],
+  ['312', 'Ley de riesgos del trabajo', 'art'], ['028', 'Seguro colectivo de vida obligatorio', 'scvo'],
+];
 interface Origen { cuentaBancariaId?: string | null; cajaId?: string | null }
 
 /** Pagos de netos de una liquidación y de cargas sociales y retenciones (spec E19 §4). */
@@ -138,6 +144,26 @@ export class PagosSueldosService {
         ...(id === cfg.cuentaCargasSocialesId ? { detalle } : {}),
       };
     }).sort((a, b) => a.codigo.localeCompare(b.codigo));
+  }
+
+  /** Importes por código de impuesto para armar el VEP del F.931 (spec E87). */
+  async datosVep(anio: number, mes: number) {
+    if (!Number.isInteger(anio) || !Number.isInteger(mes) || mes < 1 || mes > 12) throw new BadRequestException('Mes inválido');
+    const tx = this.tenant.db;
+    const liqs = await tx.liquidacion.findMany({ where: { anio, mes, asientoId: { not: null } }, select: { id: true } });
+    if (!liqs.length) throw new BadRequestException(`No hay liquidaciones cerradas de ${mmaaaa(anio, mes)}`);
+    const cfg = await this.contribuciones.configuracion(tx);
+    const d = await this.detalleF931(tx, liqs.map((l) => l.id), cfg.cuentaCargasSocialesId);
+    const lineas = CODIGOS_VEP.map(([impuesto, descripcion, k]) => ({ impuesto, descripcion, concepto: '019', subconcepto: '019', importe: d[k] }))
+      .filter((l) => !new D(l.importe).isZero());
+    const total = lineas.reduce((a, l) => a.plus(l.importe), new D(0));
+    // La cuenta de Cargas sociales también puede recibir otros descuentos (destino OTRO sin cuenta propia): los pagos
+    // se imputan primero a esos y el pendiente del VEP nunca supera ni el total ni lo que la cuenta debe.
+    const cuenta = (await this.cargasSociales(anio, mes, tx)).find((f) => f.cuentaContableId === cfg.cuentaCargasSocialesId);
+    const pendiente = D.max(0, D.min(total, cuenta?.pendiente ?? total));
+    const pagado = total.minus(pendiente);
+    const empresa = await tx.empresa.findUniqueOrThrow({ where: { id: this.tenant.empresaId } });
+    return { periodo: `${anio}-${String(mes).padStart(2, '0')}`, cuit: empresa.cuit.replace(/\D/g, ''), lineas, total: total.toFixed(2), pagado: pagado.toFixed(2), pendiente: pendiente.toFixed(2) };
   }
 
   /** Composición de Cargas sociales a pagar como la muestra el F.931. */
