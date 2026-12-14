@@ -387,7 +387,7 @@ export class ComprobantesService {
     if (rubrosRenglon.size)
       await this.bienes.crearDesdeFactura(tx, d.fechaContable, [...rubrosRenglon].map(([i, rubro]) => ({
         id: conIds[i].id, rubroId: rubro.id, vidaRubro: rubro.vidaUtilMeses, valorPesos: new D(asiento.pesos.get(`r${i}`)!), bien: d.renglones[i].bien!, centroCostoId: d.renglones[i].centroCostoId ?? null,
-      })));
+      })), d.monedaCodigo === 'ARS' ? undefined : { codigo: d.monedaCodigo, cotizacion });
     const advertencias = await this.stock.alFacturar(tx, {
       id: comp.id, tipo: d.tipo, fecha: d.fechaContable, depositoId: d.depositoId ?? null, cotizacion, devuelveMercaderia: !!d.devuelveMercaderia,
       descripcion: `${ETIQUETA_TIPO[d.tipo]} ${letra ?? ''} ${d.puntoVenta}-${d.numero} - ${prov.razonSocial}`.replace(/\s+/g, ' '),
