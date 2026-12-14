@@ -38,7 +38,7 @@ export const CODIGOS_ARCA: { value: string; label: string }[] = [
 
 export const CLASES: Record<Clase, string> = { REMUNERATIVO: 'Remunerativo', NO_REMUNERATIVO: 'No remunerativo', DESCUENTO: 'Descuento' };
 export const TIPOS_CONCEPTO: Record<string, string> = {
-  BASICO: 'Sueldo básico', ANTIGUEDAD: 'Antigüedad', PORCENTAJE: 'Porcentaje', HORAS_EXTRA: 'Horas extra', AUSENCIA: 'Ausencia', FIJO: 'Importe fijo', DESCUENTO_LEY: 'Descuento de ley',
+  BASICO: 'Sueldo básico', ANTIGUEDAD: 'Antigüedad', PORCENTAJE: 'Porcentaje', HORAS_EXTRA: 'Horas extra', AUSENCIA: 'Ausencia', FIJO: 'Importe fijo', DESCUENTO_LEY: 'Descuento de ley', EMBARGO: 'Embargo',
 };
 export const periodoLiquidacion = (l: { tipo: string; anio: number; mes: number; empleado?: { apellido: string; nombre: string } | null }) =>
   l.tipo === 'SAC' ? `SAC ${l.mes === 6 ? '1.er' : '2.º'} semestre ${l.anio}`

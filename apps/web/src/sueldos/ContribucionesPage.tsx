@@ -39,14 +39,14 @@ export function ContribucionesPage() {
   const contribuciones = useQuery({ queryKey: ['/sueldos/contribuciones'], queryFn: () => api<Contribucion[]>('/sueldos/contribuciones') });
   const [mes, setMes] = useState(hoy().slice(0, 7));
   const [anio, nmes] = mes.split('-').map(Number);
-  const parametros = useQuery({ queryKey: ['/sueldos/parametros', mes], enabled: !!anio && !!nmes, queryFn: () => api<{ anio: number; mes: number; baseMaximaAportes: string | null; detraccion: string; aviso?: string }>('/sueldos/parametros', { query: { anio, mes: nmes } }) });
+  const parametros = useQuery({ queryKey: ['/sueldos/parametros', mes], enabled: !!anio && !!nmes, queryFn: () => api<{ anio: number; mes: number; baseMaximaAportes: string | null; detraccion: string; salarioMinimo: string | null; aviso?: string }>('/sueldos/parametros', { query: { anio, mes: nmes } }) });
   const config = useQuery({ queryKey: ['/sueldos/configuracion'], queryFn: () => api<Record<string, string | null>>('/sueldos/configuracion') });
   const [form, setForm] = useState<Form | null>(null);
   // Conceptos fijos que pueden recibir las comisiones (no de descuento), E24 §7
   const conceptosComision = (useConceptos().data ?? []).filter((c) => c.tipo === 'FIJO' && c.clase !== 'DESCUENTO' && c.activo).map((c) => ({ value: c.id, label: `${c.codigo} ${c.nombre}` }));
-  const [param, setParam] = useState<{ base: number | ''; detraccion: number | '' }>({ base: '', detraccion: '' });
+  const [param, setParam] = useState<{ base: number | ''; detraccion: number | ''; smvm: number | '' }>({ base: '', detraccion: '', smvm: '' });
   const [cfg, setCfg] = useState<Record<string, string | null>>({});
-  useEffect(() => { if (parametros.data) setParam({ base: parametros.data.baseMaximaAportes ? Number(parametros.data.baseMaximaAportes) : '', detraccion: Number(parametros.data.detraccion) }); }, [parametros.data]);
+  useEffect(() => { if (parametros.data) setParam({ base: parametros.data.baseMaximaAportes ? Number(parametros.data.baseMaximaAportes) : '', detraccion: Number(parametros.data.detraccion), smvm: parametros.data.salarioMinimo ? Number(parametros.data.salarioMinimo) : '' }); }, [parametros.data]);
   useEffect(() => { if (config.data) setCfg(config.data); }, [config.data]);
   const refrescar = () => void qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('/sueldos') });
   const guardar = async () => {
@@ -76,7 +76,8 @@ export function ContribucionesPage() {
         <Group align="flex-end">
           <NumberInput label="Base máxima de aportes" value={param.base} onChange={(v) => setParam({ ...param, base: v === '' ? '' : Number(v) })} decimalSeparator="," thousandSeparator="." decimalScale={2} disabled={!editable} w={220} />
           <NumberInput label="Detracción" value={param.detraccion} onChange={(v) => setParam({ ...param, detraccion: v === '' ? '' : Number(v) })} decimalSeparator="," thousandSeparator="." decimalScale={2} disabled={!editable} w={180} />
-          {editable && <Button variant="light" onClick={async () => { if (await op.ejecutar(() => api('/sueldos/parametros', { metodo: 'PUT', body: { anio, mes: nmes, baseMaximaAportes: param.base === '' ? null : param.base, detraccion: param.detraccion || 0 } }), () => 'Parámetros guardados')) refrescar(); }}>Guardar para {mesTexto(anio, nmes)}</Button>}
+          <NumberInput label="Salario mínimo vital y móvil" description="Límite de los embargos" value={param.smvm} onChange={(v) => setParam({ ...param, smvm: v === '' ? '' : Number(v) })} decimalSeparator="," thousandSeparator="." decimalScale={2} disabled={!editable} w={220} />
+          {editable && <Button variant="light" onClick={async () => { if (await op.ejecutar(() => api('/sueldos/parametros', { metodo: 'PUT', body: { anio, mes: nmes, baseMaximaAportes: param.base === '' ? null : param.base, detraccion: param.detraccion || 0, salarioMinimo: param.smvm === '' ? null : param.smvm } }), () => 'Parámetros guardados')) refrescar(); }}>Guardar para {mesTexto(anio, nmes)}</Button>}
         </Group>
       </Paper>
       <Paper withBorder p="md" radius="md">
