@@ -2561,6 +2561,8 @@ enum CausaEgreso {
   DESPIDO_SIN_CAUSA
   DESPIDO_CON_CAUSA
   MUTUO_ACUERDO
+  FALLECIMIENTO
+  JUBILACION
 }
 
 enum EstadoLiquidacion {
@@ -2935,6 +2937,8 @@ model EgresoEmpleado {
   causa             CausaEgreso
   fechaEgreso       DateTime    @db.Date
   preavisoOtorgado  Boolean     @default(false)
+  /// Renuncia sin preaviso: se descuentan 15 días (E91)
+  descontarPreaviso Boolean     @default(false)
   mejorRemuneracion Decimal?    @db.Decimal(18, 2)
   gratificacion     Decimal     @default(0) @db.Decimal(18, 2)
   creadoPor         String

@@ -10,9 +10,11 @@ import { reduccionesVigentes } from './reducciones.service';
 const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
 export const ORIGEN_LIQUIDACION = 'LIQUIDACION_SUELDO';
-export const CAUSAS_EGRESO: Record<string, string> = { RENUNCIA: 'Renuncia', DESPIDO_SIN_CAUSA: 'Despido sin causa', DESPIDO_CON_CAUSA: 'Despido con causa', MUTUO_ACUERDO: 'Mutuo acuerdo' };
+export const CAUSAS_EGRESO: Record<string, string> = { RENUNCIA: 'Renuncia', DESPIDO_SIN_CAUSA: 'Despido sin causa', DESPIDO_CON_CAUSA: 'Despido con causa', MUTUO_ACUERDO: 'Mutuo acuerdo', FALLECIMIENTO: 'Fallecimiento', JUBILACION: 'Jubilación' };
 /** Renglón indemnizatorio de la liquidación final (300 a 340, sin concepto). */
-export const esIndemnizatorio = (x: { codigo: string; conceptoId: string | null }) => !x.conceptoId && Number(x.codigo) >= 300 && Number(x.codigo) < 400;
+export const esIndemnizatorio = (x: { codigo: string; conceptoId: string | null; clase?: string }) => !x.conceptoId && x.clase !== 'DESCUENTO' && Number(x.codigo) >= 300 && Number(x.codigo) < 400;
+/** Descuento por falta de preaviso de la renuncia (E91): reduce el gasto de indemnizaciones. */
+export const esDescuentoPreaviso = (x: { codigo: string; conceptoId: string | null; clase: string }) => !x.conceptoId && x.clase === 'DESCUENTO' && x.codigo === '350';
 const finDeMes = (anio: number, mes: number) => new Date(Date.UTC(anio, mes, 0));
 
 /** Contribuciones patronales y asiento contable de una liquidación (spec E19 §2-§3). */
@@ -70,6 +72,7 @@ export class ContabilizacionService {
       sumar(cfg.cuentaSueldosId, r.centroCostoId, new D(r.totalRemunerativo).plus(r.totalNoRemunerativo).minus(indemn).minus(asig));
       sumar(cfg.cuentaSueldosAPagarId, null, new D(r.neto).neg());
       for (const x of r.renglones.filter((y) => y.clase === 'DESCUENTO')) {
+        if (esDescuentoPreaviso(x)) { sumar(cfg.cuentaIndemnizacionesId ?? cfg.cuentaSueldosId, r.centroCostoId, new D(x.importe).neg()); continue; }
         const c = x.conceptoId ? conceptos.get(x.conceptoId) : undefined;
         sumar(c?.cuentaContableId ?? (c?.destino === 'SINDICAL' ? cfg.cuentaRetencionesSindicalesId : cfg.cuentaCargasSocialesId), null, new D(x.importe).neg());
       }

@@ -137,6 +137,33 @@ describe('cálculo de sueldos', () => {
       expect(r.renglones.find((x) => x.codigo === '200')!.clase).toBe('REMUNERATIVO');
     });
 
+    it('fallecimiento: 50 % de la indemnización del 245, sin preaviso ni integración (E91)', () => {
+      const m = mapa(fin({ causa: 'FALLECIMIENTO' }));
+      expect(m['300']).toBe('3412395.00');
+      expect(['310', '311', '320', '321'].filter((k) => m[k])).toEqual([]);
+      expect(fin({ causa: 'FALLECIMIENTO' }).renglones.find((x) => x.codigo === '300')!.nombre).toBe('Indemnización por fallecimiento (art. 248)');
+      // Con tope: la mitad de la base topeada (o del piso de Vizzoti)
+      expect(mapa(fin({ causa: 'FALLECIMIENTO', topeIndemnizatorio: D(500000) }))['300']).toBe((Math.round(1137465 * 0.67 * 6 / 2 * 100) / 100).toFixed(2));
+    });
+
+    it('jubilación: sin indemnización ni preaviso (E91)', () => {
+      const m = mapa(fin({ causa: 'JUBILACION' }));
+      expect(['300', '310', '320'].filter((k) => m[k])).toEqual([]);
+      expect(m['330']).toBe('835055.13');
+    });
+
+    it('renuncia con descuento por falta de preaviso: 15 días, nunca más que el neto (E91)', () => {
+      const sin = fin({ causa: 'RENUNCIA' });
+      const con = fin({ causa: 'RENUNCIA', descontarPreaviso: true });
+      const r = con.renglones.find((x) => x.codigo === '350')!;
+      expect([r.nombre, r.clase, r.importe.toFixed(2), r.cantidad!.toString()]).toEqual(['Descuento por falta de preaviso', 'DESCUENTO', '568732.50', '15']);
+      expect(con.neto.toFixed(2)).toBe(sin.neto.minus(568732.5).toFixed(2));
+      expect(con.totalDescuentos.toFixed(2)).toBe(sin.totalDescuentos.plus(568732.5).toFixed(2));
+      expect(fin({ causa: 'DESPIDO_CON_CAUSA', descontarPreaviso: true }).renglones.some((x) => x.codigo === '350')).toBe(false);
+      const chico = fin({ causa: 'RENUNCIA', descontarPreaviso: true, mejorRemuneracion: D(100000000) }, {});
+      expect(chico.neto.gte(0)).toBe(true);
+    });
+
     it('tope y Vizzoti', () => {
       expect(mapa(fin({ topeIndemnizatorio: D(900000) }))['300']).toBe('5400000.00');
       expect(mapa(fin({ topeIndemnizatorio: D(500000) }))['300']).toBe('4572609.30');

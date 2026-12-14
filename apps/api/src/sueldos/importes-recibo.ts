@@ -29,7 +29,7 @@ export function importesRecibo(
   // Los conceptos indemnizatorios de la final (300 a 340) no se informan
   // y las asignaciones familiares van en su propio campo (E89)
   const asignaciones = sumaAsignaciones(r.renglones, conceptos);
-  const noRem = new D(r.totalNoRemunerativo).minus(r.renglones.filter((x) => !x.conceptoId && Number(x.codigo) >= 300 && Number(x.codigo) < 400).reduce((s, x) => s.plus(x.importe), new D(0))).minus(asignaciones);
+  const noRem = new D(r.totalNoRemunerativo).minus(r.renglones.filter((x) => !x.conceptoId && x.clase !== 'DESCUENTO' && Number(x.codigo) >= 300 && Number(x.codigo) < 400).reduce((s, x) => s.plus(x.importe), new D(0))).minus(asignaciones);
   const sacFinal = o.esFinal ? r.renglones.filter((x) => x.codigo === '200' && !x.conceptoId).reduce((s, x) => s.plus(x.importe), new D(0)) : new D(0);
   // Parámetros copiados al cerrar; los vigentes solo para liquidaciones cerradas antes de la Entrega 22
   const baseMaxima = liq.baseMaximaAportes ?? (liq.detraccion !== null ? null : param.baseMaxima);

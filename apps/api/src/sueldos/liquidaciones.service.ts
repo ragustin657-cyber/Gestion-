@@ -87,7 +87,7 @@ export class LiquidacionesService {
     const eg = await tx.egresoEmpleado.findUnique({ where: { liquidacionId } });
     if (!eg) return null;
     const e = await tx.empleado.findUnique({ where: { id: eg.empleadoId }, select: { id: true, legajo: true, apellido: true, nombre: true } });
-    return { causa: eg.causa, fechaEgreso: eg.fechaEgreso.toISOString().slice(0, 10), preavisoOtorgado: eg.preavisoOtorgado, mejorRemuneracion: eg.mejorRemuneracion?.toFixed(2) ?? null, gratificacion: eg.gratificacion.toFixed(2), empleado: e };
+    return { causa: eg.causa, fechaEgreso: eg.fechaEgreso.toISOString().slice(0, 10), preavisoOtorgado: eg.preavisoOtorgado, descontarPreaviso: eg.descontarPreaviso, mejorRemuneracion: eg.mejorRemuneracion?.toFixed(2) ?? null, gratificacion: eg.gratificacion.toFixed(2), empleado: e };
   }
 
   /** Días de vacaciones para la final (E21 §6): pendientes de años anteriores, tomados y saldo inicial del año del egreso. */
@@ -185,11 +185,11 @@ export class LiquidacionesService {
         const nov: NovedadCalc[] = novedades.filter((n) => n.empleadoId === e.id).map((n) => ({ tipo: n.tipo, conceptoId: n.conceptoId, cantidad: n.cantidad ? new D(n.cantidad) : null, importe: n.importe ? new D(n.importe) : null }));
         const { mejor, mejorSemestre } = await this.mejoresRemuneraciones(tx, e.id, egreso, remuneracionMesCompleto(calcE, cs, l.anio, l.mes));
         const tope = await topeVigente(tx, cat.convenioId, l.anio, l.mes);
-        if (!tope && egreso.causa === 'DESPIDO_SIN_CAUSA') aviso = [aviso, `No hay tope indemnizatorio cargado para ${cat.convenio.nombre}`].filter(Boolean).join('. ');
+        if (!tope && (egreso.causa === 'DESPIDO_SIN_CAUSA' || egreso.causa === 'FALLECIMIENTO')) aviso = [aviso, `No hay tope indemnizatorio cargado para ${cat.convenio.nombre}`].filter(Boolean).join('. ');
         const vac = await this.vacacionesFinal(tx, e, egreso.fechaEgreso);
         const vacMes = vacacionesMes.filter((v) => v.empleadoId === e.id && v.desde <= egreso.fechaEgreso)
           .map((v) => ({ periodoId: v.id, dias: Math.round(((v.hasta < egreso.fechaEgreso ? v.hasta : egreso.fechaEgreso).getTime() - v.desde.getTime()) / 86400000) + 1 }));
-        r = liquidarFinal(calcE, cs, nov, { causa: egreso.causa, fechaEgreso: egreso.fechaEgreso, preavisoOtorgado: egreso.preavisoOtorgado, mejorRemuneracion: mejor, mejorRemuneracionSemestre: mejorSemestre, topeIndemnizatorio: tope, baseMaxima: param.baseMaxima, gratificacion: egreso.gratificacion, ...vac, vacaciones: vacMes });
+        r = liquidarFinal(calcE, cs, nov, { causa: egreso.causa, fechaEgreso: egreso.fechaEgreso, preavisoOtorgado: egreso.preavisoOtorgado, descontarPreaviso: egreso.descontarPreaviso, mejorRemuneracion: mejor, mejorRemuneracionSemestre: mejorSemestre, topeIndemnizatorio: tope, baseMaxima: param.baseMaxima, gratificacion: egreso.gratificacion, ...vac, vacaciones: vacMes });
       } else if (l.tipo === 'SAC') {
         const mejor = mejores.get(e.id);
         if (!mejor) continue; // sin sueldos cerrados en el semestre
