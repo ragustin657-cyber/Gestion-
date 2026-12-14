@@ -32,7 +32,7 @@ export class TablasGananciasService {
     const t = await this.tenant.db.tablaGanancias.findUnique({ where: { empresaId_anio_semestre: { empresaId: this.tenant.empresaId, anio, semestre } }, include: { tramos: { orderBy: { desde: 'asc' } } } });
     if (!t) return null;
     return {
-      anio, semestre, gni: f2(t.gni), deduccionEspecial: f2(t.deduccionEspecial), conyuge: f2(t.conyuge), hijo: f2(t.hijo), hijoIncapacitado: f2(t.hijoIncapacitado),
+      anio, semestre, gni: f2(t.gni), deduccionEspecial: f2(t.deduccionEspecial), conyuge: f2(t.conyuge), hijo: f2(t.hijo), hijoIncapacitado: f2(t.hijoIncapacitado), deduccionEspecifica: f2(t.deduccionEspecifica),
       topes: { hipotecario: f2(t.topeHipotecario), seguroMuerte: f2(t.topeSeguroMuerte), seguroMixto: f2(t.topeSeguroMixto), seguroRetiro: f2(t.topeSeguroRetiro), sepelio: f2(t.topeSepelio) },
       tramos: t.tramos.map((x) => ({ desde: f2(x.desde), hasta: f2(x.hasta), fijo: f2(x.fijo), porcentaje: x.porcentaje.toFixed(4) })),
     };
@@ -42,7 +42,7 @@ export class TablasGananciasService {
     this.validar(anio, semestre);
     const empresaId = this.tenant.empresaId;
     const datos = {
-      gni: d.gni, deduccionEspecial: d.deduccionEspecial, conyuge: d.conyuge, hijo: d.hijo, hijoIncapacitado: d.hijoIncapacitado,
+      gni: d.gni, deduccionEspecial: d.deduccionEspecial, conyuge: d.conyuge, hijo: d.hijo, hijoIncapacitado: d.hijoIncapacitado, deduccionEspecifica: d.deduccionEspecifica,
       topeHipotecario: d.topes.hipotecario, topeSeguroMuerte: d.topes.seguroMuerte, topeSeguroMixto: d.topes.seguroMixto, topeSeguroRetiro: d.topes.seguroRetiro, topeSepelio: d.topes.sepelio,
     };
     await this.tenant.transaccion(async (tx) => {
@@ -61,7 +61,7 @@ export class TablasGananciasService {
     if (!prev) throw new BadRequestException('No hay tabla del semestre anterior');
     const n = (x: string | null) => Number(x);
     return this.guardar(anio, semestre, {
-      gni: n(prev.gni), deduccionEspecial: n(prev.deduccionEspecial), conyuge: n(prev.conyuge), hijo: n(prev.hijo), hijoIncapacitado: n(prev.hijoIncapacitado),
+      gni: n(prev.gni), deduccionEspecial: n(prev.deduccionEspecial), conyuge: n(prev.conyuge), hijo: n(prev.hijo), hijoIncapacitado: n(prev.hijoIncapacitado), deduccionEspecifica: n(prev.deduccionEspecifica),
       topes: { hipotecario: n(prev.topes.hipotecario), seguroMuerte: n(prev.topes.seguroMuerte), seguroMixto: n(prev.topes.seguroMixto), seguroRetiro: n(prev.topes.seguroRetiro), sepelio: n(prev.topes.sepelio) },
       tramos: prev.tramos.map((x) => ({ desde: n(x.desde), hasta: x.hasta === null ? null : n(x.hasta), fijo: n(x.fijo), porcentaje: Number(x.porcentaje) })),
     });

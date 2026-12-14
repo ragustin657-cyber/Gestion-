@@ -12,6 +12,7 @@ export const esquemaDatosF572 = z.object({
   otrosEmpleadores: z.array(z.object({ cuit: z.string().max(13).default(''), nombre: z.string().max(100).default(''), meses: z.array(z.object({ mes, bruta: monto, aportes: monto, retenido: monto })) })).default([]),
   deducciones: z.array(z.object({ tipo: z.enum(TIPOS_DEDUCCION_VALIDOS as [string, ...string[]]), codigo: z.string().max(10).default(''), prestador: z.string().max(100).default(''), meses: z.array(z.object({ mes, importe: monto })) })).default([]),
   pagosACuenta: z.array(z.object({ tipo: z.enum(TIPOS_PAGO_A_CUENTA as [string, ...string[]]), codigo: z.string().max(10).default(''), meses: z.array(z.object({ mes, importe: monto })) })).default([]),
+  beneficios: z.object({ jubilado: z.boolean() }).default({ jubilado: false }),
 });
 export const esquemaAcumulado = z.object({ bruta: z.number().min(0), aportes: z.number().min(0), retenido: z.number().min(0) });
 

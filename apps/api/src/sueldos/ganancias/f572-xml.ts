@@ -8,6 +8,8 @@ export interface DatosF572 {
   deducciones: { tipo: TipoDeduccion; codigo: string; prestador: string; meses: { mes: number; importe: string }[] }[];
   /** Sección 4 del F.572 (E32 §4); los F.572 guardados antes de la E32 no la tienen. */
   pagosACuenta?: { tipo: TipoPagoACuenta; codigo: string; meses: { mes: number; importe: string }[] }[];
+  /** Sección 5 (E103): jubilado, pensionado o retirado con deducción específica. Carga manual. */
+  beneficios?: { jubilado: boolean };
 }
 
 /** Pagos a cuenta del registro 07 del F.1359 (E32 §4). */

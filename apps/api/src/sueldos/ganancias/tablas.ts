@@ -9,7 +9,7 @@ const r2 = (x: Dec) => x.toDecimalPlaces(2, D.ROUND_HALF_UP);
 export class SinTablaGanancias extends Error {}
 
 export const nombreSemestre = (s: 1 | 2, anio?: number) => `${s === 1 ? '1.er' : '2.º'} semestre${anio ? ` ${anio}` : ''}`;
-const IMPORTES = ['gni', 'deduccionEspecial', 'conyuge', 'hijo', 'hijoIncapacitado', 'topeHipotecario', 'topeSeguroMuerte', 'topeSeguroMixto', 'topeSeguroRetiro', 'topeSepelio'] as const;
+const IMPORTES = ['gni', 'deduccionEspecial', 'conyuge', 'hijo', 'hijoIncapacitado', 'topeHipotecario', 'topeSeguroMuerte', 'topeSeguroMixto', 'topeSeguroRetiro', 'topeSepelio', 'deduccionEspecifica'] as const;
 
 /**
  * Tabla acumulada al mes (spec E32 §3, Tabla 5 del manual F.1359): cada mes k suma 1/12 del valor anual del semestre de k.

@@ -21,6 +21,8 @@ export const NOMBRE_DEDUCCION: Record<TipoDeduccion, string> = {
 export interface TablaCalc {
   gni: Dec; deduccionEspecial: Dec; conyuge: Dec; hijo: Dec; hijoIncapacitado: Dec;
   topeHipotecario: Dec; topeSeguroMuerte: Dec; topeSeguroMixto: Dec; topeSeguroRetiro: Dec; topeSepelio: Dec;
+  /** Deducción específica J/P/R (E103); las tablas viejas la traen en 0. */
+  deduccionEspecifica?: Dec;
   tramos: { desde: Dec; hasta: Dec | null; fijo: Dec; porcentaje: Dec }[];
 }
 
@@ -41,12 +43,14 @@ export interface DatosGanancias {
   pagosACuenta?: Dec;
   /** Neto del recibo antes de la retención: la retención no lo deja negativo (revisión E31). */
   netoRecibo?: Dec;
+  /** F.572 sección 5: jubilado, pensionado o retirado (deducción específica, E103). */
+  jubilado?: boolean;
 }
 
 export interface HojaGanancias {
   mes: number; bruta: string; aportes: string; gananciaNeta: string;
   deducciones: { tipo: TipoDeduccion; nombre: string; informado: string; computado: string }[];
-  personales: { gni: string; especial: string; cargas: string };
+  personales: { gni: string; especial: string; cargas: string; especifica?: string };
   sujeta: string; tramo: { desde: string; fijo: string; porcentaje: string }; impuesto: string;
   retenidoAnterior: string; pagosACuenta: string; calculado: string; topeMes: string; importe: string; noRetenido: string;
   avisos: string[];
@@ -97,10 +101,17 @@ export function retencionGanancias(d: DatosGanancias): { importe: Dec; hoja: Hoj
   }
   const conPorcentual = CON_TOPE_PORCENTUAL.reduce((s, k) => s.plus(computado.get(k) ?? 0), cero());
   // Deducciones personales (art. 30) prorrateadas
-  const gni = r2(p(t.gni));
-  const especial = r2(p(t.deduccionEspecial));
+  let gni = r2(p(t.gni));
+  let especial = r2(p(t.deduccionEspecial));
+  // Jubilados, pensionados o retirados: la específica reemplaza a GNI y especial si es mayor (prevalece la mayor, E103)
+  let especifica = cero();
+  if (d.jubilado) {
+    const e = r2(p(t.deduccionEspecifica ?? cero()));
+    if (e.isZero()) avisos.push('Beneficio de jubilado sin deducción específica en la tabla');
+    else if (e.gt(gni.plus(especial))) { especifica = e; gni = cero(); especial = cero(); }
+  }
   const cargas = r2(d.cargas.reduce((s, c) => (c.parentesco === 'OTRO' ? s : s.plus(c.importe)), cero()));
-  const sujeta = r2(D.max(gananciaNeta.minus(conPorcentual).minus(gni).minus(especial).minus(cargas), 0));
+  const sujeta = r2(D.max(gananciaNeta.minus(conPorcentual).minus(gni).minus(especial).minus(especifica).minus(cargas), 0));
   // Escala del art. 94 con los límites prorrateados
   const tramos = t.tramos.map((x) => ({ desde: p(x.desde), hasta: x.hasta ? p(x.hasta) : null, fijo: p(x.fijo), porcentaje: x.porcentaje }));
   const tramo = [...tramos].reverse().find((x) => sujeta.gt(x.desde)) ?? tramos[0];
@@ -120,7 +131,7 @@ export function retencionGanancias(d: DatosGanancias): { importe: Dec; hoja: Hoj
     hoja: {
       mes: d.mes, bruta: f(d.bruta), aportes: f(d.aportes), gananciaNeta: f(gananciaNeta),
       deducciones: [...informado.entries()].map(([tipo, v]) => ({ tipo, nombre: NOMBRE_DEDUCCION[tipo], informado: f(v), computado: f(computado.get(tipo) ?? cero()) })),
-      personales: { gni: f(gni), especial: f(especial), cargas: f(cargas) },
+      personales: { gni: f(gni), especial: f(especial), cargas: f(cargas), especifica: f(especifica) },
       sujeta: f(sujeta), tramo: { desde: f(tramo.desde), fijo: f(tramo.fijo), porcentaje: tramo.porcentaje.toFixed(2) }, impuesto: f(impuesto),
       retenidoAnterior: f(d.retenidoAnterior), pagosACuenta: f(pagos), calculado: f(calculado), topeMes: f(topeMes), importe: f(importe), noRetenido: f(noRetenido), avisos,
     },

@@ -24,6 +24,8 @@ export const PAGOS_F1359: Exclude<TipoPagoACuenta, 'OTRO'>[] = ['ADUANERAS', 'CH
 /** Importes de un empleado para los registros 02 a 08 del F.1359 (texto con 2 decimales). */
 export interface DatosF1359Empleado {
   cuil: string; desde: string; hasta: string; meses: number;
+  /** Tabla 2: 1 sin beneficio, 2 J/P/R con deducción específica (E103); los datos viejos no lo traen (= 1). */
+  beneficio?: 1 | 2;
   r03: { bruta: string; noHabituales: string; sac1: string; sac2: string; otrosBruta: string; total: string };
   r04: { asignaciones: string; intereses: string; indemnizaciones: string; cursos: string; indumentaria: string; totalExento: string; totalRemuneraciones: string };
   r05: {
@@ -31,7 +33,7 @@ export interface DatosF1359Empleado {
     sepelio: string; corredores: string; donaciones: string; alquiler: string; alquiler10: string; gastosMedicos: string; hipotecarios: string; sgr: string; domestico: string;
     seguroRetiro: string; indumentaria: string; educacion: string; total: string;
   };
-  r06: { gni: string; conyuge: string; hijos50: number; hijos100: number; hijos: string; incapacitados50: number; incapacitados100: number; incapacitados: string; totalCargas: string; especial: string; total: string };
+  r06: { gni: string; conyuge: string; hijos50: number; hijos100: number; hijos: string; incapacitados50: number; incapacitados100: number; incapacitados: string; totalCargas: string; especial: string; especifica?: string; total: string };
   r07: Record<Exclude<TipoPagoACuenta, 'OTRO'>, string> & { total: string };
   r08: { sujeta: string; alicuota: string; determinado: string; retenido: string; subtotal: string; saldo: string };
   avisos: string[];
@@ -62,15 +64,15 @@ export function armarF1359Empleado(
   for (const d of hoja.deducciones) { const k = CAMPO_DEDUCCION[d.tipo]; if (k) r05[k] = r05[k].plus(d.computado); }
   const totalGenerales = Object.values(r05).reduce((s, x) => s.plus(x), new D(0));
   // El manual rechaza un «Total deducciones art. 30» mayor que gravada + exenta (art. 25: no generan quebranto): se limitan los
-  // componentes en orden (deducción especial, GNI, cónyuge, hijos, incapacitados). La sujeta ya es 0 en ese caso, así que nada más cambia.
-  const art30 = { especial: new D(hoja.personales.especial), gni: new D(hoja.personales.gni), conyuge: cargas.conyuge, hijos: cargas.hijos, incapacitados: cargas.incapacitados };
+  // componentes en orden (deducción especial, GNI, específica, cónyuge, hijos, incapacitados). La sujeta ya es 0 en ese caso, así que nada más cambia.
+  const art30 = { especial: new D(hoja.personales.especial), gni: new D(hoja.personales.gni), especifica: new D(hoja.personales.especifica ?? 0), conyuge: cargas.conyuge, hijos: cargas.hijos, incapacitados: cargas.incapacitados };
   let resto = totalGravada.plus(exenta);
   if (Object.values(art30).reduce((t, x) => t.plus(x), new D(0)).gt(resto)) {
     avisos.push('Las deducciones del art. 30 superan las remuneraciones: se informan hasta el total de remuneraciones, como pide el manual');
-    for (const k of ['especial', 'gni', 'conyuge', 'hijos', 'incapacitados'] as const) { art30[k] = D.min(art30[k], D.max(resto, 0)); resto = resto.minus(art30[k]); }
+    for (const k of ['especial', 'gni', 'especifica', 'conyuge', 'hijos', 'incapacitados'] as const) { art30[k] = D.min(art30[k], D.max(resto, 0)); resto = resto.minus(art30[k]); }
   }
   const totalCargas = art30.conyuge.plus(art30.hijos).plus(art30.incapacitados);
-  const totalArt30 = art30.gni.plus(art30.especial).plus(totalCargas);
+  const totalArt30 = art30.gni.plus(art30.especial).plus(art30.especifica).plus(totalCargas);
   const sujeta = D.max(totalGravada.minus(totalGenerales).minus(totalArt30), 0);
   const determinado = new D(hoja.impuesto);
   const subtotal = determinado.minus(o.retenido);
@@ -80,7 +82,7 @@ export function armarF1359Empleado(
   const r07 = Object.fromEntries(PAGOS_F1359.map((t) => [t, f(a.pagosPorTipo[t] ?? 0)])) as DatosF1359Empleado['r07'];
   r07.total = f(o.pagosACuenta);
   return {
-    cuil: o.cuil.replace(/\D/g, ''), desde: aaaammdd(desde), hasta: aaaammdd(hasta), meses,
+    cuil: o.cuil.replace(/\D/g, ''), desde: aaaammdd(desde), hasta: aaaammdd(hasta), meses, beneficio: new D(hoja.personales.especifica ?? 0).gt(0) ? 2 : 1,
     r03: { bruta: f(bruta), noHabituales: f(a.noHabituales), sac1: f(a.sac1), sac2: f(a.sac2), otrosBruta: f(a.otros.bruta), total: f(totalGravada) },
     r04: {
       asignaciones: f(a.exentos.ASIGNACIONES_FAMILIARES), intereses: f(a.exentos.INTERESES_PRESTAMOS), indemnizaciones: f(a.exentos.INDEMNIZACIONES),
@@ -90,7 +92,7 @@ export function armarF1359Empleado(
     r06: {
       gni: f(art30.gni), conyuge: f(art30.conyuge), hijos50: cargas.hijos50, hijos100: cargas.hijos100, hijos: f(art30.hijos),
       incapacitados50: cargas.incapacitados50, incapacitados100: cargas.incapacitados100, incapacitados: f(art30.incapacitados), totalCargas: f(totalCargas),
-      especial: f(art30.especial), total: f(totalArt30),
+      especial: f(art30.especial), especifica: f(art30.especifica), total: f(totalArt30),
     },
     r07,
     r08: { sujeta: f(sujeta), alicuota, determinado: f(determinado), retenido: f(o.retenido), subtotal: f(subtotal), saldo: f(subtotal.minus(o.pagosACuenta)) },

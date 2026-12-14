@@ -37,6 +37,6 @@ export function prepararDatos(a: AcumuladoEmpleado, o: { tabla: TablaCalc; c1: T
     else { detalle.incapacitados = detalle.incapacitados.plus(importe); if (c.porcentaje === 50) detalle.incapacitados50++; else detalle.incapacitados100++; }
     return { parentesco, importe };
   });
-  return { deducciones, cargas, detalle };
+  return { deducciones, cargas, detalle, jubilado: !!a.f572.beneficios?.jubilado };
 }
 

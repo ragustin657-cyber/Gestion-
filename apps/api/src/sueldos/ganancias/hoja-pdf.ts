@@ -22,6 +22,7 @@ export function pdfHojaGanancias(d: { empresa: { razonSocial: string; cuit: stri
     for (const x of h.deducciones) fila(`${x.nombre} (informado ${$(x.informado)})`, `- ${$(x.computado)}`);
     fila('Ganancia no imponible', `- ${$(h.personales.gni)}`);
     fila('Deducción especial', `- ${$(h.personales.especial)}`);
+    if (Number(h.personales.especifica ?? 0)) fila('Deducción específica', `- ${$(h.personales.especifica!)}`);
     fila('Cargas de familia', `- ${$(h.personales.cargas)}`);
     doc.moveDown(0.3).font('Helvetica-Bold');
     fila('Ganancia sujeta a impuesto', $(h.sujeta));

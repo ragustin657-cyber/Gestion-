@@ -39,7 +39,9 @@ export function pdfCertificados(cs: DatosCertificado[]): Promise<Buffer> {
       fila('TOTAL DEDUCCIONES GENERALES', $(d.r05.total), true);
       doc.moveDown(0.3);
       doc.font('Helvetica-Bold').text('DEDUCCIONES PERSONALES (ART. 30)'); doc.font('Helvetica');
-      fila('Ganancia no imponible', $(d.r06.gni)); fila('Deducción especial', $(d.r06.especial)); fila('Cargas de familia', $(d.r06.totalCargas));
+      fila('Ganancia no imponible', $(d.r06.gni)); fila('Deducción especial', $(d.r06.especial));
+      if (Number(d.r06.especifica ?? 0)) fila('Deducción específica', $(d.r06.especifica!));
+      fila('Cargas de familia', $(d.r06.totalCargas));
       fila('TOTAL DEDUCCIONES ART. 30', $(d.r06.total), true);
       doc.moveDown(0.3);
       fila('REMUNERACIÓN SUJETA A IMPUESTO', $(d.r08.sujeta), true);
