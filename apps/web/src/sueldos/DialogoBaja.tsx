@@ -60,7 +60,7 @@ export function DialogoBaja({ empleado, onConfirmar, causaInicial = 'DESPIDO_SIN
 }
 
 /** Resumen del egreso en la liquidación final. */
-export function TarjetaEgreso({ egreso, onEditar }: { egreso: Egreso; onEditar?: () => void }) {
+export function TarjetaEgreso({ egreso, onEditar, onCertificado }: { egreso: Egreso; onEditar?: () => void; onCertificado?: () => void }) {
   return (
     <Card withBorder padding="sm" mb="md">
       <Group justify="space-between">
@@ -75,7 +75,10 @@ export function TarjetaEgreso({ egreso, onEditar }: { egreso: Egreso; onEditar?:
           {Number(egreso.gratificacion) > 0 && <div><Text size="xs" c="dimmed">Gratificación</Text><Text fw={600}>{formatoMoneda(egreso.gratificacion)}</Text></div>}
           {egreso.mejorRemuneracion && <div><Text size="xs" c="dimmed">Mejor remuneración (manual)</Text><Text fw={600}>{formatoMoneda(egreso.mejorRemuneracion)}</Text></div>}
         </Group>
-        {onEditar && <Button size="xs" variant="light" onClick={onEditar}>Editar egreso</Button>}
+        <Group gap="xs">
+          {onCertificado && <Button size="xs" variant="light" onClick={onCertificado}>Certificado de trabajo</Button>}
+          {onEditar && <Button size="xs" variant="light" onClick={onEditar}>Editar egreso</Button>}
+        </Group>
       </Group>
     </Card>
   );

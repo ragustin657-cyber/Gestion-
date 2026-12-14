@@ -190,7 +190,8 @@ export function LiquidacionPage() {
         Fecha de pago {formatoFecha(l.fechaPago)} · Último depósito: {l.ultimoDepositoFecha ? `${formatoFecha(l.ultimoDepositoFecha)} · ${l.ultimoDepositoBanco} · período ${l.ultimoDepositoPeriodo}` : 'sin informar'}
       </Text>
       {op.alerta}
-      {l.egreso && <TarjetaEgreso egreso={l.egreso} onEditar={liquidar && l.estado === 'BORRADOR' ? () => setEditarEgreso(true) : undefined} />}
+      {l.egreso && <TarjetaEgreso egreso={l.egreso} onEditar={liquidar && l.estado === 'BORRADOR' ? () => setEditarEgreso(true) : undefined}
+        onCertificado={l.estado === 'CERRADA' ? () => void op.ejecutar(() => descargar(`/sueldos/liquidaciones/${id}/certificado-trabajo.pdf`, {}, `certificado-trabajo-legajo-${l.recibos[0]?.legajo ?? ''}.pdf`), () => 'Certificado descargado') : undefined} />}
       {l.egreso?.empleado && (
         <Modal opened={editarEgreso} onClose={() => setEditarEgreso(false)} title="Editar egreso">
           <DialogoBaja empleado={l.egreso.empleado} causaInicial={l.egreso.causa} textoBoton="Guardar" enviando={op.enviando}
