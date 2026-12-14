@@ -25,6 +25,19 @@ export function antiguedadAnios(ingreso: Date, finPeriodo: Date): number {
   return Math.max(0, a);
 }
 
+/**
+ * Días a pagar en el mes descontando licencias sin goce (E95): 30 − días sin goce, al menos 1 si quedó algún día
+ * calendario fuera de la licencia y 0 si la licencia cubre todo lo trabajado (febrero completo no paga 2 días).
+ */
+export function diasPagosMes(ingreso: Date, egreso: Date | null, anio: number, mes: number, sinGoce = 0): number {
+  const base = diasTrabajados(ingreso, egreso, anio, mes);
+  if (!sinGoce) return base;
+  const ini = new Date(Date.UTC(anio, mes - 1, 1)), fin = finDeMes(anio, mes);
+  const desde = ingreso > ini ? ingreso : ini, hasta = egreso && egreso < fin ? egreso : fin;
+  const calendario = hasta < desde ? 0 : Math.round((hasta.getTime() - desde.getTime()) / DIA) + 1;
+  return calendario - sinGoce <= 0 ? 0 : Math.max(1, base - sinGoce);
+}
+
 /** Días trabajados en el mes con mes completo = 30 (spec §5). */
 export function diasTrabajados(ingreso: Date, egreso: Date | null, anio: number, mes: number): number {
   const ini = new Date(Date.UTC(anio, mes - 1, 1)), fin = finDeMes(anio, mes);
@@ -38,7 +51,7 @@ const num = (p: Record<string, unknown>, k: string) => new D(Number(p[k] ?? 0));
 
 /** Liquida un empleado en un mes (spec §4, §11). */
 export function liquidarMes(e: EmpleadoCalc, conceptos: ConceptoCalc[], novedades: NovedadCalc[], anio: number, mes: number, baseMaxima: Dec | null = null, vacaciones: VacacionCalc[] = []): ResultadoCalc {
-  const dias = Math.max(0, diasTrabajados(e.fechaIngreso, e.fechaEgreso, anio, mes) - (e.diasSinGoce ?? 0));
+  const dias = diasPagosMes(e.fechaIngreso, e.fechaEgreso, anio, mes, e.diasSinGoce ?? 0);
   const anios = antiguedadAnios(e.fechaIngreso, finDeMes(anio, mes));
   const cant = (t: NovedadCalc['tipo']) => novedades.filter((n) => n.tipo === t).reduce((s, n) => s.plus(n.cantidad ?? 0), new D(0));
   const ausencias = cant('AUSENCIA_INJUSTIFICADA');

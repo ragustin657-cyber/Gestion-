@@ -88,7 +88,8 @@ describe('sueldos: licencias especiales y sin goce (E95)', () => {
     // Sin goce de todo abril: 0 días, no negativo
     const todo = await x.licencia({ tipo: 'SIN_GOCE', desde: '2026-04-06', hasta: '2026-04-30' });
     expect(todo.status).toBe(201);
-    expect((await x.liq(abr.id)).recibos[0].diasTrabajados).toBe(0);
+    // Abril entero sin goce: no hay recibo
+    expect((await x.liq(abr.id)).recibos).toEqual([]);
     // El SAC en borrador se recalcula: 181 − 35 días
     expect((await x.liq(sac.id)).recibos[0].diasTrabajados).toBe(146);
   });
@@ -102,5 +103,20 @@ describe('sueldos: licencias especiales y sin goce (E95)', () => {
     expect(liq.recibos[0].diasTrabajados).toBe(10);
     // 01/01 al 15/04 = 105 días − 10 sin goce
     expect(Number(liq.recibos[0].renglones.find((y) => y.codigo === '200')!.cantidad)).toBe(95);
+  });
+  it('egreso cargado después de una licencia sin goce que lo pasa: cuenta solo los días hasta el egreso', async () => {
+    const x = await escenario();
+    expect((await x.licencia({ tipo: 'SIN_GOCE', desde: '2026-12-10', hasta: '2026-12-31' })).status).toBe(201);
+    const r = await x.http.post('/api/sueldos/egresos', { empleadoId: x.e.id, causa: 'RENUNCIA', fechaEgreso: '2026-12-15', preavisoOtorgado: false, fechaPago: '2026-12-20' });
+    expect(r.status).toBe(201);
+    expect((await x.liq(r.body.id)).recibos[0].diasTrabajados).toBe(9);
+  });
+
+  it('las ausencias no pueden superar los días trabajados menos los sin goce', async () => {
+    const x = await escenario();
+    const l = await x.mensual(11);
+    await x.licencia({ tipo: 'SIN_GOCE', desde: '2026-11-01', hasta: '2026-11-20' });
+    const r = await x.http.put(`/api/sueldos/liquidaciones/${l.id}/novedades`, { empleadoId: x.e.id, novedades: [{ tipo: 'AUSENCIA_INJUSTIFICADA', cantidad: 15 }] });
+    expect([r.status, r.body.message]).toEqual([400, 'Las ausencias (15 días) superan los días trabajados del mes (10)']);
   });
 });

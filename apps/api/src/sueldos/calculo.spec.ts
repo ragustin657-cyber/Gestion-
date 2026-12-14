@@ -318,6 +318,11 @@ describe('cálculo de sueldos', () => {
       expect(r.renglones.find((x) => x.codigo === '100')!.importe.toFixed(2)).toBe(liquidarMes(empleado(), COMERCIO, [], 2026, 11).renglones.find((x) => x.codigo === '100')!.importe.times(20).div(30).toFixed(2));
       expect(liquidarMes(empleado({ diasSinGoce: 40 }), COMERCIO, [], 2026, 11).diasTrabajados).toBe(0);
     });
+    it('febrero completo sin goce no paga días; un día trabajado en un mes de 31 paga uno', () => {
+      expect(liquidarMes(empleado({ diasSinGoce: 28 }), COMERCIO, [], 2026, 2).diasTrabajados).toBe(0);
+      expect(liquidarMes(empleado({ diasSinGoce: 30 }), COMERCIO, [], 2026, 3).diasTrabajados).toBe(1);
+      expect(liquidarMes(empleado({ diasSinGoce: 14 }), COMERCIO, [], 2026, 2).diasTrabajados).toBe(16);
+    });
     it('el SAC resta los días sin goce del semestre', () => {
       const s = liquidarSac(empleado({ diasSinGoce: 18 }), COMERCIO, D(1168965), 2026, 2);
       expect(s.diasTrabajados).toBe(166);

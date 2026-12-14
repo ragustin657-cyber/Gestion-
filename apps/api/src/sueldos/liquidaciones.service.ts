@@ -4,7 +4,7 @@ import { ClsService } from 'nestjs-cls';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../contexto/contexto';
 import { NumeracionService } from '../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
-import { Agravante, ConceptoCalc, diasHabiles, diasTrabajados, diasVacacionesCorresponden, liquidarFinal, liquidarMes, liquidarSac, NovedadCalc, remuneracionMesCompleto, ResultadoCalc, validarConcepto } from './calculo';
+import { Agravante, ConceptoCalc, diasHabiles, diasPagosMes, diasTrabajados, diasVacacionesCorresponden, liquidarFinal, liquidarMes, liquidarSac, NovedadCalc, remuneracionMesCompleto, ResultadoCalc, validarConcepto } from './calculo';
 import { basicosVigentes, topeVigente } from './maestros.service';
 import { ContabilizacionService } from './contabilizacion.service';
 import { ContribucionesService } from './contribuciones.service';
@@ -160,7 +160,7 @@ export class LiquidacionesService {
     const basicos = await basicosVigentes(tx, [...new Set(empleados.map((e) => e.categoriaId))], l.anio, l.mes);
     const novedades = await tx.novedad.findMany({ where: { liquidacionId: l.id } });
     // Licencias sin goce del período (E95): mes de la mensual o la final, semestre del SAC
-    const sinGoce = await diasSinGoceEntre(tx, empleados.map((e) => e.id), ini, fin);
+    const sinGoce = await diasSinGoceEntre(tx, empleados, ini, fin);
     // Vacaciones que empiezan en el mes (las liquidadas fuera del sistema no se pagan)
     const vacacionesMes = await tx.vacacionPeriodo.findMany({ where: { empleadoId: { in: empleados.map((e) => e.id) }, liquidadoAfuera: false, desde: { gte: new Date(Date.UTC(l.anio, l.mes - 1, 1)), lte: fin } }, orderBy: { desde: 'asc' } });
     const param = await this.contribuciones.parametros(tx, l.anio, l.mes);
@@ -200,7 +200,7 @@ export class LiquidacionesService {
         const vac = await this.vacacionesFinal(tx, e, egreso.fechaEgreso, cat.convenio);
         const vacMes = vacacionesMes.filter((v) => v.empleadoId === e.id && v.desde <= egreso.fechaEgreso)
           .map((v) => ({ periodoId: v.id, dias: Math.round(((v.hasta < egreso.fechaEgreso ? v.hasta : egreso.fechaEgreso).getTime() - v.desde.getTime()) / 86400000) + 1 }));
-        r = liquidarFinal(calcE, cs, nov, { causa: egreso.causa, fechaEgreso: egreso.fechaEgreso, preavisoOtorgado: egreso.preavisoOtorgado, descontarPreaviso: egreso.descontarPreaviso, agravantes: egreso.agravantes as Agravante[], mejorRemuneracion: mejor, mejorRemuneracionSemestre: mejorSemestre, topeIndemnizatorio: tope, baseMaxima: param.baseMaxima, gratificacion: egreso.gratificacion, ...vac, vacaciones: vacMes, diasSinGoceSemestre: (await diasSinGoceEntre(tx, [e.id], new Date(Date.UTC(l.anio, l.mes <= 6 ? 0 : 6, 1)), egreso.fechaEgreso)).get(e.id) ?? 0 });
+        r = liquidarFinal(calcE, cs, nov, { causa: egreso.causa, fechaEgreso: egreso.fechaEgreso, preavisoOtorgado: egreso.preavisoOtorgado, descontarPreaviso: egreso.descontarPreaviso, agravantes: egreso.agravantes as Agravante[], mejorRemuneracion: mejor, mejorRemuneracionSemestre: mejorSemestre, topeIndemnizatorio: tope, baseMaxima: param.baseMaxima, gratificacion: egreso.gratificacion, ...vac, vacaciones: vacMes, diasSinGoceSemestre: (await diasSinGoceEntre(tx, [{ ...e, fechaEgreso: egreso.fechaEgreso }], new Date(Date.UTC(l.anio, l.mes <= 6 ? 0 : 6, 1)), egreso.fechaEgreso)).get(e.id) ?? 0 });
       } else if (l.tipo === 'SAC') {
         const mejor = mejores.get(e.id);
         if (!mejor) continue; // sin sueldos cerrados en el semestre
@@ -209,6 +209,8 @@ export class LiquidacionesService {
         const nov: NovedadCalc[] = novedades.filter((n) => n.empleadoId === e.id).map((n) => ({ tipo: n.tipo, conceptoId: n.conceptoId, cantidad: n.cantidad ? new D(n.cantidad) : null, importe: n.importe ? new D(n.importe) : null }));
         r = liquidarMes(calcE, cs, nov, l.anio, l.mes, param.baseMaxima, vacacionesMes.filter((v) => v.empleadoId === e.id).map((v) => ({ periodoId: v.id, dias: v.dias })));
       }
+      // Mes entero de licencia sin goce (E95): no hay recibo (no se pagan fijos ni se descuentan aportes)
+      if (l.tipo === 'MENSUAL' && (sinGoce.get(e.id) ?? 0) > 0 && r.diasTrabajados === 0) continue;
       let hojaGanancias: HojaGanancias | null = null;
       if (conceptoGanancias) {
         try {
@@ -306,7 +308,8 @@ export class LiquidacionesService {
       if (l.tipo === 'FINAL' && (await tx.egresoEmpleado.findUnique({ where: { liquidacionId: id } }))?.empleadoId !== empleadoId) throw new BadRequestException('La liquidación final es de otro empleado');
       // Las ausencias no pueden superar los días trabajados del mes (E22 §2.2)
       const ausencias = novedades.filter((n) => n.tipo === 'AUSENCIA_INJUSTIFICADA').reduce((t, n) => t + (n.cantidad ?? 0), 0);
-      const trabajados = diasTrabajados(emp.fechaIngreso, emp.fechaEgreso, l.anio, l.mes);
+      const sinGoce = (await diasSinGoceEntre(tx, [emp], new Date(Date.UTC(l.anio, l.mes - 1, 1)), new Date(Date.UTC(l.anio, l.mes, 0)))).get(emp.id) ?? 0;
+      const trabajados = diasPagosMes(emp.fechaIngreso, emp.fechaEgreso, l.anio, l.mes, sinGoce);
       if (ausencias > trabajados) throw new BadRequestException(`Las ausencias (${ausencias} días) superan los días trabajados del mes (${trabajados})`);
       // Las novedades cargadas por una liquidación de comisiones (E24) no se tocan desde acá
       await tx.novedad.deleteMany({ where: { liquidacionId: id, empleadoId, liquidacionComisionesId: null } });
