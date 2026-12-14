@@ -5,14 +5,16 @@ import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { hoy } from '../../tesoreria/operaciones/tesoreria-comun';
 import { acumuladoEmpleado, aportesTotales, brutaGravada } from './acumulado';
-import { HojaGanancias, retencionGanancias } from './calculo';
+import { HojaGanancias, retencionGanancias, TipoDeduccion } from './calculo';
 import { armarF1359Empleado, DatosF1359Empleado } from './f1359-datos';
 import { aTablaCalc, prepararDatos } from './preparar';
-import { nombreSemestre, SinTablaGanancias, tablaAnual, tablaFinal } from './tablas';
+import { nombreSemestre, SinTablaGanancias, tablaAcumulada, tablaAnual, tablaFinal } from './tablas';
 import { TablasGananciasService } from './tablas.service';
 
 type Dec = Prisma.Decimal;
 const D = Prisma.Decimal;
+/** Deducciones que el F.1359 informativo pide en cero (manual v2.0, registro 05). */
+const SIN_INFORMATIVA: TipoDeduccion[] = ['SEGURO_MUERTE', 'SEGURO_MIXTO', 'SEGURO_RETIRO', 'GASTOS_MEDICOS'];
 const f = (x: Dec) => x.toFixed(2);
 
 export interface AnualEmpleado { hoja: HojaGanancias; impuesto: Dec; retenido: Dec; pagosACuenta: Dec; saldo: Dec; f1359: DatosF1359Empleado }
@@ -31,7 +33,7 @@ export class AnualGananciasService {
    * Liquidación de un empleado para la DJ (E32 §5 a §7): ANUAL con la tabla anual del 2.º semestre al 31/12;
    * FINAL con la tabla anual del semestre de pago, acumulado hasta la fecha de pago de la final.
    */
-  async liquidacionDeEmpleado(tx: TxEmpresa, empleadoId: string, anio: number, o: { modo: 'ANUAL' | 'FINAL'; fechaPago: Date; mes: number; hasta?: Date }): Promise<AnualEmpleado> {
+  async liquidacionDeEmpleado(tx: TxEmpresa, empleadoId: string, anio: number, o: { modo: 'ANUAL' | 'FINAL' | 'INFORMATIVA'; fechaPago: Date; mes: number; hasta?: Date }): Promise<AnualEmpleado> {
     const e = await tx.empleado.findUniqueOrThrow({ where: { id: empleadoId } });
     const { t1, t2 } = await this.tablas.tablasDelAnio(tx, anio);
     const c1 = t1 ? aTablaCalc(t1) : null;
@@ -40,9 +42,14 @@ export class AnualGananciasService {
     if (o.modo === 'ANUAL') {
       if (!c2) throw new SinTablaGanancias(`Cargue la tabla de Ganancias de ${nombreSemestre(2, anio)}`);
       tabla = tablaAnual(c2);
-    } else tabla = tablaFinal(c1, c2, o.mes, anio);
-    const a = await acumuladoEmpleado(tx, empleadoId, anio, { fechaPago: o.fechaPago, mes: o.mes });
-    const { deducciones, cargas, detalle } = prepararDatos(a, { tabla, c1, c2, mes: o.mes, modo: o.modo });
+    } else if (o.modo === 'INFORMATIVA') tabla = tablaAcumulada(c1, c2, o.mes, anio).tabla; // Tabla 5: montos acumulados al mes (manual §2.3, E101)
+    else tabla = tablaFinal(c1, c2, o.mes, anio);
+    const acumulado = await acumuladoEmpleado(tx, empleadoId, anio, { fechaPago: o.fechaPago, mes: o.mes });
+    // La informativa no admite seguros, honorarios médicos ni pagos a cuenta (manual, registros 05 y 07): no entran al cálculo
+    const a = o.modo === 'INFORMATIVA'
+      ? { ...acumulado, pagosACuenta: new D(0), f572: { ...acumulado.f572, deducciones: acumulado.f572.deducciones.filter((d) => !SIN_INFORMATIVA.includes(d.tipo)) } }
+      : acumulado;
+    const { deducciones, cargas, detalle } = prepararDatos(a, { tabla, c1, c2, mes: o.mes, modo: o.modo === 'INFORMATIVA' ? 'MENSUAL' : o.modo });
     const res = retencionGanancias({
       mes: o.mes, tabla, deducciones, cargas, bruta: brutaGravada(a), aportes: aportesTotales(a),
       retenidoAnterior: new D(0), retenidoEmpresa: new D(0), brutaRecibo: new D('1e15'),

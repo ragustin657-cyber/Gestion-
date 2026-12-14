@@ -82,6 +82,25 @@ describe('ganancias: F.1359 informativa y rectificativas (101)', () => {
     for (const s of ['abc', '-1', '100', '1.5']) expect(await x.err(`/api/sueldos/ganancias/f1359/anual/2025?secuencia=${s}`)).toEqual([400, 'La secuencia va de 0 a 99']);
   });
 
+  it('revisión: importes acumulados al mes (Tabla 5) y campos que la informativa no admite en cero', async () => {
+    const x = await escenario();
+    await x.cerrar((await x.crear('MENSUAL', 2026, 9)).id);
+    const datos = {
+      cargas: [{ parentesco: 'CONYUGE', documento: '20111111', nombre: 'Ana', mesDesde: 1, mesHasta: 12, porcentaje: 100 }], otrosEmpleadores: [],
+      deducciones: [{ tipo: 'SEGURO_MUERTE', codigo: '', prestador: 'Aseg', meses: [{ mes: 1, importe: '50000.00' }] }, { tipo: 'GASTOS_MEDICOS', codigo: '', prestador: 'Dr', meses: [{ mes: 2, importe: '100000.00' }] }],
+      pagosACuenta: [{ tipo: 'ADUANERAS', codigo: '1', meses: [{ mes: 3, importe: '5000.00' }] }],
+    };
+    expect((await x.http.put(`/api/sueldos/ganancias/f572/${x.e.id}/2026`, { datos })).status).toBe(200);
+    const ls = x.lineas((await x.bin(`/api/sueldos/ganancias/f1359/informativa/2026/9?empleados=${x.e.id}`)).body as Buffer);
+    const [, , , , r05, r06, r07, r08] = ls;
+    const imp = (l: string, d: number, h: number) => l.slice(d - 1, h);
+    // GNI y cónyuge acumulados a septiembre: 9/12 del anual (no el tope de la final)
+    expect([imp(r06, 14, 28), imp(r06, 29, 43)]).toEqual(['000000090000000', '000000090000000']);
+    // Seguro de muerte (campo 12) y honorarios médicos (campo 20) en cero; pagos a cuenta en cero
+    expect([imp(r05, 149, 163), imp(r05, 269, 283), imp(r07, 164, 178)]).toEqual(['000000000000000', '000000000000000', '000000000000000']);
+    expect(imp(r08, 91, 105)).toBe(imp(r08, 61, 75));
+  });
+
   it('errores de la informativa', async () => {
     const x = await escenario();
     await x.cerrar((await x.crear('MENSUAL', 2026, 10)).id);

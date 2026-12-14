@@ -107,10 +107,10 @@ export function GananciasAnualPage() {
   const empleados = useEmpleados();
   // Una secuencia inválida va igual: la API la rechaza con su mensaje (no se baja la original por error)
   const sec = { secuencia };
-  const nombreSec = (s: string) => (Number(s) ? `-rect${s}` : '');
   const bajarMensual = (p: PedidoF1359Mensual) => op.ejecutar(() => descargar(
     p.tipo === 'FINAL' ? `/sueldos/ganancias/f1359/final/${p.anio}/${p.mes}` : `/sueldos/ganancias/f1359/informativa/${p.anio}/${p.mes}`,
-    { secuencia: p.secuencia, empleados: p.empleados }, `F1359-${p.tipo === 'FINAL' ? 'final' : 'informativa'}-${p.anio}${p.mes.padStart(2, '0')}${nombreSec(p.secuencia)}.txt`,
+    // Sin nombre propio: el del servidor es el que pide ARCA (F1359.<CUIT>.<período>.<secuencia>.txt, revisión E101)
+    { secuencia: p.secuencia, empleados: p.empleados },
   ), () => 'F.1359 descargado');
   const certificadosMensual = (p: PedidoF1359Mensual) => op.ejecutar(() => descargar(`/sueldos/ganancias/f1359/informativa/${p.anio}/${p.mes}/certificados.pdf`, { empleados: p.empleados }, `certificados-ganancias-informativa-${p.anio}${p.mes.padStart(2, '0')}.pdf`), () => 'Certificados descargados');
   return (
@@ -129,8 +129,8 @@ export function GananciasAnualPage() {
         {editable && d.estado !== 'CERRADA' && <Button size="xs" loading={op.enviando} onClick={accion('calcular', 'Liquidación anual calculada')}>Calcular</Button>}
         {editable && d.estado === 'BORRADOR' && <Button size="xs" variant="light" loading={op.enviando} onClick={accion('cerrar', 'Liquidación anual cerrada')}>Cerrar</Button>}
         {editable && d.estado === 'CERRADA' && <Button size="xs" variant="light" color="red" loading={op.enviando} onClick={accion('reabrir', 'Liquidación anual reabierta')}>Reabrir</Button>}
-        {editable && d.estado === 'CERRADA' && <Button size="xs" variant="default" onClick={() => op.ejecutar(() => descargar(`/sueldos/ganancias/f1359/anual/${anio}`, sec, `F1359-${anio}${nombreSec(secuencia)}.txt`), () => 'F.1359 descargado')}>Descargar F.1359</Button>}
-        {editable && <Button size="xs" variant="default" onClick={() => op.ejecutar(() => descargar(`/sueldos/ganancias/f1359/distracto/${anio}`, sec, `F1359-distracto-${anio}${nombreSec(secuencia)}.txt`), () => 'F.1359 de distracto descargado')}>F.1359 de distracto</Button>}
+        {editable && d.estado === 'CERRADA' && <Button size="xs" variant="default" onClick={() => op.ejecutar(() => descargar(`/sueldos/ganancias/f1359/anual/${anio}`, sec), () => 'F.1359 descargado')}>Descargar F.1359</Button>}
+        {editable && <Button size="xs" variant="default" onClick={() => op.ejecutar(() => descargar(`/sueldos/ganancias/f1359/distracto/${anio}`, sec), () => 'F.1359 de distracto descargado')}>F.1359 de distracto</Button>}
         {editable && <Button size="xs" variant="default" onClick={() => setMensual(true)}>F.1359 mensual</Button>}
         {editable && <TextInput size="xs" w={170} aria-label="Secuencia (0 = original)" placeholder="Secuencia" leftSection={<Text size="xs">Sec.</Text>} value={secuencia} onChange={(e) => setSecuencia(e.currentTarget.value)} error={secuenciaValida(secuencia) ? undefined : 'De 0 a 99'} />}
         {d.estado !== null && <Button size="xs" variant="default" onClick={() => op.ejecutar(() => descargar(`${ruta}/certificados.pdf`, undefined, `certificados-ganancias-${anio}.pdf`), () => 'Certificados descargados')}>Certificados (PDF)</Button>}

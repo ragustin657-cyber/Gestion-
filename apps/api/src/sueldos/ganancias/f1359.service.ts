@@ -105,7 +105,7 @@ export class F1359Service {
   }
 
   /**
-   * Datos de la informativa (E101): el cálculo de la final al último día del mes, con el «hasta» del 02 en el egreso o el fin de mes.
+   * Datos de la informativa (E101): montos acumulados al mes (Tabla 5) al último día del mes, con el «hasta» del 02 en el egreso o el fin de mes.
    * Sólo empleados de la empresa con recibos cerrados del año pagados hasta ese día.
    */
   private async datosInformativa(anio: number, mes: number, ids: string[]) {
@@ -127,7 +127,7 @@ export class F1359Service {
     for (const e of emps) {
       const hasta = e.fechaEgreso && e.fechaEgreso < fin ? e.fechaEgreso : fin;
       try {
-        const res = await this.tenant.transaccion((tx) => this.anuales.liquidacionDeEmpleado(tx, e.id, anio, { modo: 'FINAL', fechaPago: fin, mes, hasta }));
+        const res = await this.tenant.transaccion((tx) => this.anuales.liquidacionDeEmpleado(tx, e.id, anio, { modo: 'INFORMATIVA', fechaPago: fin, mes, hasta }));
         out.push({ empleadoId: e.id, datos: res.f1359 });
       } catch (x) {
         if (x instanceof SinTablaGanancias) throw new BadRequestException(x.message);
