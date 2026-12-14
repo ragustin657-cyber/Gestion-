@@ -2578,6 +2578,9 @@ model Convenio {
   horasMensuales Int         @default(200)
   activo         Boolean     @default(true)
   categorias     Categoria[]
+  /// Vacaciones en días hábiles y días adicionales a la escala de la ley (E94)
+  vacacionesHabiles         Boolean @default(false)
+  diasVacacionesAdicionales Int     @default(0)
 
   @@unique([empresaId, codigo])
 }
@@ -2968,12 +2971,24 @@ model VacacionPeriodo {
   desde           DateTime @db.Date
   hasta           DateTime @db.Date
   dias            Int
+  /// Días que descuenta del saldo: corridos, o hábiles si el convenio da vacaciones en días hábiles (E94)
+  diasSaldo       Int
   liquidadoAfuera Boolean  @default(false)
   observaciones   String?
   creadoPor       String
   creadoEn        DateTime @default(now())
 
   @@index([empresaId, empleadoId])
+}
+
+/// Feriado del calendario de la empresa (E94)
+model Feriado {
+  id          String   @id @default(uuid()) @db.Uuid
+  empresaId   String   @db.Uuid
+  fecha       DateTime @db.Date
+  descripcion String
+
+  @@unique([empresaId, fecha])
 }
 
 model VacacionSaldoInicial {

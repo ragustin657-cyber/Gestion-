@@ -6,8 +6,42 @@ import { useAuth } from '../auth/AuthContext';
 import { formatoFecha, hoy } from '../compras/formato';
 import { errorConsulta, useOperacion } from '../tesoreria/comun';
 
-export interface PeriodoVacaciones { id: string; empleadoId: string; anio: number; desde: string; hasta: string; dias: number; liquidadoAfuera: boolean; liquidado: boolean; observaciones?: string | null }
+export interface PeriodoVacaciones { id: string; empleadoId: string; anio: number; desde: string; hasta: string; dias: number; diasSaldo: number; liquidadoAfuera: boolean; liquidado: boolean; observaciones?: string | null }
 export interface FilaSaldoVacaciones { empleadoId: string; legajo: number; nombre: string; corresponden: number; saldoInicial: number | null; tomados: number; pendientes: number; periodos: PeriodoVacaciones[] }
+export interface Feriado { id: string; fecha: string; descripcion: string }
+
+/** Días corridos del período y, si el convenio las da en días hábiles, los hábiles que descuenta del saldo (E94). */
+export const textoDiasPeriodo = (p: { dias: number; diasSaldo: number }) => (p.diasSaldo !== p.dias ? `${p.dias} (${p.diasSaldo} hábiles)` : String(p.dias));
+
+export function TablaFeriados({ feriados, onQuitar }: { feriados: Feriado[]; onQuitar?: (id: string) => void }) {
+  if (!feriados.length) return <Text size="sm" c="dimmed">No hay feriados cargados en el año.</Text>;
+  return (
+    <Table withTableBorder>
+      <Table.Thead><Table.Tr><Table.Th>Fecha</Table.Th><Table.Th>Descripción</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+      <Table.Tbody>
+        {feriados.map((f) => (
+          <Table.Tr key={f.id}>
+            <Table.Td>{formatoFecha(f.fecha)}</Table.Td><Table.Td>{f.descripcion}</Table.Td>
+            <Table.Td>{onQuitar && <Button size="compact-xs" variant="subtle" color="red" onClick={() => onQuitar(f.id)}>Quitar</Button>}</Table.Td>
+          </Table.Tr>
+        ))}
+      </Table.Tbody>
+    </Table>
+  );
+}
+
+export function FormFeriado({ onAgregar, enviando }: { onAgregar: (d: { fecha: string; descripcion: string }) => void; enviando?: boolean }) {
+  const [fecha, setFecha] = useState('');
+  const [descripcion, setDescripcion] = useState('');
+  return (
+    <Group align="flex-end">
+      <TextInput type="date" label="Fecha" value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} />
+      <TextInput label="Descripción" value={descripcion} maxLength={100} onChange={(e) => setDescripcion(e.currentTarget.value)} />
+      <Button variant="light" disabled={!fecha || !descripcion.trim()} loading={enviando} onClick={() => onAgregar({ fecha, descripcion: descripcion.trim() })}>Agregar</Button>
+    </Group>
+  );
+}
+
 export interface DatosPeriodo { empleadoId: string; anio: number; desde: string; hasta: string; liquidadoAfuera: boolean; observaciones?: string }
 
 const diasEntre = (desde: string, hasta: string) => (desde && hasta && hasta >= desde ? Math.round((Date.parse(`${hasta}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86400000) + 1 : 0);
@@ -78,6 +112,8 @@ export function VacacionesPage() {
     if (r) { refrescar(); setAvisos(r.avisos); setPeriodo(siguienteEstadoPeriodo(periodo ?? {}, r, d)); }
   };
   const [saldoInicial, setSaldoInicial] = useState<number | ''>('');
+  const feriados = useQuery({ queryKey: ['/sueldos/feriados', anio], queryFn: () => api<Feriado[]>('/sueldos/feriados', { query: { anio } }) });
+  const opFeriados = useOperacion();
   return (
     <Paper withBorder p="md" radius="md">
       <Group justify="space-between" mb="md">
@@ -101,7 +137,7 @@ export function VacacionesPage() {
               <Table.Tbody>
                 {fila.periodos.map((p) => (
                   <Table.Tr key={p.id}>
-                    <Table.Td>{formatoFecha(p.desde)}</Table.Td><Table.Td>{formatoFecha(p.hasta)}</Table.Td><Table.Td ta="right">{p.dias}</Table.Td>
+                    <Table.Td>{formatoFecha(p.desde)}</Table.Td><Table.Td>{formatoFecha(p.hasta)}</Table.Td><Table.Td ta="right">{textoDiasPeriodo(p)}</Table.Td>
                     <Table.Td>{p.liquidado ? 'Pagado' : p.liquidadoAfuera ? 'Liquidado fuera del sistema' : 'Pendiente de pago'}</Table.Td>
                     <Table.Td>{editable && !p.liquidado && (
                       <Group gap={4}>
@@ -127,6 +163,12 @@ export function VacacionesPage() {
           </>
         )}
       </Modal>
+      <Title order={4} mt="lg" mb="xs">Feriados {anio}</Title>
+      <Text size="sm" c="dimmed" mb="xs">Se usan para contar los días hábiles de los convenios que dan las vacaciones en días hábiles.</Text>
+      {errorConsulta(feriados.error)}
+      <TablaFeriados feriados={feriados.data ?? []} onQuitar={editable ? (id) => void opFeriados.ejecutar(() => api(`/sueldos/feriados/${id}`, { metodo: 'DELETE' }), () => 'Feriado quitado').then((r) => { if (r) refrescar(); }) : undefined} />
+      {editable && <Stack mt="xs"><FormFeriado enviando={opFeriados.enviando} onAgregar={async (d) => { if (await opFeriados.ejecutar(() => api('/sueldos/feriados', { metodo: 'POST', body: d }), () => 'Feriado agregado')) refrescar(); }} /></Stack>}
+      {opFeriados.alerta}
     </Paper>
   );
 }

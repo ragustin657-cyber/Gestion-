@@ -2,7 +2,8 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { ClsService } from 'nestjs-cls';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../contexto/contexto';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
-import { diasVacacionesCorresponden } from './calculo';
+import { diasHabiles, diasVacacionesCorresponden } from './calculo';
+import { feriadosEntre } from './feriados.service';
 import { LiquidacionesService } from './liquidaciones.service';
 
 const DIA = 86400000;
@@ -21,12 +22,18 @@ export class VacacionesService {
     return (await tx.configuracionSueldos.findFirst())?.anioInicioVacaciones ?? new Date().getUTCFullYear();
   }
 
+  /** Vacaciones del convenio del empleado: días hábiles y adicionales (E94). */
+  private async convenioDe(tx: TxEmpresa, categoriaId: string) {
+    const c = await tx.categoria.findFirst({ where: { id: categoriaId }, include: { convenio: true } });
+    return { habiles: c?.convenio.vacacionesHabiles ?? false, adicionales: c?.convenio.diasVacacionesAdicionales ?? 0 };
+  }
+
   /** Corresponden, tomados y pendientes de un empleado en un año. */
-  async saldoAnio(tx: TxEmpresa, empleado: { id: string; fechaIngreso: Date; fechaEgreso: Date | null }, anio: number, inicio?: number) {
+  async saldoAnio(tx: TxEmpresa, empleado: { id: string; fechaIngreso: Date; fechaEgreso: Date | null; categoriaId: string }, anio: number, inicio?: number) {
     const ini = inicio ?? (await this.anioInicio(tx));
     const si = await tx.vacacionSaldoInicial.findFirst({ where: { empleadoId: empleado.id, anio } });
-    const corresponden = si ? si.dias : anio >= ini ? diasVacacionesCorresponden(empleado.fechaIngreso, empleado.fechaEgreso, anio) : 0;
-    const tomados = (await tx.vacacionPeriodo.aggregate({ where: { empleadoId: empleado.id, anio }, _sum: { dias: true } }))._sum.dias ?? 0;
+    const corresponden = si ? si.dias : anio >= ini ? diasVacacionesCorresponden(empleado.fechaIngreso, empleado.fechaEgreso, anio, (await this.convenioDe(tx, empleado.categoriaId)).adicionales) : 0;
+    const tomados = (await tx.vacacionPeriodo.aggregate({ where: { empleadoId: empleado.id, anio }, _sum: { diasSaldo: true } }))._sum.diasSaldo ?? 0;
     return { corresponden, saldoInicial: si?.dias ?? null, tomados, pendientes: corresponden - tomados };
   }
 
@@ -39,7 +46,7 @@ export class VacacionesService {
   private async periodosSalida(tx: TxEmpresa, where: { empleadoId?: string; anio?: number }) {
     const ps = await tx.vacacionPeriodo.findMany({ where, orderBy: { desde: 'asc' } });
     const liquidados = new Set((await tx.reciboSueldoRenglon.findMany({ where: { vacacionPeriodoId: { in: ps.map((p) => p.id) }, recibo: { liquidacion: { estado: 'CERRADA' } } }, select: { vacacionPeriodoId: true } })).map((r) => r.vacacionPeriodoId));
-    return ps.map((p) => ({ id: p.id, empleadoId: p.empleadoId, anio: p.anio, desde: dia(p.desde), hasta: dia(p.hasta), dias: p.dias, liquidadoAfuera: p.liquidadoAfuera, observaciones: p.observaciones, liquidado: liquidados.has(p.id) }));
+    return ps.map((p) => ({ id: p.id, empleadoId: p.empleadoId, anio: p.anio, desde: dia(p.desde), hasta: dia(p.hasta), dias: p.dias, diasSaldo: p.diasSaldo, liquidadoAfuera: p.liquidadoAfuera, observaciones: p.observaciones, liquidado: liquidados.has(p.id) }));
   }
 
   async saldos(anio: number) {
@@ -70,6 +77,7 @@ export class VacacionesService {
     const e = await tx.empleado.findUnique({ where: { id: d.empleadoId } });
     if (!e) throw new BadRequestException('Empleado inexistente');
     const desde = aFecha(d.desde), hasta = aFecha(d.hasta);
+    if ([desde, hasta].some((x, i) => Number.isNaN(x.getTime()) || dia(x) !== [d.desde, d.hasta][i])) throw new BadRequestException('Fecha inválida');
     if (hasta < desde) throw new BadRequestException('La fecha hasta es anterior a la fecha desde');
     if (desde < e.fechaIngreso) throw new BadRequestException('El período empieza antes del ingreso del empleado');
     if (e.fechaEgreso && hasta > e.fechaEgreso) throw new BadRequestException(`El período termina después del egreso del empleado (${ddmmaaaa(e.fechaEgreso)})`);
@@ -88,14 +96,17 @@ export class VacacionesService {
         throw new BadRequestException(`La liquidación mensual de ${mmaaaa(anio, mes)} ya está cerrada: marque el período como liquidado fuera del sistema o reabra la liquidación`);
     }
     const dias = Math.round((hasta.getTime() - desde.getTime()) / DIA) + 1;
+    // Convenio en días hábiles: descuenta del saldo los lunes a viernes que no son feriado (E94)
+    const diasSaldo = (await this.convenioDe(tx, e.categoriaId)).habiles ? diasHabiles(desde, hasta, await feriadosEntre(tx, desde, hasta)) : dias;
+    if (!diasSaldo) throw new BadRequestException('El período no tiene días hábiles');
     const avisos: string[] = [];
     const saldo = await this.saldoAnio(tx, e, d.anio);
-    const propio = id ? (await tx.vacacionPeriodo.findUnique({ where: { id } }))?.dias ?? 0 : 0;
+    const propio = id ? (await tx.vacacionPeriodo.findUnique({ where: { id } }))?.diasSaldo ?? 0 : 0;
     const quedan = saldo.pendientes + propio;
-    if (dias > quedan) avisos.push(`Supera el saldo de ${d.anio} (quedan ${quedan} días)`);
+    if (diasSaldo > quedan) avisos.push(`Supera el saldo de ${d.anio} (quedan ${quedan} días)`);
     const mesDesde = desde.getUTCMonth() + 1;
     if (mesDesde >= 5 && mesDesde <= 9) avisos.push('Comienza fuera del período legal (1/10 al 30/4)');
-    return { e, desde, hasta, dias, avisos };
+    return { e, desde, hasta, dias, diasSaldo, avisos };
   }
 
   /** Recalcula las liquidaciones en borrador del mes de inicio que pueden incluir al empleado. */
@@ -121,7 +132,7 @@ export class VacacionesService {
       await tx.$queryRawUnsafe(`SELECT id FROM "Empleado" WHERE id = $1::uuid AND "empresaId" = $2::uuid FOR UPDATE`, d.empleadoId, this.tenant.empresaId);
       const v = await this.validar(tx, d);
       const p = await tx.vacacionPeriodo.create({ data: {
-        empresaId: this.tenant.empresaId, empleadoId: d.empleadoId, anio: d.anio, desde: v.desde, hasta: v.hasta, dias: v.dias, liquidadoAfuera: !!d.liquidadoAfuera,
+        empresaId: this.tenant.empresaId, empleadoId: d.empleadoId, anio: d.anio, desde: v.desde, hasta: v.hasta, dias: v.dias, diasSaldo: v.diasSaldo, liquidadoAfuera: !!d.liquidadoAfuera,
         observaciones: d.observaciones ?? null, creadoPor: this.cls.get<ContextoRequest>(CLAVE_CONTEXTO).usuarioId,
       } });
       await this.recalcular(tx, d.empleadoId, v.desde);
@@ -135,7 +146,7 @@ export class VacacionesService {
       const actual = await this.noLiquidado(tx, id);
       if (actual.empleadoId !== d.empleadoId) throw new BadRequestException('El período es de otro empleado');
       const v = await this.validar(tx, d, id);
-      await tx.vacacionPeriodo.update({ where: { id }, data: { anio: d.anio, desde: v.desde, hasta: v.hasta, dias: v.dias, liquidadoAfuera: !!d.liquidadoAfuera, observaciones: d.observaciones ?? null } });
+      await tx.vacacionPeriodo.update({ where: { id }, data: { anio: d.anio, desde: v.desde, hasta: v.hasta, dias: v.dias, diasSaldo: v.diasSaldo, liquidadoAfuera: !!d.liquidadoAfuera, observaciones: d.observaciones ?? null } });
       await this.recalcular(tx, d.empleadoId, actual.desde);
       if (dia(actual.desde).slice(0, 7) !== dia(v.desde).slice(0, 7)) await this.recalcular(tx, d.empleadoId, v.desde);
       return { id, avisos: v.avisos };

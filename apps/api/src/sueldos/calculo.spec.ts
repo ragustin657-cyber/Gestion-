@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { diasVacacionesCorresponden, aniosIndemnizables, antiguedadAnios, antiguedadDetalle, calcularContribuciones, DatosFinal, liquidarFinal, remuneracionMesCompleto, ConceptoCalc, ContribucionCalc, diasTrabajados, EmpleadoCalc, liquidarMes, liquidarSac, validarConcepto } from './calculo';
+import { diasHabiles, diasVacacionesCorresponden, aniosIndemnizables, antiguedadAnios, antiguedadDetalle, calcularContribuciones, DatosFinal, liquidarFinal, remuneracionMesCompleto, ConceptoCalc, ContribucionCalc, diasTrabajados, EmpleadoCalc, liquidarMes, liquidarSac, validarConcepto } from './calculo';
 
 const D = (n: number) => new Prisma.Decimal(n);
 const f = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -288,5 +288,27 @@ describe('cálculo de sueldos', () => {
   it('ingreso un 29/02', () => {
     expect(antiguedadDetalle(f('2024-02-29'), f('2025-03-01'))).toEqual({ anios: 1, meses: 0, dias: 0 });
     expect(aniosIndemnizables(f('2024-02-29'), f('2025-06-01'))).toBe(1);
+  });
+
+  describe('vacaciones en días hábiles y adicionales por convenio (E94)', () => {
+    it('días hábiles sin fines de semana ni feriados', () => {
+      expect(diasHabiles(f('2026-12-07'), f('2026-12-13'), new Set(['2026-12-08']))).toBe(4);
+      expect(diasHabiles(f('2026-12-12'), f('2026-12-13'), new Set())).toBe(0);
+      expect(diasHabiles(f('2026-12-01'), f('2026-12-31'), new Set(['2026-12-08', '2026-12-25']))).toBe(21);
+    });
+    it('los adicionales se suman a la escala, no al proporcional de 1 cada 20', () => {
+      expect(diasVacacionesCorresponden(f('2021-03-01'), null, 2026, 3)).toBe(24);
+      expect(diasVacacionesCorresponden(f('2026-09-01'), null, 2026, 3)).toBe(6);
+    });
+    it('la final suma los adicionales a las vacaciones no gozadas', () => {
+      const x: DatosFinal = { causa: 'RENUNCIA', fechaEgreso: f('2026-11-15'), preavisoOtorgado: false, mejorRemuneracion: D(1137465), mejorRemuneracionSemestre: D(1137465), topeIndemnizatorio: null, baseMaxima: null, gratificacion: D(0) };
+      const dias = (o: Partial<DatosFinal>) => Number(liquidarFinal(empleado({ fechaEgreso: x.fechaEgreso }), COMERCIO, [], { ...x, ...o }).renglones.find((r) => r.codigo === '330')!.cantidad);
+      // 21 días por año → 24: proporcional de 319 días del año
+      expect(dias({})).toBe(18.35);
+      expect(dias({ diasVacacionesAdicionales: 3 })).toBe(20.98);
+      // Con menos de 183 días trabajados en el año no se suman los adicionales
+      const marzo = (o: Partial<DatosFinal>) => Number(liquidarFinal(empleado({ fechaEgreso: f('2026-03-31') }), COMERCIO, [], { ...x, fechaEgreso: f('2026-03-31'), ...o }).renglones.find((r) => r.codigo === '330')!.cantidad);
+      expect(marzo({ diasVacacionesAdicionales: 3 })).toBe(marzo({}));
+    });
   });
 });
