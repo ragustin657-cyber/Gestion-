@@ -50,22 +50,24 @@ export class ContribucionesService {
   }
 
   /** Parámetros que rigen en el período (la fila del mes o la última anterior). */
-  async parametros(tx: TxEmpresa, anio: number, mes: number): Promise<{ anio: number; mes: number; baseMaxima: Prisma.Decimal | null; detraccion: Prisma.Decimal; aviso?: string }> {
+  async parametros(tx: TxEmpresa, anio: number, mes: number): Promise<{ anio: number; mes: number; baseMaxima: Prisma.Decimal | null; detraccion: Prisma.Decimal; salarioMinimo: Prisma.Decimal | null; aviso?: string }> {
     const p = await tx.parametroPrevisional.findFirst({ where: { OR: [{ anio: { lt: anio } }, { anio, mes: { lte: mes } }] }, orderBy: [{ anio: 'desc' }, { mes: 'desc' }] });
-    if (!p) return { anio, mes, baseMaxima: null, detraccion: new D(0), aviso: 'No hay parámetros previsionales cargados' };
-    return { anio: p.anio, mes: p.mes, baseMaxima: p.baseMaximaAportes, detraccion: p.detraccion };
+    if (!p) return { anio, mes, baseMaxima: null, detraccion: new D(0), salarioMinimo: null, aviso: 'No hay parámetros previsionales cargados' };
+    // El SMVM se toma del último mes que lo tiene cargado (un mes guardado sin SMVM no lo borra)
+    const smvm = p.salarioMinimo ?? (await tx.parametroPrevisional.findFirst({ where: { salarioMinimo: { not: null }, OR: [{ anio: { lt: anio } }, { anio, mes: { lte: mes } }] }, orderBy: [{ anio: 'desc' }, { mes: 'desc' }] }))?.salarioMinimo ?? null;
+    return { anio: p.anio, mes: p.mes, baseMaxima: p.baseMaximaAportes, detraccion: p.detraccion, salarioMinimo: smvm };
   }
 
   async verParametros(anio: number, mes: number) {
     if (!Number.isInteger(anio) || !Number.isInteger(mes) || mes < 1 || mes > 12) throw new BadRequestException('Mes inválido');
     const p = await this.parametros(this.tenant.db, anio, mes);
-    return { anio: p.anio, mes: p.mes, baseMaximaAportes: p.baseMaxima?.toFixed(2) ?? null, detraccion: p.detraccion.toFixed(2), ...(p.aviso ? { aviso: p.aviso } : {}) };
+    return { anio: p.anio, mes: p.mes, baseMaximaAportes: p.baseMaxima?.toFixed(2) ?? null, detraccion: p.detraccion.toFixed(2), salarioMinimo: p.salarioMinimo?.toFixed(2) ?? null, ...(p.aviso ? { aviso: p.aviso } : {}) };
   }
 
-  async guardarParametros(d: { anio: number; mes: number; baseMaximaAportes: number | null; detraccion: number }) {
+  async guardarParametros(d: { anio: number; mes: number; baseMaximaAportes: number | null; detraccion: number; salarioMinimo?: number | null }) {
     await this.tenant.db.parametroPrevisional.upsert({
       where: { empresaId_anio_mes: { empresaId: this.tenant.empresaId, anio: d.anio, mes: d.mes } },
-      create: { empresaId: this.tenant.empresaId, ...d }, update: { baseMaximaAportes: d.baseMaximaAportes, detraccion: d.detraccion },
+      create: { empresaId: this.tenant.empresaId, ...d }, update: { baseMaximaAportes: d.baseMaximaAportes, detraccion: d.detraccion, ...(d.salarioMinimo !== undefined ? { salarioMinimo: d.salarioMinimo } : {}) },
     });
     return this.verParametros(d.anio, d.mes);
   }

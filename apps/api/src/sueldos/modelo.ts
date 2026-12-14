@@ -11,7 +11,7 @@ export const CATEGORIAS_COMERCIO = [
   'Auxiliar especializado A', 'Auxiliar especializado B',
   'Vendedor A', 'Vendedor B', 'Vendedor C', 'Vendedor D',
 ];
-type ConceptoModelo = { codigo: string; nombre: string; clase: 'REMUNERATIVO' | 'NO_REMUNERATIVO' | 'DESCUENTO'; tipo: 'BASICO' | 'ANTIGUEDAD' | 'PORCENTAJE' | 'HORAS_EXTRA' | 'AUSENCIA' | 'FIJO' | 'DESCUENTO_LEY' | 'VACACIONES' | 'GANANCIAS' | 'GANANCIAS_AJUSTE'; parametros: Record<string, unknown>; soloAfiliados?: boolean; destino?: 'SEGURIDAD_SOCIAL' | 'OBRA_SOCIAL' | 'SINDICAL' };
+type ConceptoModelo = { codigo: string; nombre: string; clase: 'REMUNERATIVO' | 'NO_REMUNERATIVO' | 'DESCUENTO'; tipo: 'BASICO' | 'ANTIGUEDAD' | 'PORCENTAJE' | 'HORAS_EXTRA' | 'AUSENCIA' | 'FIJO' | 'DESCUENTO_LEY' | 'VACACIONES' | 'GANANCIAS' | 'GANANCIAS_AJUSTE' | 'EMBARGO'; parametros: Record<string, unknown>; soloAfiliados?: boolean; destino?: 'SEGURIDAD_SOCIAL' | 'OBRA_SOCIAL' | 'SINDICAL' };
 /** Conceptos precargados de Comercio (spec §4), editables. */
 export const CONCEPTOS_COMERCIO: ConceptoModelo[] = [
   { codigo: '100', nombre: 'Sueldo básico', clase: 'REMUNERATIVO', tipo: 'BASICO', parametros: {} },

@@ -1,10 +1,10 @@
-import { Badge, Button, Checkbox, Group, Modal, NumberInput, Paper, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { Badge, Button, Checkbox, Group, Modal, NumberInput, Paper, Radio, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../api/cliente';
 import { useAuth } from '../auth/AuthContext';
 import { GananciasEmpleado, ImportarF572 } from './GananciasPages';
-import { formatoFecha } from '../compras/formato';
+import { formatoFecha, formatoMoneda, hoy } from '../compras/formato';
 import { useCentrosCosto } from '../contabilidad/comun';
 import { errorConsulta, useOperacion } from '../tesoreria/comun';
 import { Empleado, formatoCuil, useConvenios, useEmpleados } from './comun';
@@ -29,6 +29,97 @@ function VacacionesEmpleado({ empleadoId }: { empleadoId: string }) {
       <Title order={5}>Vacaciones</Title>
       {q.data.saldos.map((x) => <Text key={x.anio} size="sm">{x.anio}: corresponden {x.corresponden} · tomados {x.tomados} · pendientes <Text span c={x.pendientes < 0 ? 'red' : undefined} fw={600}>{x.pendientes}</Text></Text>)}
       {q.data.periodos.map((p) => <Text key={p.id} size="xs" c="dimmed">{formatoFecha(p.desde)} al {formatoFecha(p.hasta)} · {p.dias} días ({p.anio}){p.liquidado ? ' · pagado' : ''}</Text>)}
+    </Stack>
+  );
+}
+
+export interface EmbargoFila { id: string; tipo: 'COMUN' | 'ALIMENTOS'; juzgado: string; expediente: string; fechaOficio: string; desde: string; montoTotal: string | null; porcentaje: string | null; importeMensual: string | null; fechaLevantamiento: string | null; retenido: string; saldo: string | null; estado: 'VIGENTE' | 'CANCELADO' | 'LEVANTADO' }
+export interface DatosEmbargo { tipo: 'COMUN' | 'ALIMENTOS'; juzgado: string; expediente: string; fechaOficio: string; desde: string; montoTotal: number | null; porcentaje: number | null; importeMensual: number | null }
+const ESTADOS_EMBARGO: Record<EmbargoFila['estado'], [string, string]> = { VIGENTE: ['Vigente', 'blue'], CANCELADO: ['Cancelado', 'green'], LEVANTADO: ['Levantado', 'gray'] };
+const tipoEmbargo = (f: EmbargoFila) => f.tipo === 'COMUN' ? 'Común' : `Alimentos · ${f.porcentaje ? `${f.porcentaje.replace('.', ',')} %` : formatoMoneda(f.importeMensual ?? '0')}`;
+
+/** Embargos del empleado: retenido, saldo y estado (E88). */
+export function TablaEmbargos({ filas, onLevantar, onEliminar }: { filas: EmbargoFila[]; onLevantar?: (f: EmbargoFila) => void; onEliminar?: (f: EmbargoFila) => void }) {
+  return (
+    <Table withTableBorder striped>
+      <Table.Thead><Table.Tr><Table.Th>Expediente</Table.Th><Table.Th>Juzgado</Table.Th><Table.Th>Tipo</Table.Th><Table.Th>Oficio</Table.Th><Table.Th ta="right">Monto</Table.Th><Table.Th ta="right">Retenido</Table.Th><Table.Th ta="right">Saldo</Table.Th><Table.Th>Estado</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+      <Table.Tbody>
+        {filas.map((f) => (
+          <Table.Tr key={f.id}>
+            <Table.Td>{f.expediente}</Table.Td><Table.Td>{f.juzgado}</Table.Td><Table.Td>{tipoEmbargo(f)}</Table.Td><Table.Td>{formatoFecha(f.fechaOficio)}</Table.Td>
+            <Table.Td ta="right">{f.montoTotal ? formatoMoneda(f.montoTotal) : '—'}</Table.Td><Table.Td ta="right">{formatoMoneda(f.retenido)}</Table.Td><Table.Td ta="right">{f.saldo ? formatoMoneda(f.saldo) : '—'}</Table.Td>
+            <Table.Td><Badge variant="light" color={ESTADOS_EMBARGO[f.estado][1]}>{ESTADOS_EMBARGO[f.estado][0]}</Badge></Table.Td>
+            <Table.Td>
+              <Group gap={4} wrap="nowrap">
+                {onEliminar && Number(f.retenido) === 0 && f.estado === 'VIGENTE' && <Button size="compact-xs" variant="subtle" color="red" onClick={() => onEliminar(f)}>Eliminar</Button>}
+                {onLevantar && f.estado === 'VIGENTE' && <Button size="compact-xs" variant="subtle" onClick={() => onLevantar(f)}>Levantar</Button>}
+              </Group>
+            </Table.Td>
+          </Table.Tr>
+        ))}
+      </Table.Tbody>
+    </Table>
+  );
+}
+
+/** Alta de un embargo: común con monto total, o cuota alimentaria por porcentaje o importe mensual. */
+export function FormEmbargo({ onGuardar, enviando }: { onGuardar: (d: DatosEmbargo) => void; enviando?: boolean }) {
+  const [d, setD] = useState<{ tipo: 'COMUN' | 'ALIMENTOS'; juzgado: string; expediente: string; fechaOficio: string; desde: string; montoTotal: number | ''; porcentaje: number | ''; importeMensual: number | '' }>(
+    { tipo: 'COMUN', juzgado: '', expediente: '', fechaOficio: '', desde: hoy().slice(0, 7), montoTotal: '', porcentaje: '', importeMensual: '' });
+  const n = (v: number | '') => (v === '' ? null : v);
+  const comun = d.tipo === 'COMUN';
+  return (
+    <Stack>
+      <Radio.Group label="Tipo" value={d.tipo} onChange={(v) => setD({ ...d, tipo: v as 'COMUN' | 'ALIMENTOS' })}>
+        <Group mt={4}><Radio value="COMUN" label="Común" /><Radio value="ALIMENTOS" label="Cuota alimentaria" /></Group>
+      </Radio.Group>
+      <TextInput label="Juzgado" value={d.juzgado} onChange={(e) => setD({ ...d, juzgado: e.currentTarget.value })} />
+      <TextInput label="Expediente" value={d.expediente} onChange={(e) => setD({ ...d, expediente: e.currentTarget.value })} />
+      <Group grow>
+        <TextInput type="date" label="Fecha del oficio" value={d.fechaOficio} onChange={(e) => setD({ ...d, fechaOficio: e.currentTarget.value })} />
+        <TextInput type="month" label="Retener desde" value={d.desde} onChange={(e) => setD({ ...d, desde: e.currentTarget.value })} />
+      </Group>
+      {comun
+        ? <NumberInput label="Monto total" value={d.montoTotal} onChange={(v) => setD({ ...d, montoTotal: v === '' ? '' : Number(v) })} decimalSeparator="," thousandSeparator="." decimalScale={2} min={0} description="Se retiene hasta el límite legal (Decreto 484/87) cada mes hasta cubrirlo" />
+        : <Group grow>
+          <NumberInput label="Porcentaje" value={d.porcentaje} onChange={(v) => setD({ ...d, porcentaje: v === '' ? '' : Number(v), importeMensual: '' })} decimalSeparator="," decimalScale={4} min={0} max={100} suffix=" %" />
+          <NumberInput label="Importe mensual" value={d.importeMensual} onChange={(v) => setD({ ...d, importeMensual: v === '' ? '' : Number(v), porcentaje: '' })} decimalSeparator="," thousandSeparator="." decimalScale={2} min={0} />
+        </Group>}
+      <Button loading={enviando} onClick={() => onGuardar({ tipo: d.tipo, juzgado: d.juzgado, expediente: d.expediente, fechaOficio: d.fechaOficio, desde: d.desde,
+        montoTotal: comun ? n(d.montoTotal) : null, porcentaje: comun ? null : n(d.porcentaje), importeMensual: comun ? null : n(d.importeMensual) })}>Guardar embargo</Button>
+    </Stack>
+  );
+}
+
+function EmbargosEmpleado({ empleadoId, editable }: { empleadoId: string; editable: boolean }) {
+  const op = useOperacion();
+  const qc = useQueryClient();
+  const clave = ['/sueldos/empleados/embargos', empleadoId];
+  const q = useQuery({ queryKey: clave, queryFn: () => api<EmbargoFila[]>(`/sueldos/empleados/${empleadoId}/embargos`) });
+  const [alta, setAlta] = useState(false);
+  const [levantar, setLevantar] = useState<{ fila: EmbargoFila; fecha: string } | null>(null);
+  const refrescar = () => void qc.invalidateQueries({ queryKey: clave });
+  return (
+    <Stack gap={4}>
+      <Group justify="space-between"><Title order={5}>Embargos</Title>{editable && <Button size="compact-xs" variant="light" onClick={() => setAlta(true)}>Nuevo embargo</Button>}</Group>
+      {errorConsulta(q.error)}
+      {op.alerta}
+      {q.data && q.data.length > 0 && <TablaEmbargos filas={q.data} onLevantar={editable ? (f) => setLevantar({ fila: f, fecha: hoy() }) : undefined}
+        onEliminar={editable ? async (f) => { if (await op.ejecutar(() => api(`/sueldos/embargos/${f.id}`, { metodo: 'DELETE' }), () => 'Embargo eliminado')) refrescar(); } : undefined} />}
+      <Modal opened={alta} onClose={() => setAlta(false)} title="Nuevo embargo">
+        {op.alerta}
+        <FormEmbargo enviando={op.enviando} onGuardar={async (d) => { if (await op.ejecutar(() => api(`/sueldos/empleados/${empleadoId}/embargos`, { metodo: 'POST', body: d }), () => 'Embargo guardado')) { setAlta(false); refrescar(); } }} />
+      </Modal>
+      <Modal opened={!!levantar} onClose={() => setLevantar(null)} title={levantar ? `Levantar embargo Expte. ${levantar.fila.expediente}` : ''}>
+        {levantar && (
+          <Stack>
+            <TextInput type="date" label="Fecha de levantamiento" value={levantar.fecha} onChange={(e) => setLevantar({ ...levantar, fecha: e.currentTarget.value })} />
+            <Text size="xs" c="dimmed">Las liquidaciones con fecha de pago posterior ya no retienen este embargo.</Text>
+            {op.alerta}
+            <Button loading={op.enviando} onClick={async () => { if (await op.ejecutar(() => api(`/sueldos/embargos/${levantar.fila.id}/levantar`, { metodo: 'POST', body: { fecha: levantar.fecha } }), () => 'Embargo levantado')) { setLevantar(null); refrescar(); } }}>Levantar</Button>
+          </Stack>
+        )}
+      </Modal>
     </Stack>
   );
 }
@@ -103,6 +194,7 @@ export function EmpleadosPage() {
             </SimpleGrid>
             <Checkbox label="Afiliado al sindicato" checked={form.afiliadoSindicato} onChange={(e) => setForm({ ...form, afiliadoSindicato: e.currentTarget.checked })} />
             {form.id && <VacacionesEmpleado empleadoId={form.id} />}
+            {form.id && <EmbargosEmpleado empleadoId={form.id} editable={editable} />}
             <Title order={5}>Datos para el F.931</Title>
             <SimpleGrid cols={3}>
               {codigo('codigoSituacion', 'Situación', [[1, '1 Activo'], [13, '13 Licencia'], [5, '5 Licencia por maternidad']])}

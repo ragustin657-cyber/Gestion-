@@ -2535,6 +2535,7 @@ enum TipoConcepto {
   VACACIONES
   GANANCIAS
   GANANCIAS_AJUSTE
+  EMBARGO
 }
 
 enum FormaPagoSueldo {
@@ -2761,6 +2762,37 @@ model ReciboSueldoRenglon {
   vacacionPeriodoId   String?       @db.Uuid
   // Ajuste anual de Ganancias (concepto GANANCIAS_AJUSTE): año que cancela (E32 §5)
   anioAjusteGanancias Int?
+  /// Embargo que cancela este renglón (concepto EMBARGO, E88)
+  embargoId           String?       @db.Uuid
+  embargo             Embargo?      @relation(fields: [embargoId], references: [id])
+
+  @@index([embargoId])
+}
+
+enum TipoEmbargo {
+  COMUN
+  ALIMENTOS
+}
+
+/// Embargo judicial sobre el sueldo de un empleado (E88)
+model Embargo {
+  id                 String                @id @default(uuid()) @db.Uuid
+  empresaId          String                @db.Uuid
+  empleadoId         String                @db.Uuid
+  tipo               TipoEmbargo
+  juzgado            String
+  expediente         String
+  fechaOficio        DateTime              @db.Date
+  desdeAnio          Int
+  desdeMes           Int
+  montoTotal         Decimal?              @db.Decimal(18, 2)
+  porcentaje         Decimal?              @db.Decimal(9, 4)
+  importeMensual     Decimal?              @db.Decimal(18, 2)
+  fechaLevantamiento DateTime?             @db.Date
+  creadoEn           DateTime              @default(now())
+  renglones          ReciboSueldoRenglon[]
+
+  @@index([empresaId, empleadoId])
 }
 
 enum DestinoContribucion {
@@ -2801,6 +2833,8 @@ model ParametroPrevisional {
   mes               Int
   baseMaximaAportes Decimal? @db.Decimal(18, 2)
   detraccion        Decimal  @default(0) @db.Decimal(18, 2)
+  /// Salario mínimo vital y móvil del mes (límite de embargos, E88)
+  salarioMinimo     Decimal? @db.Decimal(18, 2)
 
   @@unique([empresaId, anio, mes])
 }
