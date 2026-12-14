@@ -4,7 +4,7 @@ import { ClsService } from 'nestjs-cls';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../contexto/contexto';
 import { NumeracionService } from '../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
-import { Agravante, ConceptoCalc, diasTrabajados, diasVacacionesCorresponden, liquidarFinal, liquidarMes, liquidarSac, NovedadCalc, remuneracionMesCompleto, ResultadoCalc, validarConcepto } from './calculo';
+import { Agravante, ConceptoCalc, diasHabiles, diasTrabajados, diasVacacionesCorresponden, liquidarFinal, liquidarMes, liquidarSac, NovedadCalc, remuneracionMesCompleto, ResultadoCalc, validarConcepto } from './calculo';
 import { basicosVigentes, topeVigente } from './maestros.service';
 import { ContabilizacionService } from './contabilizacion.service';
 import { ContribucionesService } from './contribuciones.service';
@@ -13,6 +13,7 @@ import { RetencionGananciasService, SinTablaGanancias } from './ganancias/retenc
 import { calcularEmbargos } from './embargos';
 import { esAsignacion } from './importes-recibo';
 import { EmbargosService } from './embargos.service';
+import { feriadosEntre } from './feriados.service';
 import type { HojaGanancias } from './ganancias/calculo';
 
 const D = Prisma.Decimal;
@@ -91,8 +92,9 @@ export class LiquidacionesService {
   }
 
   /** Días de vacaciones para la final (E21 §6): pendientes de años anteriores, tomados y saldo inicial del año del egreso. */
-  private async vacacionesFinal(tx: TxEmpresa, e: { id: string; fechaIngreso: Date; fechaEgreso: Date | null }, egreso: Date) {
+  private async vacacionesFinal(tx: TxEmpresa, e: { id: string; fechaIngreso: Date; fechaEgreso: Date | null }, egreso: Date, conv: { vacacionesHabiles: boolean; diasVacacionesAdicionales: number }) {
     const anio = egreso.getUTCFullYear();
+    const adicionales = conv.diasVacacionesAdicionales;
     const inicio = (await tx.configuracionSueldos.findFirst())?.anioInicioVacaciones ?? anio;
     const saldosIniciales = await tx.vacacionSaldoInicial.findMany({ where: { empleadoId: e.id } });
     const periodos = await tx.vacacionPeriodo.findMany({ where: { empleadoId: e.id } });
@@ -100,16 +102,22 @@ export class LiquidacionesService {
     let pendientesAnteriores = 0;
     for (let a = Math.max(desde, e.fechaIngreso.getUTCFullYear()); a < anio; a++) {
       const si = saldosIniciales.find((x) => x.anio === a);
-      const corresponden = si ? si.dias : a >= inicio ? diasVacacionesCorresponden(e.fechaIngreso, null, a) : 0;
-      const tomados = periodos.filter((p) => p.anio === a).reduce((t, p) => t + p.dias, 0);
+      const corresponden = si ? si.dias : a >= inicio ? diasVacacionesCorresponden(e.fechaIngreso, null, a, adicionales) : 0;
+      const tomados = periodos.filter((p) => p.anio === a).reduce((t, p) => t + p.diasSaldo, 0);
       pendientesAnteriores += Math.max(0, corresponden - tomados);
     }
     // Tomados del año del egreso: los que empiezan en el mes del egreso se pagan en la final hasta el egreso (recortados);
     // los anteriores ya se pagaron enteros (en su mensual o fuera del sistema) y cuentan enteros
     const iniMesEgreso = new Date(Date.UTC(anio, egreso.getUTCMonth(), 1));
+    // En días hábiles el recorte cuenta los hábiles hasta el egreso (E94)
+    const feriados = conv.vacacionesHabiles ? await feriadosEntre(tx, iniMesEgreso, egreso) : new Set<string>();
+    const recortado = (p: { desde: Date; hasta: Date }) => {
+      const hasta = p.hasta < egreso ? p.hasta : egreso;
+      return conv.vacacionesHabiles ? diasHabiles(p.desde, hasta, feriados) : Math.round((hasta.getTime() - p.desde.getTime()) / 86400000) + 1;
+    };
     const tomadosAnio = periodos.filter((p) => p.anio === anio && p.desde <= egreso)
-      .reduce((t, p) => t + (p.desde >= iniMesEgreso ? Math.round(((p.hasta < egreso ? p.hasta : egreso).getTime() - p.desde.getTime()) / 86400000) + 1 : p.dias), 0);
-    return { diasVacacionesPendientesAnteriores: pendientesAnteriores, diasVacacionesTomadosAnio: tomadosAnio, saldoInicialAnio: saldosIniciales.find((x) => x.anio === anio)?.dias ?? null };
+      .reduce((t, p) => t + (p.desde >= iniMesEgreso ? recortado(p) : p.diasSaldo), 0);
+    return { diasVacacionesAdicionales: adicionales, diasVacacionesPendientesAnteriores: pendientesAnteriores, diasVacacionesTomadosAnio: tomadosAnio, saldoInicialAnio: saldosIniciales.find((x) => x.anio === anio)?.dias ?? null };
   }
 
   /** Recalcula una liquidación en borrador dentro de una transacción (usado por los egresos). */
@@ -186,7 +194,7 @@ export class LiquidacionesService {
         const { mejor, mejorSemestre } = await this.mejoresRemuneraciones(tx, e.id, egreso, remuneracionMesCompleto(calcE, cs, l.anio, l.mes));
         const tope = await topeVigente(tx, cat.convenioId, l.anio, l.mes);
         if (!tope && (egreso.causa === 'DESPIDO_SIN_CAUSA' || egreso.causa === 'FALLECIMIENTO')) aviso = [aviso, `No hay tope indemnizatorio cargado para ${cat.convenio.nombre}`].filter(Boolean).join('. ');
-        const vac = await this.vacacionesFinal(tx, e, egreso.fechaEgreso);
+        const vac = await this.vacacionesFinal(tx, e, egreso.fechaEgreso, cat.convenio);
         const vacMes = vacacionesMes.filter((v) => v.empleadoId === e.id && v.desde <= egreso.fechaEgreso)
           .map((v) => ({ periodoId: v.id, dias: Math.round(((v.hasta < egreso.fechaEgreso ? v.hasta : egreso.fechaEgreso).getTime() - v.desde.getTime()) / 86400000) + 1 }));
         r = liquidarFinal(calcE, cs, nov, { causa: egreso.causa, fechaEgreso: egreso.fechaEgreso, preavisoOtorgado: egreso.preavisoOtorgado, descontarPreaviso: egreso.descontarPreaviso, agravantes: egreso.agravantes as Agravante[], mejorRemuneracion: mejor, mejorRemuneracionSemestre: mejorSemestre, topeIndemnizatorio: tope, baseMaxima: param.baseMaxima, gratificacion: egreso.gratificacion, ...vac, vacaciones: vacMes });

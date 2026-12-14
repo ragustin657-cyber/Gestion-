@@ -40,7 +40,7 @@ export class MaestrosSueldosService {
     return this.tenant.db.convenio.create({ data: { ...d, empresaId: this.tenant.empresaId } });
   }
 
-  async modificarConvenio(id: string, d: { nombre: string; codigo: string; horasMensuales: number; activo?: boolean }) {
+  async modificarConvenio(id: string, d: { nombre: string; codigo: string; horasMensuales: number; activo?: boolean; vacacionesHabiles?: boolean; diasVacacionesAdicionales?: number }) {
     if (!(await this.tenant.db.convenio.findUnique({ where: { id } }))) throw new NotFoundException('Convenio inexistente');
     return this.tenant.db.convenio.update({ where: { id }, data: d });
   }

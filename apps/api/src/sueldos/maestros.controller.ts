@@ -16,7 +16,7 @@ export class MaestrosSueldosController {
   crearConvenio(@Body(new ZodValidationPipe(esquemaConvenio)) d: { nombre: string; codigo: string; horasMensuales: number }) { return this.m.crearConvenio(d); }
 
   @Put('convenios/:id') @RequierePermiso('sueldos.liquidar')
-  modificarConvenio(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(esquemaConvenio)) d: { nombre: string; codigo: string; horasMensuales: number }) { return this.m.modificarConvenio(id, d); }
+  modificarConvenio(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(esquemaConvenio)) d: { nombre: string; codigo: string; horasMensuales: number; vacacionesHabiles?: boolean; diasVacacionesAdicionales?: number }) { return this.m.modificarConvenio(id, d); }
 
   @Post('categorias') @RequierePermiso('sueldos.liquidar')
   crearCategoria(@Body(new ZodValidationPipe(esquemaCategoria)) d: { convenioId: string; nombre: string; orden: number }) { return this.m.crearCategoria(d); }

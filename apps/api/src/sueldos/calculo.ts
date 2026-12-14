@@ -207,7 +207,7 @@ export interface DatosFinal {
   /** Indemnizaciones agravadas y otros importes del egreso (E92). */
   agravantes?: Agravante[];
   /** Vacaciones (E21): pendientes de años anteriores, tomadas en el año del egreso, saldo inicial del año y períodos que empiezan en el mes del egreso. */
-  diasVacacionesPendientesAnteriores?: number; diasVacacionesTomadosAnio?: number; saldoInicialAnio?: number | null; vacaciones?: VacacionCalc[];
+  diasVacacionesPendientesAnteriores?: number; diasVacacionesTomadosAnio?: number; diasVacacionesAdicionales?: number; saldoInicialAnio?: number | null; vacaciones?: VacacionCalc[];
 }
 
 /** Suma meses a una fecha, con el día recortado al último del mes de destino. */
@@ -299,7 +299,7 @@ export function liquidarFinal(e: EmpleadoCalc, conceptos: ConceptoCalc[], noveda
     }
   }
   // Vacaciones no gozadas proporcionales
-  const diasVac = ant.anios < 5 ? 14 : ant.anios < 10 ? 21 : ant.anios < 20 ? 28 : 35;
+  const diasVac = (ant.anios < 5 ? 14 : ant.anios < 10 ? 21 : ant.anios < 20 ? 28 : 35) + (d.diasVacacionesAdicionales ?? 0);
   const iniAnio = new Date(Date.UTC(anio, 0, 1));
   const desdeAnio = e.fechaIngreso > iniAnio ? e.fechaIngreso : iniAnio;
   const diasAnio = Math.round((eg.getTime() - desdeAnio.getTime()) / DIA) + 1;
@@ -329,12 +329,22 @@ export function liquidarFinal(e: EmpleadoCalc, conceptos: ConceptoCalc[], noveda
 }
 
 /** Días de vacaciones que corresponden por un año (spec E21 §3): banda por antigüedad al 31/12, o 1 cada 20 trabajados si son menos de 183. */
-export function diasVacacionesCorresponden(ingreso: Date, egreso: Date | null, anio: number): number {
+export function diasVacacionesCorresponden(ingreso: Date, egreso: Date | null, anio: number, adicionales = 0): number {
   const ini = new Date(Date.UTC(anio, 0, 1)), fin = new Date(Date.UTC(anio, 11, 31));
   const desde = ingreso > ini ? ingreso : ini, hasta = egreso && egreso < fin ? egreso : fin;
   if (hasta < desde) return 0;
   const trabajados = Math.round((hasta.getTime() - desde.getTime()) / DIA) + 1;
   if (trabajados < 183) return Math.floor(trabajados / 20);
   const anios = antiguedadAnios(ingreso, fin);
-  return anios < 5 ? 14 : anios < 10 ? 21 : anios < 20 ? 28 : 35;
+  return (anios < 5 ? 14 : anios < 10 ? 21 : anios < 20 ? 28 : 35) + adicionales;
+}
+
+/** Días hábiles entre dos fechas inclusive: lunes a viernes que no sean feriado ('AAAA-MM-DD'), E94. */
+export function diasHabiles(desde: Date, hasta: Date, feriados: Set<string>): number {
+  let n = 0;
+  for (let t = desde.getTime(); t <= hasta.getTime(); t += DIA) {
+    const f = new Date(t), dow = f.getUTCDay();
+    if (dow !== 0 && dow !== 6 && !feriados.has(f.toISOString().slice(0, 10))) n++;
+  }
+  return n;
 }
