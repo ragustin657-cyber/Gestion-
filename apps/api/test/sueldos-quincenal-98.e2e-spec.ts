@@ -1,5 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { datosCertificadoTrabajo } from '../src/sueldos/certificado-trabajo';
+import { acumuladoEmpleado } from '../src/sueldos/ganancias/acumulado';
 import { crearApp, limpiarBase } from './helpers';
 import { prepararSueldos } from './helpers-sueldos';
 
@@ -92,5 +94,58 @@ describe('sueldos: primera quincena como anticipo (E98)', () => {
     const men = await x.liq(cm.body.id);
     expect(x.imp(men.recibos[0], '100')).toBe('880000.00');
     expect(men.aviso ?? '').not.toContain('Sin días u horas');
+    // El tope del mes también se controla al cargar la quincena (días de la mensual + de la quincena)
+    expect((await nov(cm.body.id, [{ tipo: 'DIAS_TRABAJADOS', cantidad: 18 }])).status).toBe(200);
+    expect(await x.err(nov(cq.body.id, [{ tipo: 'DIAS_TRABAJADOS', cantidad: 13 }]))).toEqual([400, 'Los días trabajados del mes (31) superan los días del mes (30)']);
+  });
+
+  it('la quincena se paga; no duplica Ganancias; licencias, certificado, PDF y cierres tardíos', async () => {
+    const x = await escenario();
+    const cbu = '0110599520000001234567';
+    const q = await x.empleado({ pagoQuincenal: true, cbu });
+    const otro = await x.empleado({ cbu });
+    const banco = (await x.http.post('/api/tesoreria/bancos', { nombre: 'Banco Nación' })).body;
+    const ars = (await x.http.post('/api/tesoreria/cuentas-bancarias', { bancoId: banco.id, numero: '1', monedaCodigo: 'ARS', cuentaContableId: await x.cuenta('1.1.01.002') })).body as { id: string };
+    const cq = await x.crear('QUINCENA');
+    expect((await x.http.post(`/api/sueldos/liquidaciones/${cq.body.id}/cerrar`)).status).toBe(201);
+    // Se paga sin asiento propio: debita Sueldos a pagar
+    const pago = await x.http.post(`/api/sueldos/liquidaciones/${cq.body.id}/pagos`, { fecha: '2026-11-16', cuentaBancariaId: ars.id });
+    expect([pago.status, pago.body.message]).toEqual([201, undefined]);
+    // El acumulado de Ganancias no toma la quincena (la mensual liquida el mes completo)
+    const acum = await acumuladoEmpleado(prisma as never, q.id, 2026, { fechaPago: new Date('2026-11-30T00:00:00Z'), mes: 11 });
+    expect(acum.brutaSinSac.toFixed(2)).toBe('0.00');
+    // PDF de recibos con su nombre propio
+    const pdf = await x.http.get(`/api/sueldos/liquidaciones/${cq.body.id}/recibos.pdf`);
+    expect(pdf.headers['content-disposition']).toContain('recibos-2026-11-quincena');
+    // Licencias sin goce: la quincena cerrada solo bloquea días 1 a 15 de quien está en ella
+    const lic = (empleadoId: string, desde: string) => x.http.post('/api/sueldos/licencias', { empleadoId, tipo: 'SIN_GOCE', desde, hasta: desde });
+    expect((await lic(otro.id, '2026-11-05')).status).toBe(201);
+    expect((await lic(q.id, '2026-11-20')).status).toBe(201);
+    expect(await x.err(lic(q.id, '2026-11-05'))).toEqual([400, 'La liquidación de la primera quincena de 11/2026 ya está cerrada: reábrala para cargar o cambiar la licencia sin goce']);
+    // Final del quincenal (egreso 25/11): descuenta el anticipo; el certificado no lista la quincena
+    const eg = await x.http.post('/api/sueldos/egresos', { empleadoId: q.id, causa: 'RENUNCIA', fechaEgreso: '2026-11-25', preavisoOtorgado: false, fechaPago: '2026-11-30' });
+    expect(eg.status).toBe(201);
+    const fid = eg.body.liquidacionId ?? eg.body.id;
+    expect(x.imp((await x.liq(fid)).recibos[0], '690')).toBeDefined();
+    expect((await x.http.post(`/api/sueldos/liquidaciones/${fid}/cerrar`)).status).toBe(201);
+    const cert = await datosCertificadoTrabajo(prisma as never, x.empresaId, fid);
+    expect(cert.periodos.map((p) => p.periodo)).toEqual(['Final 11/2026']);
+  });
+
+  it('no se cierra una quincena con la mensual del mes cerrada; excluye a quien tiene la final cerrada', async () => {
+    const x = await escenario();
+    const cbu = '0110599520000001234567';
+    const a = await x.empleado({ cbu });
+    const b = await x.empleado({ pagoQuincenal: true, cbu });
+    // b se va el 20/11 con la final cerrada antes de existir la quincena
+    const eg = await x.http.post('/api/sueldos/egresos', { empleadoId: b.id, causa: 'RENUNCIA', fechaEgreso: '2026-11-20', preavisoOtorgado: false, fechaPago: '2026-11-25' });
+    expect((await x.http.post(`/api/sueldos/liquidaciones/${eg.body.liquidacionId ?? eg.body.id}/cerrar`)).status).toBe(201);
+    const cq = await x.crear('QUINCENA');
+    expect((await x.liq(cq.body.id)).recibos).toEqual([]);
+    // La mensual cierra con la quincena vacía; después a pasa a cobrar quincena
+    const cm = await x.crear('MENSUAL');
+    expect((await x.http.post(`/api/sueldos/liquidaciones/${cm.body.id}/cerrar`)).status).toBe(201);
+    await prisma.empleado.update({ where: { id: a.id }, data: { pagoQuincenal: true } });
+    expect(await x.err(x.http.post(`/api/sueldos/liquidaciones/${cq.body.id}/cerrar`))).toEqual([400, 'La liquidación mensual de 11/2026 ya está cerrada']);
   });
 });

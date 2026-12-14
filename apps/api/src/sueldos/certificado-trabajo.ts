@@ -55,7 +55,7 @@ export async function datosCertificadoTrabajo(db: ClienteEmpresa, empresaId: str
     db.empleado.findFirstOrThrow({ where: { id: eg.empleadoId } }),
   ]);
   const categoria = await db.categoria.findFirstOrThrow({ where: { id: emp.categoriaId }, include: { convenio: true } });
-  const recibos = await db.reciboSueldo.findMany({ where: { empleadoId: emp.id, liquidacion: { estado: 'CERRADA' } }, include: { liquidacion: true, renglones: true, contribuciones: true } });
+  const recibos = await db.reciboSueldo.findMany({ where: { empleadoId: emp.id, liquidacion: { estado: 'CERRADA', tipo: { not: 'QUINCENA' } } }, include: { liquidacion: true, renglones: true, contribuciones: true } });
   const conceptos = new Map((await db.concepto.findMany({ where: { id: { in: [...new Set(recibos.flatMap((r) => r.renglones.map((x) => x.conceptoId).filter((c): c is string => !!c)))] } } })).map((c) => [c.id, c]));
   recibos.sort((a, b) => a.liquidacion.anio - b.liquidacion.anio || a.liquidacion.mes - b.liquidacion.mes || ORDEN_TIPO[a.liquidacion.tipo] - ORDEN_TIPO[b.liquidacion.tipo] || a.liquidacion.numero - b.liquidacion.numero);
   const periodos = recibos.map((r) => {

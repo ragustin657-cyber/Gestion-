@@ -40,6 +40,12 @@ export function TablaRecibo({ recibo }: { recibo: Recibo }) {
 }
 
 /** Liquidaciones con novedades: la mensual y la final (en la final un jornalizado carga sus días u horas, E97). */
+/** Qué ofrece una liquidación cerrada: la primera quincena no se contabiliza ni se declara y se paga sin asiento (E98). */
+export const salidasCerrada = (l: { tipo: string; asiento?: { id: string } | null }) => {
+  const quin = l.tipo === 'QUINCENA';
+  return { contabilizar: !quin && !l.asiento, declaraciones: !quin, pagar: quin || !!l.asiento };
+};
+
 export const conNovedades = (tipo: string) => tipo === 'MENSUAL' || tipo === 'FINAL' || tipo === 'QUINCENA';
 
 const CAMPOS_BASE: { tipo: Novedad['tipo']; etiqueta: string; importe?: boolean }[] = [
@@ -226,15 +232,15 @@ export function LiquidacionPage() {
       {l.estado === 'CERRADA' && (
         <Group mb="sm">
           {l.asiento ? <Text size="sm">Asiento N° <Text span fw={600} c="blue" style={{ cursor: 'pointer' }} onClick={() => navegar(`/contabilidad/asientos/${l.asiento!.id}`)}>{l.asiento.numero}</Text></Text>
-            : liquidar && <Button size="xs" variant="light" loading={op.enviando} onClick={() => accion(() => api(`/sueldos/liquidaciones/${id}/contabilizar`, { metodo: 'POST' }), 'Liquidación contabilizada')}>Contabilizar</Button>}
+            : liquidar && salidasCerrada(l).contabilizar && <Button size="xs" variant="light" loading={op.enviando} onClick={() => accion(() => api(`/sueldos/liquidaciones/${id}/contabilizar`, { metodo: 'POST' }), 'Liquidación contabilizada')}>Contabilizar</Button>}
           {l.tipo === 'FINAL' && liquidar && <Button size="xs" variant="light" onClick={() => { const [a, m] = l.fechaPago.slice(0, 7).split('-'); void bajar(`/sueldos/ganancias/f1359/final/${a}/${Number(m)}`, {}, `F1359-final-${a}${m}.txt`); }}>F.1359 final del mes</Button>}
           {l.tipo === 'FINAL' && <Button size="xs" variant="light" onClick={() => bajar(`/sueldos/liquidaciones/${id}/ganancias-certificado.pdf`, {}, `certificado-ganancias-${nombre}.pdf`)}>Certificado de Ganancias</Button>}
-          <Button size="xs" variant="light" onClick={() => bajar('/sueldos/f931', { anio: String(l.anio), mes: String(l.mes) }, `F931-${l.anio}${String(l.mes).padStart(2, '0')}.txt`)}>Descargar F.931</Button>
+          {salidasCerrada(l).declaraciones && <><Button size="xs" variant="light" onClick={() => bajar('/sueldos/f931', { anio: String(l.anio), mes: String(l.mes) }, `F931-${l.anio}${String(l.mes).padStart(2, '0')}.txt`)}>Descargar F.931</Button>
           <AccionesLibro estado={l.estado} numeroLsd={l.numeroLsd} onDescargar={async () => {
             await bajar(`/sueldos/liquidaciones/${id}/lsd`, {}, `LSD-${l.anio}${String(l.mes).padStart(2, '0')}.txt`);
             // La primera descarga asigna el número del Libro
             void qc.invalidateQueries({ queryKey: clave });
-          }} {...(liquidar ? { onFijarNumero: async (n: number) => { if (await op.ejecutar(() => api(`/sueldos/liquidaciones/${id}/numero-lsd`, { metodo: 'PUT', body: { numero: n } }), () => 'Número del Libro fijado')) void qc.invalidateQueries({ queryKey: clave }); } } : {})} />
+          }} {...(liquidar ? { onFijarNumero: async (n: number) => { if (await op.ejecutar(() => api(`/sueldos/liquidaciones/${id}/numero-lsd`, { metodo: 'PUT', body: { numero: n } }), () => 'Número del Libro fijado')) void qc.invalidateQueries({ queryKey: clave }); } } : {})} /></>}
         </Group>
       )}
       <Tabs defaultValue="recibos">
@@ -247,7 +253,7 @@ export function LiquidacionPage() {
         </Tabs.Panel>
         {l.estado === 'CERRADA' && (
           <Tabs.Panel value="pagos" pt="sm">
-            <PanelPagos recibos={l.recibos} pagados={l.pagos?.length ?? 0} deshabilitado={!liquidar || !l.asiento} onPagar={(ids) => setPago({ reciboIds: ids, fecha: hoy(), origen: null })} />
+            <PanelPagos recibos={l.recibos} pagados={l.pagos?.length ?? 0} deshabilitado={!liquidar || !salidasCerrada(l).pagar} onPagar={(ids) => setPago({ reciboIds: ids, fecha: hoy(), origen: null })} />
             <Title order={5} mt="md" mb="xs">Pagos registrados</Title>
             <Table withTableBorder striped>
               <Table.Thead><Table.Tr><Table.Th>N°</Table.Th><Table.Th>Fecha</Table.Th><Table.Th>Desde</Table.Th><Table.Th ta="right">Empleados</Table.Th><Table.Th ta="right">Importe</Table.Th><Table.Th>Estado</Table.Th><Table.Th /></Table.Tr></Table.Thead>

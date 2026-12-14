@@ -56,7 +56,9 @@ export class LicenciasService {
     const meses = mesesEntre(desde, hasta);
     const sacs = [...new Map(meses.map((x) => [`${x.anio}-${x.mes <= 6 ? 6 : 12}`, { anio: x.anio, mes: x.mes <= 6 ? 6 : 12 }])).values()];
     const ls = await tx.liquidacion.findMany({
-      where: { OR: [...meses.map((x) => ({ anio: x.anio, mes: x.mes, OR: [{ tipo: 'MENSUAL' as const }, { tipo: 'QUINCENA' as const }, { tipo: 'FINAL' as const, egreso: { empleadoId } }] })), ...sacs.map((x) => ({ tipo: 'SAC' as const, anio: x.anio, mes: x.mes }))] },
+      where: { OR: [...meses.map((x) => ({ anio: x.anio, mes: x.mes, OR: [{ tipo: 'MENSUAL' as const }, { tipo: 'FINAL' as const, egreso: { empleadoId } }] })),
+        // Primera quincena (E98): solo si la licencia toca los días 1 a 15 y el empleado está en ella
+        ...meses.filter((x) => desde <= new Date(Date.UTC(x.anio, x.mes - 1, 15))).map((x) => ({ anio: x.anio, mes: x.mes, tipo: 'QUINCENA' as const, recibos: { some: { empleadoId } } })), ...sacs.map((x) => ({ tipo: 'SAC' as const, anio: x.anio, mes: x.mes }))] },
       orderBy: [{ anio: 'asc' }, { mes: 'asc' }], select: { id: true, tipo: true, anio: true, mes: true, estado: true },
     });
     // Bloquea las liquidaciones: un cierre en curso termina antes de validar (mismo criterio que vacaciones, E22 §2.4)

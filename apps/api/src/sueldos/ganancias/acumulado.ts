@@ -64,7 +64,7 @@ export async function acumuladoEmpleado(
 ): Promise<AcumuladoEmpleado> {
   const conceptos = new Map((await tx.concepto.findMany()).map((c) => [c.id, c]));
   const renglones = await tx.reciboSueldoRenglon.findMany({
-    where: { recibo: { empleadoId, liquidacionId: hasta.excluirLiquidacionId ? { not: hasta.excluirLiquidacionId } : undefined, liquidacion: { estado: 'CERRADA', fechaPago: { gte: new Date(Date.UTC(anio, 0, 1)), lte: hasta.fechaPago } } } },
+    where: { recibo: { empleadoId, liquidacionId: hasta.excluirLiquidacionId ? { not: hasta.excluirLiquidacionId } : undefined, liquidacion: { estado: 'CERRADA', tipo: { not: 'QUINCENA' }, fechaPago: { gte: new Date(Date.UTC(anio, 0, 1)), lte: hasta.fechaPago } } } },
     include: { recibo: { select: { liquidacion: { select: { fechaPago: true } } } } },
   });
   const a: AcumuladoEmpleado = {

@@ -72,7 +72,8 @@ export class PagosSueldosService {
       const l = await tx.liquidacion.findUnique({ where: { id: liquidacionId } });
       if (!l) throw new NotFoundException('Liquidación inexistente');
       if (l.estado !== 'CERRADA') throw new BadRequestException('La liquidación no está cerrada');
-      if (!l.asientoId) throw new BadRequestException('La liquidación no está contabilizada');
+      // La primera quincena no se contabiliza: su pago debita Sueldos a pagar, que acredita el anticipo de la mensual (E98)
+      if (!l.asientoId && l.tipo !== 'QUINCENA') throw new BadRequestException('La liquidación no está contabilizada');
       const pagados = await this.recibosPagados(tx, l.id);
       const todos = await tx.reciboSueldo.findMany({ where: { liquidacionId: l.id }, orderBy: { legajo: 'asc' } });
       let recibos = todos.filter((r) => !pagados.has(r.id));
