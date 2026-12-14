@@ -35,7 +35,7 @@ const montar = () => render(<MantineProvider><Notifications /><QueryClientProvid
 describe('bienes de uso: mejoras (web, E84)', () => {
   it('la ficha muestra el valor total, el fin de la vida útil y las mejoras', async () => {
     montar();
-    expect(await screen.findByText('Mejoras')).toBeInTheDocument();
+    expect(await screen.findByText('Mejoras y revalúos')).toBeInTheDocument();
     expect(screen.getByText('Motor nuevo')).toBeInTheDocument();
     expect(screen.getAllByText('$ 1.500.000,00').length).toBeGreaterThan(0);
     expect(screen.getByText('02/2032')).toBeInTheDocument();

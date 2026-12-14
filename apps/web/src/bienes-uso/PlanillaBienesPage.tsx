@@ -7,9 +7,9 @@ import { api, descargar } from '../api/cliente';
 import { formatoMoneda } from '../compras/formato';
 import { errorConsulta } from '../tesoreria/comun';
 
-type Importes = { origenInicio: string; altas: string; bajas: string; origenCierre: string; amortInicio: string; amortBajas: string; amortEjercicio: string; amortCierre: string; neto: string };
+type Importes = { origenInicio: string; altas: string; revaluos?: string; bajas: string; origenCierre: string; amortInicio: string; amortBajas: string; amortEjercicio: string; amortCierre: string; neto: string };
 export interface Planilla { fecha: string; aviso?: string; filas: (Importes & { rubroId: string; rubro: string })[]; totales: Importes; control: { origen: string; amortizacion: string } }
-const COLS: [keyof Importes, string][] = [['origenInicio', 'Origen al inicio'], ['altas', 'Altas'], ['bajas', 'Bajas'], ['origenCierre', 'Origen al cierre'], ['amortInicio', 'Amort. al inicio'], ['amortBajas', 'Amort. bajas'], ['amortEjercicio', 'Amort. del ejercicio'], ['amortCierre', 'Amort. al cierre'], ['neto', 'Neto']];
+const COLS: [keyof Importes, string][] = [['origenInicio', 'Origen al inicio'], ['altas', 'Altas'], ['revaluos', 'Revalúos'], ['bajas', 'Bajas'], ['origenCierre', 'Origen al cierre'], ['amortInicio', 'Amort. al inicio'], ['amortBajas', 'Amort. bajas'], ['amortEjercicio', 'Amort. del ejercicio'], ['amortCierre', 'Amort. al cierre'], ['neto', 'Neto']];
 
 export function TablaPlanilla({ datos, reexpresada = false }: { datos: Planilla; reexpresada?: boolean }) {
   const ok = Number(datos.control.origen) === 0 && Number(datos.control.amortizacion) === 0;
@@ -17,8 +17,8 @@ export function TablaPlanilla({ datos, reexpresada = false }: { datos: Planilla;
     <Table.ScrollContainer minWidth={1000}>
       <Table withTableBorder striped>
         <Table.Thead><Table.Tr><Table.Th>Rubro</Table.Th>{COLS.map(([, t]) => <Table.Th key={t} ta="right">{t}</Table.Th>)}</Table.Tr></Table.Thead>
-        <Table.Tbody>{datos.filas.map((f) => <Table.Tr key={f.rubroId}><Table.Td>{f.rubro}</Table.Td>{COLS.map(([k]) => <Table.Td key={k} ta="right">{formatoMoneda(f[k])}</Table.Td>)}</Table.Tr>)}</Table.Tbody>
-        <Table.Tfoot><Table.Tr data-testid="fila-total"><Table.Th>Total</Table.Th>{COLS.map(([k]) => <Table.Th key={k} ta="right">{formatoMoneda(datos.totales[k])}</Table.Th>)}</Table.Tr></Table.Tfoot>
+        <Table.Tbody>{datos.filas.map((f) => <Table.Tr key={f.rubroId}><Table.Td>{f.rubro}</Table.Td>{COLS.map(([k]) => <Table.Td key={k} ta="right">{formatoMoneda(f[k] ?? '0.00')}</Table.Td>)}</Table.Tr>)}</Table.Tbody>
+        <Table.Tfoot><Table.Tr data-testid="fila-total"><Table.Th>Total</Table.Th>{COLS.map(([k]) => <Table.Th key={k} ta="right">{formatoMoneda(datos.totales[k] ?? '0.00')}</Table.Th>)}</Table.Tr></Table.Tfoot>
       </Table>
     </Table.ScrollContainer>
     {!reexpresada && (ok

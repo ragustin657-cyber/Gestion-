@@ -15,6 +15,7 @@ describe('bienes de uso (web)', () => {
     const datos = { fecha: '2026-10-31', filas: [fila('Muebles y útiles', '117000.00'), fila('Rodados', '0.00')], totales: fila('Total', '117000.00'), control: { origen: '0.00', amortizacion: '0.00' } };
     const { unmount } = envolver(<TablaPlanilla datos={datos} />);
     expect(within(screen.getByTestId('fila-total')).getAllByText('$ 117.000,00').length).toBeGreaterThan(0);
+    expect(screen.getByRole('columnheader', { name: 'Revalúos' })).toBeInTheDocument();
     expect(screen.getByText('Coincide con el Mayor')).toBeInTheDocument();
     unmount();
     envolver(<TablaPlanilla datos={{ ...datos, control: { origen: '500.00', amortizacion: '0.00' } }} />);
