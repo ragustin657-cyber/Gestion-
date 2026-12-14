@@ -124,6 +124,66 @@ function EmbargosEmpleado({ empleadoId, editable }: { empleadoId: string; editab
   );
 }
 
+export interface ReduccionFila { id: string; empleadoId: string; regimen: string; porcentaje: string; desde: string; hasta: string | null }
+export interface DatosReduccion { regimen: string; porcentaje: number | null; desde: string; hasta: string | null }
+const mesAnio = (m: string) => `${m.slice(5, 7)}/${m.slice(0, 4)}`;
+
+/** Reducciones de contribuciones de seguridad social por regímenes promocionales (E90). */
+export function TablaReducciones({ filas, onEliminar }: { filas: ReduccionFila[]; onEliminar?: (f: ReduccionFila) => void }) {
+  return (
+    <Table withTableBorder striped>
+      <Table.Thead><Table.Tr><Table.Th>Régimen</Table.Th><Table.Th ta="right">Reducción</Table.Th><Table.Th>Desde</Table.Th><Table.Th>Hasta</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+      <Table.Tbody>
+        {filas.map((f) => (
+          <Table.Tr key={f.id}>
+            <Table.Td>{f.regimen}</Table.Td><Table.Td ta="right">{`${f.porcentaje.replace('.', ',')} %`}</Table.Td><Table.Td>{mesAnio(f.desde)}</Table.Td><Table.Td>{f.hasta ? mesAnio(f.hasta) : 'Sin fin'}</Table.Td>
+            <Table.Td>{onEliminar && <Button size="compact-xs" variant="subtle" color="red" onClick={() => onEliminar(f)}>Eliminar</Button>}</Table.Td>
+          </Table.Tr>
+        ))}
+      </Table.Tbody>
+    </Table>
+  );
+}
+
+/** Alta de una reducción: el porcentaje lo fija el régimen; sin mes hasta, sigue vigente. */
+export function FormReduccion({ onGuardar, enviando }: { onGuardar: (d: DatosReduccion) => void; enviando?: boolean }) {
+  const [d, setD] = useState<{ regimen: string; porcentaje: number | ''; desde: string; hasta: string }>({ regimen: '', porcentaje: '', desde: hoy().slice(0, 7), hasta: '' });
+  return (
+    <Stack>
+      <TextInput label="Régimen" description="Por ejemplo, Ley 26.940 art. 24" value={d.regimen} onChange={(e) => setD({ ...d, regimen: e.currentTarget.value })} />
+      <NumberInput label="Porcentaje de reducción" description="Se aplica a las contribuciones de seguridad social" value={d.porcentaje} onChange={(v) => setD({ ...d, porcentaje: v === '' ? '' : Number(v) })} decimalSeparator="," decimalScale={4} min={0} max={100} suffix=" %" />
+      <Group grow>
+        <TextInput type="month" label="Desde" value={d.desde} onChange={(e) => setD({ ...d, desde: e.currentTarget.value })} />
+        <TextInput type="month" label="Hasta" description="Vacío: sin fin" value={d.hasta} onChange={(e) => setD({ ...d, hasta: e.currentTarget.value })} />
+      </Group>
+      <Button loading={enviando} onClick={() => onGuardar({ regimen: d.regimen, porcentaje: d.porcentaje === '' ? null : d.porcentaje, desde: d.desde, hasta: d.hasta || null })}>Guardar reducción</Button>
+    </Stack>
+  );
+}
+
+function ReduccionesEmpleado({ empleadoId, editable }: { empleadoId: string; editable: boolean }) {
+  const op = useOperacion();
+  const qc = useQueryClient();
+  const clave = ['/sueldos/empleados/reducciones', empleadoId];
+  const q = useQuery({ queryKey: clave, queryFn: () => api<ReduccionFila[]>(`/sueldos/empleados/${empleadoId}/reducciones`) });
+  const [alta, setAlta] = useState(false);
+  const refrescar = () => void qc.invalidateQueries({ queryKey: clave });
+  return (
+    <Stack gap={4}>
+      <Group justify="space-between"><Title order={5}>Reducciones de contribuciones</Title>{editable && <Button size="compact-xs" variant="light" onClick={() => setAlta(true)}>Nueva reducción</Button>}</Group>
+      {errorConsulta(q.error)}
+      {op.alerta}
+      {q.data && q.data.length > 0 && <TablaReducciones filas={q.data}
+        onEliminar={editable ? async (f) => { if (await op.ejecutar(() => api(`/sueldos/reducciones/${f.id}`, { metodo: 'DELETE' }), () => 'Reducción eliminada')) refrescar(); } : undefined} />}
+      {q.data && q.data.length > 0 && <Text size="xs" c="dimmed">Las liquidaciones ya cerradas conservan sus contribuciones: un cambio se aplica al cerrar (o reabrir y volver a cerrar).</Text>}
+      <Modal opened={alta} onClose={() => setAlta(false)} title="Nueva reducción">
+        {op.alerta}
+        <FormReduccion enviando={op.enviando} onGuardar={async (d) => { if (await op.ejecutar(() => api(`/sueldos/empleados/${empleadoId}/reducciones`, { metodo: 'POST', body: d }), () => 'Reducción guardada')) { setAlta(false); refrescar(); } }} />
+      </Modal>
+    </Stack>
+  );
+}
+
 /** "Dar de baja" para cualquier empleado guardado: también inactivos con egreso cargado a mano (spec E20 §9.7); la API rechaza una segunda final. */
 export const mostrarDarDeBaja = (f: { id?: string; activo?: boolean }) => !!f.id;
 
@@ -195,6 +255,7 @@ export function EmpleadosPage() {
             <Checkbox label="Afiliado al sindicato" checked={form.afiliadoSindicato} onChange={(e) => setForm({ ...form, afiliadoSindicato: e.currentTarget.checked })} />
             {form.id && <VacacionesEmpleado empleadoId={form.id} />}
             {form.id && <EmbargosEmpleado empleadoId={form.id} editable={editable} />}
+            {form.id && <ReduccionesEmpleado empleadoId={form.id} editable={editable} />}
             <Title order={5}>Datos para el F.931</Title>
             <SimpleGrid cols={3}>
               {codigo('codigoSituacion', 'Situación', [[1, '1 Activo'], [13, '13 Licencia'], [5, '5 Licencia por maternidad']])}
