@@ -8,12 +8,12 @@ const cero = () => new D(0);
 
 export type TipoDeduccion =
   | 'CUOTAS_MEDICAS' | 'SEGURO_MUERTE' | 'SEGURO_MIXTO' | 'SEGURO_RETIRO' | 'DONACIONES' | 'INTERESES_HIPOTECARIOS' | 'SEPELIO' | 'GASTOS_MEDICOS'
-  | 'INDUMENTARIA' | 'ALQUILER' | 'SERVICIO_DOMESTICO' | 'SGR' | 'VEHICULOS_CORREDORES' | 'INTERESES_CORREDORES' | 'EDUCACION' | 'CAJAS_JUBILACION' | 'OTRA';
+  | 'INDUMENTARIA' | 'ALQUILER' | 'ALQUILER_10' | 'SERVICIO_DOMESTICO' | 'SGR' | 'VEHICULOS_CORREDORES' | 'INTERESES_CORREDORES' | 'EDUCACION' | 'CAJAS_JUBILACION' | 'OTRA';
 
 export const NOMBRE_DEDUCCION: Record<TipoDeduccion, string> = {
   CUOTAS_MEDICAS: 'Cuotas médico-asistenciales', SEGURO_MUERTE: 'Primas de seguro para el caso de muerte', SEGURO_MIXTO: 'Primas de ahorro de seguros mixtos',
   SEGURO_RETIRO: 'Planes de seguro de retiro privados', DONACIONES: 'Donaciones', INTERESES_HIPOTECARIOS: 'Intereses de préstamo hipotecario', SEPELIO: 'Gastos de sepelio',
-  GASTOS_MEDICOS: 'Gastos médicos y paramédicos', INDUMENTARIA: 'Indumentaria y equipamiento', ALQUILER: 'Alquiler de casa habitación', SERVICIO_DOMESTICO: 'Personal doméstico',
+  GASTOS_MEDICOS: 'Gastos médicos y paramédicos', INDUMENTARIA: 'Indumentaria y equipamiento', ALQUILER: 'Alquiler de casa habitación', ALQUILER_10: 'Alquiler de casa habitación – 10 % (art. 85 inc. k)', SERVICIO_DOMESTICO: 'Personal doméstico',
   SGR: 'Aporte a sociedades de garantía recíproca', VEHICULOS_CORREDORES: 'Vehículos de corredores y viajantes', INTERESES_CORREDORES: 'Intereses de corredores y viajantes',
   EDUCACION: 'Gastos de educación', CAJAS_JUBILACION: 'Aportes a cajas de jubilación', OTRA: 'Otra deducción',
 };
@@ -76,6 +76,8 @@ export function retencionGanancias(d: DatosGanancias): { importe: Dec; hoja: Hoj
       case 'INTERESES_HIPOTECARIOS': limitar(tipo, v, p(t.topeHipotecario)); break;
       case 'SEPELIO': limitar(tipo, v, p(t.topeSepelio)); break;
       case 'ALQUILER': limitar(tipo, v.times(0.4), p(t.gni)); break;
+      // Art. 85 inc. k (Ley 27.737): 10 % adicional sin tope, con contrato registrado
+      case 'ALQUILER_10': limitar(tipo, v.times(0.1), null); break;
       case 'SERVICIO_DOMESTICO': limitar(tipo, v, p(t.gni)); break;
       case 'EDUCACION': limitar(tipo, v.times(0.4), p(t.gni).times(0.4)); break;
       case 'INDUMENTARIA': case 'SGR': case 'VEHICULOS_CORREDORES': case 'INTERESES_CORREDORES': case 'CAJAS_JUBILACION': limitar(tipo, v, null); break;

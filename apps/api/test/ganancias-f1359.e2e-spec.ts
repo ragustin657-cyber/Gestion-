@@ -74,6 +74,23 @@ describe('ganancias: F.1359 y certificados', () => {
     expect(importe(r08, 91, 105).toFixed(2)).toBe(fila.saldo.toFixed(2));
   });
 
+  it('alquiler 10 % en el campo 30 del registro 05', async () => {
+    const x = await escenario();
+    await x.cerrar((await x.crear('MENSUAL', 2025, 11)).id);
+    const datos = { cargas: [], otrosEmpleadores: [], deducciones: [{ tipo: 'ALQUILER_10', codigo: '', prestador: 'Dueño', meses: [{ mes: 11, importe: '400000.00' }] }] };
+    expect((await x.http.put(`/api/sueldos/ganancias/f572/${x.e.id}/2025`, { datos })).status).toBe(200);
+    await x.anual();
+    const ls = x.lineas((await x.bin('/api/sueldos/ganancias/f1359/anual/2025')).body as Buffer);
+    const r05 = ls.find((l) => l.startsWith('05'))!;
+    expect(r05.length).toBe(478);
+    expect(importe(r05, 419, 433).toFixed(2)).toBe('40000.00');
+    let suma = D(0);
+    for (let p = 14; p < 464; p += 15) suma = suma.plus(importe(r05, p, p + 14));
+    expect(importe(r05, 464, 478).toFixed(2)).toBe(suma.toFixed(2));
+    const pdf = await x.bin(`/api/sueldos/ganancias/anual/2025/certificados.pdf`);
+    expect(pdf.status).toBe(200);
+  });
+
   it('empleado sin retenciones', async () => {
     const x = await escenario();
     await x.escala('Vendedor B', '2025-06', 300000);

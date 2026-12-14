@@ -57,6 +57,14 @@ describe('Ganancias de cuarta: cálculo de la retención', () => {
     expect(r.hoja.deducciones.find((x) => x.tipo === 'CUOTAS_MEDICAS')!.computado).toBe('78000.00');
   });
 
+  it('alquiler 10 % sin tope (art. 85 inc. k), aparte del 40 %', () => {
+    const r = retencionGanancias(base({ deducciones: [{ tipo: 'ALQUILER', importe: D(3000000) }, { tipo: 'ALQUILER_10', importe: D(3000000) }, { tipo: 'CUOTAS_MEDICAS', importe: D(200000) }] }));
+    const c = Object.fromEntries(r.hoja.deducciones.map((x) => [x.tipo, x.computado]));
+    // 40 % con tope GNI = 100.000; 10 % sin tope = 300.000; base del 5 %: 1.660.000 − 400.000 = 1.260.000 → 63.000
+    expect(c).toEqual({ ALQUILER: '100000.00', ALQUILER_10: '300000.00', CUOTAS_MEDICAS: '63000.00' });
+    expect(r.hoja.deducciones.find((x) => x.tipo === 'ALQUILER_10')!.nombre).toBe('Alquiler de casa habitación – 10 % (art. 85 inc. k)');
+  });
+
   it('devolución', () => {
     const r = retencionGanancias(base({ bruta: D(1500000), aportes: D(255000), brutaRecibo: D(1500000), retenidoAnterior: D(150000), retenidoEmpresa: D(30000) }));
     expect(r.importe.toFixed(2)).toBe('-30000.00');

@@ -35,7 +35,7 @@ export function pdfCertificados(cs: DatosCertificado[]): Promise<Buffer> {
       doc.font('Helvetica-Bold').text('DEDUCCIONES GENERALES'); doc.font('Helvetica');
       fila('Aportes jubilatorios', $(d.r05.aportesSS)); fila('Aportes obra social', $(d.r05.aportesOS)); fila('Cuotas sindicales', $(d.r05.sindical));
       fila('Otros empleos - aportes', $(d.r05.otrosAportes));
-      for (const [k, n] of [['cuotasMedicas', 'Cuotas médico asistenciales'], ['gastosMedicos', 'Honorarios médicos'], ['alquiler', 'Alquiler (40 %)'], ['domestico', 'Servicio doméstico'], ['hipotecarios', 'Intereses hipotecarios'], ['educacion', 'Gastos de educación'], ['donaciones', 'Donaciones']] as const) if (Number(d.r05[k])) fila(n, $(d.r05[k]));
+      for (const [k, n] of [['cuotasMedicas', 'Cuotas médico asistenciales'], ['gastosMedicos', 'Honorarios médicos'], ['alquiler', 'Alquiler (40 %)'], ['alquiler10', 'Alquiler (10 %)'], ['domestico', 'Servicio doméstico'], ['hipotecarios', 'Intereses hipotecarios'], ['educacion', 'Gastos de educación'], ['donaciones', 'Donaciones']] as const) if (Number(d.r05[k])) fila(n, $(d.r05[k]));
       fila('TOTAL DEDUCCIONES GENERALES', $(d.r05.total), true);
       doc.moveDown(0.3);
       doc.font('Helvetica-Bold').text('DEDUCCIONES PERSONALES (ART. 30)'); doc.font('Helvetica');

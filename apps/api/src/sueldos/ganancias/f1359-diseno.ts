@@ -45,7 +45,7 @@ type K5 = keyof DatosF1359Empleado['r05'];
 /** Campos 3 a 32 del registro 05 en orden (null = siempre 0). */
 const CAMPOS_05: (K5 | null)[] = [
   'aportesSS', 'otrosAportes', 'cajas', null, 'aportesOS', null, 'sindical', null, 'cuotasMedicas', 'seguroMuerte', 'seguroMixto', null, 'sepelio', 'corredores',
-  'donaciones', 'alquiler', null, 'gastosMedicos', 'hipotecarios', 'sgr', 'domestico', null, null, null, 'seguroRetiro', 'indumentaria', 'educacion', null, null, null,
+  'donaciones', 'alquiler', null, 'gastosMedicos', 'hipotecarios', 'sgr', 'domestico', null, null, null, 'seguroRetiro', 'indumentaria', 'educacion', 'alquiler10', null, null,
 ];
 export const F1359_05: CampoLsd<DatosF1359Empleado>[] = [
   tipo('05'), cuil, ...CAMPOS_05.map((k, i) => i15(`Campo ${i + 3}${k ? ` (${k})` : ''}`, k ? (d) => d.r05[k] : cero)), i15('Total deducciones generales', (d) => d.r05.total),
