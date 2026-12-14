@@ -10,6 +10,8 @@ import { ContabilizacionService } from './contabilizacion.service';
 import { ContribucionesService } from './contribuciones.service';
 import { PagosSueldosService } from './pagos.service';
 import { RetencionGananciasService, SinTablaGanancias } from './ganancias/retencion.service';
+import { calcularEmbargos } from './embargos';
+import { EmbargosService } from './embargos.service';
 import type { HojaGanancias } from './ganancias/calculo';
 
 const D = Prisma.Decimal;
@@ -25,7 +27,7 @@ const aCalc = (c: Concepto): ConceptoCalc => ({ id: c.id, codigo: c.codigo, nomb
 
 @Injectable()
 export class LiquidacionesService {
-  constructor(private readonly tenant: TenantPrisma, private readonly numeracion: NumeracionService, private readonly cls: ClsService, private readonly contabilizacion: ContabilizacionService, private readonly contribuciones: ContribucionesService, private readonly pagos: PagosSueldosService, private readonly retencion: RetencionGananciasService) {}
+  constructor(private readonly tenant: TenantPrisma, private readonly numeracion: NumeracionService, private readonly cls: ClsService, private readonly contabilizacion: ContabilizacionService, private readonly contribuciones: ContribucionesService, private readonly pagos: PagosSueldosService, private readonly retencion: RetencionGananciasService, private readonly embargos: EmbargosService) {}
 
   private usuario() {
     return this.cls.get<ContextoRequest>(CLAVE_CONTEXTO).usuarioId;
@@ -164,6 +166,10 @@ export class LiquidacionesService {
     // Ganancias de cuarta (E31): solo si la empresa es agente de retención y tiene el concepto activo
     const conceptoGanancias = await this.retencion.concepto(tx);
     const conceptoAjuste = conceptoGanancias ? await tx.concepto.findFirst({ where: { tipo: 'GANANCIAS_AJUSTE', activo: true }, orderBy: { codigo: 'asc' } }) : null;
+    // Embargos (E88): un concepto activo de tipo EMBARGO; base = bruto − descuentos de ley − Ganancias
+    const conceptoEmbargo = await tx.concepto.findFirst({ where: { tipo: 'EMBARGO', activo: true }, orderBy: { codigo: 'asc' } });
+    const tipoConcepto = new Map(conceptos.map((c) => [c.id, c.tipo]));
+    let embargosSinConcepto = false;
     for (const e of empleados) {
       const cat = categorias.get(e.categoriaId)!;
       if (!cat.activa) { errores.push({ empleadoId: e.id, mensaje: `La categoría ${cat.nombre} está inactiva` }); continue; }
@@ -202,6 +208,19 @@ export class LiquidacionesService {
           continue;
         }
       }
+      const embs = await this.embargos.vigentes(tx, e.id, l);
+      if (embs.length && !conceptoEmbargo) embargosSinConcepto = true;
+      else if (embs.length && conceptoEmbargo) {
+        if (!param.salarioMinimo && embs.some((x) => x.tipo === 'COMUN')) { errores.push({ empleadoId: e.id, mensaje: `Falta el salario mínimo vital y móvil de ${mmaaaa(l.anio, l.mes)}` }); continue; }
+        const base = r.renglones.filter((x) => x.clase === 'DESCUENTO' && ['DESCUENTO_LEY', 'GANANCIAS', 'GANANCIAS_AJUSTE'].includes(tipoConcepto.get(x.conceptoId) ?? ''))
+          .reduce((a, x) => a.minus(x.importe), new D(r.totalRemunerativo).plus(r.totalNoRemunerativo));
+        for (const x of calcularEmbargos(base, param.salarioMinimo, embs)) {
+          const emb = embs.find((y) => y.id === x.embargoId)!;
+          r.renglones.push({ conceptoId: conceptoEmbargo.id, codigo: conceptoEmbargo.codigo, nombre: `Embargo Expte. ${emb.expediente}`, clase: 'DESCUENTO', cantidad: null, base: base.toDecimalPlaces(2), porcentaje: emb.porcentaje, importe: x.importe, orden: conceptoEmbargo.orden, embargoId: emb.id });
+          r.totalDescuentos = new D(r.totalDescuentos).plus(x.importe);
+          r.neto = new D(r.neto).minus(x.importe);
+        }
+      }
       vigentes.add(e.id);
       const datos = {
         hojaGanancias: hojaGanancias ? (hojaGanancias as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
@@ -214,7 +233,7 @@ export class LiquidacionesService {
         : await tx.reciboSueldo.create({ data: { ...datos, empresaId: this.tenant.empresaId, liquidacionId: l.id, empleadoId: e.id } });
       await tx.reciboSueldoRenglon.deleteMany({ where: { reciboId: recibo.id } });
       if (r.renglones.length) await tx.reciboSueldoRenglon.createMany({
-        data: r.renglones.map((x) => ({ empresaId: this.tenant.empresaId, reciboId: recibo.id, conceptoId: x.conceptoId === 'SAC' || x.conceptoId === 'FINAL' ? null : x.conceptoId, vacacionPeriodoId: x.vacacionPeriodoId ?? null, anioAjusteGanancias: x.anioAjusteGanancias ?? null, codigo: x.codigo, nombre: x.nombre, clase: x.clase, cantidad: x.cantidad, base: x.base, porcentaje: x.porcentaje, importe: x.importe, orden: x.orden })),
+        data: r.renglones.map((x) => ({ empresaId: this.tenant.empresaId, reciboId: recibo.id, conceptoId: x.conceptoId === 'SAC' || x.conceptoId === 'FINAL' ? null : x.conceptoId, vacacionPeriodoId: x.vacacionPeriodoId ?? null, anioAjusteGanancias: x.anioAjusteGanancias ?? null, embargoId: x.embargoId ?? null, codigo: x.codigo, nombre: x.nombre, clase: x.clase, cantidad: x.cantidad, base: x.base, porcentaje: x.porcentaje, importe: x.importe, orden: x.orden })),
       });
     }
     // Recibos de empleados que ya no corresponden (o que ahora tienen error): se eliminan
@@ -223,6 +242,7 @@ export class LiquidacionesService {
     if (conceptoGanancias && !conceptoAjuste && (await this.retencion.pendientesSinConcepto(tx, empleados.map((e) => e.id), l))) {
       aviso = [aviso, 'Hay saldos de la liquidación anual de Ganancias sin aplicar: active un concepto de ajuste anual de Ganancias'].filter(Boolean).join('. ');
     }
+    if (embargosSinConcepto) aviso = [aviso, 'Hay embargos vigentes: active un concepto de embargo'].filter(Boolean).join('. ');
     return { errores, ...(aviso ? { aviso } : {}) };
   }
 

@@ -10,7 +10,7 @@ const esquemaContribucion = z.object({
   alicuota: z.number().min(0).max(100), importeFijo: z.number().min(0).default(0), aplicaDetraccion: z.boolean().default(false), cuentaContableId: uuid,
   desdeAnio: z.number().int().min(2000).max(2100), desdeMes: z.number().int().min(1).max(12), activa: z.boolean().optional(),
 });
-const esquemaParametros = z.object({ anio: z.number().int().min(2000).max(2100), mes: z.number().int().min(1).max(12), baseMaximaAportes: z.number().positive().nullable(), detraccion: z.number().min(0) });
+const esquemaParametros = z.object({ anio: z.number().int().min(2000).max(2100), mes: z.number().int().min(1).max(12), baseMaximaAportes: z.number().positive().nullable(), detraccion: z.number().min(0), salarioMinimo: z.number().positive().nullish() });
 const esquemaConfiguracion = z.object({ cuentaSueldosId: uuid, cuentaContribucionesId: uuid, cuentaSueldosAPagarId: uuid, cuentaCargasSocialesId: uuid, cuentaRetencionesSindicalesId: uuid, cuentaIndemnizacionesId: uuid.nullish(), conceptoComisionesId: uuid.nullish() });
 
 @Controller('sueldos')
