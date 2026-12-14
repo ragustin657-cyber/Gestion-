@@ -84,6 +84,8 @@ export class VacacionesService {
     if (d.anio < e.fechaIngreso.getUTCFullYear() || d.anio > desde.getUTCFullYear()) throw new BadRequestException(`El año de las vacaciones debe estar entre ${e.fechaIngreso.getUTCFullYear()} y ${desde.getUTCFullYear()}`);
     const sup = await tx.vacacionPeriodo.findFirst({ where: { empleadoId: e.id, id: id ? { not: id } : undefined, desde: { lte: hasta }, hasta: { gte: desde } } });
     if (sup) throw new BadRequestException(`El período se superpone con otro del empleado (${ddmmaaaa(sup.desde)} al ${ddmmaaaa(sup.hasta)})`);
+    const lic = await tx.licenciaEmpleado.findFirst({ where: { empleadoId: e.id, desde: { lte: hasta }, hasta: { gte: desde } } });
+    if (lic) throw new BadRequestException(`El período se superpone con una licencia del empleado (${ddmmaaaa(lic.desde)} al ${ddmmaaaa(lic.hasta)})`);
     if (!d.liquidadoAfuera) {
       const anio = desde.getUTCFullYear(), mes = desde.getUTCMonth() + 1;
       // Bloquea la mensual y la final del empleado del mes de inicio: un cierre en curso termina antes de validar (E22 §2.4)

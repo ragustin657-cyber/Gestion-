@@ -97,6 +97,7 @@ import { GananciasTablasPage } from '../sueldos/GananciasPages';
 import { GananciasAnualPage } from '../sueldos/GananciasAnualPage';
 import { ContribucionesPage } from '../sueldos/ContribucionesPage';
 import { VacacionesPage } from '../sueldos/VacacionesPage';
+import { LicenciasPage } from '../sueldos/LicenciasPage';
 import { ConveniosPage } from '../sueldos/ConveniosPage';
 import { EmpleadosPage } from '../sueldos/EmpleadosPage';
 import { LiquidacionPage } from '../sueldos/LiquidacionPage';
@@ -283,6 +284,7 @@ export const RUTAS_PAGINAS: { ruta: string; elemento: ReactNode }[] = [
   { ruta: '/sueldos/ganancias/anual', elemento: <GananciasAnualPage /> },
   { ruta: '/sueldos/contribuciones', elemento: <ContribucionesPage /> },
   { ruta: '/sueldos/vacaciones', elemento: <VacacionesPage /> },
+  { ruta: '/sueldos/licencias', elemento: <LicenciasPage /> },
   { ruta: '/sueldos/cargas-sociales', elemento: <CargasSocialesPage /> },
   { ruta: '/sueldos/liquidaciones', elemento: <LiquidacionesPage /> },
   { ruta: '/sueldos/liquidaciones/:id', elemento: <LiquidacionPage /> },

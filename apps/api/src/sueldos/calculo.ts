@@ -8,7 +8,8 @@ const DIA = 86400000;
 export type ClaseConcepto = 'REMUNERATIVO' | 'NO_REMUNERATIVO' | 'DESCUENTO';
 export type TipoConcepto = 'BASICO' | 'ANTIGUEDAD' | 'PORCENTAJE' | 'HORAS_EXTRA' | 'AUSENCIA' | 'FIJO' | 'DESCUENTO_LEY' | 'VACACIONES' | 'GANANCIAS' | 'GANANCIAS_AJUSTE' | 'EMBARGO';
 export interface ConceptoCalc { id: string; codigo: string; nombre: string; clase: ClaseConcepto; tipo: TipoConcepto; parametros: Record<string, unknown>; orden: number; soloAfiliados: boolean; asignacion?: boolean }
-export interface EmpleadoCalc { fechaIngreso: Date; fechaEgreso: Date | null; afiliadoSindicato: boolean; basicoMensual: Dec; horasMensuales: number }
+/** diasSinGoce: días de licencia sin goce dentro del período que se liquida (mes o semestre del SAC, E95). */
+export interface EmpleadoCalc { fechaIngreso: Date; fechaEgreso: Date | null; afiliadoSindicato: boolean; basicoMensual: Dec; horasMensuales: number; diasSinGoce?: number }
 export interface NovedadCalc { tipo: 'HORAS_EXTRA_50' | 'HORAS_EXTRA_100' | 'AUSENCIA_INJUSTIFICADA' | 'IMPORTE'; conceptoId?: string | null; cantidad?: Dec | null; importe?: Dec | null }
 export interface RenglonCalc { conceptoId: string; codigo: string; nombre: string; clase: ClaseConcepto; cantidad: Dec | null; base: Dec | null; porcentaje: Dec | null; importe: Dec; orden: number; vacacionPeriodoId?: string; anioAjusteGanancias?: number; embargoId?: string }
 export interface VacacionCalc { periodoId: string; dias: number }
@@ -24,6 +25,19 @@ export function antiguedadAnios(ingreso: Date, finPeriodo: Date): number {
   return Math.max(0, a);
 }
 
+/**
+ * Días a pagar en el mes descontando licencias sin goce (E95): 30 − días sin goce, al menos 1 si quedó algún día
+ * calendario fuera de la licencia y 0 si la licencia cubre todo lo trabajado (febrero completo no paga 2 días).
+ */
+export function diasPagosMes(ingreso: Date, egreso: Date | null, anio: number, mes: number, sinGoce = 0): number {
+  const base = diasTrabajados(ingreso, egreso, anio, mes);
+  if (!sinGoce) return base;
+  const ini = new Date(Date.UTC(anio, mes - 1, 1)), fin = finDeMes(anio, mes);
+  const desde = ingreso > ini ? ingreso : ini, hasta = egreso && egreso < fin ? egreso : fin;
+  const calendario = hasta < desde ? 0 : Math.round((hasta.getTime() - desde.getTime()) / DIA) + 1;
+  return calendario - sinGoce <= 0 ? 0 : Math.max(1, base - sinGoce);
+}
+
 /** Días trabajados en el mes con mes completo = 30 (spec §5). */
 export function diasTrabajados(ingreso: Date, egreso: Date | null, anio: number, mes: number): number {
   const ini = new Date(Date.UTC(anio, mes - 1, 1)), fin = finDeMes(anio, mes);
@@ -37,7 +51,7 @@ const num = (p: Record<string, unknown>, k: string) => new D(Number(p[k] ?? 0));
 
 /** Liquida un empleado en un mes (spec §4, §11). */
 export function liquidarMes(e: EmpleadoCalc, conceptos: ConceptoCalc[], novedades: NovedadCalc[], anio: number, mes: number, baseMaxima: Dec | null = null, vacaciones: VacacionCalc[] = []): ResultadoCalc {
-  const dias = diasTrabajados(e.fechaIngreso, e.fechaEgreso, anio, mes);
+  const dias = diasPagosMes(e.fechaIngreso, e.fechaEgreso, anio, mes, e.diasSinGoce ?? 0);
   const anios = antiguedadAnios(e.fechaIngreso, finDeMes(anio, mes));
   const cant = (t: NovedadCalc['tipo']) => novedades.filter((n) => n.tipo === t).reduce((s, n) => s.plus(n.cantidad ?? 0), new D(0));
   const ausencias = cant('AUSENCIA_INJUSTIFICADA');
@@ -131,7 +145,7 @@ export function liquidarSac(e: EmpleadoCalc, conceptos: ConceptoCalc[], mejorRem
   const ini = new Date(Date.UTC(anio, semestre === 1 ? 0 : 6, 1)), fin = new Date(Date.UTC(anio, semestre === 1 ? 6 : 12, 0));
   const total = Math.round((fin.getTime() - ini.getTime()) / DIA) + 1;
   const desde = e.fechaIngreso > ini ? e.fechaIngreso : ini, hasta = e.fechaEgreso && e.fechaEgreso < fin ? e.fechaEgreso : fin;
-  const dias = hasta < desde ? 0 : Math.round((hasta.getTime() - desde.getTime()) / DIA) + 1;
+  const dias = hasta < desde ? 0 : Math.max(0, Math.round((hasta.getTime() - desde.getTime()) / DIA) + 1 - (e.diasSinGoce ?? 0));
   const sac = r2(new D(mejorRemunerativo).div(2).times(dias).div(total));
   const renglones: RenglonCalc[] = [];
   if (!sac.isZero()) renglones.push({ conceptoId: 'SAC', codigo: '200', nombre: 'SAC', clase: 'REMUNERATIVO', cantidad: new D(dias), base: new D(mejorRemunerativo), porcentaje: new D(50), importe: sac, orden: 200 });
@@ -208,6 +222,8 @@ export interface DatosFinal {
   agravantes?: Agravante[];
   /** Vacaciones (E21): pendientes de años anteriores, tomadas en el año del egreso, saldo inicial del año y períodos que empiezan en el mes del egreso. */
   diasVacacionesPendientesAnteriores?: number; diasVacacionesTomadosAnio?: number; diasVacacionesAdicionales?: number; saldoInicialAnio?: number | null; vacaciones?: VacacionCalc[];
+  /** Días de licencia sin goce del semestre hasta el egreso (E95): no cuentan para el SAC proporcional. */
+  diasSinGoceSemestre?: number;
 }
 
 /** Suma meses a una fecha, con el día recortado al último del mes de destino. */
@@ -238,7 +254,7 @@ export function aniosIndemnizables(ingreso: Date, egreso: Date): number {
 
 /** Remuneración del mes completo (sin egreso ni novedades): base de la mejor remuneración. */
 export function remuneracionMesCompleto(e: EmpleadoCalc, conceptos: ConceptoCalc[], anio: number, mes: number): Dec {
-  return liquidarMes({ ...e, fechaEgreso: null }, conceptos, [], anio, mes).totalRemunerativo;
+  return liquidarMes({ ...e, fechaEgreso: null, diasSinGoce: 0 }, conceptos, [], anio, mes).totalRemunerativo;
 }
 
 /** Liquidación final (spec E20 §4): días del mes, SAC proporcional, vacaciones no gozadas y, según la causa, indemnización, preaviso e integración. */
@@ -257,7 +273,7 @@ export function liquidarFinal(e: EmpleadoCalc, conceptos: ConceptoCalc[], noveda
   const iniSem = new Date(Date.UTC(anio, sem === 1 ? 0 : 6, 1)), finSem = new Date(Date.UTC(anio, sem === 1 ? 6 : 12, 0));
   const totalSem = Math.round((finSem.getTime() - iniSem.getTime()) / DIA) + 1;
   const desdeSem = e.fechaIngreso > iniSem ? e.fechaIngreso : iniSem;
-  const diasSem = eg < desdeSem ? 0 : Math.round((eg.getTime() - desdeSem.getTime()) / DIA) + 1;
+  const diasSem = eg < desdeSem ? 0 : Math.max(0, Math.round((eg.getTime() - desdeSem.getTime()) / DIA) + 1 - (d.diasSinGoceSemestre ?? 0));
   const sac = r2(new D(d.mejorRemuneracionSemestre).div(2).times(diasSem).div(totalSem));
   if (!sac.isZero()) {
     renglones.push({ conceptoId: 'SAC', codigo: '200', nombre: 'SAC proporcional', clase: 'REMUNERATIVO', cantidad: new D(diasSem), base: new D(d.mejorRemuneracionSemestre), porcentaje: new D(50), importe: sac, orden: 200 });
