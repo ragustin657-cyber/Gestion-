@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/cliente';
 
 export type Clase = 'REMUNERATIVO' | 'NO_REMUNERATIVO' | 'DESCUENTO';
-export interface Categoria { id: string; convenioId: string; nombre: string; orden: number; activa: boolean }
+export type FormaRemuneracion = 'MENSUAL' | 'DIARIA' | 'HORARIA';
+export interface Categoria { id: string; convenioId: string; nombre: string; orden: number; activa: boolean; remuneracion: FormaRemuneracion }
 export interface Convenio { id: string; nombre: string; codigo: string; horasMensuales: number; activo: boolean; vacacionesHabiles: boolean; diasVacacionesAdicionales: number; categorias: Categoria[] }
 export interface Empleado {
   id: string; legajo: number; apellido: string; nombre: string; cuil: string; domicilio: string; fechaIngreso: string; fechaEgreso: string | null;
@@ -11,7 +12,7 @@ export interface Empleado {
 import type { HojaGanancias } from './GananciasPages';
 
 export interface Concepto { id: string; convenioId: string | null; codigo: string; nombre: string; clase: Clase; tipo: string; parametros: Record<string, unknown>; orden: number; soloAfiliados: boolean; activo: boolean; destino?: string; cuentaContableId?: string | null; codigoArca: string; exentoGanancias?: boolean; rubroExentoGanancias?: string | null }
-export interface Novedad { tipo: 'HORAS_EXTRA_50' | 'HORAS_EXTRA_100' | 'AUSENCIA_INJUSTIFICADA' | 'IMPORTE'; conceptoId?: string | null; cantidad?: number | null; importe?: number | null; detalle?: string | null; liquidacionComisionesId?: string | null }
+export interface Novedad { tipo: 'HORAS_EXTRA_50' | 'HORAS_EXTRA_100' | 'AUSENCIA_INJUSTIFICADA' | 'IMPORTE' | 'DIAS_TRABAJADOS' | 'HORAS_TRABAJADAS'; conceptoId?: string | null; cantidad?: number | null; importe?: number | null; detalle?: string | null; liquidacionComisionesId?: string | null }
 export interface RenglonRecibo { codigo: string; nombre: string; clase: Clase; cantidad: string | null; base: string | null; porcentaje: string | null; importe: string; orden: number }
 export interface Recibo {
   id: string; empleadoId: string; numero: number | null; legajo: number; apellido: string; nombre: string; cuil: string; categoria: string; basico: string; fechaIngreso: string;
