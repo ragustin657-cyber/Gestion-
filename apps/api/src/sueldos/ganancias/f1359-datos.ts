@@ -15,7 +15,7 @@ export const ALICUOTAS_F1359: Record<string, string> = { 0: '00', 5: '01', 9: '0
 /** Campos del registro 05 por tipo de deducción del F.572 (E32 §7). */
 const CAMPO_DEDUCCION: Record<TipoDeduccion, keyof DatosF1359Empleado['r05'] | null> = {
   CUOTAS_MEDICAS: 'cuotasMedicas', SEGURO_MUERTE: 'seguroMuerte', SEGURO_MIXTO: 'seguroMixto', SEGURO_RETIRO: 'seguroRetiro', DONACIONES: 'donaciones',
-  INTERESES_HIPOTECARIOS: 'hipotecarios', SEPELIO: 'sepelio', GASTOS_MEDICOS: 'gastosMedicos', INDUMENTARIA: 'indumentaria', ALQUILER: 'alquiler',
+  INTERESES_HIPOTECARIOS: 'hipotecarios', SEPELIO: 'sepelio', GASTOS_MEDICOS: 'gastosMedicos', INDUMENTARIA: 'indumentaria', ALQUILER: 'alquiler', ALQUILER_10: 'alquiler10',
   SERVICIO_DOMESTICO: 'domestico', SGR: 'sgr', VEHICULOS_CORREDORES: 'corredores', INTERESES_CORREDORES: 'corredores', EDUCACION: 'educacion',
   CAJAS_JUBILACION: 'cajas', OTRA: null,
 };
@@ -28,7 +28,7 @@ export interface DatosF1359Empleado {
   r04: { asignaciones: string; intereses: string; indemnizaciones: string; cursos: string; indumentaria: string; totalExento: string; totalRemuneraciones: string };
   r05: {
     aportesSS: string; otrosAportes: string; cajas: string; aportesOS: string; sindical: string; cuotasMedicas: string; seguroMuerte: string; seguroMixto: string;
-    sepelio: string; corredores: string; donaciones: string; alquiler: string; gastosMedicos: string; hipotecarios: string; sgr: string; domestico: string;
+    sepelio: string; corredores: string; donaciones: string; alquiler: string; alquiler10: string; gastosMedicos: string; hipotecarios: string; sgr: string; domestico: string;
     seguroRetiro: string; indumentaria: string; educacion: string; total: string;
   };
   r06: { gni: string; conyuge: string; hijos50: number; hijos100: number; hijos: string; incapacitados50: number; incapacitados100: number; incapacitados: string; totalCargas: string; especial: string; total: string };
@@ -54,7 +54,7 @@ export function armarF1359Empleado(
   const bruta = a.brutaSinSac.plus(a.previo.bruta);
   const totalGravada = bruta.plus(a.sac1).plus(a.sac2).plus(a.otros.bruta);
   const exenta = totalExento(a);
-  const r05 = Object.fromEntries(['aportesSS', 'otrosAportes', 'cajas', 'aportesOS', 'sindical', 'cuotasMedicas', 'seguroMuerte', 'seguroMixto', 'sepelio', 'corredores', 'donaciones', 'alquiler', 'gastosMedicos', 'hipotecarios', 'sgr', 'domestico', 'seguroRetiro', 'indumentaria', 'educacion'].map((k) => [k, new D(0)])) as Record<string, Dec>;
+  const r05 = Object.fromEntries(['aportesSS', 'otrosAportes', 'cajas', 'aportesOS', 'sindical', 'cuotasMedicas', 'seguroMuerte', 'seguroMixto', 'sepelio', 'corredores', 'donaciones', 'alquiler', 'alquiler10', 'gastosMedicos', 'hipotecarios', 'sgr', 'domestico', 'seguroRetiro', 'indumentaria', 'educacion'].map((k) => [k, new D(0)])) as Record<string, Dec>;
   r05.aportesSS = a.aportesSS.plus(a.previo.aportes);
   r05.otrosAportes = a.otros.aportes;
   r05.aportesOS = a.aportesOS;

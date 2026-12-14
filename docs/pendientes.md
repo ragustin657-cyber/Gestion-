@@ -83,7 +83,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
    - presentación informativa (tipo 3);
    - rectificativas del F.1359 y envío por webservice;
    - regímenes especiales: actores, petroleros de pozo, Tierra del Fuego, Antártida, poder judicial, jubilados y zona patagónica;
-   - deducción del 10 % del alquiler;
+   - ~~deducción del 10 % del alquiler;~~ hecho (100): tipo de deducción del F.572 con el alquiler pagado, 10 % sin tope en el cálculo, el F.1359 (05, campo 30) y el certificado;
    - autorretención;
    - retribuciones no habituales separadas;
    - beneficios y ajustes del F.572 (secciones 5 y 6).

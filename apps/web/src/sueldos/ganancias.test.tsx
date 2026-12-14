@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { vi } from 'vitest';
-import { editarDeduccion, FormTablaGanancias, HojaGananciasVista, ResultadoImportacionF572, tramosValidos, type TablaGananciasWeb } from './GananciasPages';
+import { editarDeduccion, FormTablaGanancias, TIPOS_DEDUCCION, HojaGananciasVista, ResultadoImportacionF572, tramosValidos, type TablaGananciasWeb } from './GananciasPages';
 
 const envolver = (n: ReactNode) => render(<MantineProvider><MemoryRouter>{n}</MemoryRouter></MantineProvider>);
 const tabla: TablaGananciasWeb = {
@@ -53,6 +53,12 @@ describe('Ganancias de cuarta (web)', () => {
     expect(screen.getByText(/Deducción con código 99/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar reemplazo' }));
     expect(confirmar).toHaveBeenCalled();
+  });
+});
+
+describe('entrega 100: alquiler 10 %', () => {
+  it('el tipo está en el selector de deducciones del F.572', () => {
+    expect(TIPOS_DEDUCCION.find((t) => t.value === 'ALQUILER_10')?.label).toBe('Alquiler pagado (se deduce el 10 %, art. 85 inc. k)');
   });
 });
 
