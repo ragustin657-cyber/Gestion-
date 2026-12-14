@@ -72,4 +72,47 @@ describe('bienes de uso: revalúo técnico (E85)', () => {
     expect(del.status).toBe(200);
     expect(await b.saldo('1.2.01.002')).toBe('1200000.00');
   });
+
+  it('revisión: con ajuste por inflación el residual se toma reexpresado al mes del revalúo', async () => {
+    const { b, revaluo } = await escenario();
+    const ej = await prisma.ejercicio.findFirstOrThrow({ where: { empresaId: b.empresaId, desde: { lte: new Date('2026-10-15') }, hasta: { gte: new Date('2026-10-15') } } });
+    await prisma.configAjusteInflacion.create({ data: { empresaId: b.empresaId, primerEjercicioId: ej.id, actualizadoPor: 't' } });
+    await prisma.indiceInflacion.create({ data: { anio: 2026, mes: 3, valor: 100, actualizadoPor: 't' } });
+    expect((await revaluo({ valorRevaluado: 1800000 })).body.message).toBe('Faltan los índices de: 10/2026: cárguelos para calcular el residual reexpresado');
+    await prisma.indiceInflacion.create({ data: { anio: 2026, mes: 10, valor: 150, actualizadoPor: 't' } });
+    // 1.060.000 × 1,5 = 1.590.000 → diferencia 210.000
+    const r = await revaluo({ valorRevaluado: 1800000 });
+    expect(r.body.mejoras).toEqual([expect.objectContaining({ importe: '210000.00' })]);
+  });
+
+  it('revisión: vida agotada, mejora y revalúo en orden, eliminar un revalúo negativo', async () => {
+    const b = await prepararBienes(app, prisma);
+    const { bien } = await b.facturaBien({ neto: 1200, bien: { descripcion: 'Silla', vidaUtilMeses: 3 } });
+    await b.generar('2026-10');
+    const rev = (o: object) => b.http.post(`/api/bienes-uso/${bien.id}/revaluos`, { fecha: '2026-11-03', valorRevaluado: 600, cuentaContrapartidaId: b.cuentaCapital, ...o });
+    expect((await rev({})).body.message).toBe('El bien ya terminó su vida útil: indique los meses que extiende el revalúo');
+    const r = await rev({ mesesAdicionales: 6 });
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ valorTotal: '1800.00', finVida: '2027-04' });
+    // Lo que se amortiza después es del revalúo: 600 / 6
+    expect((await b.generar('2026-11')).total).toBe('100.00');
+    // Una mejora antes del revalúo ya no entra (en orden); después sí
+    const mejora = (fecha: string) => b.http.post(`/api/bienes-uso/${bien.id}/mejoras`, { fecha, descripcion: 'Tapizado', importe: 100, cuentaContrapartidaId: b.cuentaCapital });
+    expect((await mejora('2026-10-31')).body.message).toBe('Hay una mejora o un revalúo posterior: se cargan en orden');
+    expect((await mejora('2026-11-01')).body.message).toBe('El bien tiene amortizaciones desde 11/2026: anúlelas primero');
+    expect((await mejora('2026-12-01')).body.message).toBe('La mejora no puede ser de un mes futuro');
+  });
+
+  it('revisión: revalúo negativo — la cuenta del rubro al haber, y eliminarlo lo revierte', async () => {
+    const { b, bien, revaluo } = await escenario();
+    const r = await revaluo({ valorRevaluado: 1000000 });
+    const asiento = await prisma.asiento.findFirstOrThrow({ where: { origenTipo: 'BIEN_USO_REVALUO' }, include: { renglones: true } });
+    const rubro = await b.cuenta('1.2.01.002');
+    expect(asiento.renglones.find((x) => x.cuentaContableId === rubro)).toMatchObject({ haber: expect.anything() });
+    expect(Number(asiento.renglones.find((x) => x.cuentaContableId === rubro)!.haber)).toBe(60000);
+    expect((await b.http.delete(`/api/bienes-uso/${bien.id}/mejoras/${r.body.mejoras[0].id}`)).status).toBe(200);
+    expect(await b.saldo('1.2.01.002')).toBe('1200000.00');
+    // Un revalúo que difiere en menos de un centavo es igual al residual
+    expect((await revaluo({ valorRevaluado: 1060000.004 })).body.message).toBe('El valor revaluado es igual al residual contable');
+  });
 });

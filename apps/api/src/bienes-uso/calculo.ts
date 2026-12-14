@@ -63,6 +63,37 @@ export function repartir(importe: Dec, partes: { origen: Mes; valor: Dec }[]): {
   return [{ origen: partes[0].origen, importe: new D(importe).minus(resto.reduce((s, x) => s.plus(x.importe), new D(0))) }, ...resto];
 }
 
+/**
+ * Revisión E85: pesos para repartir la amortización del mes entre el bien y sus mejoras/revalúos: lo que le falta
+ * amortizar a cada parte al empezar el tramo (último mes con mejora o revalúo ≤ mes). Lo amortizado de cada tramo se
+ * reparte con los pesos de ese tramo; el valor residual es del bien.
+ */
+export function pesosAmortizacion(b: DatosBien, mes: Mes): { origen: Mes; valor: Dec }[] {
+  const base = mesDe(b.fechaAlta);
+  let pesos: { origen: Mes; valor: Dec }[] = [{ origen: base, valor: new D(b.valorOrigen).minus(b.valorResidual) }];
+  const acum = new Map<Mes, Dec>([[base, new D(0)]]);
+  let antes = new D(0);
+  const inicios = [...new Set(ordenadas(b).map((m) => mesDe(m.fecha)))].filter((e) => e <= mes);
+  for (const e of inicios) {
+    const hasta = acumuladaEsperada(b, sumarMeses(e, -1));
+    for (const x of repartir(hasta.minus(antes), pesos)) acum.set(x.origen, (acum.get(x.origen) ?? new D(0)).plus(x.importe));
+    antes = hasta;
+    pesos = componentesValor(b, e).map((c) => ({
+      origen: c.origen,
+      valor: c.valor.minus(acum.get(c.origen) ?? 0).minus(c.origen === base ? b.valorResidual : 0),
+    }));
+  }
+  return pesos;
+}
+
+/** Amortización acumulada de cada parte (bien, mejoras, revalúos) según los registros del bien; la carga inicial es del bien. */
+export function acumuladaPorParte(b: DatosBien, registros: { mes: Mes; importe: Dec }[]): Map<Mes, Dec> {
+  const r = new Map<Mes, Dec>(componentesValor(b, '9999-12').map((c) => [c.origen, new D(0)]));
+  r.set(mesDe(b.fechaAlta), new D(b.amortizacionInicial));
+  for (const a of registros) for (const x of repartir(new D(a.importe), pesosAmortizacion(b, a.mes))) r.set(x.origen, (r.get(x.origen) ?? new D(0)).plus(x.importe));
+  return r;
+}
+
 /** Último mes de la vida útil, con los meses que agregan las mejoras. */
 export function finDeVida(b: DatosBien): Mes {
   return ordenadas(b).reduce(extender, sumarMeses(mesDe(b.fechaAlta), b.vidaUtilMeses - 1));

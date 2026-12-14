@@ -5,7 +5,7 @@ import { ClsService } from 'nestjs-cls';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../contexto/contexto';
 import { AsientosService, RenglonAsiento } from '../contabilidad/asientos/asientos.service';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
-import { acumuladaEsperada, componentesValor, Mes, mesDe, repartir } from './calculo';
+import { acumuladaEsperada, Mes, mesDe, pesosAmortizacion, repartir } from './calculo';
 
 type Dec = Prisma.Decimal;
 const D = Prisma.Decimal;
@@ -93,7 +93,7 @@ export class AmortizacionService {
       const grupos = new Map<string, { gasto: string; amort: string; centro: string | null; origen: Mes; importe: Dec }>();
       // E84: la parte de cada mejora se reexpresa desde su mes
       for (const i of items)
-        for (const { origen, importe } of repartir(i.importe, componentesValor(i.bien, mes))) {
+        for (const { origen, importe } of repartir(i.importe, pesosAmortizacion(i.bien, mes))) {
           const k = `${i.bien.rubroId}|${origen}|${i.bien.centroCostoId ?? ''}`;
           const g = grupos.get(k) ?? { gasto: i.bien.rubro.cuentaGastoId, amort: i.bien.rubro.cuentaAmortizacionId, centro: i.bien.centroCostoId, origen, importe: new D(0) };
           g.importe = g.importe.plus(importe);

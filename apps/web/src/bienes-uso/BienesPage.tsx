@@ -178,9 +178,8 @@ interface Ficha extends Omit<Bien, 'rubro' | 'acumulada' | 'residual'> {
   valorTotal: string; finVida: string; mejoras: { id: string; tipo?: 'MEJORA' | 'REVALUO'; fecha: string; descripcion: string; importe: string; mesesAdicionales: number; asientoId: string | null }[];
 }
 
-/** E84: alta de una mejora (suma valor y meses de vida útil desde su fecha). */
 /** E85: revalúo técnico — el valor residual según el tasador a la fecha. */
-function FormRevaluo({ bienId, onGuardado }: { bienId: string; onGuardado: () => void }) {
+function FormRevaluo({ bienId, residual, onGuardado }: { bienId: string; residual: string; onGuardado: () => void }) {
   const op = useOperacion();
   const cuentas = useTodasLasCuentas();
   const [f, setF] = useState({ fecha: hoy(), valor: '', meses: '0', cuenta: null as string | null });
@@ -196,6 +195,7 @@ function FormRevaluo({ bienId, onGuardado }: { bienId: string; onGuardado: () =>
         <TextInput label="Meses que agrega" inputMode="numeric" value={f.meses} onChange={(e) => setF({ ...f, meses: e.currentTarget.value })} />
         <Select label="Cuenta de contrapartida" searchable data={cuentas} value={f.cuenta} onChange={(v) => setF({ ...f, cuenta: v })} />
       </SimpleGrid>
+      <Text size="sm">Residual contable actual: {formatoMoneda(residual)}</Text>
       <Text size="xs" c="dimmed">La diferencia con el residual contable va contra la cuenta elegida (normalmente Saldo por revalúo, en el patrimonio neto). Desde ese mes se amortiza el valor revaluado en la vida útil que queda.</Text>
       {op.alerta}
       <Group><Button loading={op.enviando} disabled={!f.valor || !f.cuenta} onClick={() => void guardar()}>Guardar revalúo</Button></Group>
@@ -203,6 +203,7 @@ function FormRevaluo({ bienId, onGuardado }: { bienId: string; onGuardado: () =>
   );
 }
 
+/** E84: alta de una mejora (suma valor y meses de vida útil desde su fecha). */
 function FormMejora({ bienId, onGuardado }: { bienId: string; onGuardado: () => void }) {
   const op = useOperacion();
   const cuentas = useTodasLasCuentas();
@@ -303,7 +304,7 @@ export function FichaBienPage() {
           <Table.Tbody>
             {b.mejoras.map((m, i) => <Table.Tr key={m.id}>
               <Table.Td>{formatoFecha(m.fecha)}</Table.Td><Table.Td>{m.tipo === 'REVALUO' ? 'Revalúo' : 'Mejora'}</Table.Td><Table.Td>{m.descripcion}</Table.Td><Table.Td ta="right">{formatoMoneda(m.importe)}</Table.Td><Table.Td ta="right">{m.mesesAdicionales}</Table.Td>
-              <Table.Td>{puede('bienes.gestionar') && b.estado === 'ACTIVO' && i === b.mejoras.length - 1 && <Button size="compact-xs" variant="subtle" color="red" aria-label={`Eliminar mejora ${m.descripcion}`} onClick={() => void eliminarMejora(m)}>Eliminar</Button>}</Table.Td>
+              <Table.Td>{puede('bienes.gestionar') && b.estado === 'ACTIVO' && i === b.mejoras.length - 1 && <Button size="compact-xs" variant="subtle" color="red" aria-label={`Eliminar ${m.tipo === 'REVALUO' ? 'revalúo' : 'mejora'} ${m.descripcion}`} onClick={() => void eliminarMejora(m)}>Eliminar</Button>}</Table.Td>
             </Table.Tr>)}
           </Table.Tbody>
         </Table> : <Text size="sm" c="dimmed" mb="md">Sin mejoras ni revalúos</Text>}
@@ -323,7 +324,7 @@ export function FichaBienPage() {
         {mejorando && b && <FormMejora bienId={b.id} onGuardado={() => { setMejorando(false); refrescar(); }} />}
       </Modal>
       <Modal opened={revaluando} onClose={() => setRevaluando(false)} title="Revalúo técnico" size="lg">
-        {revaluando && b && <FormRevaluo bienId={b.id} onGuardado={() => { setRevaluando(false); refrescar(); }} />}
+        {revaluando && b && <FormRevaluo bienId={b.id} residual={b.residualContable} onGuardado={() => { setRevaluando(false); refrescar(); }} />}
       </Modal>
       <Modal opened={!!baja} onClose={() => setBaja(null)} title="Dar de baja">
         {baja && <Stack>

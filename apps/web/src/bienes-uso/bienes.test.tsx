@@ -8,7 +8,7 @@ import { CamposBien } from './comun';
 import { TablaPlanilla } from './PlanillaBienesPage';
 
 const envolver = (n: ReactNode) => render(<MantineProvider><MemoryRouter>{n}</MemoryRouter></MantineProvider>);
-const fila = (rubro: string, neto: string) => ({ rubroId: rubro, rubro, origenInicio: '0.00', altas: neto, bajas: '0.00', origenCierre: neto, amortInicio: '0.00', amortBajas: '0.00', amortEjercicio: '0.00', amortCierre: '0.00', neto });
+const fila = (rubro: string, neto: string) => ({ rubroId: rubro, rubro, origenInicio: '0.00', altas: neto, revaluos: '0.00', bajas: '0.00', origenCierre: neto, amortInicio: '0.00', amortBajas: '0.00', amortEjercicio: '0.00', amortCierre: '0.00', neto });
 
 describe('bienes de uso (web)', () => {
   it('planilla con totales y control con el Mayor', () => {

@@ -183,27 +183,27 @@ model Tercero {
   ordenesPago             OrdenPago[]
   comprobantesVenta       ComprobanteVenta[]
   listaPreciosId          String?             @db.Uuid
-  /// E50: obligación de recibir factura de crédito MiPyME (última consulta a ARCA y marca manual)
-  fceObligado             Boolean?
-  fceMontoMinimo          Decimal?            @db.Decimal(18, 2)
-  fceConsultadoEn         DateTime?
-  fceConsultadoAmbiente   AmbienteArca?
-  fceObligadoManual       Boolean             @default(false)
 
   @@unique([empresaId, cuit])
   @@unique([empresaId, codigo])
+  /// E50: obligación de recibir factura de crédito MiPyME (última consulta a ARCA y marca manual)
+  fceObligado            Boolean?
+  fceMontoMinimo         Decimal?      @db.Decimal(18, 2)
+  fceConsultadoEn        DateTime?
+  fceConsultadoAmbiente  AmbienteArca?
+  fceObligadoManual      Boolean       @default(false)
 }
 
 model TerceroIibb {
-  id                 String   @id @default(uuid()) @db.Uuid
-  empresaId          String   @db.Uuid
-  terceroId          String   @db.Uuid
+  id                 String  @id @default(uuid()) @db.Uuid
+  empresaId          String  @db.Uuid
+  terceroId          String  @db.Uuid
   jurisdiccion       String
   /// Vacía = sin dato (E39); 0 = se percibe al 0 %
   alicuotaPercepcion Decimal? @db.Decimal(18, 6)
-  alicuotaRetencion  Decimal  @db.Decimal(18, 6)
-  exento             Boolean  @default(false)
-  tercero            Tercero  @relation(fields: [terceroId], references: [id], onDelete: Cascade)
+  alicuotaRetencion  Decimal @db.Decimal(18, 6)
+  exento             Boolean @default(false)
+  tercero            Tercero @relation(fields: [terceroId], references: [id], onDelete: Cascade)
 
   @@unique([terceroId, jurisdiccion])
 }
@@ -243,52 +243,52 @@ model AjusteImpositivoPartida {
 }
 
 model CuentaContable {
-  id               String                 @id @default(uuid()) @db.Uuid
-  empresaId        String                 @db.Uuid
-  codigo           String
-  nombre           String
-  padreId          String?                @db.Uuid
-  imputable        Boolean
-  tipo             TipoCuenta
-  activa           Boolean                @default(true)
+  id             String           @id @default(uuid()) @db.Uuid
+  empresaId      String           @db.Uuid
+  codigo         String
+  nombre         String
+  padreId        String?          @db.Uuid
+  imputable      Boolean
+  tipo           TipoCuenta
+  activa         Boolean          @default(true)
   /// Para el ajuste por inflación: las no monetarias se reexpresan.
-  monetaria        Boolean                @default(true)
+  monetaria      Boolean          @default(true)
   /// Cuenta donde se registra el ajuste por inflación de esta (p. ej. Capital → Ajuste de capital).
-  cuentaAjusteId   String?                @db.Uuid
+  cuentaAjusteId String?          @db.Uuid
   /// Ajuste por inflación impositivo (E45): activo o pasivo computable o excluido
   ajusteImpositivo AjusteImpositivoCuenta @default(COMPUTABLE)
   /// Anexo de gastos (E74): función de las cuentas de resultado negativo
-  funcionGasto     FuncionGasto?
-  empresa          Empresa                @relation(fields: [empresaId], references: [id])
-  padre            CuentaContable?        @relation("Jerarquia", fields: [padreId], references: [id])
-  hijos            CuentaContable[]       @relation("Jerarquia")
-  cuentaAjuste     CuentaContable?        @relation("Ajuste", fields: [cuentaAjusteId], references: [id], onDelete: Restrict)
-  ajustadas        CuentaContable[]       @relation("Ajuste")
+  funcionGasto   FuncionGasto?
+  empresa        Empresa          @relation(fields: [empresaId], references: [id])
+  padre          CuentaContable?  @relation("Jerarquia", fields: [padreId], references: [id])
+  hijos          CuentaContable[] @relation("Jerarquia")
+  cuentaAjuste   CuentaContable?  @relation("Ajuste", fields: [cuentaAjusteId], references: [id], onDelete: Restrict)
+  ajustadas      CuentaContable[] @relation("Ajuste")
 
   @@unique([empresaId, codigo])
 }
 
 model Articulo {
-  id                    String      @id @default(uuid()) @db.Uuid
-  empresaId             String      @db.Uuid
-  codigo                String
-  descripcion           String
-  unidad                String      @default("UN")
-  alicuotaIva           Decimal     @db.Decimal(18, 6)
-  cuentaCompraId        String?     @db.Uuid
-  cuentaVentaId         String?     @db.Uuid
-  esServicio            Boolean     @default(false)
-  activo                Boolean     @default(true)
+  id             String  @id @default(uuid()) @db.Uuid
+  empresaId      String  @db.Uuid
+  codigo         String
+  descripcion    String
+  unidad         String  @default("UN")
+  alicuotaIva    Decimal @db.Decimal(18, 6)
+  cuentaCompraId String? @db.Uuid
+  cuentaVentaId  String? @db.Uuid
+  esServicio     Boolean @default(false)
+  activo         Boolean @default(true)
   /// Stock (Entrega 10): lo mantiene el motor de stock
-  controlaStock         Boolean     @default(false)
+  controlaStock  Boolean @default(false)
   /// E61: control por lote (con vencimiento) o número de serie
-  controlLote           ControlLote @default(NINGUNO)
-  exigeVencimiento      Boolean     @default(false)
-  stockCantidad         Decimal     @default(0) @db.Decimal(18, 4)
-  stockValor            Decimal     @default(0) @db.Decimal(18, 2)
-  costoPromedio         Decimal     @default(0) @db.Decimal(18, 6)
+  controlLote      ControlLote @default(NINGUNO)
+  exigeVencimiento Boolean     @default(false)
+  stockCantidad  Decimal @default(0) @db.Decimal(18, 4)
+  stockValor     Decimal @default(0) @db.Decimal(18, 2)
+  costoPromedio  Decimal @default(0) @db.Decimal(18, 6)
   /// E56: rubro (familia) del artículo
-  rubroId               String?     @db.Uuid
+  rubroId        String? @db.Uuid
   /// E57: código del nomenclador del COT de ARBA y unidad de medida de la tabla de ARBA
   codigoNomencladorArba String?
   unidadMedidaArba      String?
@@ -323,12 +323,12 @@ model CentroCosto {
 }
 
 model Deposito {
-  id           String  @id @default(uuid()) @db.Uuid
-  empresaId    String  @db.Uuid
-  codigo       String
-  nombre       String
-  direccion    String?
-  activo       Boolean @default(true)
+  id        String  @id @default(uuid()) @db.Uuid
+  empresaId String  @db.Uuid
+  codigo    String
+  nombre    String
+  direccion String?
+  activo    Boolean @default(true)
   /// E57: domicilio inscripto en ARBA (origen del traslado del COT)
   calle        String?
   numero       String?
@@ -649,8 +649,9 @@ model ComprobanteCompra {
 
   @@unique([empresaId, numeroInterno])
   @@unique([empresaId, terceroId, tipo, letra, fce, puntoVenta, numero])
-  @@unique([empresaId, numeroDespacho])
   @@index([empresaId, fechaContable])
+
+  @@unique([empresaId, numeroDespacho])
 }
 
 model ComprobanteCompraRenglon {
@@ -774,13 +775,13 @@ model EscalaGanancias {
 }
 
 model JurisdiccionIibb {
-  id                        String    @id @default(uuid()) @db.Uuid
-  empresaId                 String    @db.Uuid
-  jurisdiccion              String
-  alicuotaDefecto           Decimal   @default(0) @db.Decimal(18, 6)
-  minimoRetencion           Decimal   @default(0) @db.Decimal(18, 2)
-  usaPadron                 Boolean   @default(false)
-  sinPadron                 SinPadron @default(ALICUOTA_DEFECTO)
+  id              String    @id @default(uuid()) @db.Uuid
+  empresaId       String    @db.Uuid
+  jurisdiccion    String
+  alicuotaDefecto Decimal   @default(0) @db.Decimal(18, 6)
+  minimoRetencion Decimal   @default(0) @db.Decimal(18, 2)
+  usaPadron       Boolean   @default(false)
+  sinPadron       SinPadron @default(ALICUOTA_DEFECTO)
   /// Percepción en las ventas (E39)
   percibe                   Boolean   @default(false)
   alicuotaPercepcionDefecto Decimal   @default(0) @db.Decimal(18, 6)
@@ -1278,22 +1279,22 @@ model MovimientoCaja {
 }
 
 model Arqueo {
-  id               String    @id @default(uuid()) @db.Uuid
-  empresaId        String    @db.Uuid
-  numero           Int
-  cajaId           String    @db.Uuid
-  fecha            DateTime  @db.Date
-  saldoSistema     Decimal   @db.Decimal(18, 2)
-  contado          Decimal   @db.Decimal(18, 2)
-  diferencia       Decimal   @db.Decimal(18, 2)
-  motivo           String?
-  asientoId        String?   @db.Uuid
+  id           String   @id @default(uuid()) @db.Uuid
+  empresaId    String   @db.Uuid
+  numero       Int
+  cajaId       String   @db.Uuid
+  fecha        DateTime @db.Date
+  saldoSistema Decimal  @db.Decimal(18, 2)
+  contado      Decimal  @db.Decimal(18, 2)
+  diferencia   Decimal  @db.Decimal(18, 2)
+  motivo       String?
+  asientoId    String?  @db.Uuid
   cierra           Boolean   @default(false)
   denominaciones   Json?
   reabiertoEn      DateTime?
   motivoReapertura String?
-  creadoPor        String
-  creadoEn         DateTime  @default(now())
+  creadoPor    String
+  creadoEn     DateTime @default(now())
 
   @@unique([empresaId, numero])
   @@index([empresaId, cajaId, cierra, fecha])
@@ -1618,17 +1619,17 @@ enum TipoRetencionSufrida {
 }
 
 model ConfigArca {
-  id                  String       @id @default(uuid()) @db.Uuid
-  empresaId           String       @unique @db.Uuid
-  ambiente            AmbienteArca @default(SIMULADO)
-  certificadoCifrado  String?
-  claveCifrada        String?
-  certificadoSujeto   String?
-  certificadoVence    DateTime?
+  id                 String       @id @default(uuid()) @db.Uuid
+  empresaId          String       @unique @db.Uuid
+  ambiente           AmbienteArca @default(SIMULADO)
+  certificadoCifrado String?
+  claveCifrada       String?
+  certificadoSujeto  String?
+  certificadoVence   DateTime?
   /// E50: factura de crédito electrónica MiPyME
-  mipyme              Boolean      @default(false)
-  cuentaBancariaFceId String?      @db.Uuid
-  transferenciaFce    String       @default("SCA")
+  mipyme              Boolean @default(false)
+  cuentaBancariaFceId String? @db.Uuid
+  transferenciaFce    String  @default("SCA")
 }
 
 model TokenArca {
@@ -1660,69 +1661,69 @@ model ArcaSimuladoComprobante {
 }
 
 model ComprobanteVenta {
-  id                    String                       @id @default(uuid()) @db.Uuid
-  empresaId             String                       @db.Uuid
+  id                    String                    @id @default(uuid()) @db.Uuid
+  empresaId             String                    @db.Uuid
   numeroInterno         Int
   tipo                  TipoComprobanteVenta
   letra                 String
-  puntoVentaId          String                       @db.Uuid
+  puntoVentaId          String                    @db.Uuid
   puntoVenta            Int
   numero                Int?
-  ambiente              AmbienteArca                 @default(SIMULADO)
-  terceroId             String                       @db.Uuid
-  fecha                 DateTime                     @db.Date
-  fechaVencimiento      DateTime                     @db.Date
+  ambiente              AmbienteArca              @default(SIMULADO)
+  terceroId             String                    @db.Uuid
+  fecha                 DateTime                  @db.Date
+  fechaVencimiento      DateTime                  @db.Date
   concepto              ConceptoVenta
-  fechaServicioDesde    DateTime?                    @db.Date
-  fechaServicioHasta    DateTime?                    @db.Date
-  fechaVencimientoPago  DateTime?                    @db.Date
+  fechaServicioDesde    DateTime?                 @db.Date
+  fechaServicioHasta    DateTime?                 @db.Date
+  fechaVencimientoPago  DateTime?                 @db.Date
   monedaCodigo          String
-  cotizacion            Decimal                      @db.Decimal(18, 6)
-  netoGravado           Decimal                      @db.Decimal(18, 2)
-  noGravado             Decimal                      @db.Decimal(18, 2)
-  exento                Decimal                      @db.Decimal(18, 2)
-  iva                   Decimal                      @db.Decimal(18, 2)
-  total                 Decimal                      @db.Decimal(18, 2)
-  totalPesos            Decimal                      @db.Decimal(18, 2)
+  cotizacion            Decimal                   @db.Decimal(18, 6)
+  netoGravado           Decimal                   @db.Decimal(18, 2)
+  noGravado             Decimal                   @db.Decimal(18, 2)
+  exento                Decimal                   @db.Decimal(18, 2)
+  iva                   Decimal                   @db.Decimal(18, 2)
+  total                 Decimal                   @db.Decimal(18, 2)
+  totalPesos            Decimal                   @db.Decimal(18, 2)
   /// E51: % de descuento general (repartido en los netos de los renglones)
-  descuentoPct          Decimal                      @default(0) @db.Decimal(5, 2)
-  estado                EstadoComprobanteVenta       @default(PENDIENTE_CAE)
+  descuentoPct          Decimal                   @default(0) @db.Decimal(5, 2)
+  estado                EstadoComprobanteVenta    @default(PENDIENTE_CAE)
   emisionEnCurso        DateTime?
   numeroReservado       Int?
   cae                   String?
-  caeVencimiento        DateTime?                    @db.Date
+  caeVencimiento        DateTime?                 @db.Date
   ultimoError           String?
-  intentos              Int                          @default(0)
-  comprobanteAsociadoId String?                      @db.Uuid
-  depositoId            String?                      @db.Uuid
-  devuelveMercaderia    Boolean                      @default(false)
+  intentos              Int                       @default(0)
+  comprobanteAsociadoId String?                   @db.Uuid
+  depositoId            String?                   @db.Uuid
+  devuelveMercaderia    Boolean                   @default(false)
   /// E50: factura de crédito electrónica MiPyME (códigos 201…213, numeración propia)
-  fce                   Boolean                      @default(false)
+  fce                   Boolean                   @default(false)
   transferenciaFce      String?
   anulacionFce          Boolean?
   /// E58: factura de exportación (letra E, WSFEX)
-  exportacion           Boolean                      @default(false)
+  exportacion           Boolean                   @default(false)
   tipoExportacion       TipoExportacion?
   paisDestino           Int?
   incoterm              String?
   incotermDescripcion   String?
   formaPago             String?
-  idioma                Int                          @default(1)
+  idioma                Int                       @default(1)
   permisoExistente      String?
   permisos              ComprobanteVentaPermiso[]
-  aplicarAAsociado      Boolean                      @default(true)
-  vendedorId            String?                      @db.Uuid
+  aplicarAAsociado      Boolean                   @default(true)
+  vendedorId            String?                   @db.Uuid
   /// Copia del porcentaje del vendedor al emitir.
-  comisionPct           Decimal?                     @db.Decimal(5, 2)
-  asientoId             String?                      @db.Uuid
+  comisionPct           Decimal?                  @db.Decimal(5, 2)
+  asientoId             String?                   @db.Uuid
   creadoPor             String
-  creadoEn              DateTime                     @default(now())
-  version               Int                          @default(0)
-  tercero               Tercero                      @relation(fields: [terceroId], references: [id])
+  creadoEn              DateTime                  @default(now())
+  version               Int                       @default(0)
+  tercero               Tercero                   @relation(fields: [terceroId], references: [id])
   renglones             ComprobanteVentaRenglon[]
   ivas                  ComprobanteVentaIva[]
   /// Suma de las percepciones practicadas (E39); `total` la incluye
-  percepciones          Decimal                      @default(0) @db.Decimal(18, 2)
+  percepciones          Decimal                   @default(0) @db.Decimal(18, 2)
   percepcionesDetalle   ComprobanteVentaPercepcion[]
 
   @@unique([empresaId, numeroInterno])
@@ -1732,26 +1733,26 @@ model ComprobanteVenta {
 }
 
 model ComprobanteVentaRenglon {
-  id                  String           @id @default(uuid()) @db.Uuid
-  empresaId           String           @db.Uuid
-  comprobanteId       String           @db.Uuid
-  orden               Int
-  articuloId          String?          @db.Uuid
-  descripcion         String
-  cantidad            Decimal          @db.Decimal(18, 4)
-  precioUnitario      Decimal          @db.Decimal(18, 4)
+  id               String           @id @default(uuid()) @db.Uuid
+  empresaId        String           @db.Uuid
+  comprobanteId    String           @db.Uuid
+  orden            Int
+  articuloId       String?          @db.Uuid
+  descripcion      String
+  cantidad         Decimal          @db.Decimal(18, 4)
+  precioUnitario   Decimal          @db.Decimal(18, 4)
   /// E51: % de bonificación del renglón (el precio unitario es el de lista)
-  bonificacionPct     Decimal          @default(0) @db.Decimal(5, 2)
-  alicuota            String
-  neto                Decimal          @db.Decimal(18, 2)
-  iva                 Decimal          @db.Decimal(18, 2)
-  cuentaContableId    String           @db.Uuid
-  remitoRenglonId     String?          @db.Uuid
-  pedidoRenglonId     String?          @db.Uuid
+  bonificacionPct  Decimal          @default(0) @db.Decimal(5, 2)
+  alicuota         String
+  neto             Decimal          @db.Decimal(18, 2)
+  iva              Decimal          @db.Decimal(18, 2)
+  cuentaContableId String           @db.Uuid
+  remitoRenglonId  String?          @db.Uuid
+  pedidoRenglonId  String?          @db.Uuid
   /// E54: renglón de remito de devolución que acredita esta nota de crédito
-  devolucionRenglonId String?          @db.Uuid
-  bienUsoId           String?          @db.Uuid
-  comprobante         ComprobanteVenta @relation(fields: [comprobanteId], references: [id], onDelete: Cascade)
+  devolucionRenglonId String?  @db.Uuid
+  bienUsoId        String?          @db.Uuid
+  comprobante      ComprobanteVenta @relation(fields: [comprobanteId], references: [id], onDelete: Cascade)
 }
 
 model ComprobanteVentaIva {
@@ -1853,37 +1854,37 @@ enum PeriodicidadArba {
 }
 
 model ConfigImpuestos {
-  id                               String           @id @default(uuid()) @db.Uuid
-  empresaId                        String           @unique @db.Uuid
+  id                     String           @id @default(uuid()) @db.Uuid
+  empresaId              String           @unique @db.Uuid
   /// Alícuota de Bienes Personales, acciones y participaciones (responsable sustituto, E47; a verificar)
-  alicuotaBienesPersonalesAcciones Decimal          @default(0.5) @db.Decimal(9, 4)
+  alicuotaBienesPersonalesAcciones Decimal @default(0.5) @db.Decimal(9, 4)
   /// Jurisdicciones adheridas a SIRCAR (E48)
-  jurisdiccionesSircar             String[]         @default([])
+  jurisdiccionesSircar   String[]         @default([])
   /// Tope de costo de automóviles para la amortización impositiva (art. 88 inc. l; E44, a verificar)
-  topeAutomovilesCosto             Decimal          @default(20000) @db.Decimal(18, 2)
-  arbaActividad                    String           @default("6")
-  arbaSucursal                     Int              @default(1)
-  arbaPeriodicidad                 PeriodicidadArba @default(MENSUAL)
-  agipCodigoNorma                  String           @default("029")
+  topeAutomovilesCosto   Decimal          @default(20000) @db.Decimal(18, 2)
+  arbaActividad          String           @default("6")
+  arbaSucursal           Int              @default(1)
+  arbaPeriodicidad       PeriodicidadArba @default(MENSUAL)
+  agipCodigoNorma        String           @default("029")
   /// Posición de IVA (E37): primer mes liquidado en el sistema y saldos a favor al inicio de ese mes
-  ivaInicioAnio                    Int?
-  ivaInicioMes                     Int?
-  ivaSaldoTecnicoInicial           Decimal          @default(0) @db.Decimal(18, 2)
-  ivaSaldoLibreInicial             Decimal          @default(0) @db.Decimal(18, 2)
+  ivaInicioAnio          Int?
+  ivaInicioMes           Int?
+  ivaSaldoTecnicoInicial Decimal          @default(0) @db.Decimal(18, 2)
+  ivaSaldoLibreInicial   Decimal          @default(0) @db.Decimal(18, 2)
   /// Liquidación de IIBB por Convenio Multilateral (E38): primer mes liquidado en el sistema
-  iibbInicioAnio                   Int?
-  iibbInicioMes                    Int?
+  iibbInicioAnio         Int?
+  iibbInicioMes          Int?
   /// Actividad del lote de percepciones de ARBA (E39)
-  arbaActividadPercepcion          String           @default("7")
+  arbaActividadPercepcion String          @default("7")
   /// Código de la tabla MOTIVO_DE_ANULACION del SIRE (E43; a verificar)
-  sireMotivoAnulacion              Int              @default(1)
+  sireMotivoAnulacion     Int             @default(1)
   /// Prorrateo del crédito fiscal de IVA (E40)
-  prorrateoIva                     Boolean          @default(false)
-  prorrateoDesdeAnio               Int?
-  prorrateoDesdeMes                Int?
-  prorrateoInicioMes               Int              @default(1)
-  prorrateoGravadasIniciales       Decimal          @default(0) @db.Decimal(18, 2)
-  prorrateoExentasIniciales        Decimal          @default(0) @db.Decimal(18, 2)
+  prorrateoIva              Boolean @default(false)
+  prorrateoDesdeAnio        Int?
+  prorrateoDesdeMes         Int?
+  prorrateoInicioMes        Int     @default(1)
+  prorrateoGravadasIniciales Decimal @default(0) @db.Decimal(18, 2)
+  prorrateoExentasIniciales  Decimal @default(0) @db.Decimal(18, 2)
 }
 
 /// Destino del crédito de IVA de una compra (E40): solo gravadas (entero), solo exentas (no computable) o uso común (prorrateo).
@@ -2117,13 +2118,13 @@ model DocumentoStockRenglon {
 }
 
 model ConfigStock {
-  id               String            @id @default(uuid()) @db.Uuid
-  empresaId        String            @unique @db.Uuid
-  stockNegativo    ModoStockNegativo @default(BLOQUEAR)
+  id            String            @id @default(uuid()) @db.Uuid
+  empresaId     String            @unique @db.Uuid
+  stockNegativo ModoStockNegativo @default(BLOQUEAR)
   /// E61: salida de un lote vencido
-  lotesVencidos    ModoStockNegativo @default(AVISAR)
+  lotesVencidos ModoStockNegativo @default(AVISAR)
   /// E62: costo promedio propio de cada depósito
-  costoPorDeposito Boolean           @default(false)
+  costoPorDeposito Boolean @default(false)
 }
 
 /// E61: control de lote del artículo
@@ -2161,11 +2162,11 @@ model SaldoLote {
 
 /// E61: lotes elegidos para un renglón de factura de venta (salen al emitir)
 model ComprobanteVentaRenglonLote {
-  id        String  @id @default(uuid()) @db.Uuid
-  empresaId String  @db.Uuid
-  renglonId String  @db.Uuid
-  loteId    String  @db.Uuid
-  cantidad  Decimal @db.Decimal(18, 4)
+  id         String  @id @default(uuid()) @db.Uuid
+  empresaId  String  @db.Uuid
+  renglonId  String  @db.Uuid
+  loteId     String  @db.Uuid
+  cantidad   Decimal @db.Decimal(18, 4)
 
   @@index([empresaId, renglonId])
 }
@@ -2298,64 +2299,64 @@ enum EstadoRemito {
 }
 
 model Remito {
-  id                   String          @id @default(uuid()) @db.Uuid
-  empresaId            String          @db.Uuid
-  numero               Int
-  puntoVenta           Int
-  terceroId            String          @db.Uuid
-  fecha                DateTime        @db.Date
-  depositoId           String          @db.Uuid
-  estado               EstadoRemito    @default(CONFIRMADO)
+  id                 String          @id @default(uuid()) @db.Uuid
+  empresaId          String          @db.Uuid
+  numero             Int
+  puntoVenta         Int
+  terceroId          String          @db.Uuid
+  fecha              DateTime        @db.Date
+  depositoId         String          @db.Uuid
+  estado             EstadoRemito    @default(CONFIRMADO)
   /// E54: entrega o devolución (con numeración propia)
-  tipo                 TipoRemito      @default(ENTREGA)
+  tipo               TipoRemito      @default(ENTREGA)
   /// E57: traslado (COT de ARBA); en la devolución el domicilio del traslado es el origen
   trasladoCalle        String?
   trasladoNumero       String?
   trasladoCodigoPostal String?
   trasladoLocalidad    String?
   trasladoProvincia    String?
-  transportistaId      String?         @db.Uuid
+  transportistaId      String?    @db.Uuid
   patente              String?
   patenteAcoplado      String?
-  fechaSalida          DateTime?       @db.Date
+  fechaSalida          DateTime?  @db.Date
   horaSalida           String?
-  importeDeclarado     Decimal?        @db.Decimal(18, 2)
+  importeDeclarado     Decimal?   @db.Decimal(18, 2)
   cot                  String?
   cotEstado            EstadoCot?
   cotMensaje           String?
   cotPedidoEn          DateTime?
   /// Pedido a ARBA en curso (evita dos envíos simultáneos; vence a los 2 minutos)
   cotEnviando          DateTime?
-  motivoAnulacion      String?
-  asientoId            String?         @db.Uuid
-  asientoAnulacionId   String?         @db.Uuid
-  observaciones        String?
-  creadoPor            String
-  creadoEn             DateTime        @default(now())
-  renglones            RemitoRenglon[]
+  motivoAnulacion    String?
+  asientoId          String?         @db.Uuid
+  asientoAnulacionId String?         @db.Uuid
+  observaciones      String?
+  creadoPor          String
+  creadoEn           DateTime        @default(now())
+  renglones          RemitoRenglon[]
 
   @@unique([empresaId, tipo, puntoVenta, numero])
 }
 
 model RemitoRenglon {
-  id                    String   @id @default(uuid()) @db.Uuid
-  empresaId             String   @db.Uuid
-  remitoId              String   @db.Uuid
-  orden                 Int
-  pedidoRenglonId       String?  @db.Uuid
-  articuloId            String?  @db.Uuid
-  descripcion           String
-  cantidad              Decimal  @db.Decimal(18, 4)
-  cantidadFacturada     Decimal  @default(0) @db.Decimal(18, 4)
+  id                String  @id @default(uuid()) @db.Uuid
+  empresaId         String  @db.Uuid
+  remitoId          String  @db.Uuid
+  orden             Int
+  pedidoRenglonId   String? @db.Uuid
+  articuloId        String? @db.Uuid
+  descripcion       String
+  cantidad          Decimal @db.Decimal(18, 4)
+  cantidadFacturada Decimal @default(0) @db.Decimal(18, 4)
   /// E54: devolución: renglón de entrega devuelto; entrega: lo devuelto; devolución: lo que queda a acreditar y lo acreditado
-  remitoRenglonOrigenId String?  @db.Uuid
-  cantidadDevuelta      Decimal  @default(0) @db.Decimal(18, 4)
-  cantidadAAcreditar    Decimal  @default(0) @db.Decimal(18, 4)
-  cantidadAcreditada    Decimal  @default(0) @db.Decimal(18, 4)
+  remitoRenglonOrigenId String? @db.Uuid
+  cantidadDevuelta  Decimal @default(0) @db.Decimal(18, 4)
+  cantidadAAcreditar Decimal @default(0) @db.Decimal(18, 4)
+  cantidadAcreditada Decimal @default(0) @db.Decimal(18, 4)
   /// E60: devolución al proveedor: costo de la salida
-  costoUnitario         Decimal? @db.Decimal(18, 6)
-  importe               Decimal? @db.Decimal(18, 2)
-  remito                Remito   @relation(fields: [remitoId], references: [id], onDelete: Cascade)
+  costoUnitario     Decimal? @db.Decimal(18, 6)
+  importe           Decimal? @db.Decimal(18, 2)
+  remito            Remito  @relation(fields: [remitoId], references: [id], onDelete: Cascade)
 }
 
 enum OrigenBienUso {
@@ -2389,18 +2390,18 @@ enum TipoImpositivoBien {
 }
 
 model RubroBienUso {
-  id                      String             @id @default(uuid()) @db.Uuid
-  empresaId               String             @db.Uuid
-  nombre                  String
-  cuentaOrigenId          String             @db.Uuid
-  cuentaAmortizacionId    String             @db.Uuid
-  cuentaGastoId           String             @db.Uuid
-  vidaUtilMeses           Int
-  activo                  Boolean            @default(true)
+  id                   String    @id @default(uuid()) @db.Uuid
+  empresaId            String    @db.Uuid
+  nombre               String
+  cuentaOrigenId       String    @db.Uuid
+  cuentaAmortizacionId String    @db.Uuid
+  cuentaGastoId        String    @db.Uuid
+  vidaUtilMeses        Int
+  activo               Boolean   @default(true)
   /// Amortización impositiva (E44): vida útil en años (vacío: la contable redondeada) y tipo
   vidaUtilImpositivaAnios Int?
-  tipoImpositivo          TipoImpositivoBien @default(MUEBLE)
-  bienes                  BienUso[]
+  tipoImpositivo       TipoImpositivoBien @default(MUEBLE)
+  bienes               BienUso[]
 
   @@unique([empresaId, nombre])
 }
@@ -3545,23 +3546,23 @@ enum ResultadoLoteFacturacion {
 }
 
 model LoteFacturacion {
-  id            String                @id @default(uuid()) @db.Uuid
-  empresaId     String                @db.Uuid
-  numero        Int
-  fecha         DateTime              @db.Date
-  hasta         DateTime              @db.Date
-  puntoVentaId  String                @db.Uuid
-  usuarioId     String
-  estado        EstadoLoteFacturacion @default(EN_CURSO)
-  emitidas      Int                   @default(0)
-  sinCae        Int                   @default(0)
-  errores       Int                   @default(0)
-  omitidas      Int                   @default(0)
-  creadoEn      DateTime              @default(now())
+  id           String                   @id @default(uuid()) @db.Uuid
+  empresaId    String                   @db.Uuid
+  numero       Int
+  fecha        DateTime                 @db.Date
+  hasta        DateTime                 @db.Date
+  puntoVentaId String                   @db.Uuid
+  usuarioId    String
+  estado       EstadoLoteFacturacion    @default(EN_CURSO)
+  emitidas     Int                      @default(0)
+  sinCae       Int                      @default(0)
+  errores      Int                      @default(0)
+  omitidas     Int                      @default(0)
+  creadoEn     DateTime                 @default(now())
   /// Se toca con cada factura del lote: el corte se detecta por inactividad
-  actualizadoEn DateTime              @default(now()) @updatedAt
-  terminadoEn   DateTime?
-  items         LoteFacturacionItem[]
+  actualizadoEn DateTime                @default(now()) @updatedAt
+  terminadoEn  DateTime?
+  items        LoteFacturacionItem[]
 
   @@unique([empresaId, numero])
   @@index([empresaId, estado])
@@ -3984,20 +3985,20 @@ model TableroPersonal {
 
 /// E84: mejora de un bien de uso (suma valor y meses de vida útil desde su mes)
 model MejoraBienUso {
-  id                    String         @id @default(uuid()) @db.Uuid
-  empresaId             String         @db.Uuid
-  bienId                String         @db.Uuid
-  bien                  BienUso        @relation(fields: [bienId], references: [id])
-  fecha                 DateTime       @db.Date
+  id                    String   @id @default(uuid()) @db.Uuid
+  empresaId             String   @db.Uuid
+  bienId                String   @db.Uuid
+  bien                  BienUso  @relation(fields: [bienId], references: [id])
+  fecha                 DateTime @db.Date
   descripcion           String
-  importe               Decimal        @db.Decimal(18, 2)
-  mesesAdicionales      Int            @default(0)
-  cuentaContrapartidaId String         @db.Uuid
-  asientoId             String?        @db.Uuid
+  importe               Decimal  @db.Decimal(18, 2)
+  mesesAdicionales      Int      @default(0)
+  cuentaContrapartidaId String   @db.Uuid
+  asientoId             String?  @db.Uuid
   /// E85: un revalúo técnico es un ajuste de valor desde su mes (importe = valor revaluado − residual, puede ser negativo)
   tipo                  TipoMejoraBien @default(MEJORA)
   creadoPor             String
-  creadoEn              DateTime       @default(now())
+  creadoEn              DateTime @default(now())
 
   @@index([empresaId, bienId])
 }

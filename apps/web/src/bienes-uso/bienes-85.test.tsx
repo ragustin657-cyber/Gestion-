@@ -37,8 +37,10 @@ describe('bienes de uso: revalúo técnico (web, E85)', () => {
     montar();
     expect(await screen.findByText('Mejoras y revalúos')).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: 'Revalúo' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Eliminar revalúo Revalúo técnico' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Revalúo técnico' }));
     fireEvent.change(await screen.findByLabelText('Valor revaluado'), { target: { value: '1.300.000' } });
+    expect(screen.getByText('Residual contable actual: $ 1.500.000,00')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('textbox', { name: 'Cuenta de contrapartida' }));
     fireEvent.click(await screen.findByRole('option', { name: /Proveedores/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Guardar revalúo' }));

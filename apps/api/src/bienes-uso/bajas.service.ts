@@ -5,7 +5,7 @@ import { ConfigComprasService } from '../compras/config/config-compras.service';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
 import { AmortizacionService, bloquearBienes, renglonConSigno } from './amortizacion.service';
 import { BienesService } from './bienes.service';
-import { componentesValor, Mes, mesDe, repartir, sumarMeses } from './calculo';
+import { acumuladaPorParte, componentesValor, mesDe, sumarMeses } from './calculo';
 
 const D = Prisma.Decimal;
 const mmaaaa = (m: string) => `${m.slice(5, 7)}/${m.slice(0, 4)}`;
@@ -42,10 +42,8 @@ export class BajasService {
   async registrarBaja(tx: TxEmpresa, b: BienUso & { rubro: RubroBienUso; mejoras: MejoraBienUso[] }, fecha: Date, motivo: MotivoBajaBienUso, cuentaResidualId: string, comprobanteVentaRenglonId: string | null = null, fechaBaja: Date = fecha) {
     // E84: cada componente (bien y mejoras) con su fecha de origen, para el ajuste por inflación
     const partes = componentesValor(b, '9999-12');
-    const acum = new Map<Mes, Prisma.Decimal>(partes.map((p) => [p.origen, new D(0)]));
-    acum.set(partes[0].origen, new D(b.amortizacionInicial));
     const registros = await tx.amortizacionBien.findMany({ where: { bienId: b.id, proceso: { estado: 'VIGENTE' } }, select: { mes: true, importe: true } });
-    for (const r of registros) for (const x of repartir(r.importe, componentesValor(b, r.mes))) acum.set(x.origen, acum.get(x.origen)!.plus(x.importe));
+    const acum = acumuladaPorParte(b, registros);
     const renglones: RenglonAsiento[] = partes.flatMap((p) => {
       const fechaOrigen = new Date(`${p.origen}-01T00:00:00Z`);
       const a = acum.get(p.origen)!;

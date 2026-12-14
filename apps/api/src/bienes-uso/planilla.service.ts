@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client';
 import { ORIGEN_AJUSTE } from '../contabilidad/ajuste-inflacion/ajuste-inflacion.service';
 import { TenantPrisma } from '../prisma/tenant-prisma.service';
-import { componentesValor, mesDe, repartir } from './calculo';
+import { mesDe, pesosAmortizacion, repartir } from './calculo';
 
 type Dec = Prisma.Decimal;
 const D = Prisma.Decimal;
@@ -59,7 +59,7 @@ export class PlanillaService {
       const alInicio = b.fechaAlta < ej.desde;
       const bajaEnPeriodo = b.fechaBaja && b.fechaBaja <= fecha;
       // E84: cada amortización reexpresada por componente (bien desde el alta, mejora desde su mes)
-      const reexp = (a: { mes: string; importe: Prisma.Decimal }) => repartir(new D(a.importe), componentesValor(b, a.mes)).reduce((s, x) => s.plus(x.importe.times(coef(x.origen))), new D(0));
+      const reexp = (a: { mes: string; importe: Prisma.Decimal }) => repartir(new D(a.importe), pesosAmortizacion(b, a.mes)).reduce((s, x) => s.plus(x.importe.times(coef(x.origen))), new D(0));
       const inicial = new D(b.amortizacionInicial).times(k);
       const antes = b.amortizaciones.filter((a) => a.mes < mesDesde).reduce((s, a) => s.plus(reexp(a)), new D(0)).plus(alInicio ? inicial : 0);
       const enEjercicio = b.amortizaciones.filter((a) => a.mes >= mesDesde && hastaMes(a.mes)).reduce((s, a) => s.plus(reexp(a)), new D(0)).plus(alInicio ? 0 : inicial);

@@ -6,10 +6,10 @@ import { ClsService } from 'nestjs-cls';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { AsientosService } from '../contabilidad/asientos/asientos.service';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../contexto/contexto';
-import { TenantPrisma } from '../prisma/tenant-prisma.service';
+import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
 import { AmortizacionService, bloquearBienes } from './amortizacion.service';
 import { BienesService } from './bienes.service';
-import { finDeVida, mesDe, sumarMeses, valorTotal } from './calculo';
+import { acumuladaPorParte, componentesValor, DatosBien, finDeVida, mesDe, sumarMeses } from './calculo';
 
 const D = Prisma.Decimal;
 const hoy = () => new Date(`${hoyEn(ZONA_ARGENTINA)}T00:00:00Z`);
@@ -56,7 +56,7 @@ export class MejorasService {
     return this.registrar(bienId, { ...d, importe: 0 }, 'REVALUO', (residual, valorResidual) => {
       const v = new D(d.valorRevaluado);
       if (v.lessThan(valorResidual)) throw new BadRequestException('El valor revaluado no puede ser menor que el valor residual del bien');
-      const importe = v.minus(residual);
+      const importe = v.minus(residual).toDecimalPlaces(2);
       if (importe.isZero()) throw new BadRequestException('El valor revaluado es igual al residual contable');
       return importe;
     });
@@ -76,7 +76,7 @@ export class MejorasService {
       const enVenta = await tx.comprobanteVentaRenglon.findFirst({ where: { bienUsoId: bienId, comprobante: { emisionEnCurso: { not: null }, estado: { not: 'AUTORIZADO' } } } });
       if (enVenta) throw new BadRequestException(`El bien N° ${b.numero} se está vendiendo: no se le agregan ${tipo === 'REVALUO' ? 'revalúos' : 'mejoras'}`);
       if (b.fechaAmortizacionInicial && mes <= mesDe(b.fechaAmortizacionInicial)) throw new BadRequestException(`${nombre} debe ser posterior a la amortización acumulada de la carga inicial`);
-      if (b.mejoras.some((m) => mesDe(m.fecha) > mes)) throw new BadRequestException('Hay una mejora posterior: las mejoras se cargan en orden');
+      if (b.mejoras.some((m) => mesDe(m.fecha) > mes)) throw new BadRequestException('Hay una mejora o un revalúo posterior: se cargan en orden');
       if (await tx.amortizacionBien.count({ where: { bienId, mes: { gte: mes }, proceso: { estado: 'VIGENTE' } } })) throw new BadRequestException(`El bien tiene amortizaciones desde ${mmaaaa(mes)}: anúlelas primero`);
       const anterior = sumarMeses(mes, -1);
       if (!(await this.amortizacion.pendienteHasta(tx, bienId, anterior)).isZero()) throw new BadRequestException(`Genere primero la amortización de ${mmaaaa(anterior)}`);
@@ -85,7 +85,7 @@ export class MejorasService {
       const contra = await tx.cuentaContable.findUnique({ where: { id: d.cuentaContrapartidaId } });
       if (!contra || !contra.imputable) throw new BadRequestException('La cuenta de contrapartida debe ser imputable');
       if (contra.id === b.rubro.cuentaOrigenId) throw new BadRequestException('La contrapartida no puede ser la cuenta del rubro');
-      const importe = calcularImporte(valorTotal(datos).minus(await this.bienes.amortizadoVigente(tx, bienId)), new D(b.valorResidual));
+      const importe = calcularImporte(tipo === 'REVALUO' ? await this.residualRevaluo(tx, datos, bienId, mes) : new D(0), new D(b.valorResidual)).toDecimalPlaces(2);
       const m = await tx.mejoraBienUso.create({
         data: { empresaId: this.tenant.empresaId, bienId, tipo, fecha: d.fecha, descripcion: d.descripcion, importe, mesesAdicionales: d.mesesAdicionales, cuentaContrapartidaId: contra.id, creadoPor: this.cls.get<ContextoRequest>(CLAVE_CONTEXTO).usuarioId },
       });
@@ -104,16 +104,31 @@ export class MejorasService {
     });
   }
 
+  /**
+   * Residual contable al mes del revalúo. Si la empresa aplica el ajuste por inflación, cada parte (bien, mejoras,
+   * revalúos anteriores) se reexpresa desde su origen al mes del revalúo, para que el bien quede en el valor revaluado.
+   */
+  private async residualRevaluo(tx: TxEmpresa, b: DatosBien, bienId: string, mes: string) {
+    const registros = await tx.amortizacionBien.findMany({ where: { bienId, proceso: { estado: 'VIGENTE' } }, select: { mes: true, importe: true } });
+    const acum = acumuladaPorParte(b, registros);
+    const partes = componentesValor(b, mes).map((c) => ({ origen: c.origen, residual: c.valor.minus(acum.get(c.origen) ?? 0) }));
+    if (!(await tx.configAjusteInflacion.findFirst())) return partes.reduce((t, p) => t.plus(p.residual), new D(0));
+    const indices = new Map((await tx.indiceInflacion.findMany()).map((i) => [`${i.anio}-${String(i.mes).padStart(2, '0')}`, new D(i.valor)]));
+    const faltan = [...new Set([...partes.map((p) => p.origen), mes])].filter((m) => !indices.has(m)).sort();
+    if (faltan.length) throw new BadRequestException(`Faltan los índices de: ${faltan.map(mmaaaa).join(', ')}: cárguelos para calcular el residual reexpresado`);
+    return partes.reduce((t, p) => t.plus(p.residual.times(indices.get(mes)!).div(indices.get(p.origen)!)), new D(0)).toDecimalPlaces(2);
+  }
+
   /** Solo la última mejora del bien y sin amortizaciones desde su mes. */
   eliminar(bienId: string, mejoraId: string) {
     return this.tenant.transaccion(async (tx) => {
       await bloquearBienes(tx, this.tenant.empresaId);
       const m = await tx.mejoraBienUso.findFirst({ where: { id: mejoraId, bienId } });
-      if (!m) throw new NotFoundException('Mejora inexistente');
+      if (!m) throw new NotFoundException('Mejora o revalúo inexistente');
       const b = await tx.bienUso.findUniqueOrThrow({ where: { id: bienId } });
       if (b.estado === 'BAJA') throw new BadRequestException('El bien está dado de baja: anule primero la baja');
       const ultima = await tx.mejoraBienUso.findFirst({ where: { bienId }, orderBy: [{ fecha: 'desc' }, { creadoEn: 'desc' }] });
-      if (ultima!.id !== m.id) throw new BadRequestException('Solo se puede eliminar la última mejora');
+      if (ultima!.id !== m.id) throw new BadRequestException('Solo se puede eliminar la última mejora o revalúo');
       const mes = mesDe(m.fecha);
       if (await tx.amortizacionBien.count({ where: { bienId, mes: { gte: mes }, proceso: { estado: 'VIGENTE' } } })) throw new BadRequestException(`El bien tiene amortizaciones desde ${mmaaaa(mes)}: anúlelas primero`);
       if (m.asientoId) await this.asientos.contraasiento(tx, m.asientoId, hoy(), `Eliminación ${m.tipo === 'REVALUO' ? 'del revalúo' : 'de la mejora'} del bien de uso N° ${b.numero}`, m.fecha);
