@@ -27,9 +27,12 @@ export interface AcumuladoEmpleado {
   pagosACuenta: Dec;
   pagosPorTipo: Record<string, Dec>;
   primeraFecha: Date | null; ultimaFecha: Date | null;
+  /** Retribuciones no habituales de esta empresa (E102): fuera de `brutaSinSac`; por mes de pago con la bruta habitual del mes. */
+  noHabituales: Dec;
+  porMes: Record<number, { habitual: Dec; noHabitual: Dec }>;
 }
 
-export const brutaGravada = (a: AcumuladoEmpleado) => a.brutaSinSac.plus(a.sac1).plus(a.sac2).plus(a.previo.bruta).plus(a.otros.bruta);
+export const brutaGravada = (a: AcumuladoEmpleado) => a.brutaSinSac.plus(a.noHabituales).plus(a.sac1).plus(a.sac2).plus(a.previo.bruta).plus(a.otros.bruta);
 export const aportesTotales = (a: AcumuladoEmpleado) => a.aportesSS.plus(a.aportesOS).plus(a.aportesSindical).plus(a.previo.aportes).plus(a.otros.aportes);
 export const totalExento = (a: AcumuladoEmpleado) => RUBROS.reduce((s, r) => s.plus(a.exentos[r]), cero());
 
@@ -51,7 +54,26 @@ export function sumar(a: AcumuladoEmpleado, x: RenglonSuma, conceptos: Map<strin
     if (x.fechaPago.getUTCMonth() < 6) a.sac1 = a.sac1.plus(imp); else a.sac2 = a.sac2.plus(imp);
     return;
   }
+  const mes = x.fechaPago.getUTCMonth() + 1;
+  const pm = (a.porMes[mes] ??= { habitual: cero(), noHabitual: cero() });
+  if (c?.noHabitualGanancias) { a.noHabituales = a.noHabituales.plus(imp); pm.noHabitual = pm.noHabitual.plus(imp); return; }
   a.brutaSinSac = a.brutaSinSac.plus(imp);
+  pm.habitual = pm.habitual.plus(imp);
+}
+
+/**
+ * Parte de las no habituales que la retención del mes `mes` todavía no imputa (RG 4003, E102): las de cada mes de pago m que superan el
+ * 20 % de la bruta habitual de ese mes se imputan NH × (mes − m + 1)/(13 − m); las demás, enteras.
+ */
+export function diferidoNoHabitual(a: AcumuladoEmpleado, mes: number): Dec {
+  let d = cero();
+  for (const [k, v] of Object.entries(a.porMes)) {
+    const m = Number(k);
+    if (m > mes || v.noHabitual.lte(v.habitual.times(0.2))) continue;
+    const imputado = v.noHabitual.times(mes - m + 1).div(13 - m).toDecimalPlaces(2, D.ROUND_HALF_UP);
+    d = d.plus(v.noHabitual.minus(imputado));
+  }
+  return d;
 }
 
 /**
@@ -71,7 +93,7 @@ export async function acumuladoEmpleado(
     brutaSinSac: cero(), sac1: cero(), sac2: cero(), exentos: Object.fromEntries(RUBROS.map((r) => [r, cero()])) as Record<RubroExentoGanancias, Dec>,
     aportesSS: cero(), aportesOS: cero(), aportesSindical: cero(), retenido: cero(), previo: { bruta: cero(), aportes: cero(), retenido: cero() },
     otros: { bruta: cero(), aportes: cero(), retenido: cero() }, f572: { cargas: [], otrosEmpleadores: [], deducciones: [], pagosACuenta: [] }, pagosACuenta: cero(), pagosPorTipo: {},
-    primeraFecha: null, ultimaFecha: null,
+    primeraFecha: null, ultimaFecha: null, noHabituales: cero(), porMes: {},
   };
   for (const x of renglones) {
     const fp = x.recibo.liquidacion.fechaPago;

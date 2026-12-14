@@ -210,7 +210,8 @@ export class MaestrosSueldosService {
     const codigoArca = d.codigoArca || codigoArcaPorDefecto(d);
     this.validarArca(codigoArca, d.clase);
     this.validarRubro(d);
-    return this.tenant.db.concepto.create({ data: { ...d, rubroExentoGanancias: d.exentoGanancias ? d.rubroExentoGanancias : null, codigoArca, parametros: d.parametros as Prisma.InputJsonValue, empresaId: this.tenant.empresaId } });
+    // Un descuento no es una retribución no habitual (E102)
+    return this.tenant.db.concepto.create({ data: { ...d, noHabitualGanancias: d.clase !== 'DESCUENTO' && !!d.noHabitualGanancias, rubroExentoGanancias: d.exentoGanancias ? d.rubroExentoGanancias : null, codigoArca, parametros: d.parametros as Prisma.InputJsonValue, empresaId: this.tenant.empresaId } });
   }
 
   async modificarConcepto(id: string, d: DatosConcepto) {
@@ -234,7 +235,8 @@ export class MaestrosSueldosService {
     const exentoGanancias = d.clase === 'DESCUENTO' ? false : (d.exentoGanancias ?? actual.exentoGanancias);
     const rubroExentoGanancias = exentoGanancias ? (d.rubroExentoGanancias ?? actual.rubroExentoGanancias) : null;
     this.validarRubro({ ...d, exentoGanancias, rubroExentoGanancias });
-    return this.tenant.db.concepto.update({ where: { id }, data: { ...d, exentoGanancias, rubroExentoGanancias, rubroExentoPorDefecto: false, codigoArca, parametros: d.parametros as Prisma.InputJsonValue } });
+    const noHabitualGanancias = d.clase === 'DESCUENTO' ? false : (d.noHabitualGanancias ?? actual.noHabitualGanancias);
+    return this.tenant.db.concepto.update({ where: { id }, data: { ...d, exentoGanancias, rubroExentoGanancias, noHabitualGanancias, rubroExentoPorDefecto: false, codigoArca, parametros: d.parametros as Prisma.InputJsonValue } });
   }
 
   /** Los códigos de los renglones fijos del cálculo (SAC y final) no se usan en conceptos: chocarían en el Libro (revisión E30). */

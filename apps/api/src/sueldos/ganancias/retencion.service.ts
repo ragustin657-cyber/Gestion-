@@ -3,7 +3,7 @@ import { Concepto, Liquidacion, Prisma } from '@prisma/client';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
 import type { RenglonCalc, ResultadoCalc } from '../calculo';
 import { HojaGanancias, retencionGanancias, TablaCalc, TipoDeduccion } from './calculo';
-import { acumuladoEmpleado, AcumuladoEmpleado, aportesTotales, brutaGravada } from './acumulado';
+import { acumuladoEmpleado, AcumuladoEmpleado, aportesTotales, brutaGravada, diferidoNoHabitual } from './acumulado';
 import { TablasGananciasService } from './tablas.service';
 import { AnualGananciasService } from './anual.service';
 import { cargaAcumulada, tablaAcumulada, tablaFinal } from './tablas';
@@ -46,12 +46,15 @@ export class RetencionGananciasService {
     else ({ tabla, avisos } = tablaAcumulada(c1, c2, mes, anio));
     const a = await acumuladoEmpleado(tx, empleadoId, anio, { fechaPago: l.fechaPago, mes, excluirLiquidacionId: l.id, incluirRecibo: r.renglones });
     const { deducciones, cargas } = prepararDatos(a, { tabla, c1, c2, mes, modo: esFinal ? 'FINAL' : 'MENSUAL' });
+    // No habituales sobre el 20 %: la mensual imputa la parte proporcional; la final, todo (RG 4003, E102)
+    const diferido = esFinal ? new D(0) : diferidoNoHabitual(a, mes);
     const retenidoEmpresa = a.retenido.plus(a.previo.retenido);
     const brutaRecibo = new D(r.totalRemunerativo).plus(r.totalNoRemunerativo);
     const res = retencionGanancias({
       mes, deducciones, cargas, brutaRecibo, retenidoEmpresa, pagosACuenta: a.pagosACuenta, netoRecibo: new D(r.neto), tabla,
-      bruta: brutaGravada(a), aportes: aportesTotales(a), retenidoAnterior: retenidoEmpresa.plus(a.otros.retenido),
+      bruta: brutaGravada(a).minus(diferido), aportes: aportesTotales(a), retenidoAnterior: retenidoEmpresa.plus(a.otros.retenido),
     });
+    if (diferido.gt(0)) avisos.push(`Retribuciones no habituales: ${diferido.toFixed(2)} se imputan en los meses que restan del año (RG 4003)`);
     res.hoja.avisos.unshift(...avisos);
     if (!res.importe.isZero()) {
       const renglon: RenglonCalc = {

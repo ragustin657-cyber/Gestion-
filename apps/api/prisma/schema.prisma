@@ -2743,6 +2743,8 @@ model Concepto {
   // Rubro del registro 04 del F.1359 (E32 §7); obligatorio si es exento
   rubroExentoGanancias  RubroExentoGanancias?
   rubroExentoPorDefecto Boolean               @default(false)
+  // Ganancias: retribución no habitual (RG 4003, prorrateo; F.1359 03 campo 4, E102)
+  noHabitualGanancias   Boolean               @default(false)
 
   @@unique([empresaId, codigo])
 }
