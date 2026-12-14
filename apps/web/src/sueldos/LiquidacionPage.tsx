@@ -40,7 +40,7 @@ export function TablaRecibo({ recibo }: { recibo: Recibo }) {
 }
 
 /** Liquidaciones con novedades: la mensual y la final (en la final un jornalizado carga sus días u horas, E97). */
-export const conNovedades = (tipo: string) => tipo === 'MENSUAL' || tipo === 'FINAL';
+export const conNovedades = (tipo: string) => tipo === 'MENSUAL' || tipo === 'FINAL' || tipo === 'QUINCENA';
 
 const CAMPOS_BASE: { tipo: Novedad['tipo']; etiqueta: string; importe?: boolean }[] = [
   { tipo: 'HORAS_EXTRA_50', etiqueta: 'Horas extra 50 %' },
@@ -49,10 +49,12 @@ const CAMPOS_BASE: { tipo: Novedad['tipo']; etiqueta: string; importe?: boolean 
 ];
 
 /** Novedades del mes de un empleado: días u horas trabajados (jornalizados, E97), horas extra y ausencias. */
-export function PanelNovedades({ novedades, onCambiar, deshabilitado, conceptosFijos = [], remuneracion = 'MENSUAL' }: { novedades: Novedad[]; onCambiar: (n: Novedad[]) => void; deshabilitado?: boolean; conceptosFijos?: { id: string; codigo: string; nombre: string }[]; remuneracion?: FormaRemuneracion }) {
+export function PanelNovedades({ novedades, onCambiar, deshabilitado, conceptosFijos: fijosRecibidos = [], remuneracion = 'MENSUAL', soloUnidades = false }: { novedades: Novedad[]; onCambiar: (n: Novedad[]) => void; deshabilitado?: boolean; conceptosFijos?: { id: string; codigo: string; nombre: string }[]; remuneracion?: FormaRemuneracion; soloUnidades?: boolean }) {
+  // Primera quincena (E98): solo días u horas trabajados
+  const conceptosFijos = soloUnidades ? [] : fijosRecibidos;
   const CAMPOS = [
     ...(remuneracion === 'DIARIA' ? [{ tipo: 'DIAS_TRABAJADOS' as const, etiqueta: 'Días trabajados' }] : remuneracion === 'HORARIA' ? [{ tipo: 'HORAS_TRABAJADAS' as const, etiqueta: 'Horas trabajadas' }] : []),
-    ...CAMPOS_BASE,
+    ...(soloUnidades ? [] : CAMPOS_BASE),
   ];
   const inicial = () => Object.fromEntries(CAMPOS.map((c) => [c.tipo, novedades.find((n) => n.tipo === c.tipo)?.cantidad ?? 0])) as Record<string, number>;
   // Las novedades cargadas por una liquidación de comisiones (E24) se muestran pero no se editan ni se envían
@@ -70,6 +72,7 @@ export function PanelNovedades({ novedades, onCambiar, deshabilitado, conceptosF
     ...conceptosFijos.filter((c) => Number(importes[c.id]) > 0).map((c) => ({ tipo: 'IMPORTE' as const, conceptoId: c.id, importe: Number(importes[c.id]) })),
     ...otras,
   ]);
+  if (!CAMPOS.length) return <Text size="sm" c="dimmed">En la primera quincena de un mensualizado no hay novedades: se liquidan los días 1 a 15.</Text>;
   return (
     <Stack gap="xs">
       <Group align="flex-end">
@@ -179,7 +182,7 @@ export function LiquidacionPage() {
     return r;
   };
   if (!l) return <Paper withBorder p="md">{errorConsulta(q.error) ?? 'Cargando…'}</Paper>;
-  const nombre = `${l.anio}-${String(l.mes).padStart(2, '0')}${l.tipo === 'SAC' ? '-sac' : l.tipo === 'FINAL' ? `-final-legajo-${l.egreso?.empleado?.legajo ?? ''}` : ''}`;
+  const nombre = `${l.anio}-${String(l.mes).padStart(2, '0')}${l.tipo === 'SAC' ? '-sac' : l.tipo === 'QUINCENA' ? '-quincena' : l.tipo === 'FINAL' ? `-final-legajo-${l.egreso?.empleado?.legajo ?? ''}` : ''}`;
   const bajar = (ruta: string, query: Record<string, string>, archivo: string) => op.ejecutar(() => descargar(ruta, query, archivo), () => 'Archivo descargado');
   return (
     <Paper withBorder p="md" radius="md">
@@ -281,7 +284,7 @@ export function LiquidacionPage() {
           <Stack>
             <Text size="sm">CUIL {formatoCuil(recibo.cuil)} · {recibo.categoria} · Ingreso {formatoFecha(recibo.fechaIngreso)} · Antigüedad {recibo.antiguedadAnios} años · Días trabajados {recibo.diasTrabajados}</Text>
             {conNovedades(l.tipo) && (
-              <PanelNovedades novedades={recibo.novedades} conceptosFijos={conceptosFijos} remuneracion={remuneracion} deshabilitado={!liquidar || l.estado === 'CERRADA'}
+              <PanelNovedades novedades={recibo.novedades} conceptosFijos={conceptosFijos} remuneracion={remuneracion} soloUnidades={l.tipo === 'QUINCENA'} deshabilitado={!liquidar || l.estado === 'CERRADA'}
                 onCambiar={(n) => accion(() => api(`/sueldos/liquidaciones/${id}/novedades`, { metodo: 'PUT', body: { empleadoId: recibo.empleadoId, novedades: n } }), 'Novedades guardadas')} />
             )}
             <TablaRecibo recibo={recibo} />
