@@ -44,6 +44,11 @@ export class SolicitudesService {
     return this.salida(ss);
   }
 
+  /** Empleados activos para elegir al pedir (quien solo puede solicitar no ve el maestro de empleados). */
+  async empleados() {
+    return this.tenant.db.empleado.findMany({ where: { activo: true }, orderBy: { legajo: 'asc' }, select: { id: true, legajo: true, apellido: true, nombre: true } });
+  }
+
   async mias() {
     const ss = await this.tenant.db.solicitudAusencia.findMany({ where: { solicitadoPor: this.usuarioId }, orderBy: [{ desde: 'asc' }, { solicitadoEn: 'asc' }] });
     return this.salida(ss);

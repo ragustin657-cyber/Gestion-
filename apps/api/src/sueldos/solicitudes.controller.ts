@@ -19,6 +19,9 @@ export class SolicitudesController {
   @Get() @RequierePermiso('sueldos.ver')
   listar(@Query('estado') estado?: string) { return this.s.listar(estado || undefined); }
 
+  @Get('empleados') @RequierePermiso('sueldos.solicitar')
+  empleados() { return this.s.empleados(); }
+
   @Get('mias') @RequierePermiso('sueldos.solicitar')
   mias() { return this.s.mias(); }
 

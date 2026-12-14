@@ -52,6 +52,8 @@ describe('sueldos: solicitudes de vacaciones y licencias con aprobación (E96)',
     const mias = (await x.jefe.http.get('/api/sueldos/solicitudes/mias')).body as Solicitud[];
     expect(mias.map((s) => [s.id, s.propia])).toEqual([[v.body.id, true], [l.body.id, true]]);
     expect((await x.http.get('/api/sueldos/solicitudes/mias')).body).toEqual([]);
+    // Empleados activos para pedir, con solo sueldos.solicitar
+    expect((await x.jefe.http.get('/api/sueldos/solicitudes/empleados')).body).toEqual([{ id: x.e.id, legajo: x.e.legajo, apellido: 'Pérez', nombre: 'Juan 1' }]);
     // Permisos
     expect((await x.jefe.http.get('/api/sueldos/solicitudes')).status).toBe(403);
     expect((await x.jefe.http.post(`/api/sueldos/solicitudes/${v.body.id}/aprobar`)).status).toBe(403);
