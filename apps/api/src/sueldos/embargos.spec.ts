@@ -33,4 +33,8 @@ describe('embargos (E88)', () => {
   it('el común no supera lo que queda después de alimentos', () => {
     expect(ver(calcularEmbargos(new D(900000), smvm, [alim('a', '2026-06-01', { porcentaje: 90 }), comun('c', '2026-01-01', 500000)]))).toEqual([['a', '810000.00'], ['c', '90000.00']]);
   });
+
+  it('nunca retiene más que el neto disponible (otros descuentos)', () => {
+    expect(ver(calcularEmbargos(new D(900000), smvm, [alim('a', '2026-06-01', { importeMensual: 850000 }), comun('c', '2026-01-01', 500000)], new D(860000)))).toEqual([['a', '850000.00'], ['c', '10000.00']]);
+  });
 });

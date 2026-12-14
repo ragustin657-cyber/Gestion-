@@ -241,6 +241,7 @@ export class MaestrosSueldosService {
   /** Un concepto exento de Ganancias necesita su rubro del registro 04 del F.1359 (E32 §7). */
   private validarRubro(d: DatosConcepto) {
     if (d.exentoGanancias && !d.rubroExentoGanancias) throw new BadRequestException('Elija el rubro exento de Ganancias');
+    if (d.tipo === 'EMBARGO' && !d.cuentaContableId) throw new BadRequestException('Indique la cuenta contable del embargo');
   }
 
   private validarArca(codigo: string, clase: DatosConcepto['clase']) {

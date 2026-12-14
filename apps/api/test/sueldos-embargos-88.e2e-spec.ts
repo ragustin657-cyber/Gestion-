@@ -92,9 +92,47 @@ describe('sueldos: embargos (E88)', () => {
     expect(v.errores.map((y) => y.mensaje)).toEqual(['Falta el salario mínimo vital y móvil de 10/2026']);
     await x.http.put('/api/sueldos/parametros', { anio: 2026, mes: 10, baseMaximaAportes: null, detraccion: 0, salarioMinimo: 400000 });
     await l.ver();
+    expect((await l.cerrar()).status).toBe(201);
     expect((await x.http.delete(`/api/sueldos/embargos/${a.body.id}`)).body.message).toBe('El embargo tiene retenciones: levántelo en lugar de eliminarlo');
     const b = await x.embargo({ desde: '2027-01' });
     expect((await x.http.delete(`/api/sueldos/embargos/${b.body.id}`)).status).toBe(200);
+  });
+
+  it('la cuota fija se retiene una vez por mes aunque haya SAC; el SMVM se toma del último mes que lo tiene', async () => {
+    const x = await escenario();
+    await x.http.put('/api/sueldos/parametros', { anio: 2026, mes: 12, baseMaximaAportes: null, detraccion: 0 });
+    await x.embargo({ tipo: 'ALIMENTOS', montoTotal: null, importeMensual: 50000, expediente: '9/2026', desde: '2026-12' });
+    await x.embargo({ expediente: '10/2026', desde: '2026-12', montoTotal: 9000000 });
+    const m = await x.liquidar(12);
+    const vm = await m.ver();
+    expect(vm.errores).toEqual([]);
+    expect(vm.recibos[0].renglones.filter((r) => r.embargoId).map((r) => r.nombre)).toEqual(['Embargo Expte. 9/2026', 'Embargo Expte. 10/2026']);
+    expect((await m.cerrar()).status).toBe(201);
+    const sac = (await x.http.post('/api/sueldos/liquidaciones', { tipo: 'SAC', anio: 2026, mes: 12, fechaPago: '2026-12-18' })).body as { id: string };
+    const vs = (await x.http.get(`/api/sueldos/liquidaciones/${sac.id}`)).body as Liq;
+    expect(vs.recibos[0].renglones.filter((r) => r.embargoId).map((r) => r.nombre)).toEqual(['Embargo Expte. 10/2026']);
+  });
+
+  it('dos cierres simultáneos no retienen más que el saldo', async () => {
+    const x = await escenario();
+    await x.http.put('/api/sueldos/parametros', { anio: 2026, mes: 11, baseMaximaAportes: null, detraccion: 0, salarioMinimo: 400000 });
+    const l1 = await x.liquidar(10);
+    const l2 = await x.liquidar(11);
+    const e = await x.embargo({ montoTotal: 1000 });
+    const rs = await Promise.all([l1.cerrar(), l2.cerrar()]);
+    expect(rs.map((r) => r.status)).toEqual([201, 201]);
+    const total = await prisma.reciboSueldoRenglon.aggregate({ where: { embargoId: e.body.id }, _sum: { importe: true } });
+    expect(total._sum.importe!.toFixed(2)).toBe('1000.00');
+  });
+
+  it('el concepto de embargo necesita cuenta; se elimina con retenciones solo en borrador', async () => {
+    const x = await escenario();
+    expect((await x.http.post('/api/sueldos/conceptos', { codigo: '831', nombre: 'Embargo 2', clase: 'DESCUENTO', tipo: 'EMBARGO', parametros: {}, orden: 831 })).body.message).toBe('Indique la cuenta contable del embargo');
+    const a = await x.embargo({});
+    const l = await x.liquidar(10);
+    expect((await l.ver()).recibos[0].renglones.some((r) => r.embargoId)).toBe(true);
+    expect((await x.http.delete(`/api/sueldos/embargos/${a.body.id}`)).status).toBe(200);
+    expect((await l.ver()).recibos[0].renglones.some((r) => r.embargoId)).toBe(false);
   });
 
   it('sin concepto de embargo avisa y no retiene', async () => {

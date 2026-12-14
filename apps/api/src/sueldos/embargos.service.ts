@@ -66,20 +66,29 @@ export class EmbargosService {
 
   async eliminar(id: string) {
     await this.buscar(id);
-    if (await this.tenant.db.reciboSueldoRenglon.count({ where: { embargoId: id } })) throw new BadRequestException('El embargo tiene retenciones: levántelo en lugar de eliminarlo');
+    // Las retenciones de borradores desaparecen al recalcular; solo bloquean las de liquidaciones cerradas
+    if (await this.tenant.db.reciboSueldoRenglon.count({ where: { embargoId: id, recibo: { liquidacion: { estado: 'CERRADA' } } } })) throw new BadRequestException('El embargo tiene retenciones: levántelo en lugar de eliminarlo');
     await this.tenant.db.embargo.delete({ where: { id } });
     return { ok: true };
   }
 
   /** Embargos que retienen en una liquidación: desde ≤ período, sin levantar a la fecha de pago y (comunes) con saldo. */
   async vigentes(tx: TxEmpresa, empleadoId: string, l: { id: string; anio: number; mes: number; fechaPago: Date }): Promise<(EmbargoCalc & { expediente: string })[]> {
+    // Bloqueo de los embargos del empleado: dos liquidaciones que se calculan a la vez no consumen el mismo saldo
+    await tx.$queryRawUnsafe(`SELECT id FROM "Embargo" WHERE "empleadoId" = $1::uuid AND "empresaId" = $2::uuid ORDER BY id FOR UPDATE`, empleadoId, this.tenant.empresaId);
     const es = (await tx.embargo.findMany({ where: { empleadoId, OR: [{ fechaLevantamiento: null }, { fechaLevantamiento: { gt: l.fechaPago } }] } }))
       .filter((e) => e.desdeAnio * 12 + e.desdeMes <= l.anio * 12 + l.mes);
     const ret = await this.retenidos(tx, es.map((e) => e.id), l.id);
+    // La cuota alimentaria fija es mensual: lo retenido en otra liquidación del mismo mes (SAC, final) se descuenta
+    const fijos = es.filter((e) => e.importeMensual).map((e) => e.id);
+    const delMes = fijos.length ? new Map((await tx.reciboSueldoRenglon.groupBy({
+      by: ['embargoId'], _sum: { importe: true },
+      where: { embargoId: { in: fijos }, recibo: { liquidacionId: { not: l.id }, liquidacion: { anio: l.anio, mes: l.mes } } },
+    })).map((r) => [r.embargoId!, new D(r._sum.importe ?? 0)])) : new Map<string, Prisma.Decimal>();
     return es.map((e) => ({
       id: e.id, tipo: e.tipo, fechaOficio: e.fechaOficio, expediente: e.expediente,
       saldo: e.tipo === 'COMUN' ? new D(e.montoTotal ?? 0).minus(ret.get(e.id) ?? 0) : null,
-      porcentaje: e.porcentaje ? new D(e.porcentaje) : null, importeMensual: e.importeMensual ? new D(e.importeMensual) : null,
-    })).filter((e) => e.tipo === 'ALIMENTOS' || e.saldo!.gt(0));
+      porcentaje: e.porcentaje ? new D(e.porcentaje) : null, importeMensual: e.importeMensual ? D.max(0, new D(e.importeMensual).minus(delMes.get(e.id) ?? 0)) : null,
+    })).filter((e) => (e.tipo === 'ALIMENTOS' && !e.importeMensual?.isZero()) || e.saldo?.gt(0));
   }
 }

@@ -53,7 +53,9 @@ export class ContribucionesService {
   async parametros(tx: TxEmpresa, anio: number, mes: number): Promise<{ anio: number; mes: number; baseMaxima: Prisma.Decimal | null; detraccion: Prisma.Decimal; salarioMinimo: Prisma.Decimal | null; aviso?: string }> {
     const p = await tx.parametroPrevisional.findFirst({ where: { OR: [{ anio: { lt: anio } }, { anio, mes: { lte: mes } }] }, orderBy: [{ anio: 'desc' }, { mes: 'desc' }] });
     if (!p) return { anio, mes, baseMaxima: null, detraccion: new D(0), salarioMinimo: null, aviso: 'No hay parámetros previsionales cargados' };
-    return { anio: p.anio, mes: p.mes, baseMaxima: p.baseMaximaAportes, detraccion: p.detraccion, salarioMinimo: p.salarioMinimo };
+    // El SMVM se toma del último mes que lo tiene cargado (un mes guardado sin SMVM no lo borra)
+    const smvm = p.salarioMinimo ?? (await tx.parametroPrevisional.findFirst({ where: { salarioMinimo: { not: null }, OR: [{ anio: { lt: anio } }, { anio, mes: { lte: mes } }] }, orderBy: [{ anio: 'desc' }, { mes: 'desc' }] }))?.salarioMinimo ?? null;
+    return { anio: p.anio, mes: p.mes, baseMaxima: p.baseMaximaAportes, detraccion: p.detraccion, salarioMinimo: smvm };
   }
 
   async verParametros(anio: number, mes: number) {

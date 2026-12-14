@@ -14,11 +14,11 @@ export function cupoLegal(base: Dec, smvm: Dec): Dec {
   return r2(base.minus(smvm).times(base.lte(smvm.times(2)) ? '0.10' : '0.20'));
 }
 
-/** Retención de cada embargo: alimentos primero y después los comunes, cada grupo por fecha del oficio. */
-export function calcularEmbargos(base: Dec, smvm: Dec | null, embargos: EmbargoCalc[]): { embargoId: string; importe: Dec }[] {
+/** Retención de cada embargo: alimentos primero y después los comunes, cada grupo por fecha del oficio; `tope` = neto disponible. */
+export function calcularEmbargos(base: Dec, smvm: Dec | null, embargos: EmbargoCalc[], tope: Dec = base): { embargoId: string; importe: Dec }[] {
   const orden = (t: EmbargoCalc['tipo']) => embargos.filter((e) => e.tipo === t).sort((a, b) => a.fechaOficio.getTime() - b.fechaOficio.getTime() || a.id.localeCompare(b.id));
   const res: { embargoId: string; importe: Dec }[] = [];
-  let resto = D.max(0, base);
+  let resto = D.max(0, D.min(base, tope));
   for (const e of orden('ALIMENTOS')) {
     const pedido = e.importeMensual ?? r2(base.times(e.porcentaje ?? 0).div(100));
     const importe = D.min(pedido, resto);
