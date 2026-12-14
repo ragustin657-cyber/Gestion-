@@ -30,10 +30,15 @@ export interface AcumuladoEmpleado {
   /** Retribuciones no habituales de esta empresa (E102): fuera de `brutaSinSac`; por mes de pago con la bruta habitual del mes. */
   noHabituales: Dec;
   porMes: Record<number, { habitual: Dec; noHabitual: Dec }>;
+  /**
+   * F.572 sección 6 a mes (E104): retroactivos de otros empleadores (gravado, exento, aportes) y reintegro de SGR: la parte que
+   * descuenta la deducción SGR informada y el excedente, que suma a la ganancia bruta.
+   */
+  ajustes: { gravado: Dec; exento: Dec; aportes: Dec; sgrDescontado: Dec; sgrExcedente: Dec };
 }
 
-export const brutaGravada = (a: AcumuladoEmpleado) => a.brutaSinSac.plus(a.noHabituales).plus(a.sac1).plus(a.sac2).plus(a.previo.bruta).plus(a.otros.bruta);
-export const aportesTotales = (a: AcumuladoEmpleado) => a.aportesSS.plus(a.aportesOS).plus(a.aportesSindical).plus(a.previo.aportes).plus(a.otros.aportes);
+export const brutaGravada = (a: AcumuladoEmpleado) => a.brutaSinSac.plus(a.noHabituales).plus(a.sac1).plus(a.sac2).plus(a.previo.bruta).plus(a.otros.bruta).plus(a.ajustes.gravado).plus(a.ajustes.sgrExcedente);
+export const aportesTotales = (a: AcumuladoEmpleado) => a.aportesSS.plus(a.aportesOS).plus(a.aportesSindical).plus(a.previo.aportes).plus(a.otros.aportes).plus(a.ajustes.aportes);
 export const totalExento = (a: AcumuladoEmpleado) => RUBROS.reduce((s, r) => s.plus(a.exentos[r]), cero());
 
 interface RenglonSuma { conceptoId: string | null; codigo: string; clase: string; importe: Prisma.Decimal.Value; fechaPago: Date }
@@ -94,6 +99,7 @@ export async function acumuladoEmpleado(
     aportesSS: cero(), aportesOS: cero(), aportesSindical: cero(), retenido: cero(), previo: { bruta: cero(), aportes: cero(), retenido: cero() },
     otros: { bruta: cero(), aportes: cero(), retenido: cero() }, f572: { cargas: [], otrosEmpleadores: [], deducciones: [], pagosACuenta: [] }, pagosACuenta: cero(), pagosPorTipo: {},
     primeraFecha: null, ultimaFecha: null, noHabituales: cero(), porMes: {},
+    ajustes: { gravado: cero(), exento: cero(), aportes: cero(), sgrDescontado: cero(), sgrExcedente: cero() },
   };
   for (const x of renglones) {
     const fp = x.recibo.liquidacion.fechaPago;
@@ -110,6 +116,13 @@ export async function acumuladoEmpleado(
   for (const o of a.f572.otrosEmpleadores) for (const x of o.meses) if (x.mes <= hasta.mes) {
     a.otros.bruta = a.otros.bruta.plus(x.bruta); a.otros.aportes = a.otros.aportes.plus(x.aportes); a.otros.retenido = a.otros.retenido.plus(x.retenido);
   }
+  for (const r of a.f572.ajustes?.retroactivos ?? []) if (r.mes <= hasta.mes) {
+    a.ajustes.gravado = a.ajustes.gravado.plus(r.gravado); a.ajustes.exento = a.ajustes.exento.plus(r.exento); a.ajustes.aportes = a.ajustes.aportes.plus(r.aportes);
+  }
+  const reintegro = (a.f572.ajustes?.sgr ?? []).filter((x) => x.mes <= hasta.mes).reduce((t, x) => t.plus(x.importe), cero());
+  const sgrInformado = a.f572.deducciones.filter((d) => d.tipo === 'SGR').reduce((t, d) => d.meses.filter((x) => x.mes <= hasta.mes).reduce((u, x) => u.plus(x.importe), t), cero());
+  a.ajustes.sgrDescontado = D.min(reintegro, sgrInformado);
+  a.ajustes.sgrExcedente = reintegro.minus(a.ajustes.sgrDescontado);
   for (const p of a.f572.pagosACuenta) {
     if (p.tipo === 'OTRO') continue;
     const s = p.meses.filter((x) => x.mes <= hasta.mes).reduce((t, x) => t.plus(x.importe), cero());

@@ -90,10 +90,10 @@ describe('ganancias: F.572 web', () => {
     const x = await escenario();
     await x.importar([{ nombre: 'a.xml', xml: f572() }]);
     const g = (await x.ver()).body;
-    expect((await x.http.put(`/api/sueldos/ganancias/f572/${x.e.id}/2026`, { datos: { ...g.datos, beneficios: { jubilado: true } } })).status).toBe(200);
+    expect((await x.http.put(`/api/sueldos/ganancias/f572/${x.e.id}/2026`, { datos: { ...g.datos, beneficios: { jubilado: true }, ajustes: { retroactivos: [], sgr: [{ mes: 2, importe: '10.00' }] } } })).status).toBe(200);
     await x.importar([{ nombre: 'b.xml', xml: f572({ nro: 2 }) }], true);
     const h = (await x.ver()).body;
-    expect([h.nroPresentacion, h.datos.beneficios]).toEqual([2, { jubilado: true }]);
+    expect([h.nroPresentacion, h.datos.beneficios, h.datos.ajustes.sgr]).toEqual([2, { jubilado: true }, [{ mes: 2, importe: '10.00' }]]);
   });
 
   it('carga manual sin importar', async () => {

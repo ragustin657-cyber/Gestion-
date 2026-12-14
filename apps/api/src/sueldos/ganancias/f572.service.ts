@@ -13,6 +13,10 @@ export const esquemaDatosF572 = z.object({
   deducciones: z.array(z.object({ tipo: z.enum(TIPOS_DEDUCCION_VALIDOS as [string, ...string[]]), codigo: z.string().max(10).default(''), prestador: z.string().max(100).default(''), meses: z.array(z.object({ mes, importe: monto })) })).default([]),
   pagosACuenta: z.array(z.object({ tipo: z.enum(TIPOS_PAGO_A_CUENTA as [string, ...string[]]), codigo: z.string().max(10).default(''), meses: z.array(z.object({ mes, importe: monto })) })).default([]),
   beneficios: z.object({ jubilado: z.boolean() }).default({ jubilado: false }),
+  ajustes: z.object({
+    retroactivos: z.array(z.object({ cuit: z.string().max(13).default(''), nombre: z.string().max(100).default(''), mes, gravado: monto, exento: monto, aportes: monto })).default([]),
+    sgr: z.array(z.object({ mes, importe: monto })).default([]),
+  }).default({ retroactivos: [], sgr: [] }),
 });
 export const esquemaAcumulado = z.object({ bruta: z.number().min(0), aportes: z.number().min(0), retenido: z.number().min(0) });
 
@@ -42,9 +46,9 @@ export class F572Service {
         if (actual && actual.origen === 'IMPORTADO' && !actual.modificadoAMano && f.nroPresentacion <= actual.nroPresentacion) { omitidos.push({ archivo: a.nombre, motivo: `Presentación ${f.nroPresentacion} ya importada` }); continue; }
         // Una corrección manual no se pisa sin confirmación
         if (actual?.modificadoAMano && !confirmar) { pendientes.push({ archivo: a.nombre, empleado: quien }); continue; }
-        // La sección 5 (beneficios) se carga a mano y el XML no la trae: se conserva al reimportar (revisión E103)
-        const beneficios = (actual?.datos as { beneficios?: { jubilado: boolean } } | null)?.beneficios;
-        const nuevos = f.datos.beneficios === undefined && beneficios ? { ...f.datos, beneficios } : f.datos;
+        // Las secciones 5 (beneficios) y 6 (ajustes) se cargan a mano y el XML no las trae: se conservan al reimportar (E103, E104)
+        const previos = (actual?.datos ?? {}) as Pick<DatosF572, 'beneficios' | 'ajustes'>;
+        const nuevos = { ...f.datos, beneficios: f.datos.beneficios ?? previos.beneficios, ajustes: f.datos.ajustes ?? previos.ajustes };
         const datos = { nroPresentacion: f.nroPresentacion, fecha: f.fecha ? new Date(f.fecha) : null, origen: 'IMPORTADO', modificadoAMano: false, datos: json(nuevos) };
         await db.f572.upsert({ where: { empleadoId_anio: { empleadoId: e.id, anio: f.anio } }, update: datos, create: { ...datos, empresaId: this.tenant.empresaId, empleadoId: e.id, anio: f.anio } });
         importados.push({ archivo: a.nombre, empleado: quien, avisos: f.avisos });
