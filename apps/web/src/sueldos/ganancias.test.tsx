@@ -58,7 +58,7 @@ describe('Ganancias de cuarta (web)', () => {
 
 describe('entrega 100: alquiler 10 %', () => {
   it('el tipo está en el selector de deducciones del F.572', () => {
-    expect(TIPOS_DEDUCCION.find((t) => t.value === 'ALQUILER_10')?.label).toBe('Alquiler 10 % (art. 85 inc. k)');
+    expect(TIPOS_DEDUCCION.find((t) => t.value === 'ALQUILER_10')?.label).toBe('Alquiler pagado (se deduce el 10 %, art. 85 inc. k)');
   });
 });
 

@@ -229,7 +229,7 @@ interface F572Web { nroPresentacion: number; origen: string; modificadoAMano: bo
 
 const PARENTESCOS = [{ value: 'CONYUGE', label: 'Cónyuge o conviviente' }, { value: 'HIJO', label: 'Hijo' }, { value: 'HIJO_INCAPACITADO', label: 'Hijo incapacitado' }, { value: 'OTRO', label: 'Otro (no se deduce)' }];
 export const TIPOS_DEDUCCION = [
-  ['CUOTAS_MEDICAS', 'Cuotas médico-asistenciales'], ['GASTOS_MEDICOS', 'Gastos médicos y paramédicos'], ['ALQUILER', 'Alquiler de casa habitación'], ['ALQUILER_10', 'Alquiler 10 % (art. 85 inc. k)'], ['SERVICIO_DOMESTICO', 'Personal doméstico'],
+  ['CUOTAS_MEDICAS', 'Cuotas médico-asistenciales'], ['GASTOS_MEDICOS', 'Gastos médicos y paramédicos'], ['ALQUILER', 'Alquiler de casa habitación'], ['ALQUILER_10', 'Alquiler pagado (se deduce el 10 %, art. 85 inc. k)'], ['SERVICIO_DOMESTICO', 'Personal doméstico'],
   ['EDUCACION', 'Gastos de educación'], ['INTERESES_HIPOTECARIOS', 'Intereses hipotecarios'], ['SEGURO_MUERTE', 'Seguro de muerte'], ['SEGURO_MIXTO', 'Seguros mixtos'], ['SEGURO_RETIRO', 'Planes de retiro'],
   ['SEPELIO', 'Gastos de sepelio'], ['DONACIONES', 'Donaciones'], ['INDUMENTARIA', 'Indumentaria y equipamiento'], ['SGR', 'Aporte a SGR'], ['VEHICULOS_CORREDORES', 'Vehículos de corredores'],
   ['INTERESES_CORREDORES', 'Intereses de corredores'], ['CAJAS_JUBILACION', 'Aportes a cajas de jubilación'], ['OTRA', 'Otra (no se deduce)'],
