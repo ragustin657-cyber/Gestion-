@@ -10,7 +10,7 @@ describe('F.1359 v2.0: diseño de registro', () => {
   });
 
   it('cabecera', () => {
-    expect(linea(F1359_01, { cuit: '30712345671', periodo: '202500', tipo: 1 })).toBe('01307123456712025000001035931359100200');
+    expect(linea(F1359_01, { cuit: '30712345671', periodo: '202500', tipo: 1, secuencia: 0 })).toBe('01307123456712025000001035931359100200');
   });
 
   it('alícuota y signo', () => {
