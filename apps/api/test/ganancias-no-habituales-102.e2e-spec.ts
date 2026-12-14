@@ -64,6 +64,26 @@ describe('ganancias: no habituales (102)', () => {
     expect(pdf.status).toBe(200);
   });
 
+  it('revisión: el diferido se arrastra (agosto imputa 2/6) y la final imputa el resto', async () => {
+    const x = await escenario();
+    const c = await x.http.post('/api/sueldos/conceptos', { codigo: '901', nombre: 'Bono anual', clase: 'REMUNERATIVO', tipo: 'FIJO', parametros: { importe: 12000000 }, orden: 150, noHabitualGanancias: true });
+    const jul = await x.crear('MENSUAL', 2025, 7);
+    await x.cerrar(jul.id);
+    await x.http.put(`/api/sueldos/conceptos/${c.body.id}`, { ...c.body, activo: false });
+    const rem = async (id: string) => { const r = await prisma.reciboSueldo.findFirstOrThrow({ where: { liquidacionId: id, empleadoId: x.e.id } }); return Number(r.totalRemunerativo) + Number(r.totalNoRemunerativo); };
+    const ago = await x.crear('MENSUAL', 2025, 8);
+    await x.cerrar(ago.id);
+    const h = await hoja(ago.id, x.e.id);
+    // Acumulado a agosto: julio + agosto, con el bono imputado 2/6 (diferido 8.000.000)
+    expect(Number(h.bruta)).toBeCloseTo((await rem(jul.id)) + (await rem(ago.id)) - 8000000, 2);
+    expect(h.avisos.some((a) => a.includes('8000000.00'))).toBe(true);
+    const f = await x.http.post('/api/sueldos/egresos', { empleadoId: x.e.id, causa: 'RENUNCIA', fechaEgreso: '2025-09-10', preavisoOtorgado: true, fechaPago: '2025-09-15' });
+    expect(f.status).toBe(201);
+    await x.cerrar(f.body.id);
+    const hf = await hoja(f.body.id, x.e.id);
+    expect(hf.avisos.some((a) => a.includes('no habituales'))).toBe(false);
+  });
+
   it('un descuento no puede ser no habitual', async () => {
     const x = await escenario();
     const c = await x.http.post('/api/sueldos/conceptos', { codigo: '902', nombre: 'Desc', clase: 'DESCUENTO', tipo: 'FIJO', parametros: { importe: 1 }, orden: 600, noHabitualGanancias: true });
