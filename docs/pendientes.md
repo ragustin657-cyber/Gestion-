@@ -80,8 +80,8 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 44. ~~**Liquidaciones quincenales, por día o por hora:**~~ hecho: categorías por jornal o por hora con días u horas trabajados (97) y primera quincena como anticipo que descuenta la mensual o la final (98).
 45. ~~**Libro de Sueldos Digital:** registros 05 (eventuales) y 06 (observaciones), y el envío rectificativo `RE`.~~ hecho (99): asignaciones eventuales por empleado (registro 05 prorrateado), observaciones por recibo (registro 06) y descarga rectificativa `RE` por empleados.
 46. **Ganancias de cuarta:**
-   - presentación informativa (tipo 3);
-   - rectificativas del F.1359 y envío por webservice;
+   - ~~presentación informativa (tipo 3);~~ hecho (101): F.1359 informativo por empleados con montos acumulados al mes y certificados;
+   - ~~rectificativas del F.1359~~ hecho (101): secuencia en anual, final, distracto e informativa; falta el envío por webservice;
    - regímenes especiales: actores, petroleros de pozo, Tierra del Fuego, Antártida, poder judicial, jubilados y zona patagónica;
    - ~~deducción del 10 % del alquiler;~~ hecho (100): tipo de deducción del F.572 con el alquiler pagado, 10 % sin tope en el cálculo, el F.1359 (05, campo 30) y el certificado;
    - autorretención;

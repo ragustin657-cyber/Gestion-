@@ -26,7 +26,8 @@ test('ganancias: el contador calcula y cierra la anual del año anterior y desca
   await page.getByRole('button', { name: 'Descargar F.1359' }).click();
   const d = await descarga;
   const anio = new Date().getFullYear() - 1;
-  expect(d.suggestedFilename()).toBe(`F1359-${anio}.txt`);
+  // Nombre que pide ARCA (manual §3.2), el del servidor (revisión E101)
+  expect(d.suggestedFilename()).toMatch(new RegExp(`^F1359\\.\\d{11}\\.${anio}0000\\.0000\\.txt$`));
   const texto = await readFile((await d.path())!, 'latin1');
   const [primera] = texto.split(/\r?\n/);
   expect(primera).toMatch(/^01\d{11}\d{4}000001035931359100200$/);
