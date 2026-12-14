@@ -95,6 +95,25 @@ describe('sueldos: asignaciones familiares pagadas por el empleador (E89)', () =
     expect(emb.importe).toBe((Math.round((neto - 300000) * 10) / 100).toFixed(2));
   });
 
+  it('si la asignación supera todo lo acreditado a cargas sociales, el devengado sigue siendo lo que se debe a ARCA', async () => {
+    const x = await escenario(1000000);
+    await x.cerrar();
+    const cs = ((await x.http.get('/api/sueldos/cargas-sociales?anio=2026&mes=11')).body as { codigo: string; devengado: string; pendiente: string }[]).find((f) => f.codigo === '2.1.03.002')!;
+    expect([cs.devengado, cs.pendiente]).toEqual(['136930.98', '136930.98']);
+  });
+
+  it('un embargo de cuota fija no toma la asignación aunque otros descuentos achiquen el neto', async () => {
+    const x = await escenario(300000);
+    const cuenta = (await x.http.post('/api/plan-cuentas', { codigo: '2.1.03.090', nombre: 'Embargos', padreId: await x.cuenta('2.1.03'), imputable: true })).body.id as string;
+    await x.http.post('/api/sueldos/conceptos', { codigo: '830', nombre: 'Embargo', clase: 'DESCUENTO', tipo: 'EMBARGO', parametros: {}, orden: 830, cuentaContableId: cuenta });
+    const d = await x.http.post('/api/sueldos/conceptos', { codigo: '840', nombre: 'Anticipo', clase: 'DESCUENTO', tipo: 'FIJO', parametros: { importe: 900000 }, orden: 840 });
+    if (d.status !== 201) throw new Error(JSON.stringify(d.body));
+    await x.http.post(`/api/sueldos/empleados/${x.e.id}/embargos`, { tipo: 'ALIMENTOS', juzgado: 'J', expediente: '1/2026', fechaOficio: '2026-10-01', desde: '2026-11', importeMensual: 5000000 });
+    const v = (await x.ver()).recibos[0];
+    expect(v.renglones.some((r) => r.embargoId)).toBe(true);
+    expect(v.neto).toBe('300000.00');
+  });
+
   it('el rubro asignaciones exige un concepto no remunerativo', async () => {
     const s = await prepararSueldos(app, prisma);
     const r = await s.http.post('/api/sueldos/conceptos', { codigo: '701', nombre: 'Asig', clase: 'REMUNERATIVO', tipo: 'FIJO', parametros: { importe: 1 }, orden: 701, exentoGanancias: true, rubroExentoGanancias: 'ASIGNACIONES_FAMILIARES' });

@@ -215,7 +215,7 @@ export class LiquidacionesService {
         if (!param.salarioMinimo && embs.some((x) => x.tipo === 'COMUN')) { errores.push({ empleadoId: e.id, mensaje: `Falta el salario mínimo vital y móvil de ${mmaaaa(l.anio, l.mes)}` }); continue; }
         const base = r.renglones.filter((x) => x.clase === 'DESCUENTO' && ['DESCUENTO_LEY', 'GANANCIAS', 'GANANCIAS_AJUSTE'].includes(tipoConcepto.get(x.conceptoId) ?? ''))
           .reduce((a, x) => a.minus(x.importe), new D(r.totalRemunerativo).plus(r.totalNoRemunerativo).minus(r.asignaciones ?? 0)); // asignaciones: inembargables
-        for (const x of calcularEmbargos(base, param.salarioMinimo, embs, new D(r.neto))) {
+        for (const x of calcularEmbargos(base, param.salarioMinimo, embs, new D(r.neto).minus(r.asignaciones ?? 0))) {
           const emb = embs.find((y) => y.id === x.embargoId)!;
           r.renglones.push({ conceptoId: conceptoEmbargo.id, codigo: conceptoEmbargo.codigo, nombre: `Embargo Expte. ${emb.expediente}`, clase: 'DESCUENTO', cantidad: null, base: base.toDecimalPlaces(2), porcentaje: emb.porcentaje, importe: x.importe, orden: conceptoEmbargo.orden, embargoId: emb.id });
           r.totalDescuentos = new D(r.totalDescuentos).plus(x.importe);

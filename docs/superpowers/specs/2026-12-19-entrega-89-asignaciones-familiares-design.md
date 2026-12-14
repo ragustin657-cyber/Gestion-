@@ -13,7 +13,7 @@ Un concepto **no remunerativo** con rubro exento de Ganancias **Asignaciones fam
 ## Comportamiento
 1. **Asiento:** el importe de las asignaciones se debita a Cargas sociales a pagar (compensación) en lugar de Sueldos y jornales.
 2. **F.931 y Libro de Sueldos:** campo "Asignaciones familiares pagadas" con la suma del empleado. Las asignaciones salen de "Conceptos no remunerativos" y de la remuneración total.
-3. **Cargas sociales:** el detalle muestra "Asignaciones familiares compensadas" en negativo. El devengado de la cuenta ya queda neto porque el asiento la debita.
+3. **Cargas sociales:** el detalle muestra "Asignaciones familiares compensadas" en negativo y, si hay, el saldo a favor. El devengado de la cuenta queda neto porque el asiento la debita, más el saldo a favor: lo que se muestra es lo que se debe a ARCA. El crédito con ANSES queda como saldo deudor de esa misma cuenta.
 4. **VEP:** se compensan primero contra las contribuciones de seguridad social (351) y el resto contra los aportes de seguridad social (301), sin bajar de cero. Si todavía sobra, el resultado lo informa como `saldoAFavor` y la web avisa: "Las asignaciones superan la seguridad social: el saldo a favor se reclama a ANSES".
 5. **Embargos:** la base excluye las asignaciones.
 

@@ -132,7 +132,8 @@ export class PagosSueldosService {
     const renglones = await tx.asientoRenglon.findMany({ where: { asientoId: { in: liqs.map((l) => l.asientoId!) } } });
     const devengado = new Map<string, Dec>([[cfg.cuentaCargasSocialesId, new D(0)], [cfg.cuentaRetencionesSindicalesId, new D(0)]]);
     for (const r of renglones) {
-      if (new D(r.haber).isZero() || r.cuentaContableId === cfg.cuentaSueldosAPagarId) continue;
+      // Cargas sociales puede quedar al debe por las asignaciones compensadas (E89): también cuenta
+      if ((new D(r.haber).isZero() && r.cuentaContableId !== cfg.cuentaCargasSocialesId) || r.cuentaContableId === cfg.cuentaSueldosAPagarId) continue;
       devengado.set(r.cuentaContableId, (devengado.get(r.cuentaContableId) ?? new D(0)).plus(r.haber).minus(r.debe));
     }
     const pagos = await tx.pagoCargasSociales.groupBy({ by: ['cuentaContableDeudaId'], where: { anio, mes, anulado: false }, _sum: { importe: true } });
