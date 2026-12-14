@@ -1,4 +1,4 @@
-import { Button, FileButton, Group, Modal, NumberInput, Paper, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { Button, Checkbox, FileButton, Group, Modal, NumberInput, Paper, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, ErrorApi, subirArchivo } from '../api/cliente';
@@ -6,6 +6,19 @@ import { useAuth } from '../auth/AuthContext';
 import { formatoMoneda, hoy } from '../compras/formato';
 import { errorConsulta, useOperacion } from '../tesoreria/comun';
 import { useConvenios } from './comun';
+
+/** Vacaciones del convenio: en días hábiles y días adicionales a la escala de la ley (E94). */
+export function VacacionesConvenio({ convenio, onGuardar, enviando }: { convenio: { vacacionesHabiles: boolean; diasVacacionesAdicionales: number }; onGuardar: (d: { vacacionesHabiles: boolean; diasVacacionesAdicionales: number }) => void; enviando?: boolean }) {
+  const [habiles, setHabiles] = useState(convenio.vacacionesHabiles);
+  const [adicionales, setAdicionales] = useState<number>(convenio.diasVacacionesAdicionales);
+  return (
+    <Group align="flex-end" mb="sm">
+      <Checkbox label="Vacaciones en días hábiles" checked={habiles} onChange={(e) => setHabiles(e.currentTarget.checked)} />
+      <NumberInput label="Días adicionales de vacaciones" w={220} min={0} max={30} allowDecimal={false} value={adicionales} onChange={(v) => setAdicionales(Number(v) || 0)} />
+      <Button size="xs" variant="light" loading={enviando} onClick={() => onGuardar({ vacacionesHabiles: habiles, diasVacacionesAdicionales: adicionales })}>Guardar vacaciones</Button>
+    </Group>
+  );
+}
 
 interface FilaEscala { categoriaId: string; categoria: string; basico: string | null; delMes: boolean }
 
@@ -59,6 +72,9 @@ export function ConveniosPage() {
         </Group>
       </Group>
       {convenio && <Text size="sm" c="dimmed" mb="sm">{convenio.codigo} · {convenio.horasMensuales} horas mensuales. Los meses sin escala propia usan la última anterior.</Text>}
+      {convenio && editable && <VacacionesConvenio key={`${convenio.id}-${convenio.vacacionesHabiles}-${convenio.diasVacacionesAdicionales}`} convenio={convenio} enviando={op.enviando}
+        onGuardar={async (d) => { if (await op.ejecutar(() => api(`/sueldos/convenios/${convenio.id}`, { metodo: 'PUT', body: { nombre: convenio.nombre, codigo: convenio.codigo, horasMensuales: convenio.horasMensuales, ...d } }), () => 'Vacaciones del convenio guardadas')) refrescar(); }} />}
+      {convenio && !editable && <Text size="sm" c="dimmed" mb="sm">Vacaciones en días {convenio.vacacionesHabiles ? 'hábiles' : 'corridos'}{convenio.diasVacacionesAdicionales ? `, ${convenio.diasVacacionesAdicionales} días adicionales` : ''}.</Text>}
       {erroresImport.length > 0 && <Stack gap={2} mb="sm">{erroresImport.map((e) => <Text key={`${e.linea}-${e.mensaje}`} c="red" size="sm">{e.linea ? `Línea ${e.linea}: ` : ''}{e.mensaje}</Text>)}</Stack>}
       {op.alerta}
       {errorConsulta(escalas.error)}

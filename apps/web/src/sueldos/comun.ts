@@ -3,7 +3,7 @@ import { api } from '../api/cliente';
 
 export type Clase = 'REMUNERATIVO' | 'NO_REMUNERATIVO' | 'DESCUENTO';
 export interface Categoria { id: string; convenioId: string; nombre: string; orden: number; activa: boolean }
-export interface Convenio { id: string; nombre: string; codigo: string; horasMensuales: number; activo: boolean; categorias: Categoria[] }
+export interface Convenio { id: string; nombre: string; codigo: string; horasMensuales: number; activo: boolean; vacacionesHabiles: boolean; diasVacacionesAdicionales: number; categorias: Categoria[] }
 export interface Empleado {
   id: string; legajo: number; apellido: string; nombre: string; cuil: string; domicilio: string; fechaIngreso: string; fechaEgreso: string | null;
   categoriaId: string; categoria: string; centroCostoId: string | null; afiliadoSindicato: boolean; obraSocial: string; formaPago: 'EFECTIVO' | 'TRANSFERENCIA'; cbu: string | null; activo: boolean;
