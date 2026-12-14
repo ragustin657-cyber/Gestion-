@@ -27,7 +27,7 @@ export const F1359_02: CampoLsd<DatosF1359Empleado>[] = [
 ];
 
 export const F1359_03: CampoLsd<DatosF1359Empleado>[] = [
-  tipo('03'), cuil, i15('Remuneración bruta', (d) => d.r03.bruta), i15('Retribuciones no habituales', cero), i15('SAC primera cuota', (d) => d.r03.sac1),
+  tipo('03'), cuil, i15('Remuneración bruta', (d) => d.r03.bruta), i15('Retribuciones no habituales', (d) => d.r03.noHabituales ?? 0), i15('SAC primera cuota', (d) => d.r03.sac1),
   i15('SAC segunda cuota', (d) => d.r03.sac2), i15('Otros empleos - remuneración bruta', (d) => d.r03.otrosBruta), i15('Otros empleos - no habituales', cero),
   i15('Otros empleos - SAC primera cuota', cero), i15('Otros empleos - SAC segunda cuota', cero), i15('Ajustes de períodos anteriores', cero),
   i15('Otros empleos - ajustes', cero), i15('Total remuneración gravada', (d) => d.r03.total),

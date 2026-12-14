@@ -24,7 +24,7 @@ export function pdfCertificados(cs: DatosCertificado[]): Promise<Buffer> {
       doc.text(`Período fiscal: ${c.anio}`);
       doc.moveDown(0.5);
       doc.font('Helvetica-Bold').text('REMUNERACIONES GRAVADAS'); doc.font('Helvetica');
-      fila('Remuneración bruta y no habituales', $(d.r03.bruta));
+      fila('Remuneración bruta y no habituales', $(String(Number(d.r03.bruta) + Number(d.r03.noHabituales ?? 0))));
       fila('SAC', $(String(Number(d.r03.sac1) + Number(d.r03.sac2))));
       fila('Otros empleos - remuneración bruta', $(d.r03.otrosBruta));
       fila('TOTAL REMUNERACIÓN GRAVADA', $(d.r03.total), true);

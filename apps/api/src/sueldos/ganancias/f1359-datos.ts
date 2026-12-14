@@ -24,7 +24,7 @@ export const PAGOS_F1359: Exclude<TipoPagoACuenta, 'OTRO'>[] = ['ADUANERAS', 'CH
 /** Importes de un empleado para los registros 02 a 08 del F.1359 (texto con 2 decimales). */
 export interface DatosF1359Empleado {
   cuil: string; desde: string; hasta: string; meses: number;
-  r03: { bruta: string; sac1: string; sac2: string; otrosBruta: string; total: string };
+  r03: { bruta: string; noHabituales: string; sac1: string; sac2: string; otrosBruta: string; total: string };
   r04: { asignaciones: string; intereses: string; indemnizaciones: string; cursos: string; indumentaria: string; totalExento: string; totalRemuneraciones: string };
   r05: {
     aportesSS: string; otrosAportes: string; cajas: string; aportesOS: string; sindical: string; cuotasMedicas: string; seguroMuerte: string; seguroMixto: string;
@@ -52,7 +52,7 @@ export function armarF1359Empleado(
   const hasta = o.egreso && o.egreso < fin ? o.egreso : fin;
   const meses = Math.max(1, Math.min(12, hasta.getUTCMonth() - desde.getUTCMonth() + 1));
   const bruta = a.brutaSinSac.plus(a.previo.bruta);
-  const totalGravada = bruta.plus(a.sac1).plus(a.sac2).plus(a.otros.bruta);
+  const totalGravada = bruta.plus(a.noHabituales).plus(a.sac1).plus(a.sac2).plus(a.otros.bruta);
   const exenta = totalExento(a);
   const r05 = Object.fromEntries(['aportesSS', 'otrosAportes', 'cajas', 'aportesOS', 'sindical', 'cuotasMedicas', 'seguroMuerte', 'seguroMixto', 'sepelio', 'corredores', 'donaciones', 'alquiler', 'alquiler10', 'gastosMedicos', 'hipotecarios', 'sgr', 'domestico', 'seguroRetiro', 'indumentaria', 'educacion'].map((k) => [k, new D(0)])) as Record<string, Dec>;
   r05.aportesSS = a.aportesSS.plus(a.previo.aportes);
@@ -81,7 +81,7 @@ export function armarF1359Empleado(
   r07.total = f(o.pagosACuenta);
   return {
     cuil: o.cuil.replace(/\D/g, ''), desde: aaaammdd(desde), hasta: aaaammdd(hasta), meses,
-    r03: { bruta: f(bruta), sac1: f(a.sac1), sac2: f(a.sac2), otrosBruta: f(a.otros.bruta), total: f(totalGravada) },
+    r03: { bruta: f(bruta), noHabituales: f(a.noHabituales), sac1: f(a.sac1), sac2: f(a.sac2), otrosBruta: f(a.otros.bruta), total: f(totalGravada) },
     r04: {
       asignaciones: f(a.exentos.ASIGNACIONES_FAMILIARES), intereses: f(a.exentos.INTERESES_PRESTAMOS), indemnizaciones: f(a.exentos.INDEMNIZACIONES),
       cursos: f(a.exentos.CURSOS_SEMINARIOS), indumentaria: f(a.exentos.INDUMENTARIA), totalExento: f(exenta), totalRemuneraciones: f(totalGravada.plus(exenta)),
