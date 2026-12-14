@@ -42,7 +42,10 @@ export class F572Service {
         if (actual && actual.origen === 'IMPORTADO' && !actual.modificadoAMano && f.nroPresentacion <= actual.nroPresentacion) { omitidos.push({ archivo: a.nombre, motivo: `Presentación ${f.nroPresentacion} ya importada` }); continue; }
         // Una corrección manual no se pisa sin confirmación
         if (actual?.modificadoAMano && !confirmar) { pendientes.push({ archivo: a.nombre, empleado: quien }); continue; }
-        const datos = { nroPresentacion: f.nroPresentacion, fecha: f.fecha ? new Date(f.fecha) : null, origen: 'IMPORTADO', modificadoAMano: false, datos: json(f.datos) };
+        // La sección 5 (beneficios) se carga a mano y el XML no la trae: se conserva al reimportar (revisión E103)
+        const beneficios = (actual?.datos as { beneficios?: { jubilado: boolean } } | null)?.beneficios;
+        const nuevos = f.datos.beneficios === undefined && beneficios ? { ...f.datos, beneficios } : f.datos;
+        const datos = { nroPresentacion: f.nroPresentacion, fecha: f.fecha ? new Date(f.fecha) : null, origen: 'IMPORTADO', modificadoAMano: false, datos: json(nuevos) };
         await db.f572.upsert({ where: { empleadoId_anio: { empleadoId: e.id, anio: f.anio } }, update: datos, create: { ...datos, empresaId: this.tenant.empresaId, empleadoId: e.id, anio: f.anio } });
         importados.push({ archivo: a.nombre, empleado: quien, avisos: f.avisos });
       } catch (err) {

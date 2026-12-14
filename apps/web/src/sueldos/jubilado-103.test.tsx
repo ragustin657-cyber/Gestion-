@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { vi } from 'vitest';
+import { TablaAnualGanancias } from './GananciasAnualPage';
 import { CasillaJubilado, FormTablaGanancias, HojaGananciasVista, type TablaGananciasWeb } from './GananciasPages';
 
 const envolver = (n: ReactNode) => render(<MantineProvider><MemoryRouter>{n}</MemoryRouter></MantineProvider>);
@@ -38,5 +39,12 @@ describe('beneficio de jubilado (E103)', () => {
     fireEvent.click(screen.getByLabelText('Jubilado, pensionado o retirado: deducción específica (sección 5)'));
     expect(v).toEqual([true]);
     expect(screen.getByText('Deducción específica')).toBeTruthy();
+  });
+
+  it('revisión: el total de deducciones de la anual suma la específica', () => {
+    const h = { mes: 12, bruta: '10000000.00', aportes: '1000000.00', gananciaNeta: '9000000.00', deducciones: [], personales: { gni: '0.00', especial: '0.00', cargas: '0.00', especifica: '9000000.00' },
+      sujeta: '0.00', tramo: { desde: '0.00', fijo: '0.00', porcentaje: '5.00' }, impuesto: '0.00', retenidoAnterior: '0.00', calculado: '0.00', topeMes: '0.00', importe: '0.00', noRetenido: '0.00', avisos: [] };
+    envolver(<TablaAnualGanancias filas={[{ empleadoId: 'e', legajo: 1, apellido: 'Pérez', nombre: 'Juan', distracto: false, hoja: h, impuesto: '0.00', retenido: '0.00', pagosACuenta: '0.00', saldo: '0.00' }]} />);
+    expect(screen.getAllByText('$ 10.000.000,00').length).toBeGreaterThanOrEqual(4);
   });
 });

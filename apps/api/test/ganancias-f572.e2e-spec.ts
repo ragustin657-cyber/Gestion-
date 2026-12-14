@@ -86,6 +86,16 @@ describe('ganancias: F.572 web', () => {
     expect([d.tipo, d.meses]).toEqual(['OTRA', [{ mes: 2, importe: '5000.00' }]]);
   });
 
+  it('revisión E103: reimportar conserva el beneficio de jubilado cargado a mano', async () => {
+    const x = await escenario();
+    await x.importar([{ nombre: 'a.xml', xml: f572() }]);
+    const g = (await x.ver()).body;
+    expect((await x.http.put(`/api/sueldos/ganancias/f572/${x.e.id}/2026`, { datos: { ...g.datos, beneficios: { jubilado: true } } })).status).toBe(200);
+    await x.importar([{ nombre: 'b.xml', xml: f572({ nro: 2 }) }], true);
+    const h = (await x.ver()).body;
+    expect([h.nroPresentacion, h.datos.beneficios]).toEqual([2, { jubilado: true }]);
+  });
+
   it('carga manual sin importar', async () => {
     const x = await escenario();
     const datos = { cargas: [], otrosEmpleadores: [], deducciones: [{ tipo: 'ALQUILER', codigo: '', prestador: 'Dueño', meses: [{ mes: 1, importe: '300000.00' }] }] };

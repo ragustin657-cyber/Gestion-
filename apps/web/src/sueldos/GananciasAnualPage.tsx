@@ -15,7 +15,7 @@ interface AnualGanancias { anio: number; estado: 'BORRADOR' | 'CERRADA' | null; 
 const saldo = (s: string) => (Number(s) < 0 ? `Devolución ${formatoMoneda(Math.abs(Number(s)))}` : formatoMoneda(s));
 
 /** Deducciones de la hoja: aportes, deducciones generales computadas y art. 30. */
-const deduccionesDe = (h: HojaGanancias) => Number(h.aportes) + h.deducciones.reduce((t, d) => t + Number(d.computado), 0) + Number(h.personales.gni) + Number(h.personales.especial) + Number(h.personales.cargas);
+const deduccionesDe = (h: HojaGanancias) => Number(h.aportes) + h.deducciones.reduce((t, d) => t + Number(d.computado), 0) + Number(h.personales.gni) + Number(h.personales.especial) + Number(h.personales.especifica ?? 0) + Number(h.personales.cargas);
 
 /** Tabla de la anual: bruta, deducciones, impuesto, retenido, pagos a cuenta y saldo (positivo = a retener, negativo = a devolver), con la hoja de cada empleado. */
 export function TablaAnualGanancias({ filas }: { filas: FilaAnualGanancias[] }) {
