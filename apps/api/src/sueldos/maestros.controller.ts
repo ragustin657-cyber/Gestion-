@@ -1,3 +1,4 @@
+import { FormaRemuneracion } from '@prisma/client';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { RequierePermiso } from '../auth/requiere-permiso.decorator';
@@ -19,10 +20,10 @@ export class MaestrosSueldosController {
   modificarConvenio(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(esquemaConvenio)) d: { nombre: string; codigo: string; horasMensuales: number; vacacionesHabiles?: boolean; diasVacacionesAdicionales?: number }) { return this.m.modificarConvenio(id, d); }
 
   @Post('categorias') @RequierePermiso('sueldos.liquidar')
-  crearCategoria(@Body(new ZodValidationPipe(esquemaCategoria)) d: { convenioId: string; nombre: string; orden: number }) { return this.m.crearCategoria(d); }
+  crearCategoria(@Body(new ZodValidationPipe(esquemaCategoria)) d: { convenioId: string; nombre: string; orden: number; remuneracion?: FormaRemuneracion }) { return this.m.crearCategoria(d); }
 
   @Put('categorias/:id') @RequierePermiso('sueldos.liquidar')
-  modificarCategoria(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(esquemaCategoria)) d: { nombre: string; orden: number; activa?: boolean }) { return this.m.modificarCategoria(id, d); }
+  modificarCategoria(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(esquemaCategoria)) d: { nombre: string; orden: number; activa?: boolean; remuneracion?: FormaRemuneracion }) { return this.m.modificarCategoria(id, d); }
 
   @Get('escalas') @RequierePermiso('sueldos.ver')
   escalas(@Query('convenioId') convenioId?: string, @Query('anio') anio?: string, @Query('mes') mes?: string) { return this.m.escalas(convenioId, Number(anio), Number(mes)); }

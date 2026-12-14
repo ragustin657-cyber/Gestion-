@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { normalizarCuit, validarCuit } from '@gestion/shared';
-import { Empleado, Prisma } from '@prisma/client';
+import { Empleado, FormaRemuneracion, Prisma } from '@prisma/client';
 import ExcelJS from 'exceljs';
 import { filasCsv, numeroAR } from '../comun/csv';
 import { NumeracionService } from '../numeracion/numeracion.service';
@@ -45,14 +45,14 @@ export class MaestrosSueldosService {
     return this.tenant.db.convenio.update({ where: { id }, data: d });
   }
 
-  async crearCategoria(d: { convenioId: string; nombre: string; orden: number }) {
+  async crearCategoria(d: { convenioId: string; nombre: string; orden: number; remuneracion?: FormaRemuneracion }) {
     if (!(await this.tenant.db.convenio.findUnique({ where: { id: d.convenioId } }))) throw new BadRequestException('Convenio inexistente');
     return this.tenant.db.categoria.create({ data: { ...d, empresaId: this.tenant.empresaId } });
   }
 
-  async modificarCategoria(id: string, d: { nombre: string; orden: number; activa?: boolean }) {
+  async modificarCategoria(id: string, d: { nombre: string; orden: number; activa?: boolean; remuneracion?: FormaRemuneracion }) {
     if (!(await this.tenant.db.categoria.findUnique({ where: { id } }))) throw new NotFoundException('Categoría inexistente');
-    return this.tenant.db.categoria.update({ where: { id }, data: { nombre: d.nombre, orden: d.orden, activa: d.activa } });
+    return this.tenant.db.categoria.update({ where: { id }, data: { nombre: d.nombre, orden: d.orden, activa: d.activa, remuneracion: d.remuneracion } });
   }
 
   /** Categorías del convenio con su básico vigente en el mes (null si no hay escala). */

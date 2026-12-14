@@ -8,7 +8,7 @@ const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida');
 const esquemaLiquidacion = z.object({ tipo: z.enum(['MENSUAL', 'SAC']), anio: z.number().int().min(2000).max(2100), mes: z.number().int().min(1).max(12), fechaPago: fecha });
 const esquemaNovedades = z.object({
   empleadoId: z.string().uuid(),
-  novedades: z.array(z.object({ tipo: z.enum(['HORAS_EXTRA_50', 'HORAS_EXTRA_100', 'AUSENCIA_INJUSTIFICADA', 'IMPORTE']), conceptoId: z.string().uuid().nullish(), cantidad: z.number().min(0).nullish(), importe: z.number().nullish(), detalle: z.string().max(200).nullish() })),
+  novedades: z.array(z.object({ tipo: z.enum(['HORAS_EXTRA_50', 'HORAS_EXTRA_100', 'AUSENCIA_INJUSTIFICADA', 'IMPORTE', 'DIAS_TRABAJADOS', 'HORAS_TRABAJADAS']), conceptoId: z.string().uuid().nullish(), cantidad: z.number().min(0).nullish(), importe: z.number().nullish(), detalle: z.string().max(200).nullish() })),
 });
 const esquemaDeposito = z.object({ fecha, banco: z.string().trim().min(1).max(100), periodo: z.string().trim().min(1).max(20) });
 
