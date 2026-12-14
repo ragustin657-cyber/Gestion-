@@ -307,7 +307,7 @@ export function liquidarFinal(e: EmpleadoCalc, conceptos: ConceptoCalc[], noveda
   // Renuncia sin preaviso (E91): 15 días de la mejor remuneración, nunca más que el neto
   let descTotal = desc;
   if (d.causa === 'RENUNCIA' && d.descontarPreaviso) {
-    const imp = r2(D.max(0, D.min(mejor.div(2), remu.plus(noRemu).minus(desc))));
+    const imp = r2(D.max(0, D.min(mejor.div(2), remu.plus(noRemu).minus(desc).minus(dias.asignaciones ?? 0)))); // asignaciones: no compensables
     if (!imp.isZero()) {
       renglones.push({ conceptoId: 'FINAL', codigo: '350', nombre: 'Descuento por falta de preaviso', clase: 'DESCUENTO', cantidad: new D(15), base: mejor, porcentaje: null, importe: imp, orden: 350 });
       descTotal = desc.plus(imp);

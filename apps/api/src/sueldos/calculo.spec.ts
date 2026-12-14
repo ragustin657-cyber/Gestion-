@@ -164,6 +164,13 @@ describe('cálculo de sueldos', () => {
       expect(chico.neto.gte(0)).toBe(true);
     });
 
+    it('el descuento por falta de preaviso no toma las asignaciones familiares (revisión E91)', () => {
+      const asig: ConceptoCalc = { id: 'asig', codigo: '700', nombre: 'Asignación', clase: 'NO_REMUNERATIVO', tipo: 'FIJO', parametros: { importe: 3000000 }, orden: 700, soloAfiliados: false, asignacion: true };
+      const x = d({ causa: 'RENUNCIA', descontarPreaviso: true, fechaEgreso: f('2026-01-10'), mejorRemuneracion: D(100000000) });
+      const r = liquidarFinal(empleado({ fechaEgreso: x.fechaEgreso }), [...COMERCIO, asig], [], x);
+      expect(r.neto.toFixed(2)).toBe('3000000.00');
+    });
+
     it('tope y Vizzoti', () => {
       expect(mapa(fin({ topeIndemnizatorio: D(900000) }))['300']).toBe('5400000.00');
       expect(mapa(fin({ topeIndemnizatorio: D(500000) }))['300']).toBe('4572609.30');

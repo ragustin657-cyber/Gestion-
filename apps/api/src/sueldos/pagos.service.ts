@@ -133,6 +133,8 @@ export class PagosSueldosService {
     const devengado = new Map<string, Dec>([[cfg.cuentaCargasSocialesId, new D(0)], [cfg.cuentaRetencionesSindicalesId, new D(0)]]);
     for (const r of renglones) {
       // Cargas sociales puede quedar al debe por las asignaciones compensadas (E89): también cuenta
+      // Las cuentas de gasto (sueldos, indemnizaciones, contribuciones) no son deudas aunque queden al haber (E91: descuento de preaviso)
+      if ([cfg.cuentaSueldosId, cfg.cuentaIndemnizacionesId, cfg.cuentaContribucionesId].includes(r.cuentaContableId)) continue;
       if ((new D(r.haber).isZero() && r.cuentaContableId !== cfg.cuentaCargasSocialesId) || r.cuentaContableId === cfg.cuentaSueldosAPagarId) continue;
       devengado.set(r.cuentaContableId, (devengado.get(r.cuentaContableId) ?? new D(0)).plus(r.haber).minus(r.debe));
     }

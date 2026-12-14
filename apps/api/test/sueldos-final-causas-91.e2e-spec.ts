@@ -16,9 +16,9 @@ describe('sueldos: final por fallecimiento, jubilación y falta de preaviso (E91
   beforeEach(async () => limpiarBase(prisma));
   afterAll(async () => app.close());
 
-  const escenario = async (d: Record<string, unknown>) => {
+  const escenario = async (d: Record<string, unknown>, desde = '2026-11') => {
     const s = await prepararSueldos(app, prisma);
-    await s.escala('Vendedor B', '2026-11', 1000000);
+    await s.escala('Vendedor B', desde, 1000000);
     const e = await s.empleado({ cbu: '2850590940090418135201' });
     const r = await s.http.post('/api/sueldos/egresos', { empleadoId: e.id, fechaEgreso: '2026-11-15', preavisoOtorgado: false, fechaPago: '2026-11-19', ...d });
     const ver = async () => (await s.http.get(`/api/sueldos/liquidaciones/${r.body.id}`)).body as Liq;
@@ -69,6 +69,14 @@ describe('sueldos: final por fallecimiento, jubilación y falta de preaviso (E91
     const lsd = await x.http.get(`/api/sueldos/liquidaciones/${l.id}/lsd`).buffer(true).parse((res, cb) => { const p: Buffer[] = []; res.on('data', (c: Buffer) => p.push(c)); res.on('end', () => cb(null, Buffer.concat(p))); });
     expect(lsd.status).toBe(200);
     expect((lsd.body as Buffer).toString('latin1').split('\r\n').some((y) => y.startsWith('03') && y.slice(13, 23).trim() === '350')).toBe(true);
+  });
+
+  it('si el descuento supera las vacaciones, la cuenta de indemnizaciones no aparece como deuda en cargas sociales', async () => {
+    // Egreso en enero: casi sin vacaciones proporcionales, el descuento las supera
+    const x = await escenario({ causa: 'RENUNCIA', descontarPreaviso: true, fechaEgreso: '2026-01-10', fechaPago: '2026-01-14' }, '2026-01');
+    expect((await x.cerrar()).status).toBe(201);
+    const filas = (await x.http.get('/api/sueldos/cargas-sociales?anio=2026&mes=1')).body as { codigo: string }[];
+    expect(filas.map((f) => f.codigo).filter((c) => c.startsWith('5.'))).toEqual([]);
   });
 
   it('el descuento por falta de preaviso solo corresponde a la renuncia', async () => {
