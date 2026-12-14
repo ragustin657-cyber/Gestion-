@@ -3,6 +3,18 @@ import { formatearCuit } from '@gestion/shared';
 import { importeAR } from '../../ventas/pdf/pdf-venta';
 import { DatosF1359Empleado } from './f1359-datos';
 
+/** Filas de remuneraciones gravadas del certificado: suman el total del registro 03 (incluye los ajustes del F.572, E104). */
+export function filasGravadas(r: DatosF1359Empleado['r03']): [string, string][] {
+  const f: [string, string][] = [
+    ['Remuneración bruta y no habituales', (Number(r.bruta) + Number(r.noHabituales ?? 0)).toFixed(2)],
+    ['SAC', (Number(r.sac1) + Number(r.sac2)).toFixed(2)],
+    ['Otros empleos - remuneración bruta', r.otrosBruta],
+  ];
+  if (Number(r.ajustes ?? 0)) f.push(['Ajustes de períodos anteriores (reintegro de SGR)', r.ajustes!]);
+  if (Number(r.otrosAjustes ?? 0)) f.push(['Otros empleos - ajustes (retroactivos)', r.otrosAjustes!]);
+  return f;
+}
+
 export interface DatosCertificado { empresa: { razonSocial: string; cuit: string }; empleado: { apellido: string; nombre: string; cuil: string }; anio: number; tipo: string; fecha: string; datos: DatosF1359Empleado }
 
 /** Certificado de la liquidación de Ganancias de cuarta (punto 8 del manual del F.1359), una hoja por empleado (spec E32 §8). */
@@ -24,9 +36,7 @@ export function pdfCertificados(cs: DatosCertificado[]): Promise<Buffer> {
       doc.text(`Período fiscal: ${c.anio}`);
       doc.moveDown(0.5);
       doc.font('Helvetica-Bold').text('REMUNERACIONES GRAVADAS'); doc.font('Helvetica');
-      fila('Remuneración bruta y no habituales', $(String(Number(d.r03.bruta) + Number(d.r03.noHabituales ?? 0))));
-      fila('SAC', $(String(Number(d.r03.sac1) + Number(d.r03.sac2))));
-      fila('Otros empleos - remuneración bruta', $(d.r03.otrosBruta));
+      for (const [n, v] of filasGravadas(d.r03)) fila(n, $(v));
       fila('TOTAL REMUNERACIÓN GRAVADA', $(d.r03.total), true);
       doc.moveDown(0.3);
       fila('REMUNERACIONES EXENTAS O NO ALCANZADAS', $(d.r04.totalExento), true);

@@ -70,6 +70,16 @@ describe('ganancias: ajustes del F.572 (104)', () => {
     expect(g.datos.ajustes.retroactivos[0].gravado).toBe('500000.00');
   });
 
+  it('la hoja de la mensual avisa el reintegro de SGR descontado y el excedente', async () => {
+    const x = await escenario();
+    const datos = { cargas: [], otrosEmpleadores: [], deducciones: [{ tipo: 'SGR', codigo: '', prestador: 'SGR SA', meses: [{ mes: 3, importe: '100000.00' }] }], ajustes: { retroactivos: [], sgr: [{ mes: 6, importe: '150000.00' }] } };
+    expect((await x.http.put(`/api/sueldos/ganancias/f572/${x.e.id}/2025`, { datos })).status).toBe(200);
+    const l = await x.crear('MENSUAL', 2025, 11);
+    await x.cerrar(l.id);
+    const h = (await prisma.reciboSueldo.findFirstOrThrow({ where: { liquidacionId: l.id, empleadoId: x.e.id } })).hojaGanancias as { avisos: string[] };
+    expect(h.avisos).toContain('Reintegro de SGR: 150000.00 (100000.00 descontado de la deducción SGR, 50000.00 suma a la remuneración bruta)');
+  });
+
   it('ajustes de meses posteriores al cálculo no cuentan en la mensual', async () => {
     const x = await escenario();
     const datos = { cargas: [], otrosEmpleadores: [], deducciones: [], ajustes: { retroactivos: [{ cuit: '', nombre: 'Otra', mes: 12, gravado: '90000000.00', exento: '0', aportes: '0' }], sgr: [] } };
