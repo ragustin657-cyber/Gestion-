@@ -3,11 +3,18 @@ import { Concepto, Liquidacion, Prisma, ReciboSueldo, ReciboSueldoRenglon } from
 const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
 const r2 = (x: Dec) => x.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+/** Asignación familiar pagada por el empleador (E89): no remunerativo con rubro exento Asignaciones familiares. */
+export const esAsignacion = (c: Pick<Concepto, 'clase' | 'rubroExentoGanancias'> | undefined) => c?.clase === 'NO_REMUNERATIVO' && c.rubroExentoGanancias === 'ASIGNACIONES_FAMILIARES';
+
+/** Suma de las asignaciones familiares de los renglones. */
+export const sumaAsignaciones = (renglones: Pick<ReciboSueldoRenglon, 'conceptoId' | 'importe'>[], conceptos: Map<string, Concepto>) =>
+  renglones.filter((x) => x.conceptoId && esAsignacion(conceptos.get(x.conceptoId))).reduce((s, x) => s.plus(x.importe), new D(0));
+
 const TIPOS_SUELDO = ['BASICO', 'ANTIGUEDAD', 'PORCENTAJE', 'AUSENCIA', 'FIJO'];
 
 export interface ImportesRecibo {
   remuneracionTotal: Dec; imponible1: Dec; imponible2: Dec; imponible3: Dec; imponible4: Dec; imponible5: Dec; imponible8: Dec; imponible9: Dec; imponible11: Dec;
-  detraccion: Dec; noRemunerativo: Dec; sueldoAdicionales: Dec; sac: Dec; horasExtrasImporte: Dec; vacaciones: Dec;
+  detraccion: Dec; noRemunerativo: Dec; sueldoAdicionales: Dec; sac: Dec; horasExtrasImporte: Dec; vacaciones: Dec; asignaciones: Dec;
 }
 
 /**
@@ -20,7 +27,9 @@ export function importesRecibo(
 ): ImportesRecibo {
   const rem = D.max(new D(r.totalRemunerativo), 0);
   // Los conceptos indemnizatorios de la final (300 a 340) no se informan
-  const noRem = new D(r.totalNoRemunerativo).minus(r.renglones.filter((x) => !x.conceptoId && Number(x.codigo) >= 300 && Number(x.codigo) < 400).reduce((s, x) => s.plus(x.importe), new D(0)));
+  // y las asignaciones familiares van en su propio campo (E89)
+  const asignaciones = sumaAsignaciones(r.renglones, conceptos);
+  const noRem = new D(r.totalNoRemunerativo).minus(r.renglones.filter((x) => !x.conceptoId && Number(x.codigo) >= 300 && Number(x.codigo) < 400).reduce((s, x) => s.plus(x.importe), new D(0))).minus(asignaciones);
   const sacFinal = o.esFinal ? r.renglones.filter((x) => x.codigo === '200' && !x.conceptoId).reduce((s, x) => s.plus(x.importe), new D(0)) : new D(0);
   // Parámetros copiados al cerrar; los vigentes solo para liquidaciones cerradas antes de la Entrega 22
   const baseMaxima = liq.baseMaximaAportes ?? (liq.detraccion !== null ? null : param.baseMaxima);
@@ -30,7 +39,7 @@ export function importesRecibo(
   const det = D.min(rem, r2(o.esSac ? detraccion.div(2) : detraccion.times(r.diasTrabajados).div(30).plus(sacFinal.gt(0) ? detraccion.div(2) : 0)));
   const res: ImportesRecibo = {
     remuneracionTotal: rem.plus(noRem), imponible1: conTope, imponible4: conTope, imponible5: conTope, imponible2: rem, imponible3: rem, imponible8: rem, imponible9: rem,
-    imponible11: rem.minus(det), detraccion: det, noRemunerativo: noRem, sueldoAdicionales: new D(0), sac: new D(0), horasExtrasImporte: new D(0), vacaciones: new D(0),
+    imponible11: rem.minus(det), detraccion: det, noRemunerativo: noRem, sueldoAdicionales: new D(0), sac: new D(0), horasExtrasImporte: new D(0), vacaciones: new D(0), asignaciones,
   };
   for (const x of r.renglones.filter((y) => y.clase === 'REMUNERATIVO')) {
     if (x.codigo === '200' && !x.conceptoId) { res.sac = res.sac.plus(x.importe); continue; }

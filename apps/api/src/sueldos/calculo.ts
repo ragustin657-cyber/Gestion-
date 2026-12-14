@@ -7,12 +7,12 @@ const DIA = 86400000;
 
 export type ClaseConcepto = 'REMUNERATIVO' | 'NO_REMUNERATIVO' | 'DESCUENTO';
 export type TipoConcepto = 'BASICO' | 'ANTIGUEDAD' | 'PORCENTAJE' | 'HORAS_EXTRA' | 'AUSENCIA' | 'FIJO' | 'DESCUENTO_LEY' | 'VACACIONES' | 'GANANCIAS' | 'GANANCIAS_AJUSTE' | 'EMBARGO';
-export interface ConceptoCalc { id: string; codigo: string; nombre: string; clase: ClaseConcepto; tipo: TipoConcepto; parametros: Record<string, unknown>; orden: number; soloAfiliados: boolean }
+export interface ConceptoCalc { id: string; codigo: string; nombre: string; clase: ClaseConcepto; tipo: TipoConcepto; parametros: Record<string, unknown>; orden: number; soloAfiliados: boolean; asignacion?: boolean }
 export interface EmpleadoCalc { fechaIngreso: Date; fechaEgreso: Date | null; afiliadoSindicato: boolean; basicoMensual: Dec; horasMensuales: number }
 export interface NovedadCalc { tipo: 'HORAS_EXTRA_50' | 'HORAS_EXTRA_100' | 'AUSENCIA_INJUSTIFICADA' | 'IMPORTE'; conceptoId?: string | null; cantidad?: Dec | null; importe?: Dec | null }
 export interface RenglonCalc { conceptoId: string; codigo: string; nombre: string; clase: ClaseConcepto; cantidad: Dec | null; base: Dec | null; porcentaje: Dec | null; importe: Dec; orden: number; vacacionPeriodoId?: string; anioAjusteGanancias?: number; embargoId?: string }
 export interface VacacionCalc { periodoId: string; dias: number }
-export interface ResultadoCalc { renglones: RenglonCalc[]; totalRemunerativo: Dec; totalNoRemunerativo: Dec; totalDescuentos: Dec; neto: Dec; diasTrabajados: number; antiguedadAnios: number }
+export interface ResultadoCalc { renglones: RenglonCalc[]; totalRemunerativo: Dec; totalNoRemunerativo: Dec; totalDescuentos: Dec; neto: Dec; diasTrabajados: number; antiguedadAnios: number; asignaciones?: Dec }
 
 const finDeMes = (anio: number, mes: number) => new Date(Date.UTC(anio, mes, 0));
 
@@ -50,13 +50,13 @@ export function liquidarMes(e: EmpleadoCalc, conceptos: ConceptoCalc[], novedade
   const valorHora = new D(e.basicoMensual).plus(antigCompleta).div(e.horasMensuales);
 
   const renglones: RenglonCalc[] = [];
-  let remu = new D(0), noRemu = new D(0);
+  let remu = new D(0), noRemu = new D(0), asig = new D(0);
   const agregar = (c: ConceptoCalc, importe: Dec, extra: Partial<RenglonCalc> = {}) => {
     const imp = r2(importe);
     if (imp.isZero()) return;
     renglones.push({ conceptoId: c.id, codigo: c.codigo, nombre: c.nombre, clase: c.clase, cantidad: null, base: null, porcentaje: null, importe: imp, orden: c.orden, ...extra });
     if (c.clase === 'REMUNERATIVO') remu = remu.plus(imp);
-    else if (c.clase === 'NO_REMUNERATIVO') noRemu = noRemu.plus(imp);
+    else if (c.clase === 'NO_REMUNERATIVO') { noRemu = noRemu.plus(imp); if (c.asignacion) asig = asig.plus(imp); }
   };
   const aplica = (c: ConceptoCalc) => !c.soloAfiliados || e.afiliadoSindicato;
   const ordenados = [...conceptos].sort((a, b) => a.orden - b.orden);
@@ -67,7 +67,7 @@ export function liquidarMes(e: EmpleadoCalc, conceptos: ConceptoCalc[], novedade
       case 'ANTIGUEDAD': return agregar(c, antigProp(c), { cantidad: new D(anios), porcentaje: num(p, 'pctPorAnio') });
       case 'PORCENTAJE': {
         if (p.pierdeConAusencia && ausencias.gt(0)) return;
-        const base = p.base === 'BASICO_MAS_ANTIGUEDAD' ? basicoProp.plus(antiguedadProp) : p.base === 'BRUTO' ? remu.plus(noRemu) : remu;
+        const base = p.base === 'BASICO_MAS_ANTIGUEDAD' ? basicoProp.plus(antiguedadProp) : p.base === 'BRUTO' ? remu.plus(noRemu).minus(asig) : remu;
         return agregar(c, base.times(num(p, 'pct')).div(100), { base, porcentaje: num(p, 'pct') });
       }
       case 'HORAS_EXTRA': {
@@ -94,8 +94,9 @@ export function liquidarMes(e: EmpleadoCalc, conceptos: ConceptoCalc[], novedade
   // Remunerativos (en orden), luego no remunerativos
   for (const c of ordenados) if (aplica(c) && c.clase === 'REMUNERATIVO') calcular(c);
   for (const c of ordenados) if (aplica(c) && c.clase === 'NO_REMUNERATIVO') calcular(c);
-  const desc = descuentos(ordenados.filter(aplica), remu, noRemu, renglones, novedades, baseMaxima);
-  return { renglones, totalRemunerativo: remu, totalNoRemunerativo: noRemu, totalDescuentos: desc, neto: remu.plus(noRemu).minus(desc), diasTrabajados: dias, antiguedadAnios: anios };
+  // Las asignaciones familiares no son base de ningún aporte (Ley 24.714)
+  const desc = descuentos(ordenados.filter(aplica), remu, noRemu.minus(asig), renglones, novedades, baseMaxima);
+  return { renglones, totalRemunerativo: remu, totalNoRemunerativo: noRemu, totalDescuentos: desc, neto: remu.plus(noRemu).minus(desc), diasTrabajados: dias, antiguedadAnios: anios, asignaciones: asig };
 }
 
 /** Importe de un concepto fijo según las novedades: la suma de todas las de importe (p. ej. comisiones y una manual, E24), o null si no hay. */
@@ -254,7 +255,7 @@ export function liquidarFinal(e: EmpleadoCalc, conceptos: ConceptoCalc[], noveda
     remu = remu.plus(sac);
   }
   // Descuentos sobre días + SAC (nunca sobre los conceptos indemnizatorios)
-  const desc = descuentos(conceptos.filter(aplica).sort((a, b) => a.orden - b.orden), remu, noRemuDias, renglones, novedades, d.baseMaxima ? new D(d.baseMaxima).times(1.5) : null);
+  const desc = descuentos(conceptos.filter(aplica).sort((a, b) => a.orden - b.orden), remu, noRemuDias.minus(dias.asignaciones ?? 0), renglones, novedades, d.baseMaxima ? new D(d.baseMaxima).times(1.5) : null);
   // Conceptos indemnizatorios, no remunerativos
   let noRemu = noRemuDias;
   const agregar = (codigo: string, nombre: string, importe: Dec, extra: Partial<RenglonCalc> = {}) => {
@@ -294,7 +295,7 @@ export function liquidarFinal(e: EmpleadoCalc, conceptos: ConceptoCalc[], noveda
   const vac = agregar('330', 'Vacaciones no gozadas', mejor.div(25).times(diasNoGozados), { cantidad: r2(diasNoGozados), base: mejor });
   agregar('331', 'SAC sobre vacaciones', vac.div(12));
   if (d.causa === 'MUTUO_ACUERDO') agregar('340', 'Gratificación por cese', new D(d.gratificacion));
-  return { renglones, totalRemunerativo: remu, totalNoRemunerativo: noRemu, totalDescuentos: desc, neto: remu.plus(noRemu).minus(desc), diasTrabajados: dias.diasTrabajados, antiguedadAnios: ant.anios };
+  return { renglones, totalRemunerativo: remu, totalNoRemunerativo: noRemu, totalDescuentos: desc, neto: remu.plus(noRemu).minus(desc), diasTrabajados: dias.diasTrabajados, antiguedadAnios: ant.anios, asignaciones: dias.asignaciones };
 }
 
 /** Días de vacaciones que corresponden por un año (spec E21 §3): banda por antigüedad al 31/12, o 1 cada 20 trabajados si son menos de 183. */

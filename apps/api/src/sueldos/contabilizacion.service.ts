@@ -4,6 +4,7 @@ import { AsientosService, RenglonAsiento } from '../contabilidad/asientos/asient
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
 import { calcularContribuciones, ContribucionResultado } from './calculo';
 import { ContribucionesService } from './contribuciones.service';
+import { sumaAsignaciones } from './importes-recibo';
 
 const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
@@ -61,7 +62,10 @@ export class ContabilizacionService {
       // Conceptos indemnizatorios de la liquidación final (300 a 340): a la cuenta de indemnizaciones
       const indemn = r.renglones.filter((x) => esIndemnizatorio(x)).reduce((s, x) => s.plus(x.importe), new D(0));
       if (!indemn.isZero()) sumar(cfg.cuentaIndemnizacionesId ?? cfg.cuentaSueldosId, r.centroCostoId, indemn);
-      sumar(cfg.cuentaSueldosId, r.centroCostoId, new D(r.totalRemunerativo).plus(r.totalNoRemunerativo).minus(indemn));
+      // Asignaciones familiares pagadas: se compensan con la seguridad social, no son gasto (E89)
+      const asig = sumaAsignaciones(r.renglones, conceptos);
+      if (!asig.isZero()) sumar(cfg.cuentaCargasSocialesId, null, asig);
+      sumar(cfg.cuentaSueldosId, r.centroCostoId, new D(r.totalRemunerativo).plus(r.totalNoRemunerativo).minus(indemn).minus(asig));
       sumar(cfg.cuentaSueldosAPagarId, null, new D(r.neto).neg());
       for (const x of r.renglones.filter((y) => y.clase === 'DESCUENTO')) {
         const c = x.conceptoId ? conceptos.get(x.conceptoId) : undefined;

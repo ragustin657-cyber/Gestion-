@@ -9,7 +9,7 @@ export interface DatosF931 {
   codigoZona: number; codigoModalidad: number; codigoObraSocial: string; adherentes: number; codigoSiniestrado: number; regimen: number; diaInicioRevista: number;
   convencionado: boolean; localidad: string; tipoEmpresa: number; scvo: boolean;
   remuneracionTotal: Dec; imponible1: Dec; imponible2: Dec; imponible3: Dec; imponible4: Dec; imponible5: Dec; imponible8: Dec; imponible9: Dec; imponible11: Dec;
-  sueldoAdicionales: Dec; sac: Dec; horasExtrasImporte: Dec; noRemunerativo: Dec; detraccion: Dec; diasTrabajados: number; horasExtras: number; vacaciones?: Dec;
+  sueldoAdicionales: Dec; sac: Dec; horasExtrasImporte: Dec; noRemunerativo: Dec; detraccion: Dec; diasTrabajados: number; horasExtras: number; vacaciones?: Dec; asignaciones?: Dec;
 }
 
 export interface CampoF931 { numero: number; nombre: string; largo: number; tipo: 'N' | 'C' | 'I'; valor: (d: DatosF931) => string | number | Dec }
@@ -31,7 +31,7 @@ const campos: [string, number, CampoF931['tipo'], CampoF931['valor']][] = [
   ['Cantidad de adherentes', 2, 'N', (d) => d.adherentes],
   ['Remuneración total', 12, 'I', (d) => d.remuneracionTotal],
   ['Remuneración imponible 1', 12, 'I', (d) => d.imponible1],
-  ['Asignaciones familiares pagadas', 9, 'I', cero],
+  ['Asignaciones familiares pagadas', 9, 'I', (d) => d.asignaciones ?? 0],
   ['Importe aporte voluntario', 9, 'I', cero],
   ['Importe adicional OS', 9, 'I', cero],
   ['Importe excedentes aportes SS', 9, 'I', cero],
