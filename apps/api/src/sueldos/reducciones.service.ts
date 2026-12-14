@@ -20,6 +20,18 @@ export class ReduccionesService {
     return { id: r.id, empleadoId: r.empleadoId, regimen: r.regimen, porcentaje: new D(r.porcentaje).toString(), desde: texto(r.desdeAnio, r.desdeMes), hasta: r.hastaAnio && r.hastaMes ? texto(r.hastaAnio, r.hastaMes) : null };
   }
 
+  /** Las liquidaciones cerradas guardan sus contribuciones y el F.931 marca la reducción: no se cambia su período (revisión E90). */
+  private async validarSinCerradas(tx: TxEmpresa, empleadoId: string, kd: number, kh: number) {
+    const ls = await tx.liquidacion.findMany({ where: { estado: 'CERRADA', recibos: { some: { empleadoId } } }, select: { anio: true, mes: true } });
+    if (ls.some((l) => kd <= clave(l.anio, l.mes) && clave(l.anio, l.mes) <= kh))
+      throw new BadRequestException('Hay liquidaciones cerradas del empleado en ese período: reábralas antes de cambiar la reducción');
+  }
+
+  private async bloquearEmpleado(tx: TxEmpresa, empleadoId: string) {
+    const [e] = await tx.$queryRawUnsafe<{ id: string }[]>(`SELECT id FROM "Empleado" WHERE id = $1::uuid AND "empresaId" = $2::uuid FOR UPDATE`, empleadoId, this.tenant.empresaId);
+    if (!e) throw new NotFoundException('Empleado inexistente');
+  }
+
   async listar(empleadoId: string) {
     const rs = await this.tenant.db.reduccionContribuciones.findMany({ where: { empleadoId }, orderBy: [{ desdeAnio: 'asc' }, { desdeMes: 'asc' }] });
     return rs.map((r) => this.salida(r));
@@ -32,10 +44,10 @@ export class ReduccionesService {
     if (kh < kd) throw new BadRequestException('El mes hasta no puede ser anterior al desde');
     return this.tenant.transaccion(async (tx) => {
       // Bloquea al empleado para que dos altas simultáneas no se superpongan
-      const [e] = await tx.$queryRawUnsafe<{ id: string }[]>(`SELECT id FROM "Empleado" WHERE id = $1::uuid AND "empresaId" = $2::uuid FOR UPDATE`, empleadoId, this.tenant.empresaId);
-      if (!e) throw new NotFoundException('Empleado inexistente');
+      await this.bloquearEmpleado(tx, empleadoId);
       const otras = await tx.reduccionContribuciones.findMany({ where: { empleadoId } });
       if (otras.some((o) => desdeDe(o) <= kh && kd <= hastaDe(o))) throw new BadRequestException('El empleado ya tiene una reducción en ese período');
+      await this.validarSinCerradas(tx, empleadoId, kd, kh);
       const r = await tx.reduccionContribuciones.create({ data: {
         empresaId: this.tenant.empresaId, empleadoId, regimen: d.regimen.trim(), porcentaje: d.porcentaje,
         desdeAnio: desde.anio, desdeMes: desde.mes, hastaAnio: hasta?.anio ?? null, hastaMes: hasta?.mes ?? null,
@@ -44,11 +56,15 @@ export class ReduccionesService {
     });
   }
 
-  async eliminar(id: string) {
-    const r = await this.tenant.db.reduccionContribuciones.findUnique({ where: { id } });
-    if (!r) throw new NotFoundException('Reducción inexistente');
-    await this.tenant.db.reduccionContribuciones.delete({ where: { id } });
-    return { ok: true };
+  eliminar(id: string) {
+    return this.tenant.transaccion(async (tx) => {
+      const r = await tx.reduccionContribuciones.findUnique({ where: { id } });
+      if (!r) throw new NotFoundException('Reducción inexistente');
+      await this.bloquearEmpleado(tx, r.empleadoId);
+      await this.validarSinCerradas(tx, r.empleadoId, desdeDe(r), hastaDe(r));
+      await tx.reduccionContribuciones.delete({ where: { id } });
+      return { ok: true };
+    });
   }
 }
 

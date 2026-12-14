@@ -75,6 +75,17 @@ describe('sueldos: reducciones de contribuciones (E90)', () => {
     expect((await x.liquidar(12)).filter((c) => c.destino === 'SEGURIDAD_SOCIAL')).toEqual([]);
   });
 
+  it('no se cambia una reducción que cubre liquidaciones cerradas del empleado', async () => {
+    const x = await escenario();
+    const a = await x.reduccion({});
+    await x.liquidar(11);
+    const msg = 'Hay liquidaciones cerradas del empleado en ese período: reábralas antes de cambiar la reducción';
+    expect((await x.http.delete(`/api/sueldos/reducciones/${a.body.id}`)).body.message).toBe(msg);
+    await x.liquidar(12);
+    expect((await x.reduccion({ desde: '2026-12', hasta: null })).body.message).toBe(msg);
+    expect((await x.reduccion({ desde: '2027-01', hasta: null })).status).toBe(201);
+  });
+
   it('validaciones y eliminar', async () => {
     const x = await escenario();
     expect((await x.reduccion({ porcentaje: 0 })).body.message).toBe('El porcentaje va de 0 a 100');
