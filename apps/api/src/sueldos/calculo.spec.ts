@@ -306,6 +306,9 @@ describe('cálculo de sueldos', () => {
       // 21 días por año → 24: proporcional de 319 días del año
       expect(dias({})).toBe(18.35);
       expect(dias({ diasVacacionesAdicionales: 3 })).toBe(20.98);
+      // Con menos de 183 días trabajados en el año no se suman los adicionales
+      const marzo = (o: Partial<DatosFinal>) => Number(liquidarFinal(empleado({ fechaEgreso: f('2026-03-31') }), COMERCIO, [], { ...x, fechaEgreso: f('2026-03-31'), ...o }).renglones.find((r) => r.codigo === '330')!.cantidad);
+      expect(marzo({ diasVacacionesAdicionales: 3 })).toBe(marzo({}));
     });
   });
 });

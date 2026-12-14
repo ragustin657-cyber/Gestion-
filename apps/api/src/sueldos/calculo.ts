@@ -299,10 +299,11 @@ export function liquidarFinal(e: EmpleadoCalc, conceptos: ConceptoCalc[], noveda
     }
   }
   // Vacaciones no gozadas proporcionales
-  const diasVac = (ant.anios < 5 ? 14 : ant.anios < 10 ? 21 : ant.anios < 20 ? 28 : 35) + (d.diasVacacionesAdicionales ?? 0);
   const iniAnio = new Date(Date.UTC(anio, 0, 1));
   const desdeAnio = e.fechaIngreso > iniAnio ? e.fechaIngreso : iniAnio;
   const diasAnio = Math.round((eg.getTime() - desdeAnio.getTime()) / DIA) + 1;
+  // Los adicionales del convenio (E94) solo con 183 días trabajados en el año, como en el saldo
+  const diasVac = (ant.anios < 5 ? 14 : ant.anios < 10 ? 21 : ant.anios < 20 ? 28 : 35) + (diasAnio >= 183 ? d.diasVacacionesAdicionales ?? 0 : 0);
   // Pendientes de años anteriores + proporcional del año del egreso menos lo tomado ese año (E21 §6)
   const proporcional = new D(d.saldoInicialAnio ?? diasVac).times(diasAnio).div(365);
   const diasNoGozados = new D(d.diasVacacionesPendientesAnteriores ?? 0).plus(D.max(proporcional.minus(d.diasVacacionesTomadosAnio ?? 0), 0));

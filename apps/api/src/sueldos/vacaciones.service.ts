@@ -77,6 +77,7 @@ export class VacacionesService {
     const e = await tx.empleado.findUnique({ where: { id: d.empleadoId } });
     if (!e) throw new BadRequestException('Empleado inexistente');
     const desde = aFecha(d.desde), hasta = aFecha(d.hasta);
+    if ([desde, hasta].some((x, i) => Number.isNaN(x.getTime()) || dia(x) !== [d.desde, d.hasta][i])) throw new BadRequestException('Fecha inválida');
     if (hasta < desde) throw new BadRequestException('La fecha hasta es anterior a la fecha desde');
     if (desde < e.fechaIngreso) throw new BadRequestException('El período empieza antes del ingreso del empleado');
     if (e.fechaEgreso && hasta > e.fechaEgreso) throw new BadRequestException(`El período termina después del egreso del empleado (${ddmmaaaa(e.fechaEgreso)})`);

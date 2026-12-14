@@ -116,7 +116,7 @@ export class LiquidacionesService {
       return conv.vacacionesHabiles ? diasHabiles(p.desde, hasta, feriados) : Math.round((hasta.getTime() - p.desde.getTime()) / 86400000) + 1;
     };
     const tomadosAnio = periodos.filter((p) => p.anio === anio && p.desde <= egreso)
-      .reduce((t, p) => t + (p.desde >= iniMesEgreso ? recortado(p) : p.diasSaldo), 0);
+      .reduce((t, p) => t + (p.desde >= iniMesEgreso && p.hasta > egreso ? recortado(p) : p.diasSaldo), 0);
     return { diasVacacionesAdicionales: adicionales, diasVacacionesPendientesAnteriores: pendientesAnteriores, diasVacacionesTomadosAnio: tomadosAnio, saldoInicialAnio: saldosIniciales.find((x) => x.anio === anio)?.dias ?? null };
   }
 

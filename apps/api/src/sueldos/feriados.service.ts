@@ -23,6 +23,7 @@ export class FeriadosService {
     const descripcion = d.descripcion.trim();
     if (!descripcion) throw new BadRequestException('Indique la descripción');
     const fecha = new Date(`${d.fecha}T00:00:00Z`);
+    if (Number.isNaN(fecha.getTime()) || dia(fecha) !== d.fecha) throw new BadRequestException('Fecha inválida');
     if (await this.tenant.db.feriado.findFirst({ where: { fecha } })) throw new BadRequestException(`Ya hay un feriado cargado el ${d.fecha.split('-').reverse().join('/')}`);
     const f = await this.tenant.db.feriado.create({ data: { empresaId: this.tenant.empresaId, fecha, descripcion } });
     return { id: f.id, fecha: d.fecha, descripcion };

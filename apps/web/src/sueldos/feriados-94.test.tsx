@@ -39,3 +39,11 @@ describe('feriados y vacaciones en días hábiles (E94)', () => {
     expect(onGuardar).toHaveBeenCalledWith({ vacacionesHabiles: true, diasVacacionesAdicionales: 3 });
   });
 });
+
+describe('ficha del empleado (E94)', () => {
+  it('el período muestra los días hábiles que descuenta', async () => {
+    const { textoPeriodoEmpleado } = await import('./EmpleadosPage');
+    expect(textoPeriodoEmpleado({ anio: 2026, desde: '2026-12-07', hasta: '2026-12-13', dias: 7, diasSaldo: 4, liquidado: false })).toBe('07/12/2026 al 13/12/2026 · 7 días (4 hábiles) (2026)');
+    expect(textoPeriodoEmpleado({ anio: 2026, desde: '2026-12-07', hasta: '2026-12-13', dias: 7, diasSaldo: 7, liquidado: true })).toBe('07/12/2026 al 13/12/2026 · 7 días (2026) · pagado');
+  });
+});

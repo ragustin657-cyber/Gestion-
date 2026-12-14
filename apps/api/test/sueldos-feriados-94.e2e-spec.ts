@@ -38,6 +38,12 @@ describe('sueldos: feriados y vacaciones en días hábiles (E94)', () => {
     expect((await x.http.delete(`/api/sueldos/feriados/${r.body.id}`)).status).toBe(200);
     expect((await x.http.get('/api/sueldos/feriados?anio=2026')).body).toEqual([]);
     expect((await x.http.delete(`/api/sueldos/feriados/${r.body.id}`)).status).toBe(404);
+    for (const fecha of ['2026-02-30', '2026-13-01']) {
+      const mal = await x.http.post('/api/sueldos/feriados', { fecha, descripcion: 'Mal' });
+      expect([mal.status, mal.body.message]).toEqual([400, 'Fecha inválida']);
+    }
+    const vac = await x.periodo('2026-02-28', '2026-02-30');
+    expect([vac.status, vac.body.message]).toEqual([400, 'Fecha inválida']);
   });
 
   it('convenio en días hábiles con adicionales: el saldo cuenta días hábiles y el recibo paga los corridos', async () => {
@@ -73,5 +79,17 @@ describe('sueldos: feriados y vacaciones en días hábiles (E94)', () => {
     const liq = (await x.http.get(`/api/sueldos/liquidaciones/${r.body.id}`)).body as { recibos: { renglones: { codigo: string; cantidad: string | null }[] }[] };
     // 24 × 317 / 365 − 6
     expect(liq.recibos[0].renglones.find((y) => y.codigo === '330')!.cantidad).toBe('14.84');
+  });
+
+  it('final: un período que terminó antes del egreso descuenta lo guardado aunque después cambie el convenio', async () => {
+    const x = await escenario();
+    await x.conv({ vacacionesHabiles: true, diasVacacionesAdicionales: 3 });
+    // Lunes 02/11 al viernes 06/11: 5 hábiles = 5 corridos; del sábado 07 al domingo 08 no hay hábiles, así que se carga 02/11 al 08/11: 7 corridos, 5 hábiles
+    expect((await x.periodo('2026-11-02', '2026-11-08')).status).toBe(201);
+    await x.conv({ vacacionesHabiles: false });
+    const r = await x.http.post('/api/sueldos/egresos', { empleadoId: x.e.id, causa: 'RENUNCIA', fechaEgreso: '2026-11-13', preavisoOtorgado: false, fechaPago: '2026-11-19' });
+    const liq = (await x.http.get(`/api/sueldos/liquidaciones/${r.body.id}`)).body as { recibos: { renglones: { codigo: string; cantidad: string | null }[] }[] };
+    // 24 × 317 / 365 − 5 (lo guardado), no − 7
+    expect(liq.recibos[0].renglones.find((y) => y.codigo === '330')!.cantidad).toBe('15.84');
   });
 });
