@@ -2749,6 +2749,7 @@ model Concepto {
 
 model Liquidacion {
   id                    String            @id @default(uuid()) @db.Uuid
+  observacionesLsd      ObservacionLsd[]
   empresaId             String            @db.Uuid
   numero                Int
   tipo                  TipoLiquidacion
@@ -2890,6 +2891,34 @@ model ReduccionContribuciones {
   creadoEn   DateTime @default(now())
 
   @@index([empresaId, empleadoId])
+}
+
+/** Asignación de un trabajador eventual a una empresa usuaria (Dec. 342/92): registro 05 del Libro (spec E99). */
+model AsignacionEventual {
+  id          String    @id @default(uuid()) @db.Uuid
+  empresaId   String    @db.Uuid
+  empleadoId  String    @db.Uuid
+  cuitUsuaria String
+  categoria   String
+  puesto      String
+  desde       DateTime  @db.Date
+  hasta       DateTime? @db.Date
+  creadoEn    DateTime  @default(now())
+
+  @@index([empresaId, empleadoId])
+}
+
+/** Observación del Libro de un empleado en una liquidación: registro 06 (spec E99). */
+model ObservacionLsd {
+  id            String      @id @default(uuid()) @db.Uuid
+  empresaId     String      @db.Uuid
+  liquidacionId String      @db.Uuid
+  liquidacion   Liquidacion @relation(fields: [liquidacionId], references: [id], onDelete: Cascade)
+  empleadoId    String      @db.Uuid
+  texto         String
+
+  @@unique([liquidacionId, empleadoId])
+  @@index([empresaId])
 }
 
 enum DestinoContribucion {
