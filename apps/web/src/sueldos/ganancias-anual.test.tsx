@@ -43,7 +43,7 @@ describe('Ganancias: liquidación anual (web)', () => {
   });
 
   it('pasar a descuento desmarca exento', () => {
-    const f = cambiarClase({ codigo: '900', nombre: 'Viático', clase: 'NO_REMUNERATIVO', tipo: 'FIJO', parametros: '{}', orden: 900, soloAfiliados: false, activo: true, destino: 'OTRO', cuentaContableId: null, codigoArca: '', exentoGanancias: true, rubroExentoGanancias: null }, 'DESCUENTO');
+    const f = cambiarClase({ codigo: '900', nombre: 'Viático', clase: 'NO_REMUNERATIVO', tipo: 'FIJO', parametros: '{}', orden: 900, soloAfiliados: false, activo: true, destino: 'OTRO', cuentaContableId: null, codigoArca: '', exentoGanancias: true, rubroExentoGanancias: null, noHabitualGanancias: false }, 'DESCUENTO');
     expect([f.clase, f.exentoGanancias, f.rubroExentoGanancias, faltaRubroExento(f)]).toEqual(['DESCUENTO', false, null, false]);
   });
 

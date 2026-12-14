@@ -7,8 +7,8 @@ import { errorConsulta, useOperacion } from '../tesoreria/comun';
 import { useCuentasImputables } from '../abm/opciones';
 import { Clase, CLASES, CODIGOS_ARCA, Concepto, DESTINOS_DESCUENTO, TIPOS_CONCEPTO, useConceptos } from './comun';
 
-export type Form = { id?: string; codigo: string; nombre: string; clase: Clase; tipo: string; parametros: string; orden: number; soloAfiliados: boolean; activo: boolean; destino: string; cuentaContableId: string | null; codigoArca: string; exentoGanancias: boolean; rubroExentoGanancias: string | null };
-const vacio: Form = { codigo: '', nombre: '', clase: 'NO_REMUNERATIVO', tipo: 'FIJO', parametros: '{ "importe": 0 }', orden: 300, soloAfiliados: false, activo: true, destino: 'OTRO', cuentaContableId: null, codigoArca: '', exentoGanancias: false, rubroExentoGanancias: null };
+export type Form = { id?: string; codigo: string; nombre: string; clase: Clase; tipo: string; parametros: string; orden: number; soloAfiliados: boolean; activo: boolean; destino: string; cuentaContableId: string | null; codigoArca: string; exentoGanancias: boolean; rubroExentoGanancias: string | null; noHabitualGanancias: boolean };
+const vacio: Form = { codigo: '', nombre: '', clase: 'NO_REMUNERATIVO', tipo: 'FIJO', parametros: '{ "importe": 0 }', orden: 300, soloAfiliados: false, activo: true, destino: 'OTRO', cuentaContableId: null, codigoArca: '', exentoGanancias: false, rubroExentoGanancias: null, noHabitualGanancias: false };
 
 /** Rubros del registro 04 del F.1359 para los conceptos exentos (spec E32 §4). */
 export const RUBROS_EXENTOS = [
@@ -17,8 +17,13 @@ export const RUBROS_EXENTOS = [
 ];
 export const faltaRubroExento = (f: { exentoGanancias: boolean; rubroExentoGanancias: string | null }) => f.exentoGanancias && !f.rubroExentoGanancias;
 
-/** Cambia la clase; un descuento no puede ser exento de Ganancias (E33): se desmarca y se borra el rubro. */
-export const cambiarClase = (f: Form, clase: Clase): Form => (clase === 'DESCUENTO' ? { ...f, clase, exentoGanancias: false, rubroExentoGanancias: null } : { ...f, clase });
+/** Cambia la clase; un descuento no puede ser exento de Ganancias (E33) ni no habitual (E102): se desmarcan y se borra el rubro. */
+export const cambiarClase = (f: Form, clase: Clase): Form => (clase === 'DESCUENTO' ? { ...f, clase, exentoGanancias: false, rubroExentoGanancias: null, noHabitualGanancias: false } : { ...f, clase });
+
+/** Retribución no habitual de Ganancias (RG 4003: se prorratea si supera el 20 % de la habitual; F.1359 aparte, E102). */
+export function CampoNoHabitual({ valor, onChange }: { valor: boolean; onChange: (v: boolean) => void }) {
+  return <Checkbox label="No habitual (Ganancias: se prorratea)" checked={valor} onChange={(e) => onChange(e.currentTarget.checked)} />;
+}
 
 /** Exento de Ganancias y, si lo es, el rubro del F.1359 (obligatorio). */
 export function CamposExentoGanancias({ exento, rubro, onChange }: { exento: boolean; rubro: string | null; onChange: (c: { exentoGanancias: boolean; rubroExentoGanancias: string | null }) => void }) {
@@ -67,7 +72,7 @@ export function ConceptosPage() {
   const cuentas = useCuentasImputables();
   const editable = puede('sueldos.liquidar');
   const [form, setForm] = useState<Form | null>(null);
-  const editar = (c: Concepto) => setForm({ ...c, parametros: JSON.stringify(c.parametros, null, 2), destino: c.destino ?? 'OTRO', cuentaContableId: c.cuentaContableId ?? null, exentoGanancias: c.exentoGanancias ?? false, rubroExentoGanancias: c.rubroExentoGanancias ?? null });
+  const editar = (c: Concepto) => setForm({ ...c, parametros: JSON.stringify(c.parametros, null, 2), destino: c.destino ?? 'OTRO', cuentaContableId: c.cuentaContableId ?? null, exentoGanancias: c.exentoGanancias ?? false, rubroExentoGanancias: c.rubroExentoGanancias ?? null, noHabitualGanancias: c.noHabitualGanancias ?? false });
   const guardar = async () => {
     if (!form) return;
     let parametros: unknown;
@@ -104,6 +109,7 @@ export function ConceptosPage() {
             </SimpleGrid>
             <Textarea label="Parámetros (JSON)" autosize minRows={3} value={form.parametros} onChange={(e) => setForm({ ...form, parametros: e.currentTarget.value })} />
             {form.clase !== 'DESCUENTO' && <CamposExentoGanancias exento={form.exentoGanancias} rubro={form.rubroExentoGanancias} onChange={(c) => setForm({ ...form, ...c })} />}
+            {form.clase !== 'DESCUENTO' && <CampoNoHabitual valor={form.noHabitualGanancias} onChange={(v) => setForm({ ...form, noHabitualGanancias: v })} />}
             <Checkbox label="Solo afiliados al sindicato" checked={form.soloAfiliados} onChange={(e) => setForm({ ...form, soloAfiliados: e.currentTarget.checked })} />
             <Checkbox label="Activo" checked={form.activo} onChange={(e) => setForm({ ...form, activo: e.currentTarget.checked })} />
             {op.alerta}
