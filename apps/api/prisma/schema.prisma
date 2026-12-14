@@ -2625,6 +2625,8 @@ enum TipoLiquidacion {
   MENSUAL
   SAC
   FINAL
+  /// Primera quincena como anticipo de la mensual (E98)
+  QUINCENA
 }
 
 enum CausaEgreso {
@@ -2713,6 +2715,8 @@ model Empleado {
   trabajadorConvencionado Boolean         @default(true)
   codigoSiniestrado       Int             @default(0)
   regimen                 Int             @default(1)
+  /// Cobra la primera quincena como anticipo (E98)
+  pagoQuincenal           Boolean         @default(false)
 
   @@unique([empresaId, legajo])
   @@unique([empresaId, cuil])

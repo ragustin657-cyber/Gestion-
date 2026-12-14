@@ -14,6 +14,8 @@ export const CAUSAS_EGRESO: Record<string, string> = { RENUNCIA: 'Renuncia', DES
 /** Renglón indemnizatorio de la liquidación final (300 a 340, sin concepto). */
 export const esIndemnizatorio = (x: { codigo: string; conceptoId: string | null; clase?: string }) => !x.conceptoId && x.clase !== 'DESCUENTO' && Number(x.codigo) >= 300 && Number(x.codigo) < 400;
 /** Descuento por falta de preaviso de la renuncia (E91): reduce el gasto de indemnizaciones. */
+/** Renglón de descuento del anticipo de la primera quincena en la mensual o la final (E98). */
+export const CODIGO_ANTICIPO = '690';
 export const esDescuentoPreaviso = (x: { codigo: string; conceptoId: string | null; clase: string }) => !x.conceptoId && x.clase === 'DESCUENTO' && x.codigo === '350';
 const finDeMes = (anio: number, mes: number) => new Date(Date.UTC(anio, mes, 0));
 
@@ -24,12 +26,15 @@ export class ContabilizacionService {
 
   /** Contribuciones de cada recibo de la liquidación, calculadas sin grabar. */
   async calcular(tx: TxEmpresa, l: Liquidacion): Promise<Map<string, ContribucionResultado[]>> {
+    // La primera quincena es un anticipo: las contribuciones se calculan en la mensual (E98)
+    const tipo = l.tipo;
+    if (tipo === 'QUINCENA') return new Map();
     const [vigentes, param, recibos] = await Promise.all([
       this.contribuciones.vigentes(tx, l.anio, l.mes), this.contribuciones.parametros(tx, l.anio, l.mes),
       tx.reciboSueldo.findMany({ where: { liquidacionId: l.id }, include: { renglones: { where: { codigo: '200', conceptoId: null } } } }),
     ]);
     const reducciones = await reduccionesVigentes(tx, recibos.map((r) => r.empleadoId), l.anio, l.mes);
-    return new Map(recibos.map((r) => [r.id, calcularContribuciones(r.totalRemunerativo, r.diasTrabajados, l.tipo, vigentes, param.detraccion, r.renglones.reduce((s, x) => s.plus(x.importe), new D(0)), reducciones.get(r.empleadoId))]));
+    return new Map(recibos.map((r) => [r.id, calcularContribuciones(r.totalRemunerativo, r.diasTrabajados, tipo, vigentes, param.detraccion, r.renglones.reduce((s, x) => s.plus(x.importe), new D(0)), reducciones.get(r.empleadoId))]));
   }
 
   /** Resumen para la consulta: grabadas si está contabilizada, si no calculadas. */
@@ -72,6 +77,8 @@ export class ContabilizacionService {
       sumar(cfg.cuentaSueldosId, r.centroCostoId, new D(r.totalRemunerativo).plus(r.totalNoRemunerativo).minus(indemn).minus(asig));
       sumar(cfg.cuentaSueldosAPagarId, null, new D(r.neto).neg());
       for (const x of r.renglones.filter((y) => y.clase === 'DESCUENTO')) {
+        // Anticipo de la primera quincena (E98): se pagó contra Sueldos a pagar
+        if (x.codigo === CODIGO_ANTICIPO && !x.conceptoId) { sumar(cfg.cuentaSueldosAPagarId, null, new D(x.importe).neg()); continue; }
         if (esDescuentoPreaviso(x)) { sumar(cfg.cuentaIndemnizacionesId ?? cfg.cuentaSueldosId, r.centroCostoId, new D(x.importe).neg()); continue; }
         const c = x.conceptoId ? conceptos.get(x.conceptoId) : undefined;
         sumar(c?.cuentaContableId ?? (c?.destino === 'SINDICAL' ? cfg.cuentaRetencionesSindicalesId : cfg.cuentaCargasSocialesId), null, new D(x.importe).neg());

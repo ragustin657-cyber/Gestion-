@@ -56,7 +56,7 @@ export class LicenciasService {
     const meses = mesesEntre(desde, hasta);
     const sacs = [...new Map(meses.map((x) => [`${x.anio}-${x.mes <= 6 ? 6 : 12}`, { anio: x.anio, mes: x.mes <= 6 ? 6 : 12 }])).values()];
     const ls = await tx.liquidacion.findMany({
-      where: { OR: [...meses.map((x) => ({ anio: x.anio, mes: x.mes, OR: [{ tipo: 'MENSUAL' as const }, { tipo: 'FINAL' as const, egreso: { empleadoId } }] })), ...sacs.map((x) => ({ tipo: 'SAC' as const, anio: x.anio, mes: x.mes }))] },
+      where: { OR: [...meses.map((x) => ({ anio: x.anio, mes: x.mes, OR: [{ tipo: 'MENSUAL' as const }, { tipo: 'QUINCENA' as const }, { tipo: 'FINAL' as const, egreso: { empleadoId } }] })), ...sacs.map((x) => ({ tipo: 'SAC' as const, anio: x.anio, mes: x.mes }))] },
       orderBy: [{ anio: 'asc' }, { mes: 'asc' }], select: { id: true, tipo: true, anio: true, mes: true, estado: true },
     });
     // Bloquea las liquidaciones: un cierre en curso termina antes de validar (mismo criterio que vacaciones, E22 §2.4)
@@ -68,7 +68,7 @@ export class LicenciasService {
   private async sinGoceAbierto(tx: TxEmpresa, empleadoId: string, desde: Date, hasta: Date) {
     const ls = await this.afectadas(tx, empleadoId, desde, hasta);
     const cerrada = ls.find((x) => x.estado === 'CERRADA');
-    if (cerrada) throw new BadRequestException(`La liquidación ${cerrada.tipo === 'MENSUAL' ? 'mensual' : cerrada.tipo === 'SAC' ? 'del SAC' : 'final'} de ${mmaaaa(cerrada.anio, cerrada.mes)} ya está cerrada: reábrala para cargar o cambiar la licencia sin goce`);
+    if (cerrada) throw new BadRequestException(`La liquidación ${cerrada.tipo === 'MENSUAL' ? 'mensual' : cerrada.tipo === 'SAC' ? 'del SAC' : cerrada.tipo === 'QUINCENA' ? 'de la primera quincena' : 'final'} de ${mmaaaa(cerrada.anio, cerrada.mes)} ya está cerrada: reábrala para cargar o cambiar la licencia sin goce`);
     return ls;
   }
 

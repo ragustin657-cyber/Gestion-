@@ -17,7 +17,7 @@ export const esquemaEmpleado = z.object({
   codigoModalidad: z.number().int().min(0).max(999).optional(), codigoZona: z.number().int().min(0).max(99).nullish(),
   codigoObraSocial: z.string().trim().regex(/^\d{6}$/, 'Código de obra social inválido: 6 dígitos').optional(), conyuge: z.boolean().optional(),
   cantidadHijos: z.number().int().min(0).max(99).optional(), adherentesObraSocial: z.number().int().min(0).max(99).optional(), trabajadorConvencionado: z.boolean().optional(),
-  codigoSiniestrado: z.number().int().min(0).max(99).optional(), regimen: z.number().int().min(0).max(9).optional(),
+  codigoSiniestrado: z.number().int().min(0).max(99).optional(), regimen: z.number().int().min(0).max(9).optional(), pagoQuincenal: z.boolean().optional(),
 });
 export const esquemaEdicionEmpleado = esquemaEmpleado.partial();
 export const esquemaConcepto = z.object({

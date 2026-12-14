@@ -1,3 +1,4 @@
+import { CODIGO_ANTICIPO } from './contabilizacion.service';
 import { BadRequestException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { Prisma, ReciboSueldoRenglon } from '@prisma/client';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
@@ -58,6 +59,7 @@ export class LsdService {
       const l = await tx.liquidacion.findUnique({ where: { id } });
       if (!l) throw new NotFoundException('Liquidación inexistente');
       if (l.estado !== 'CERRADA') throw new BadRequestException('Solo se descarga el Libro de una liquidación cerrada');
+      if (l.tipo === 'QUINCENA') throw new BadRequestException('La primera quincena se declara en la liquidación mensual');
       // Número del Libro: se asigna en la primera descarga y no cambia (serializado por empresa y período)
       await this.bloquear(tx, l.anio, l.mes);
       let numero = (await tx.liquidacion.findUniqueOrThrow({ where: { id } })).numeroLsd;
@@ -100,7 +102,7 @@ export class LsdService {
             cuil: r.cuil.replace(/\D/g, ''), legajo: String(r.legajo), dependencia: e.sucursalId ? sucursales.get(e.sucursalId) ?? '' : '', cbu: forma === 'TRANSFERENCIA' ? cbu : '',
             diasTope: esFinal || (l.tipo === 'MENSUAL' && ingresoEnMes) ? r.diasTrabajados : 0, fechaPago: iso8(l.fechaPago), formaPago: forma === 'TRANSFERENCIA' ? '3' : '1',
           }));
-          for (const x of r.renglones.filter((y) => !new D(y.importe).isZero())) lineas.push(linea(REG03, this.renglon03(r.cuil, x, conceptos, fijos, esFinal)));
+          for (const x of r.renglones.filter((y) => !new D(y.importe).isZero() && !(y.codigo === CODIGO_ANTICIPO && !y.conceptoId))) lineas.push(linea(REG03, this.renglon03(r.cuil, x, conceptos, fijos, esFinal)));
           const im = importesRecibo(r, l, param, conceptos, { esSac, esFinal });
           lineas.push(linea(REG04, {
             cuil: r.cuil.replace(/\D/g, ''), conyuge: e.conyuge, hijos: e.cantidadHijos, cct: e.trabajadorConvencionado, scvo, tipoEmpresa: empresa.tipoEmpresaSicoss,
