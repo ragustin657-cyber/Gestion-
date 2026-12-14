@@ -332,4 +332,40 @@ describe('cálculo de sueldos', () => {
       expect(remuneracionMesCompleto(empleado({ diasSinGoce: 10 }), COMERCIO, 2026, 11).toFixed(2)).toBe(remuneracionMesCompleto(empleado(), COMERCIO, 2026, 11).toFixed(2));
     });
   });
+  describe('jornalizados por día u hora (E97)', () => {
+    const VAC = [c('150', 'Vacaciones', 'REMUNERATIVO', 'VACACIONES', { divisor: 25 }), c('151', 'Descuento días de vacaciones', 'REMUNERATIVO', 'VACACIONES', { divisor: 30, descuenta: true })];
+    const jornal = (o: Partial<EmpleadoCalc> = {}) => empleado({ remuneracion: 'DIARIA', basicoMensual: D(10000), ...o });
+    it('por día: básico = jornal × días cargados; antigüedad sobre ese básico; horas extra con el mensual equivalente', () => {
+      const r = liquidarMes(jornal(), COMERCIO, [{ tipo: 'DIAS_TRABAJADOS', cantidad: D(20) }, { tipo: 'HORAS_EXTRA_50', cantidad: D(4) }], 2026, 11);
+      expect(mapa(r)).toMatchObject({ '100': '200000.00', '110': '10000.00', '120': '17493.00', '130': '7875.00' });
+      expect(r.renglones.find((x) => x.codigo === '100')!.cantidad!.toNumber()).toBe(20);
+      expect(r.diasTrabajados).toBe(30);
+    });
+    it('por día: la ausencia no descuenta (el día no trabajado no se carga) pero hace perder el presentismo', () => {
+      const m = mapa(liquidarMes(jornal(), COMERCIO, [{ tipo: 'DIAS_TRABAJADOS', cantidad: D(20) }, { tipo: 'AUSENCIA_INJUSTIFICADA', cantidad: D(1) }], 2026, 11));
+      expect(m['140']).toBeUndefined();
+      expect(m['120']).toBeUndefined();
+      expect(m['100']).toBe('200000.00');
+    });
+    it('por hora: básico = valor hora × horas cargadas', () => {
+      const r = liquidarMes(empleado({ remuneracion: 'HORARIA', basicoMensual: D(1500) }), COMERCIO, [{ tipo: 'HORAS_TRABAJADAS', cantidad: D(160) }, { tipo: 'HORAS_EXTRA_100', cantidad: D(2) }], 2026, 11);
+      // valor hora con antigüedad: 1500 × 1,05 = 1575; extra 100 %: 1575 × 2 × 2
+      expect(mapa(r)).toMatchObject({ '100': '240000.00', '110': '12000.00', '131': '6300.00' });
+    });
+    it('sin días u horas cargados el básico es cero; las novedades del otro tipo se ignoran', () => {
+      expect(mapa(liquidarMes(jornal(), COMERCIO, [], 2026, 11))['100']).toBeUndefined();
+      expect(mapa(liquidarMes(jornal(), COMERCIO, [{ tipo: 'HORAS_TRABAJADAS', cantidad: D(100) }], 2026, 11))['100']).toBeUndefined();
+      expect(mapa(liquidarMes(empleado(), COMERCIO, [{ tipo: 'DIAS_TRABAJADOS', cantidad: D(10) }], 2026, 11))['100']).toBe('1000000.00');
+    });
+    it('vacaciones: jornal con antigüedad × días, sin descuento de días', () => {
+      const m = mapa(liquidarMes(jornal(), [...COMERCIO, ...VAC], [{ tipo: 'DIAS_TRABAJADOS', cantidad: D(15) }], 2026, 11, null, [{ periodoId: 'p1', dias: 10 }]));
+      expect(m['150']).toBe('105000.00');
+      expect(m['151']).toBeUndefined();
+    });
+    it('remuneración del mes completo: mensual equivalente (25 jornales u horas mensuales)', () => {
+      const eq = remuneracionMesCompleto(empleado({ basicoMensual: D(250000) }), COMERCIO, 2026, 11).toFixed(2);
+      expect(remuneracionMesCompleto(jornal(), COMERCIO, 2026, 11).toFixed(2)).toBe(eq);
+      expect(remuneracionMesCompleto(empleado({ remuneracion: 'HORARIA', basicoMensual: D(1250) }), COMERCIO, 2026, 11).toFixed(2)).toBe(eq);
+    });
+  });
 });
