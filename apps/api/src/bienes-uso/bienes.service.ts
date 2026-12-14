@@ -20,6 +20,7 @@ const hoy = () => new Date(`${hoyEn(ZONA_ARGENTINA)}T00:00:00Z`);
 export function bienSalida(b: BienUso) {
   return {
     ...b, valorOrigen: b.valorOrigen.toFixed(2), valorResidual: b.valorResidual.toFixed(2), amortizacionInicial: b.amortizacionInicial.toFixed(2),
+    valorMonedaOrigen: b.valorMonedaOrigen?.toFixed(2) ?? null, cotizacionOrigen: b.cotizacionOrigen?.toFixed(6) ?? null,
     fechaAlta: dia(b.fechaAlta), fechaAmortizacionInicial: dia(b.fechaAmortizacionInicial), fechaBaja: dia(b.fechaBaja),
   };
 }
@@ -41,6 +42,16 @@ export class BienesService {
 
   private async tieneAmortizaciones(tx: TxEmpresa, bienId: string) {
     return (await tx.amortizacionBien.count({ where: { bienId, proceso: { estado: 'VIGENTE' } } })) > 0;
+  }
+
+  /** E86: moneda extranjera del valor de origen (informativa). Sin moneda, los tres datos quedan vacíos. */
+  private async datosMoneda(tx: TxEmpresa, d: { monedaCodigo?: string | null; valorMonedaOrigen?: number | null; cotizacionOrigen?: number | null }, valorOrigen: Dec) {
+    if (!d.monedaCodigo) return { monedaCodigo: null, valorMonedaOrigen: null, cotizacionOrigen: null };
+    if (d.monedaCodigo === 'ARS' || !(await tx.moneda.findUnique({ where: { codigo: d.monedaCodigo } }))) throw new BadRequestException('Moneda inexistente');
+    if (!d.valorMonedaOrigen || !d.cotizacionOrigen) throw new BadRequestException('Indique el importe en moneda extranjera y la cotización');
+    const importe = new D(d.valorMonedaOrigen).toDecimalPlaces(2), cotizacion = new D(d.cotizacionOrigen).toDecimalPlaces(6);
+    if (!importe.times(cotizacion).toDecimalPlaces(2).equals(valorOrigen)) throw new BadRequestException('El valor de origen no coincide con el importe en moneda extranjera por la cotización');
+    return { monedaCodigo: d.monedaCodigo, valorMonedaOrigen: importe, cotizacionOrigen: cotizacion };
   }
 
   private validarValores(valorOrigen: Dec, valorResidual: Dec) {
@@ -80,7 +91,8 @@ export class BienesService {
   }
 
   /** Bienes de una factura de proveedor: uno por renglón a la cuenta de un rubro (sin asiento propio). */
-  async crearDesdeFactura(tx: TxEmpresa, fechaContable: Date, renglones: { id: string; rubroId: string; vidaRubro: number; valorPesos: Dec; bien: DatosBienRenglon; centroCostoId?: string | null }[]) {
+  /** `moneda`: la de la factura cuando no es en pesos (E86: el bien guarda el importe en esa moneda y la cotización). */
+  async crearDesdeFactura(tx: TxEmpresa, fechaContable: Date, renglones: { id: string; rubroId: string; vidaRubro: number; valorPesos: Dec; bien: DatosBienRenglon; centroCostoId?: string | null }[], moneda?: { codigo: string; cotizacion: Dec }) {
     for (const r of renglones) {
       this.validarValores(r.valorPesos, new D(r.bien.valorResidual ?? 0));
       await tx.bienUso.create({
@@ -88,6 +100,7 @@ export class BienesService {
           empresaId: this.tenant.empresaId, numero: await this.siguienteNumero(tx), descripcion: r.bien.descripcion, rubroId: r.rubroId, fechaAlta: fechaContable,
           valorOrigen: r.valorPesos, vidaUtilMeses: r.bien.vidaUtilMeses ?? r.vidaRubro, valorResidual: r.bien.valorResidual ?? 0, origen: 'FACTURA',
           comprobanteCompraRenglonId: r.id, centroCostoId: r.centroCostoId ?? null, creadoPor: this.usuario(),
+          ...(moneda ? { monedaCodigo: moneda.codigo, valorMonedaOrigen: r.valorPesos.div(moneda.cotizacion).toDecimalPlaces(2), cotizacionOrigen: moneda.cotizacion } : {}),
         },
       });
     }
@@ -145,6 +158,7 @@ export class BienesService {
         empresaId: this.tenant.empresaId, numero: await this.siguienteNumero(tx), descripcion: d.descripcion, rubroId: rubro.id, fechaAlta: d.fechaAlta,
         valorOrigen, vidaUtilMeses: d.vidaUtilMeses ?? rubro.vidaUtilMeses, valorResidual, origen: d.origen, creadoPor: this.usuario(),
         centroCostoId: d.centroCostoId ?? null, bienPadreId: d.bienPadreId ?? null,
+        ...(await this.datosMoneda(tx, d, valorOrigen)),
       };
       if (d.origen === 'INICIAL') {
         if (d.amortizacionInicial === undefined || !d.fechaAmortizacionInicial) throw new BadRequestException('Indique la amortización acumulada y su fecha');
@@ -186,7 +200,7 @@ export class BienesService {
     return this.tenant.transaccion(async (tx) => {
       const b = await tx.bienUso.findUnique({ where: { id } });
       if (!b) throw new NotFoundException('Bien de uso inexistente');
-      const { descripcion, centroCostoId, bienPadreId, ...valores } = d;
+      const { descripcion, centroCostoId, bienPadreId, monedaCodigo, valorMonedaOrigen, cotizacionOrigen, ...valores } = d;
       if (centroCostoId !== undefined) await this.validarCentro(tx, centroCostoId);
       if (bienPadreId !== undefined) await this.validarPadre(tx, bienPadreId, id);
       const cambia = Object.keys(valores).length > 0;
@@ -204,7 +218,13 @@ export class BienesService {
         if (b.fechaAmortizacionInicial && mesDe(b.fechaAmortizacionInicial) < mesDe(valores.fechaAlta ?? b.fechaAlta))
           throw new BadRequestException('La fecha de la amortización acumulada no puede ser anterior al alta');
       }
-      await tx.bienUso.update({ where: { id }, data: { ...(descripcion ? { descripcion } : {}), ...(centroCostoId !== undefined ? { centroCostoId } : {}), ...(bienPadreId !== undefined ? { bienPadreId } : {}), ...valores } });
+      // E86: la moneda es informativa; en los bienes por factura sale de la factura
+      let moneda = {};
+      if (monedaCodigo !== undefined) {
+        if (b.origen === 'FACTURA') throw new BadRequestException('La moneda sale de la factura');
+        moneda = await this.datosMoneda(tx, { monedaCodigo, valorMonedaOrigen, cotizacionOrigen }, new D(valores.valorOrigen ?? b.valorOrigen));
+      }
+      await tx.bienUso.update({ where: { id }, data: { ...(descripcion ? { descripcion } : {}), ...(centroCostoId !== undefined ? { centroCostoId } : {}), ...(bienPadreId !== undefined ? { bienPadreId } : {}), ...valores, ...moneda } });
       return this.obtener(id, tx);
     });
   }

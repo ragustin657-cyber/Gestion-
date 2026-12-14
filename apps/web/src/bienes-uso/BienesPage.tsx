@@ -40,6 +40,12 @@ const estado = (b: { estado: string; motivoBaja: string | null }) =>
   b.estado === 'ACTIVO' ? <Badge variant="light" color="green">Activo</Badge> : <Badge variant="light" color="gray">{`Baja (${MOTIVOS[b.motivoBaja ?? ''] ?? ''})`}</Badge>;
 
 /** E83: bienes que pueden ser principales (activos y que no son componentes), sin el propio. */
+/** E86: monedas extranjeras del maestro. */
+function useMonedasExtranjeras() {
+  const q = useQuery({ queryKey: ['/monedas'], queryFn: () => api<{ codigo: string; nombre: string }[]>('/monedas') });
+  return (q.data ?? []).filter((m) => m.codigo !== 'ARS').map((m) => ({ value: m.codigo, label: `${m.codigo} — ${m.nombre}` }));
+}
+
 function usePrincipales(excluir?: string) {
   const q = useQuery({ queryKey: ['/bienes-uso', 'principales'], queryFn: () => api<{ id: string; numero: number; descripcion: string; estado: string; bienPadreId: string | null }[]>('/bienes-uso', { query: { estado: 'ACTIVO' } }) });
   return (q.data ?? []).filter((b) => !b.bienPadreId && b.id !== excluir).map((b) => ({ value: b.id, label: `N° ${b.numero} — ${b.descripcion}` }));
@@ -51,13 +57,15 @@ function AltaBien({ onClose }: { onClose: () => void }) {
   const cuentas = useTodasLasCuentas();
   const centros = useCentrosCosto();
   const principales = usePrincipales();
+  const monedas = useMonedasExtranjeras();
   const op = useOperacion();
-  const [f, setF] = useState({ centroCostoId: null as string | null, bienPadreId: null as string | null, origen: 'MANUAL', descripcion: '', rubroId: null as string | null, fechaAlta: hoy(), valorOrigen: '', vidaUtilMeses: '', valorResidual: '', cuentaContrapartidaId: null as string | null, amortizacionInicial: '', fechaAmortizacionInicial: '' });
+  const [f, setF] = useState({ centroCostoId: null as string | null, bienPadreId: null as string | null, origen: 'MANUAL', descripcion: '', rubroId: null as string | null, fechaAlta: hoy(), valorOrigen: '', vidaUtilMeses: '', valorResidual: '', cuentaContrapartidaId: null as string | null, amortizacionInicial: '', fechaAmortizacionInicial: '', monedaCodigo: null as string | null, valorMonedaOrigen: '', cotizacionOrigen: '' });
   const rubro = rubros.data?.find((r) => r.id === f.rubroId);
   const guardar = async () => {
     const n = (s: string) => (s ? Number(s.replace(',', '.')) : undefined);
     const body = {
       origen: f.origen, descripcion: f.descripcion, rubroId: f.rubroId, fechaAlta: f.fechaAlta, valorOrigen: n(f.valorOrigen), vidaUtilMeses: n(f.vidaUtilMeses), valorResidual: n(f.valorResidual), centroCostoId: f.centroCostoId, bienPadreId: f.bienPadreId,
+      ...(f.monedaCodigo ? { monedaCodigo: f.monedaCodigo, valorMonedaOrigen: n(f.valorMonedaOrigen), cotizacionOrigen: n(f.cotizacionOrigen) } : {}),
       ...(f.origen === 'MANUAL' ? { cuentaContrapartidaId: f.cuentaContrapartidaId } : { amortizacionInicial: n(f.amortizacionInicial) ?? 0, fechaAmortizacionInicial: f.fechaAmortizacionInicial }),
     };
     const r = await op.ejecutar(() => api<{ numero: number }>('/bienes-uso', { metodo: 'POST', body }), (x) => `Bien N° ${x.numero} dado de alta`);
@@ -76,6 +84,11 @@ function AltaBien({ onClose }: { onClose: () => void }) {
         <TextInput label="Valor residual" inputMode="decimal" placeholder="0" value={f.valorResidual} onChange={(e) => setF({ ...f, valorResidual: e.currentTarget.value })} />
         <Select label="Centro de costo" clearable searchable data={centros} value={f.centroCostoId} onChange={(v) => setF({ ...f, centroCostoId: v })} />
         <Select label="Componente de" clearable searchable data={principales} value={f.bienPadreId} onChange={(v) => setF({ ...f, bienPadreId: v })} />
+        <Select label="Moneda extranjera" clearable data={monedas} value={f.monedaCodigo} onChange={(v) => setF({ ...f, monedaCodigo: v })} />
+        {f.monedaCodigo && <>
+          <TextInput label="Importe en moneda extranjera" inputMode="decimal" value={f.valorMonedaOrigen} onChange={(e) => setF({ ...f, valorMonedaOrigen: e.currentTarget.value })} />
+          <TextInput label="Cotización" inputMode="decimal" value={f.cotizacionOrigen} onChange={(e) => setF({ ...f, cotizacionOrigen: e.currentTarget.value })} />
+        </>}
         {f.origen === 'MANUAL'
           ? <Select label="Cuenta de contrapartida" searchable data={cuentas} value={f.cuentaContrapartidaId} onChange={(v) => setF({ ...f, cuentaContrapartidaId: v })} />
           : <>
@@ -110,11 +123,11 @@ export function BienesPage() {
       </Group>
       {errorConsulta(q.error)}
       <Table withTableBorder striped highlightOnHover>
-        <Table.Thead><Table.Tr><Table.Th>N°</Table.Th><Table.Th>Descripción</Table.Th><Table.Th>Rubro</Table.Th><Table.Th>Componente de</Table.Th><Table.Th>Alta</Table.Th><Table.Th ta="right">Valor de origen</Table.Th><Table.Th ta="right">Amort. acumulada</Table.Th><Table.Th ta="right">Residual</Table.Th><Table.Th>Estado</Table.Th></Table.Tr></Table.Thead>
+        <Table.Thead><Table.Tr><Table.Th>N°</Table.Th><Table.Th>Descripción</Table.Th><Table.Th>Rubro</Table.Th><Table.Th>Componente de</Table.Th><Table.Th>Alta</Table.Th><Table.Th>Moneda</Table.Th><Table.Th ta="right">Valor de origen</Table.Th><Table.Th ta="right">Amort. acumulada</Table.Th><Table.Th ta="right">Residual</Table.Th><Table.Th>Estado</Table.Th></Table.Tr></Table.Thead>
         <Table.Tbody>
           {(q.data ?? []).map((b) => (
             <Table.Tr key={b.id} style={{ cursor: 'pointer' }} onClick={() => navegar(`/contabilidad/bienes/${b.id}`)}>
-              <Table.Td>{b.numero}</Table.Td><Table.Td>{b.descripcion}</Table.Td><Table.Td>{b.rubro}</Table.Td><Table.Td>{b.bienPadre ? `N° ${b.bienPadre.numero} — ${b.bienPadre.descripcion}` : ''}</Table.Td><Table.Td>{formatoFecha(b.fechaAlta)}</Table.Td>
+              <Table.Td>{b.numero}</Table.Td><Table.Td>{b.descripcion}</Table.Td><Table.Td>{b.rubro}</Table.Td><Table.Td>{b.bienPadre ? `N° ${b.bienPadre.numero} — ${b.bienPadre.descripcion}` : ''}</Table.Td><Table.Td>{formatoFecha(b.fechaAlta)}</Table.Td><Table.Td>{b.monedaCodigo ?? ''}</Table.Td>
               <Table.Td ta="right">{formatoMoneda(b.valorTotal ?? b.valorOrigen)}</Table.Td><Table.Td ta="right">{formatoMoneda(b.acumulada)}</Table.Td><Table.Td ta="right">{formatoMoneda(b.residual)}</Table.Td><Table.Td>{estado(b)}</Table.Td>
             </Table.Tr>
           ))}
@@ -275,6 +288,7 @@ export function FichaBienPage() {
           <Text size="sm"><b>Rubro:</b> {b.rubro.nombre}</Text>
           <Text size="sm"><b>Alta:</b> {formatoFecha(b.fechaAlta)} ({ORIGENES[b.origen]})</Text>
           <Text size="sm"><b>Valor de origen:</b> {formatoMoneda(b.valorOrigen)}</Text>
+          {b.monedaCodigo && <Text size="sm"><b>Valor en moneda de origen:</b> {b.monedaCodigo} {formatoMoneda(b.valorMonedaOrigen ?? '0').replace(/^\$\s?/, '')} (cotización {formatoMoneda(b.cotizacionOrigen ?? '0').replace(/^\$\s?/, '')})</Text>}
           <Text size="sm"><b>Vida útil:</b> {b.vidaUtilMeses} meses</Text>
           <Text size="sm"><b>Valor residual:</b> {formatoMoneda(b.valorResidual)}</Text>
           {b.mejoras.length > 0 && <Text size="sm"><b>Valor con mejoras y revalúos:</b> {formatoMoneda(b.valorTotal)}</Text>}

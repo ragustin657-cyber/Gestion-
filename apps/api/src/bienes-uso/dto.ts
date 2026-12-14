@@ -39,6 +39,10 @@ export const esquemaBien = z.object({
   fechaAmortizacionInicial: zFecha.optional(),
   centroCostoId: uuid.nullish(),
   bienPadreId: uuid.nullish(),
+  // E86: datos informativos del valor en moneda extranjera (null = pesos)
+  monedaCodigo: z.string().trim().toUpperCase().length(3, 'Moneda inválida').nullish(),
+  valorMonedaOrigen: z.number().positive('Debe ser mayor que cero').nullish(),
+  cotizacionOrigen: z.number().positive('Debe ser mayor que cero').nullish(),
 });
 export type DatosBien = z.infer<typeof esquemaBien>;
 
@@ -52,6 +56,10 @@ export const esquemaEdicionBien = z.object({
   // E83: se cambian siempre (rigen para las amortizaciones siguientes)
   centroCostoId: uuid.nullish(),
   bienPadreId: uuid.nullish(),
+  // E86: datos informativos del valor en moneda extranjera (null = pesos)
+  monedaCodigo: z.string().trim().toUpperCase().length(3, 'Moneda inválida').nullish(),
+  valorMonedaOrigen: z.number().positive('Debe ser mayor que cero').nullish(),
+  cotizacionOrigen: z.number().positive('Debe ser mayor que cero').nullish(),
 });
 export type EdicionBien = z.infer<typeof esquemaEdicionBien>;
 

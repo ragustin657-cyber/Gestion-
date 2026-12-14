@@ -2439,6 +2439,10 @@ model BienUso {
   bienPadre                  BienUso?           @relation("ComponentesBien", fields: [bienPadreId], references: [id])
   componentes                BienUso[]          @relation("ComponentesBien")
   mejoras                    MejoraBienUso[]
+  /// E86: valor de origen en moneda extranjera (informativo; null = pesos)
+  monedaCodigo               String?
+  valorMonedaOrigen          Decimal?           @db.Decimal(18, 2)
+  cotizacionOrigen           Decimal?           @db.Decimal(18, 6)
 
   @@unique([empresaId, numero])
   @@index([empresaId, comprobanteCompraRenglonId])
