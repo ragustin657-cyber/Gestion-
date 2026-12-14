@@ -60,6 +60,24 @@ export const REG04: CampoLsd<Datos04>[] = [
   i15('Base imponible 10', (d) => d.base10), i15('Importe a detraer', (d) => d.detraccion),
 ];
 
+/** Registro 05: trabajador eventual (Dec. 342/92), opcional (Anexo III; spec E99). Egreso vacío: en ceros. */
+export interface Datos05 { cuil: string; categoria: string; puesto: string; ingreso: string; egreso: string; remuneracion: Dec; cuitEmpleador: string }
+export const REG05: CampoLsd<Datos05>[] = [
+  c('Tipo de registro', 2, 'C', fijo('05')), c('CUIL', 11, 'N', (d) => d.cuil), c('Categoría profesional', 6, 'C', (d) => d.categoria), c('Puesto desempeñado', 4, 'C', (d) => d.puesto),
+  c('Fecha de ingreso', 8, 'N', (d) => d.ingreso), c('Fecha de egreso', 8, 'N', (d) => d.egreso || 0), c('Remuneración', 15, 'I', (d) => d.remuneracion), c('CUIT del empleador', 11, 'N', (d) => d.cuitEmpleador),
+];
+
+/** Registro 06: observaciones del empleado, opcional (Anexo III; spec E99). */
+export interface Datos06 { cuil: string; texto: string }
+export const REG06: CampoLsd<Datos06>[] = [c('Tipo de registro', 2, 'C', fijo('06')), c('CUIL', 11, 'N', (d) => d.cuil), c('Observaciones', 80, 'C', (d) => d.texto)];
+
+/** Registro 01 del envío rectificativo RE: sin tipo, número ni días base (guía de rectificativas, caso 2.B; spec E99). */
+export const REG01_RE: CampoLsd<Pick<Datos01, 'cuit' | 'periodo' | 'cantidad04'>>[] = [
+  c('Tipo de registro', 2, 'C', fijo('01')), c('CUIT del empleador', 11, 'N', (d) => d.cuit), c('Identificación del envío', 2, 'C', fijo('RE')),
+  c('Período', 6, 'N', (d) => d.periodo), c('Tipo de liquidación', 1, 'C', fijo('')), c('Número de liquidación', 5, 'C', fijo('')),
+  c('Días base', 2, 'C', fijo('')), c('Cantidad de registros 04', 6, 'N', (d) => d.cantidad04),
+];
+
 /** Subsistemas de las posiciones 168 a 186 (Anexo II): null es una posición libre (en blanco). */
 const SUBSISTEMAS_REMUNERATIVO: (0 | 1 | null)[] = [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, null, 1, null, 1, null, 1, 0, null, 0];
 export const marcas = (clase: ClaseConcepto) => SUBSISTEMAS_REMUNERATIVO.map((m) => (m === null ? ' ' : clase === 'REMUNERATIVO' ? String(m) : '0')).join('');

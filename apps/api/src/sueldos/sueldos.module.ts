@@ -11,6 +11,8 @@ import { SolicitudesController } from './solicitudes.controller';
 import { SolicitudesService } from './solicitudes.service';
 import { LicenciasService } from './licencias.service';
 import { FeriadosService } from './feriados.service';
+import { LsdDatosController } from './lsd-datos.controller';
+import { LsdDatosService } from './lsd-datos.service';
 import { ReduccionesController } from './reducciones.controller';
 import { ReduccionesService } from './reducciones.service';
 import { EgresosController } from './egresos.controller';
@@ -40,8 +42,8 @@ import { SalidasSueldosController } from './salidas.controller';
 
 @Module({
   imports: [AsientosModule],
-  controllers: [SolicitudesController, LicenciasController, FeriadosController, ReduccionesController, EmbargosController, F1359Controller, AnualGananciasController, F572Controller, TablasGananciasController, LsdController, VacacionesController, EgresosController, F931Controller, PagosSueldosController, ContribucionesController, MaestrosSueldosController, LiquidacionesController, SalidasSueldosController],
-  providers: [SolicitudesService, LicenciasService, FeriadosService, ReduccionesService, EmbargosService, F1359Service, AnualGananciasService, RetencionGananciasService, F572Service, TablasGananciasService, LsdService, VacacionesService, EgresosService, F931Service, PagosSueldosService, ContabilizacionService, ContribucionesService, MaestrosSueldosService, LiquidacionesService],
+  controllers: [LsdDatosController, SolicitudesController, LicenciasController, FeriadosController, ReduccionesController, EmbargosController, F1359Controller, AnualGananciasController, F572Controller, TablasGananciasController, LsdController, VacacionesController, EgresosController, F931Controller, PagosSueldosController, ContribucionesController, MaestrosSueldosController, LiquidacionesController, SalidasSueldosController],
+  providers: [LsdDatosService, SolicitudesService, LicenciasService, FeriadosService, ReduccionesService, EmbargosService, F1359Service, AnualGananciasService, RetencionGananciasService, F572Service, TablasGananciasService, LsdService, VacacionesService, EgresosService, F931Service, PagosSueldosService, ContabilizacionService, ContribucionesService, MaestrosSueldosService, LiquidacionesService],
   exports: [TablasGananciasService, ContribucionesService, MaestrosSueldosService, LiquidacionesService],
 })
 export class SueldosModule {}
