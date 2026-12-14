@@ -70,11 +70,12 @@ export class LiquidacionesService {
   }
 
   /** Mejor remuneración del último año y del semestre (spec E20 §4): manual, o el máximo entre los recibos mensuales cerrados y el mes completo del egreso. */
-  private async mejoresRemuneraciones(tx: TxEmpresa, empleadoId: string, eg: { fechaEgreso: Date; mejorRemuneracion: Prisma.Decimal | null }, mesCompleto: Prisma.Decimal) {
+  private async mejoresRemuneraciones(tx: TxEmpresa, empleadoId: string, eg: { fechaEgreso: Date; mejorRemuneracion: Prisma.Decimal | null }, mesCompleto: Prisma.Decimal, jornalizado = false) {
     if (eg.mejorRemuneracion) return { mejor: new D(eg.mejorRemuneracion), mejorSemestre: new D(eg.mejorRemuneracion) };
     const anio = eg.fechaEgreso.getUTCFullYear(), mes = eg.fechaEgreso.getUTCMonth() + 1, idx = anio * 12 + mes;
     const rs = await tx.reciboSueldo.findMany({ where: { empleadoId, liquidacion: { tipo: 'MENSUAL', estado: 'CERRADA' } }, include: { liquidacion: { select: { anio: true, mes: true } }, renglones: { where: { vacacionPeriodoId: { not: null } } } } });
-    let mejor = new D(mesCompleto), mejorSemestre = new D(mesCompleto);
+    // Jornalizados (E97): lo devengado en los meses cerrados; el mensual equivalente solo si no hay ninguno
+    let mejor = new D(jornalizado ? 0 : mesCompleto), mejorSemestre = new D(jornalizado ? 0 : mesCompleto);
     for (const r of rs) {
       const i = r.liquidacion.anio * 12 + r.liquidacion.mes;
       // Base indemnizatoria: sin la diferencia neta de vacaciones (150 + 151), E21 §11.3; el SAC sí la incluye
@@ -82,6 +83,8 @@ export class LiquidacionesService {
       if (i >= idx - 12 && i <= idx && sinVacaciones.gt(mejor)) mejor = sinVacaciones;
       if (r.liquidacion.anio === anio && semestre(r.liquidacion.mes) === semestre(mes) && i <= idx && new D(r.totalRemunerativo).gt(mejorSemestre)) mejorSemestre = new D(r.totalRemunerativo);
     }
+    if (jornalizado && mejor.isZero()) mejor = new D(mesCompleto);
+    if (jornalizado && mejorSemestre.isZero()) mejorSemestre = new D(mesCompleto);
     return { mejor, mejorSemestre };
   }
 
@@ -197,7 +200,7 @@ export class LiquidacionesService {
       let r: ResultadoCalc;
       if (l.tipo === 'FINAL' && egreso) {
         const nov: NovedadCalc[] = novedades.filter((n) => n.empleadoId === e.id).map((n) => ({ tipo: n.tipo, conceptoId: n.conceptoId, cantidad: n.cantidad ? new D(n.cantidad) : null, importe: n.importe ? new D(n.importe) : null }));
-        const { mejor, mejorSemestre } = await this.mejoresRemuneraciones(tx, e.id, egreso, remuneracionMesCompleto(calcE, cs, l.anio, l.mes));
+        const { mejor, mejorSemestre } = await this.mejoresRemuneraciones(tx, e.id, egreso, remuneracionMesCompleto(calcE, cs, l.anio, l.mes), cat.remuneracion !== 'MENSUAL');
         const tope = await topeVigente(tx, cat.convenioId, l.anio, l.mes);
         if (!tope && (egreso.causa === 'DESPIDO_SIN_CAUSA' || egreso.causa === 'FALLECIMIENTO')) aviso = [aviso, `No hay tope indemnizatorio cargado para ${cat.convenio.nombre}`].filter(Boolean).join('. ');
         const vac = await this.vacacionesFinal(tx, e, egreso.fechaEgreso, cat.convenio);

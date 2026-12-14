@@ -2,7 +2,7 @@ import { MantineProvider } from '@mantine/core';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { vi } from 'vitest';
 import { DialogoCategoria, etiquetaValor } from './ConveniosPage';
-import { PanelNovedades } from './LiquidacionPage';
+import { conNovedades, PanelNovedades } from './LiquidacionPage';
 
 const m = (ui: React.ReactNode) => render(<MantineProvider>{ui}</MantineProvider>);
 
@@ -26,6 +26,17 @@ describe('jornalizados por día u hora (E97)', () => {
     m(<PanelNovedades novedades={[]} onCambiar={vi.fn()} />);
     expect(screen.queryByLabelText('Horas trabajadas')).toBeNull();
     expect(screen.queryByLabelText('Días trabajados')).toBeNull();
+  });
+
+  it('días u horas que no corresponden a la remuneración actual no se reenvían', () => {
+    const cambios: unknown[] = [];
+    m(<PanelNovedades novedades={[{ tipo: 'DIAS_TRABAJADOS', cantidad: 20 }, { tipo: 'HORAS_TRABAJADAS', cantidad: 8 }, { tipo: 'HORAS_EXTRA_50', cantidad: 2 }]} onCambiar={(n) => cambios.push(n)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar novedades' }));
+    expect(cambios[0]).toEqual([{ tipo: 'HORAS_EXTRA_50', cantidad: 2 }]);
+  });
+
+  it('las novedades se cargan en la mensual y en la final, no en el SAC', () => {
+    expect([conNovedades('MENSUAL'), conNovedades('FINAL'), conNovedades('SAC')]).toEqual([true, true, false]);
   });
 
   it('etiqueta del valor de la escala', () => {

@@ -36,8 +36,13 @@ describe('sueldos: jornalizados por día u hora (E97)', () => {
     const todas = convenios.flatMap((v) => v.categorias);
     expect(todas.find((y) => y.id === c.id)!.remuneracion).toBe('DIARIA');
     expect(todas.filter((y) => y.id !== c.id).every((y) => y.remuneracion === 'MENSUAL')).toBe(true);
-    expect((await x.http.put(`/api/sueldos/categorias/${c.id}`, { convenioId: x.convenio.id, nombre: 'Ayudante jornal', orden: 50, remuneracion: 'HORARIA' })).status).toBe(200);
-    expect((await prisma.categoria.findUniqueOrThrow({ where: { id: c.id } })).remuneracion).toBe('HORARIA');
+    // Con escalas cargadas no se cambia la remuneración: el valor se leería con otra unidad
+    const cambio = await x.http.put(`/api/sueldos/categorias/${c.id}`, { convenioId: x.convenio.id, nombre: 'Ayudante jornal', orden: 50, remuneracion: 'HORARIA' });
+    expect([cambio.status, cambio.body.message]).toEqual([400, 'La categoría tiene escalas cargadas: no se puede cambiar la remuneración']);
+    expect((await x.http.put(`/api/sueldos/categorias/${c.id}`, { convenioId: x.convenio.id, nombre: 'Ayudante por jornal', orden: 50, remuneracion: 'DIARIA' })).status).toBe(200);
+    const sin = (await x.http.post('/api/sueldos/categorias', { convenioId: x.convenio.id, nombre: 'Nueva', orden: 51 })).body as { id: string };
+    expect((await x.http.put(`/api/sueldos/categorias/${sin.id}`, { convenioId: x.convenio.id, nombre: 'Nueva', orden: 51, remuneracion: 'HORARIA' })).status).toBe(200);
+    expect((await prisma.categoria.findUniqueOrThrow({ where: { id: sin.id } })).remuneracion).toBe('HORARIA');
     expect((await x.http.post('/api/sueldos/categorias', { convenioId: x.convenio.id, nombre: 'Otra', orden: 1, remuneracion: 'SEMANAL' })).status).toBe(400);
   });
 
@@ -89,5 +94,20 @@ describe('sueldos: jornalizados por día u hora (E97)', () => {
     const im = await indemn(m.id), id = await indemn(d.id);
     expect(im.length).toBeGreaterThan(0);
     expect(id).toEqual(im);
+  });
+
+  it('final de un jornalizado con meses cerrados: la base es lo que cobró, no el mensual equivalente', async () => {
+    const x = await escenario();
+    await x.cat('Ayudante jornal', 'DIARIA', 40000);
+    const d = await x.empleado({ categoria: 'Ayudante jornal' });
+    const oct = (await x.http.post('/api/sueldos/liquidaciones', { tipo: 'MENSUAL', anio: 2026, mes: 10, fechaPago: '2026-10-30' })).body as { id: string };
+    expect((await x.http.put(`/api/sueldos/liquidaciones/${oct.id}/novedades`, { empleadoId: d.id, novedades: [{ tipo: 'DIAS_TRABAJADOS', cantidad: 10 }] })).status).toBe(200);
+    const remu = (await prisma.reciboSueldo.findFirstOrThrow({ where: { liquidacionId: oct.id } })).totalRemunerativo.toFixed(2);
+    expect((await x.http.post(`/api/sueldos/liquidaciones/${oct.id}/cerrar`)).status).toBe(201);
+    const r = await x.http.post('/api/sueldos/egresos', { empleadoId: d.id, causa: 'DESPIDO_SIN_CAUSA', fechaEgreso: '2026-11-13', preavisoOtorgado: false, fechaPago: '2026-11-20' });
+    const eg = (await x.http.get(`/api/sueldos/liquidaciones/${r.body.liquidacionId ?? r.body.id}`)).body as { recibos: Recibo[] };
+    const base = eg.recibos[0].renglones.find((y) => /indemnizaci/i.test(y.nombre));
+    // 5 años de antigüedad + 1 = 6 años (art. 245) sobre la remuneración cobrada en octubre
+    expect(base?.importe).toBe((Number(remu) * 6).toFixed(2));
   });
 });

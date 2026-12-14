@@ -51,7 +51,11 @@ export class MaestrosSueldosService {
   }
 
   async modificarCategoria(id: string, d: { nombre: string; orden: number; activa?: boolean; remuneracion?: FormaRemuneracion }) {
-    if (!(await this.tenant.db.categoria.findUnique({ where: { id } }))) throw new NotFoundException('Categoría inexistente');
+    const actual = await this.tenant.db.categoria.findUnique({ where: { id } });
+    if (!actual) throw new NotFoundException('Categoría inexistente');
+    // E97: con escalas cargadas el valor se leería con otra unidad (un básico mensual como jornal)
+    if (d.remuneracion && d.remuneracion !== actual.remuneracion && (await this.tenant.db.escala.count({ where: { categoriaId: id } })))
+      throw new BadRequestException('La categoría tiene escalas cargadas: no se puede cambiar la remuneración');
     return this.tenant.db.categoria.update({ where: { id }, data: { nombre: d.nombre, orden: d.orden, activa: d.activa, remuneracion: d.remuneracion } });
   }
 
