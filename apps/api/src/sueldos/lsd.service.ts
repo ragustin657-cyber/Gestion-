@@ -155,11 +155,13 @@ export class LsdService {
     }).filter((t) => t.dias > 0);
     const total = tramos.reduce((s, t) => s + t.dias, 0);
     let resto = new D(bruta);
+    // La prestación termina con el egreso del empleado si es anterior al fin de la asignación (revisión E99)
+    const finPrestacion = (a: AsignacionEventual) => (a.hasta && (!e.fechaEgreso || a.hasta <= e.fechaEgreso) ? a.hasta : e.fechaEgreso);
     return tramos.map((t, i) => {
       const imp = i === tramos.length - 1 ? resto : new D(bruta).times(t.dias).div(total).toDecimalPlaces(2, D.ROUND_HALF_UP);
       resto = resto.minus(imp);
       return {
-        cuil: cuil.replace(/\D/g, ''), categoria: t.a.categoria, puesto: t.a.puesto, ingreso: iso8(t.a.desde), egreso: t.a.hasta && t.a.hasta <= fin ? iso8(t.a.hasta) : '',
+        cuil: cuil.replace(/\D/g, ''), categoria: t.a.categoria, puesto: t.a.puesto, ingreso: iso8(t.a.desde), egreso: (() => { const f = finPrestacion(t.a); return f && f <= fin ? iso8(f) : ''; })(),
         remuneracion: imp, cuitEmpleador: t.a.cuitUsuaria,
       };
     });

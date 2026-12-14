@@ -49,6 +49,7 @@ describe('LSD: registros 05 y 06 y rectificativa RE (E99)', () => {
     expect(await x.err(asignar({ desde: '2020-01-01', hasta: '2020-02-01' }))).toEqual([400, 'La asignación no puede empezar antes del ingreso del empleado']);
     expect(await x.err(asignar({ desde: '2027-02-01', hasta: '2027-01-01' }))).toEqual([400, 'La fecha hasta no puede ser anterior a la desde']);
     expect(await x.err(asignar({ categoria: 'OPERARIO', desde: '2027-01-01' }))).toEqual([400, 'La categoría tiene hasta 6 caracteres']);
+    expect(await x.err(asignar({ categoria: 'OP€R', desde: '2027-01-01' }))).toEqual([400, 'La categoría o el puesto tienen caracteres que el Libro no admite']);
     const tmp = await asignar({ desde: '2028-01-01' });
     expect((await x.http.delete(`/api/sueldos/eventuales/${tmp.body.id}`)).status).toBe(200);
     expect((await x.http.get(`/api/sueldos/empleados/${e.id}/eventuales`)).body.map((y: { puesto: string }) => y.puesto)).toEqual(['A1', 'B2']);
@@ -84,10 +85,34 @@ describe('LSD: registros 05 y 06 y rectificativa RE (E99)', () => {
     // El otro empleado: sin 05 ni 06
     const cuilOtro = (await prisma.empleado.findUniqueOrThrow({ where: { id: otro.id } })).cuil.replace(/\D/g, '');
     expect(ls.filter((y) => y.slice(2, 13) === cuilOtro && (y.startsWith('05') || y.startsWith('06')))).toEqual([]);
+    // Observación cargada con la liquidación cerrada: la nueva descarga la incluye con el mismo número
+    expect((await obs(otro.id, 'Cargada después del cierre')).status).toBe(200);
+    const ls2 = x.lineas((await x.bin(`/api/sueldos/liquidaciones/${l.id}/lsd`)).body as Buffer);
+    expect(ls2[0].slice(22, 27)).toBe(ls[0].slice(22, 27));
+    expect(ls2.find((y) => y.startsWith(`06${cuilOtro}`))!.slice(13).trimEnd()).toBe('Cargada después del cierre');
     // Primera quincena: sin observaciones
     await prisma.empleado.update({ where: { id: e.id }, data: { pagoQuincenal: true } });
     const q = await x.crear('QUINCENA', 2026, 12);
     expect(await x.err(x.http.put(`/api/sueldos/liquidaciones/${q.id}/observaciones/${e.id}`, { texto: 'x' }))).toEqual([400, 'La primera quincena no va al Libro']);
+  });
+
+  it('final: el 05 termina con el egreso y la rectificativa toma la final', async () => {
+    const x = await escenario();
+    const e = await x.empleado({ cbu: CBU });
+    expect((await x.http.post(`/api/sueldos/empleados/${e.id}/eventuales`, { cuitUsuaria: '30712345671', categoria: 'OPER', puesto: 'A1', desde: '2026-11-01', hasta: null })).status).toBe(201);
+    const eg = await x.http.post('/api/sueldos/egresos', { empleadoId: e.id, causa: 'RENUNCIA', fechaEgreso: '2026-11-15', preavisoOtorgado: false, fechaPago: '2026-11-20' });
+    expect(eg.status).toBe(201);
+    const fid = eg.body.liquidacionId ?? eg.body.id;
+    await x.cerrar(fid);
+    const ls = x.lineas((await x.bin(`/api/sueldos/liquidaciones/${fid}/lsd`)).body as Buffer);
+    const r05 = ls.find((y) => y.startsWith('05'))!;
+    expect(r05.slice(13, 39)).toBe('OPER  A1  2026110120261115');
+    const f04 = ls.find((y) => y.startsWith('04'))!;
+    expect((Number(r05.slice(39, 54)) / 100).toFixed(2)).toBe(bruta(f04).toFixed(2));
+    const r = await x.bin(`/api/sueldos/lsd/rectificativa?anio=2026&mes=11&empleados=${e.id}`);
+    expect(r.status).toBe(200);
+    const re04 = x.lineas(r.body as Buffer)[1];
+    expect(re04).toBe(f04);
   });
 
   it('rectificativa RE: 01 y 04 de los empleados elegidos con las bases del mes', async () => {

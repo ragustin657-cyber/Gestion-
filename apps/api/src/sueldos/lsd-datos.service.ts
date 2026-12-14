@@ -27,6 +27,7 @@ export class LsdDatosService {
   crearEventual(empleadoId: string, d: DatosAsignacion) {
     const cuit = normalizarCuit(d.cuitUsuaria);
     if (!validarCuit(cuit)) throw new BadRequestException('CUIT de la empresa usuaria inválido');
+    if (!esLatin1(d.categoria) || !esLatin1(d.puesto)) throw new BadRequestException('La categoría o el puesto tienen caracteres que el Libro no admite');
     const desde = fecha(d.desde), hasta = d.hasta ? fecha(d.hasta) : null;
     if (hasta && hasta < desde) throw new BadRequestException('La fecha hasta no puede ser anterior a la desde');
     return this.tenant.transaccion(async (tx) => {
