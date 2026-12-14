@@ -39,8 +39,27 @@ describe('bienes de uso en moneda extranjera (E86)', () => {
     const r = await alta({ monedaCodigo: 'USD', valorMonedaOrigen: 1000, cotizacionOrigen: 1234.56789 });
     expect(r.status).toBe(201);
     expect(r.body).toMatchObject({ monedaCodigo: 'USD', valorMonedaOrigen: '1000.00', cotizacionOrigen: '1234.567890' });
-    // Se corrige mientras no tenga amortizaciones; sin moneda se borran los tres datos
+    // Se corrige (dato informativo); sin moneda se borran los tres datos
     const e = await b.http.put(`/api/bienes-uso/${r.body.id}`, { monedaCodigo: null });
     expect(e.body).toMatchObject({ monedaCodigo: null, valorMonedaOrigen: null, cotizacionOrigen: null });
+  });
+
+  it('revisión: la moneda acompaña al valor de origen al editar', async () => {
+    const b = await prepararBienes(app, prisma);
+    const rubro = await b.rubro('Rodados');
+    const inicial = (await b.http.post('/api/bienes-uso', { origen: 'INICIAL', descripcion: 'Torno', rubroId: rubro.id, fechaAlta: '2026-01-10', valorOrigen: 1200000, vidaUtilMeses: 24, amortizacionInicial: 0, fechaAmortizacionInicial: '2026-01-31', monedaCodigo: 'USD', valorMonedaOrigen: 1000, cotizacionOrigen: 1200 })).body;
+    const put = (o: object) => b.http.put(`/api/bienes-uso/${inicial.id}`, o);
+    expect((await put({ valorOrigen: 1250000 })).body.message).toBe('El valor de origen no coincide con el importe en moneda extranjera por la cotización');
+    expect((await put({ valorOrigen: 1250000, monedaCodigo: 'USD', valorMonedaOrigen: 1000, cotizacionOrigen: 1250 })).body).toMatchObject({ valorOrigen: '1250000.00', cotizacionOrigen: '1250.000000' });
+    // Solo la cotización: se valida con la moneda y el importe guardados
+    expect((await put({ cotizacionOrigen: 1300 })).body.message).toBe('El valor de origen no coincide con el importe en moneda extranjera por la cotización');
+    expect((await put({ valorMonedaOrigen: 1250, cotizacionOrigen: 1000 })).body).toMatchObject({ valorMonedaOrigen: '1250.00', cotizacionOrigen: '1000.000000' });
+    expect((await put({ cotizacionOrigen: 1e13 })).status).toBe(400);
+    // Valor con más de dos decimales: se compara redondeado
+    const r = await b.http.post('/api/bienes-uso', { origen: 'MANUAL', descripcion: 'Fresa', rubroId: rubro.id, fechaAlta: '2026-03-15', valorOrigen: 1234567.891, vidaUtilMeses: 24, cuentaContrapartidaId: b.cuentaCapital, monedaCodigo: 'USD', valorMonedaOrigen: 1000, cotizacionOrigen: 1234.56789 });
+    expect(r.status).toBe(201);
+    // Bien por factura: la moneda sale de la factura
+    const { bien } = await b.facturaBien({ neto: 1000, moneda: 'USD', cotizacion: 1200 });
+    expect((await b.http.put(`/api/bienes-uso/${bien.id}`, { monedaCodigo: null })).body.message).toBe('La moneda sale de la factura');
   });
 });

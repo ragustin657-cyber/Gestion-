@@ -50,7 +50,7 @@ export class BienesService {
     if (d.monedaCodigo === 'ARS' || !(await tx.moneda.findUnique({ where: { codigo: d.monedaCodigo } }))) throw new BadRequestException('Moneda inexistente');
     if (!d.valorMonedaOrigen || !d.cotizacionOrigen) throw new BadRequestException('Indique el importe en moneda extranjera y la cotización');
     const importe = new D(d.valorMonedaOrigen).toDecimalPlaces(2), cotizacion = new D(d.cotizacionOrigen).toDecimalPlaces(6);
-    if (!importe.times(cotizacion).toDecimalPlaces(2).equals(valorOrigen)) throw new BadRequestException('El valor de origen no coincide con el importe en moneda extranjera por la cotización');
+    if (!importe.times(cotizacion).toDecimalPlaces(2).equals(valorOrigen.toDecimalPlaces(2))) throw new BadRequestException('El valor de origen no coincide con el importe en moneda extranjera por la cotización');
     return { monedaCodigo: d.monedaCodigo, valorMonedaOrigen: importe, cotizacionOrigen: cotizacion };
   }
 
@@ -219,10 +219,16 @@ export class BienesService {
           throw new BadRequestException('La fecha de la amortización acumulada no puede ser anterior al alta');
       }
       // E86: la moneda es informativa; en los bienes por factura sale de la factura
+      // Revisión: lo que no se manda se toma de lo guardado, y se valida también si cambia el valor de origen
       let moneda = {};
-      if (monedaCodigo !== undefined) {
-        if (b.origen === 'FACTURA') throw new BadRequestException('La moneda sale de la factura');
-        moneda = await this.datosMoneda(tx, { monedaCodigo, valorMonedaOrigen, cotizacionOrigen }, new D(valores.valorOrigen ?? b.valorOrigen));
+      const tocaMoneda = monedaCodigo !== undefined || valorMonedaOrigen !== undefined || cotizacionOrigen !== undefined;
+      if (tocaMoneda && b.origen === 'FACTURA') throw new BadRequestException('La moneda sale de la factura');
+      if (tocaMoneda || (valores.valorOrigen !== undefined && b.monedaCodigo)) {
+        moneda = await this.datosMoneda(tx, {
+          monedaCodigo: monedaCodigo !== undefined ? monedaCodigo : b.monedaCodigo,
+          valorMonedaOrigen: valorMonedaOrigen !== undefined ? valorMonedaOrigen : b.valorMonedaOrigen?.toNumber(),
+          cotizacionOrigen: cotizacionOrigen !== undefined ? cotizacionOrigen : b.cotizacionOrigen?.toNumber(),
+        }, new D(valores.valorOrigen ?? b.valorOrigen));
       }
       await tx.bienUso.update({ where: { id }, data: { ...(descripcion ? { descripcion } : {}), ...(centroCostoId !== undefined ? { centroCostoId } : {}), ...(bienPadreId !== undefined ? { bienPadreId } : {}), ...valores, ...moneda } });
       return this.obtener(id, tx);

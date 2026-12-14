@@ -41,8 +41,8 @@ export const esquemaBien = z.object({
   bienPadreId: uuid.nullish(),
   // E86: datos informativos del valor en moneda extranjera (null = pesos)
   monedaCodigo: z.string().trim().toUpperCase().length(3, 'Moneda inválida').nullish(),
-  valorMonedaOrigen: z.number().positive('Debe ser mayor que cero').nullish(),
-  cotizacionOrigen: z.number().positive('Debe ser mayor que cero').nullish(),
+  valorMonedaOrigen: z.number().positive('Debe ser mayor que cero').max(1e15, 'Importe demasiado grande').nullish(),
+  cotizacionOrigen: z.number().positive('Debe ser mayor que cero').max(1e11, 'Cotización demasiado grande').nullish(),
 });
 export type DatosBien = z.infer<typeof esquemaBien>;
 
@@ -58,8 +58,8 @@ export const esquemaEdicionBien = z.object({
   bienPadreId: uuid.nullish(),
   // E86: datos informativos del valor en moneda extranjera (null = pesos)
   monedaCodigo: z.string().trim().toUpperCase().length(3, 'Moneda inválida').nullish(),
-  valorMonedaOrigen: z.number().positive('Debe ser mayor que cero').nullish(),
-  cotizacionOrigen: z.number().positive('Debe ser mayor que cero').nullish(),
+  valorMonedaOrigen: z.number().positive('Debe ser mayor que cero').max(1e15, 'Importe demasiado grande').nullish(),
+  cotizacionOrigen: z.number().positive('Debe ser mayor que cero').max(1e11, 'Cotización demasiado grande').nullish(),
 });
 export type EdicionBien = z.infer<typeof esquemaEdicionBien>;
 

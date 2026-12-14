@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '../auth/AuthContext';
-import { BienesPage, FichaBienPage } from './BienesPage';
+import { BienesPage, FichaBienPage, FormEdicionBien } from './BienesPage';
 
 const BIEN = {
   id: 'b1', numero: 7, descripcion: 'Camión', rubro: { id: 'r', nombre: 'Rodados' }, fechaAlta: '2026-03-15', valorOrigen: '1200000.00', vidaUtilMeses: 60, valorResidual: '0.00', origen: 'FACTURA', estado: 'ACTIVO',
@@ -58,5 +58,21 @@ describe('bienes de uso en moneda extranjera (web, E86)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Dar de alta' }));
     await waitFor(() => expect(llamadas.find((l) => l.metodo === 'POST')).toBeTruthy());
     expect(llamadas.find((l) => l.metodo === 'POST')!.body).toMatchObject({ monedaCodigo: 'USD', valorMonedaOrigen: 1000, cotizacionOrigen: 1200 });
+  });
+
+  it('revisión: la edición de un bien manual corrige la cotización; la ficha la muestra con sus decimales', async () => {
+    let guardado = false;
+    envolver(<FormEdicionBien bien={{ id: 'b5', origen: 'MANUAL', descripcion: 'Torno', vidaUtilMeses: 24, valorResidual: '0.00', fechaAlta: '2026-03-15', valorOrigen: '1200000.00', monedaCodigo: 'USD', valorMonedaOrigen: '1000.00', cotizacionOrigen: '1200.000000' }} onGuardado={() => { guardado = true; }} />);
+    fireEvent.change(await screen.findByLabelText('Cotización'), { target: { value: '1.200,5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(guardado).toBe(true));
+    expect(llamadas.find((l) => l.metodo === 'PUT')!.body).toEqual({ monedaCodigo: 'USD', valorMonedaOrigen: 1000, cotizacionOrigen: 1200.5 });
+  });
+
+  it('revisión: la ficha muestra la cotización con hasta seis decimales', async () => {
+    BIEN.cotizacionOrigen = '1234.567890';
+    envolver(<Routes><Route path="/contabilidad/bienes/:id" element={<FichaBienPage />} /></Routes>, '/contabilidad/bienes/b1');
+    expect(await screen.findByText(/cotización 1\.234,56789\)/)).toBeInTheDocument();
+    BIEN.cotizacionOrigen = '1200.000000';
   });
 });

@@ -39,13 +39,13 @@ export function DatosImpositivosBien({ bien, puedeEditar, alGuardar }: { bien: D
 const estado = (b: { estado: string; motivoBaja: string | null }) =>
   b.estado === 'ACTIVO' ? <Badge variant="light" color="green">Activo</Badge> : <Badge variant="light" color="gray">{`Baja (${MOTIVOS[b.motivoBaja ?? ''] ?? ''})`}</Badge>;
 
-/** E83: bienes que pueden ser principales (activos y que no son componentes), sin el propio. */
 /** E86: monedas extranjeras del maestro. */
 function useMonedasExtranjeras() {
   const q = useQuery({ queryKey: ['/monedas'], queryFn: () => api<{ codigo: string; nombre: string }[]>('/monedas') });
   return (q.data ?? []).filter((m) => m.codigo !== 'ARS').map((m) => ({ value: m.codigo, label: `${m.codigo} — ${m.nombre}` }));
 }
 
+/** E83: bienes que pueden ser principales (activos y que no son componentes), sin el propio. */
 function usePrincipales(excluir?: string) {
   const q = useQuery({ queryKey: ['/bienes-uso', 'principales'], queryFn: () => api<{ id: string; numero: number; descripcion: string; estado: string; bienPadreId: string | null }[]>('/bienes-uso', { query: { estado: 'ACTIVO' } }) });
   return (q.data ?? []).filter((b) => !b.bienPadreId && b.id !== excluir).map((b) => ({ value: b.id, label: `N° ${b.numero} — ${b.descripcion}` }));
@@ -139,7 +139,7 @@ export function BienesPage() {
   );
 }
 
-type BienEditable = { id: string; origen: string; descripcion: string; vidaUtilMeses: number; valorResidual: string; fechaAlta: string; valorOrigen: string; centroCostoId?: string | null; bienPadreId?: string | null };
+type BienEditable = { id: string; origen: string; descripcion: string; vidaUtilMeses: number; valorResidual: string; fechaAlta: string; valorOrigen: string; centroCostoId?: string | null; bienPadreId?: string | null; monedaCodigo?: string | null; valorMonedaOrigen?: string | null; cotizacionOrigen?: string | null };
 
 /** Edición: descripción, vida útil y residual; en la carga inicial también fecha y valor de origen (spec E17). */
 export function FormEdicionBien({ bien, conAmortizaciones = false, onGuardado }: { bien: BienEditable; conAmortizaciones?: boolean; onGuardado: () => void }) {
@@ -153,6 +153,11 @@ export function FormEdicionBien({ bien, conAmortizaciones = false, onGuardado }:
   const principales = usePrincipales(bien.id);
   const [centro, setCentro] = useState(bien.centroCostoId ?? null);
   const [padre, setPadre] = useState(bien.bienPadreId ?? null);
+  // E86: la moneda de los bienes manuales y de carga inicial se corrige (en los de factura sale de la factura)
+  const monedas = useMonedasExtranjeras();
+  const ar6 = (v: string | null | undefined) => (v ? Number(v).toLocaleString('es-AR', { maximumFractionDigits: 6 }) : '');
+  const monedaOriginal = { codigo: bien.monedaCodigo ?? null, importe: bien.valorMonedaOrigen ? ar(bien.valorMonedaOrigen) : '', cotizacion: ar6(bien.cotizacionOrigen) };
+  const [mon, setMon] = useState(monedaOriginal);
   const guardar = async () => {
     // Solo lo modificado: con amortizaciones la API acepta cambiar la descripción y nada más
     const body: Record<string, unknown> = {};
@@ -163,6 +168,10 @@ export function FormEdicionBien({ bien, conAmortizaciones = false, onGuardado }:
     if (inicial && f.valorOrigen !== original.valorOrigen) body.valorOrigen = numeroCelda(f.valorOrigen);
     if (centro !== (bien.centroCostoId ?? null)) body.centroCostoId = centro;
     if (padre !== (bien.bienPadreId ?? null)) body.bienPadreId = padre;
+    if (mon.codigo !== monedaOriginal.codigo || mon.importe !== monedaOriginal.importe || mon.cotizacion !== monedaOriginal.cotizacion || (mon.codigo && body.valorOrigen !== undefined)) {
+      body.monedaCodigo = mon.codigo;
+      if (mon.codigo) { body.valorMonedaOrigen = numeroCelda(mon.importe); body.cotizacionOrigen = numeroCelda(mon.cotizacion); }
+    }
     if (!Object.keys(body).length) { onGuardado(); return; }
     if (await op.ejecutar(() => api(`/bienes-uso/${bien.id}`, { metodo: 'PUT', body }), () => 'Bien actualizado')) onGuardado();
   };
@@ -176,6 +185,13 @@ export function FormEdicionBien({ bien, conAmortizaciones = false, onGuardado }:
         {inicial && <TextInput label="Valor de origen" inputMode="decimal" disabled={conAmortizaciones} value={f.valorOrigen} onChange={(e) => setF({ ...f, valorOrigen: e.currentTarget.value })} />}
         <Select label="Centro de costo" clearable searchable data={centros} value={centro} onChange={setCentro} />
         <Select label="Componente de" clearable searchable data={principales} value={padre} onChange={setPadre} />
+        {bien.origen !== 'FACTURA' && <>
+          <Select label="Moneda extranjera" clearable data={monedas} value={mon.codigo} onChange={(v) => setMon({ ...mon, codigo: v })} />
+          {mon.codigo && <>
+            <TextInput label="Importe en moneda extranjera" inputMode="decimal" value={mon.importe} onChange={(e) => setMon({ ...mon, importe: e.currentTarget.value })} />
+            <TextInput label="Cotización" inputMode="decimal" value={mon.cotizacion} onChange={(e) => setMon({ ...mon, cotizacion: e.currentTarget.value })} />
+          </>}
+        </>}
       </SimpleGrid>
       <Text size="xs" c="dimmed">Con amortizaciones contabilizadas solo se cambian la descripción, el centro de costo y el bien principal.</Text>
       {op.alerta}
@@ -288,7 +304,7 @@ export function FichaBienPage() {
           <Text size="sm"><b>Rubro:</b> {b.rubro.nombre}</Text>
           <Text size="sm"><b>Alta:</b> {formatoFecha(b.fechaAlta)} ({ORIGENES[b.origen]})</Text>
           <Text size="sm"><b>Valor de origen:</b> {formatoMoneda(b.valorOrigen)}</Text>
-          {b.monedaCodigo && <Text size="sm"><b>Valor en moneda de origen:</b> {b.monedaCodigo} {formatoMoneda(b.valorMonedaOrigen ?? '0').replace(/^\$\s?/, '')} (cotización {formatoMoneda(b.cotizacionOrigen ?? '0').replace(/^\$\s?/, '')})</Text>}
+          {b.monedaCodigo && <Text size="sm"><b>Valor en moneda de origen:</b> {b.monedaCodigo} {formatoMoneda(b.valorMonedaOrigen ?? '0').replace(/^\$\s?/, '')} (cotización {Number(b.cotizacionOrigen ?? 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 6 })})</Text>}
           <Text size="sm"><b>Vida útil:</b> {b.vidaUtilMeses} meses</Text>
           <Text size="sm"><b>Valor residual:</b> {formatoMoneda(b.valorResidual)}</Text>
           {b.mejoras.length > 0 && <Text size="sm"><b>Valor con mejoras y revalúos:</b> {formatoMoneda(b.valorTotal)}</Text>}
@@ -332,7 +348,7 @@ export function FichaBienPage() {
         </Table>
       </>}
       <Modal opened={editando} onClose={() => setEditando(false)} title="Editar bien" size="lg">
-        {editando && b && <FormEdicionBien bien={{ id: b.id, origen: b.origen, descripcion: b.descripcion, vidaUtilMeses: b.vidaUtilMeses, valorResidual: b.valorResidual, fechaAlta: b.fechaAlta, valorOrigen: b.valorOrigen, centroCostoId: b.centroCostoId, bienPadreId: b.bienPadreId }} conAmortizaciones={b.amortizaciones.length > 0 || b.mejoras.length > 0} onGuardado={() => { setEditando(false); refrescar(); }} />}
+        {editando && b && <FormEdicionBien bien={{ id: b.id, origen: b.origen, descripcion: b.descripcion, vidaUtilMeses: b.vidaUtilMeses, valorResidual: b.valorResidual, fechaAlta: b.fechaAlta, valorOrigen: b.valorOrigen, centroCostoId: b.centroCostoId, bienPadreId: b.bienPadreId, monedaCodigo: b.monedaCodigo, valorMonedaOrigen: b.valorMonedaOrigen, cotizacionOrigen: b.cotizacionOrigen }} conAmortizaciones={b.amortizaciones.length > 0 || b.mejoras.length > 0} onGuardado={() => { setEditando(false); refrescar(); }} />}
       </Modal>
       <Modal opened={mejorando} onClose={() => setMejorando(false)} title="Agregar mejora" size="lg">
         {mejorando && b && <FormMejora bienId={b.id} onGuardado={() => { setMejorando(false); refrescar(); }} />}
