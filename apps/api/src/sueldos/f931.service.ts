@@ -49,13 +49,14 @@ export class F931Service {
           codigoSiniestrado: e.codigoSiniestrado, regimen: e.regimen, diaInicioRevista: e.fechaIngreso >= ini ? e.fechaIngreso.getUTCDate() : 1, convencionado: e.trabajadorConvencionado,
           localidad: empresa.domicilio ?? '', tipoEmpresa: empresa.tipoEmpresaSicoss, scvo,
           remuneracionTotal: cero(), imponible1: cero(), imponible2: cero(), imponible3: cero(), imponible4: cero(), imponible5: cero(), imponible8: cero(), imponible9: cero(), imponible11: cero(),
-          sueldoAdicionales: cero(), sac: cero(), horasExtrasImporte: cero(), noRemunerativo: cero(), detraccion: cero(), diasTrabajados: 0,
+          sueldoAdicionales: cero(), sac: cero(), horasExtrasImporte: cero(), noRemunerativo: cero(), detraccion: cero(), diasTrabajados: 0, asignaciones: cero(),
           horasExtras: Math.round(novedades.filter((n) => n.empleadoId === e.id).reduce((s, n) => s + Number(n.cantidad ?? 0), 0)),
         };
         porEmpleado.set(e.id, d);
       }
       const liq = cerradas.find((x) => x.id === r.liquidacionId)!;
       const im = importesRecibo(r, liq, param, conceptos, { esSac, esFinal: esFinal.has(r.liquidacionId) });
+      d.asignaciones = d.asignaciones!.plus(im.asignaciones);
       for (const k of ['remuneracionTotal', 'imponible1', 'imponible2', 'imponible3', 'imponible4', 'imponible5', 'imponible8', 'imponible9', 'imponible11', 'detraccion', 'noRemunerativo', 'sueldoAdicionales', 'sac', 'horasExtrasImporte'] as const) d[k] = d[k].plus(im[k]);
       if (!im.vacaciones.isZero()) d.vacaciones = (d.vacaciones ?? new D(0)).plus(im.vacaciones);
       if (!esSac) d.diasTrabajados = r.diasTrabajados;

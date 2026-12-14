@@ -11,6 +11,7 @@ import { ContribucionesService } from './contribuciones.service';
 import { PagosSueldosService } from './pagos.service';
 import { RetencionGananciasService, SinTablaGanancias } from './ganancias/retencion.service';
 import { calcularEmbargos } from './embargos';
+import { esAsignacion } from './importes-recibo';
 import { EmbargosService } from './embargos.service';
 import type { HojaGanancias } from './ganancias/calculo';
 
@@ -23,7 +24,7 @@ const mesesSemestre = (s: 1 | 2) => (s === 1 ? [1, 2, 3, 4, 5, 6] : [7, 8, 9, 10
 
 export interface NovedadEntrada { tipo: 'HORAS_EXTRA_50' | 'HORAS_EXTRA_100' | 'AUSENCIA_INJUSTIFICADA' | 'IMPORTE'; conceptoId?: string | null; cantidad?: number | null; importe?: number | null; detalle?: string | null }
 
-const aCalc = (c: Concepto): ConceptoCalc => ({ id: c.id, codigo: c.codigo, nombre: c.nombre, clase: c.clase, tipo: c.tipo, parametros: (c.parametros ?? {}) as Record<string, unknown>, orden: c.orden, soloAfiliados: c.soloAfiliados });
+const aCalc = (c: Concepto): ConceptoCalc => ({ id: c.id, codigo: c.codigo, nombre: c.nombre, clase: c.clase, tipo: c.tipo, parametros: (c.parametros ?? {}) as Record<string, unknown>, orden: c.orden, soloAfiliados: c.soloAfiliados, asignacion: esAsignacion(c) });
 
 @Injectable()
 export class LiquidacionesService {
@@ -213,8 +214,8 @@ export class LiquidacionesService {
       else if (embs.length && conceptoEmbargo) {
         if (!param.salarioMinimo && embs.some((x) => x.tipo === 'COMUN')) { errores.push({ empleadoId: e.id, mensaje: `Falta el salario mínimo vital y móvil de ${mmaaaa(l.anio, l.mes)}` }); continue; }
         const base = r.renglones.filter((x) => x.clase === 'DESCUENTO' && ['DESCUENTO_LEY', 'GANANCIAS', 'GANANCIAS_AJUSTE'].includes(tipoConcepto.get(x.conceptoId) ?? ''))
-          .reduce((a, x) => a.minus(x.importe), new D(r.totalRemunerativo).plus(r.totalNoRemunerativo));
-        for (const x of calcularEmbargos(base, param.salarioMinimo, embs, new D(r.neto))) {
+          .reduce((a, x) => a.minus(x.importe), new D(r.totalRemunerativo).plus(r.totalNoRemunerativo).minus(r.asignaciones ?? 0)); // asignaciones: inembargables
+        for (const x of calcularEmbargos(base, param.salarioMinimo, embs, new D(r.neto).minus(r.asignaciones ?? 0))) {
           const emb = embs.find((y) => y.id === x.embargoId)!;
           r.renglones.push({ conceptoId: conceptoEmbargo.id, codigo: conceptoEmbargo.codigo, nombre: `Embargo Expte. ${emb.expediente}`, clase: 'DESCUENTO', cantidad: null, base: base.toDecimalPlaces(2), porcentaje: emb.porcentaje, importe: x.importe, orden: conceptoEmbargo.orden, embargoId: emb.id });
           r.totalDescuentos = new D(r.totalDescuentos).plus(x.importe);

@@ -97,7 +97,7 @@ describe('sueldos: pagos', () => {
     const filas = await ver();
     const cs = filas.find((f) => f.codigo === '2.1.03.002')!;
     expect(cs).toMatchObject({ devengado: '509739.11', pagado: '0.00', pendiente: '509739.11' });
-    expect(cs.detalle).toEqual({ aportesSS: '163655.10', aportesOS: '35068.95', contribucionesSS: '209153.03', contribucionesOS: '70137.90', art: '30724.13', scvo: '1000.00' });
+    expect(cs.detalle).toEqual({ aportesSS: '163655.10', aportesOS: '35068.95', contribucionesSS: '209153.03', contribucionesOS: '70137.90', art: '30724.13', scvo: '1000.00', asignaciones: '0.00', saldoAFavor: '0.00' });
     expect(filas.find((f) => f.codigo === '2.1.03.003')).toMatchObject({ pendiente: '29224.13' });
     const pagar = (importe: number) => x.http.post('/api/sueldos/cargas-sociales/pagos', { anio: 2026, mes: 11, cuentaContableDeudaId: cs.cuentaContableId, importe, fecha: '2026-11-30', cuentaBancariaId: x.ars.id });
     const p = await pagar(509739.11);

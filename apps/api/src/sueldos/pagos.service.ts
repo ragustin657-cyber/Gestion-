@@ -8,6 +8,7 @@ import { NumeracionService } from '../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
 import { anularMovimientos, hoy, registrarMovimiento, SALDO_INSUFICIENTE, saldoCaja } from '../tesoreria/operaciones/tesoreria-comun';
 import { ContribucionesService } from './contribuciones.service';
+import { sumaAsignaciones } from './importes-recibo';
 
 const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
@@ -17,7 +18,7 @@ const pesos = (d: Dec) => `$ ${Number(d).toLocaleString('es-AR', { minimumFracti
 export const ORIGEN_PAGO_SUELDOS = 'PAGO_SUELDOS';
 export const ORIGEN_PAGO_CARGAS = 'PAGO_CARGAS_SOCIALES';
 /** Código de impuesto del VEP, descripción y componente del detalle del F.931. */
-const CODIGOS_VEP: [string, string, string][] = [
+const CODIGOS_VEP: [string, string, 'aportesSS' | 'contribucionesSS' | 'aportesOS' | 'contribucionesOS' | 'art' | 'scvo'][] = [
   ['301', 'Aportes de seguridad social', 'aportesSS'], ['351', 'Contribuciones de seguridad social', 'contribucionesSS'],
   ['302', 'Aportes de obra social', 'aportesOS'], ['352', 'Contribuciones de obra social', 'contribucionesOS'],
   ['312', 'Ley de riesgos del trabajo', 'art'], ['028', 'Seguro colectivo de vida obligatorio', 'scvo'],
@@ -131,12 +132,16 @@ export class PagosSueldosService {
     const renglones = await tx.asientoRenglon.findMany({ where: { asientoId: { in: liqs.map((l) => l.asientoId!) } } });
     const devengado = new Map<string, Dec>([[cfg.cuentaCargasSocialesId, new D(0)], [cfg.cuentaRetencionesSindicalesId, new D(0)]]);
     for (const r of renglones) {
-      if (new D(r.haber).isZero() || r.cuentaContableId === cfg.cuentaSueldosAPagarId) continue;
+      // Cargas sociales puede quedar al debe por las asignaciones compensadas (E89): también cuenta
+      if ((new D(r.haber).isZero() && r.cuentaContableId !== cfg.cuentaCargasSocialesId) || r.cuentaContableId === cfg.cuentaSueldosAPagarId) continue;
       devengado.set(r.cuentaContableId, (devengado.get(r.cuentaContableId) ?? new D(0)).plus(r.haber).minus(r.debe));
     }
     const pagos = await tx.pagoCargasSociales.groupBy({ by: ['cuentaContableDeudaId'], where: { anio, mes, anulado: false }, _sum: { importe: true } });
     const cuentas = new Map((await tx.cuentaContable.findMany({ where: { id: { in: [...devengado.keys()] } } })).map((c) => [c.id, c]));
     const detalle = await this.detalleF931(tx, liqs.map((l) => l.id), cfg.cuentaCargasSocialesId);
+    // Las asignaciones que superan la seguridad social no bajan lo que se debe a ARCA: se reclaman a ANSES (E89)
+    const cs = devengado.get(cfg.cuentaCargasSocialesId)!;
+    devengado.set(cfg.cuentaCargasSocialesId, cs.plus(detalle.saldoAFavor));
     return [...devengado.entries()].map(([id, dev]) => {
       const pagado = pagos.find((p) => p.cuentaContableDeudaId === id)?._sum.importe ?? new D(0);
       return {
@@ -154,7 +159,15 @@ export class PagosSueldosService {
     if (!liqs.length) throw new BadRequestException(`No hay liquidaciones cerradas de ${mmaaaa(anio, mes)}`);
     const cfg = await this.contribuciones.configuracion(tx);
     const d = await this.detalleF931(tx, liqs.map((l) => l.id), cfg.cuentaCargasSocialesId);
-    const lineas = CODIGOS_VEP.map(([impuesto, descripcion, k]) => ({ impuesto, descripcion, concepto: '019', subconcepto: '019', importe: d[k] }))
+    // Asignaciones familiares pagadas: compensan primero las contribuciones y después los aportes de seguridad social (E89)
+    const compensado = { ...d };
+    let resto = new D(d.asignaciones);
+    for (const k of ['contribucionesSS', 'aportesSS'] as const) {
+      const c = D.min(resto, d[k]);
+      compensado[k] = new D(d[k]).minus(c).toFixed(2);
+      resto = resto.minus(c);
+    }
+    const lineas = CODIGOS_VEP.map(([impuesto, descripcion, k]) => ({ impuesto, descripcion, concepto: '019', subconcepto: '019', importe: compensado[k] }))
       .filter((l) => !new D(l.importe).isZero());
     const total = lineas.reduce((a, l) => a.plus(l.importe), new D(0));
     // La cuenta de Cargas sociales también puede recibir otros descuentos (destino OTRO sin cuenta propia): los pagos
@@ -163,17 +176,19 @@ export class PagosSueldosService {
     const pendiente = D.max(0, D.min(total, cuenta?.pendiente ?? total));
     const pagado = total.minus(pendiente);
     const empresa = await tx.empresa.findUniqueOrThrow({ where: { id: this.tenant.empresaId } });
-    return { periodo: `${anio}-${String(mes).padStart(2, '0')}`, cuit: empresa.cuit.replace(/\D/g, ''), lineas, total: total.toFixed(2), pagado: pagado.toFixed(2), pendiente: pendiente.toFixed(2) };
+    return { periodo: `${anio}-${String(mes).padStart(2, '0')}`, cuit: empresa.cuit.replace(/\D/g, ''), lineas, total: total.toFixed(2), pagado: pagado.toFixed(2), pendiente: pendiente.toFixed(2), saldoAFavor: d.saldoAFavor };
   }
 
   /** Composición de Cargas sociales a pagar como la muestra el F.931. */
   private async detalleF931(tx: TxEmpresa, liquidacionIds: string[], cuentaCargas: string) {
-    const recibos = await tx.reciboSueldo.findMany({ where: { liquidacionId: { in: liquidacionIds } }, include: { renglones: { where: { clase: 'DESCUENTO' } }, contribuciones: true } });
+    const recibos = await tx.reciboSueldo.findMany({ where: { liquidacionId: { in: liquidacionIds } }, include: { renglones: { where: { clase: { in: ['DESCUENTO', 'NO_REMUNERATIVO'] } } }, contribuciones: true } });
     const conceptos = new Map((await tx.concepto.findMany()).map((c) => [c.id, c]));
-    const t = { aportesSS: new D(0), aportesOS: new D(0), contribucionesSS: new D(0), contribucionesOS: new D(0), art: new D(0), scvo: new D(0) };
+    const t = { aportesSS: new D(0), aportesOS: new D(0), contribucionesSS: new D(0), contribucionesOS: new D(0), art: new D(0), scvo: new D(0), asignaciones: new D(0), saldoAFavor: new D(0) };
     for (const r of recibos) {
+      t.asignaciones = t.asignaciones.plus(sumaAsignaciones(r.renglones, conceptos));
       for (const x of r.renglones) {
         const c = x.conceptoId ? conceptos.get(x.conceptoId) : undefined;
+        if (x.clase !== 'DESCUENTO') continue;
         if (c?.destino === 'SEGURIDAD_SOCIAL' && (c.cuentaContableId ?? cuentaCargas) === cuentaCargas) t.aportesSS = t.aportesSS.plus(x.importe);
         if (c?.destino === 'OBRA_SOCIAL' && (c.cuentaContableId ?? cuentaCargas) === cuentaCargas) t.aportesOS = t.aportesOS.plus(x.importe);
       }
@@ -182,7 +197,8 @@ export class PagosSueldosService {
         t[k] = t[k].plus(c.importe);
       }
     }
-    return Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v.toFixed(2)]));
+    t.saldoAFavor = D.max(0, t.asignaciones.minus(t.aportesSS).minus(t.contribucionesSS));
+    return Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v.toFixed(2)])) as Record<keyof typeof t, string>;
   }
 
   pagarCargas(d: Origen & { anio: number; mes: number; cuentaContableDeudaId: string; importe: number; fecha: string; detalle?: string | null }) {
