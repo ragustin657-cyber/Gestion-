@@ -36,7 +36,7 @@ export const totalExento = (a: AcumuladoEmpleado) => RUBROS.reduce((s, r) => s.p
 interface RenglonSuma { conceptoId: string | null; codigo: string; clase: string; importe: Prisma.Decimal.Value; fechaPago: Date }
 
 /** Suma un renglón al acumulado según su concepto (aportes por destino, retenido, exento por rubro, SAC o bruta). */
-function sumar(a: AcumuladoEmpleado, x: RenglonSuma, conceptos: Map<string, Concepto>) {
+export function sumar(a: AcumuladoEmpleado, x: RenglonSuma, conceptos: Map<string, Concepto>) {
   const c = x.conceptoId ? conceptos.get(x.conceptoId) : undefined;
   const imp = new D(x.importe);
   if (x.clase === 'DESCUENTO') {
@@ -45,7 +45,7 @@ function sumar(a: AcumuladoEmpleado, x: RenglonSuma, conceptos: Map<string, Conc
     return;
   }
   if (c?.exentoGanancias) { const r = c.rubroExentoGanancias ?? 'INDUMENTARIA'; a.exentos[r] = a.exentos[r].plus(imp); return; }
-  if (!c && x.codigo === '300') { a.exentos.INDEMNIZACIONES = a.exentos.INDEMNIZACIONES.plus(imp); return; }
+  if (!c && ['300', '360', '361', '362'].includes(x.codigo)) { a.exentos.INDEMNIZACIONES = a.exentos.INDEMNIZACIONES.plus(imp); return; }
   // SAC: proporcional (200/201) y SAC sobre preaviso, integración y vacaciones no gozadas (311/321/331), por cuota según el mes de pago (E33)
   if (!c && CODIGOS_SAC.includes(x.codigo)) {
     if (x.fechaPago.getUTCMonth() < 6) a.sac1 = a.sac1.plus(imp); else a.sac2 = a.sac2.plus(imp);

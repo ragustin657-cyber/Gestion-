@@ -198,10 +198,14 @@ export function calcularContribuciones(remunerativo: Dec, diasTrabajados: number
 // ---------------------------------------------------------------- Liquidación final (Entrega 20)
 
 export type CausaEgreso = 'RENUNCIA' | 'DESPIDO_SIN_CAUSA' | 'DESPIDO_CON_CAUSA' | 'MUTUO_ACUERDO' | 'FALLECIMIENTO' | 'JUBILACION';
+/** Agravante del egreso (E92): art. 182, art. 245 bis u otro importe con descripción. */
+export type Agravante = { tipo: 'MATERNIDAD_MATRIMONIO' } | { tipo: 'DISCRIMINATORIO'; porcentaje: number } | { tipo: 'OTRO'; descripcion: string; importe: number };
 export interface DatosFinal {
   causa: CausaEgreso; fechaEgreso: Date; preavisoOtorgado: boolean; mejorRemuneracion: Dec; mejorRemuneracionSemestre: Dec; topeIndemnizatorio: Dec | null; baseMaxima: Dec | null; gratificacion: Dec;
   /** Renuncia sin preaviso del trabajador (arts. 231/232, E91): descuenta 15 días de la mejor remuneración. */
   descontarPreaviso?: boolean;
+  /** Indemnizaciones agravadas y otros importes del egreso (E92). */
+  agravantes?: Agravante[];
   /** Vacaciones (E21): pendientes de años anteriores, tomadas en el año del egreso, saldo inicial del año y períodos que empiezan en el mes del egreso. */
   diasVacacionesPendientesAnteriores?: number; diasVacacionesTomadosAnio?: number; saldoInicialAnio?: number | null; vacaciones?: VacacionCalc[];
 }
@@ -272,13 +276,14 @@ export function liquidarFinal(e: EmpleadoCalc, conceptos: ConceptoCalc[], noveda
   };
   const mejor = new D(d.mejorRemuneracion);
   const ant = antiguedadDetalle(e.fechaIngreso, eg);
+  let indemnizacion = new D(0);
   if (d.causa === 'DESPIDO_SIN_CAUSA' || d.causa === 'FALLECIMIENTO') {
     let base = mejor;
     if (d.topeIndemnizatorio && mejor.gt(d.topeIndemnizatorio)) base = D.max(new D(d.topeIndemnizatorio), r2(mejor.times(0.67)));
     const anios = aniosIndemnizables(e.fechaIngreso, eg);
     // Fallecimiento (art. 248, E91): la mitad de la del art. 245
     if (d.causa === 'FALLECIMIENTO') agregar('300', 'Indemnización por fallecimiento (art. 248)', r2(base.times(anios)).div(2), { cantidad: new D(anios), base, porcentaje: new D(50) });
-    else agregar('300', 'Indemnización por antigüedad', base.times(anios), { cantidad: new D(anios), base });
+    else indemnizacion = agregar('300', 'Indemnización por antigüedad', base.times(anios), { cantidad: new D(anios), base });
   }
   if (d.causa === 'DESPIDO_SIN_CAUSA') {
     if (!d.preavisoOtorgado) {
@@ -304,6 +309,13 @@ export function liquidarFinal(e: EmpleadoCalc, conceptos: ConceptoCalc[], noveda
   const vac = agregar('330', 'Vacaciones no gozadas', mejor.div(25).times(diasNoGozados), { cantidad: r2(diasNoGozados), base: mejor });
   agregar('331', 'SAC sobre vacaciones', vac.div(12));
   if (d.causa === 'MUTUO_ACUERDO') agregar('340', 'Gratificación por cese', new D(d.gratificacion));
+  // Indemnizaciones agravadas (solo despido sin causa) y otros importes (E92)
+  for (const a of d.agravantes ?? []) {
+    if (a.tipo === 'OTRO') agregar('362', a.descripcion, new D(a.importe));
+    else if (d.causa !== 'DESPIDO_SIN_CAUSA') continue;
+    else if (a.tipo === 'MATERNIDAD_MATRIMONIO') agregar('360', 'Indemnización agravada (art. 182)', mejor.times(13), { cantidad: new D(13), base: mejor });
+    else agregar('361', 'Agravamiento por despido discriminatorio (art. 245 bis)', indemnizacion.times(a.porcentaje).div(100), { base: indemnizacion, porcentaje: new D(a.porcentaje) });
+  }
   // Renuncia sin preaviso (E91): 15 días de la mejor remuneración, nunca más que el neto
   let descTotal = desc;
   if (d.causa === 'RENUNCIA' && d.descontarPreaviso) {

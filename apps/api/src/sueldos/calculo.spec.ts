@@ -171,6 +171,26 @@ describe('cálculo de sueldos', () => {
       expect(r.neto.toFixed(2)).toBe('3000000.00');
     });
 
+    it('indemnizaciones agravadas y otros importes (E92)', () => {
+      const r = fin({ agravantes: [{ tipo: 'MATERNIDAD_MATRIMONIO' }, { tipo: 'OTRO', descripcion: 'Acuerdo homologado', importe: 1000 }, { tipo: 'OTRO', descripcion: 'Multa art. 80', importe: 2500.5 }] });
+      const g = r.renglones.filter((x) => Number(x.codigo) >= 360 && Number(x.codigo) < 370).map((x) => [x.codigo, x.nombre, x.clase, x.importe.toFixed(2)]);
+      expect(g).toEqual([
+        ['360', 'Indemnización agravada (art. 182)', 'NO_REMUNERATIVO', (1137465 * 13).toFixed(2)],
+        ['362', 'Acuerdo homologado', 'NO_REMUNERATIVO', '1000.00'],
+        ['362', 'Multa art. 80', 'NO_REMUNERATIVO', '2500.50'],
+      ]);
+      const base = fin();
+      expect(r.totalNoRemunerativo.minus(base.totalNoRemunerativo).toFixed(2)).toBe((1137465 * 13 + 3500.5).toFixed(2));
+      expect(r.totalDescuentos.toFixed(2)).toBe(base.totalDescuentos.toFixed(2));
+      // Discriminatorio: porcentaje de la indemnización del 300 (con tope aplicado)
+      const d75 = fin({ topeIndemnizatorio: D(500000), agravantes: [{ tipo: 'DISCRIMINATORIO', porcentaje: 75 }] });
+      const i300 = d75.renglones.find((x) => x.codigo === '300')!.importe;
+      expect(d75.renglones.find((x) => x.codigo === '361')).toMatchObject({ nombre: 'Agravamiento por despido discriminatorio (art. 245 bis)' });
+      expect(d75.renglones.find((x) => x.codigo === '361')!.importe.toFixed(2)).toBe(i300.times(0.75).toDecimalPlaces(2).toFixed(2));
+      // Sin despido sin causa solo cuentan los OTRO
+      expect(fin({ causa: 'RENUNCIA', agravantes: [{ tipo: 'MATERNIDAD_MATRIMONIO' }, { tipo: 'OTRO', descripcion: 'X', importe: 10 }] }).renglones.filter((x) => Number(x.codigo) >= 360 && Number(x.codigo) < 370).map((x) => x.codigo)).toEqual(['362']);
+    });
+
     it('tope y Vizzoti', () => {
       expect(mapa(fin({ topeIndemnizatorio: D(900000) }))['300']).toBe('5400000.00');
       expect(mapa(fin({ topeIndemnizatorio: D(500000) }))['300']).toBe('4572609.30');
