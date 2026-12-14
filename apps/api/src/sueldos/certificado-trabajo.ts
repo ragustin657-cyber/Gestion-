@@ -4,15 +4,23 @@ import PDFDocument from 'pdfkit';
 import { formatearCuit } from '@gestion/shared';
 import type { ClienteEmpresa } from '../prisma/tenant-prisma.service';
 import { importeAR } from '../ventas/pdf/pdf-venta';
-import { antiguedadDetalle } from './calculo';
 import { CAUSAS_EGRESO } from './contabilizacion.service';
 import { sumaAsignaciones } from './importes-recibo';
 
 const D = Prisma.Decimal;
 type Tiempo = { anios: number; meses: number; dias: number };
 
+const DIA = 86400000;
+/** Suma meses sin recortar el día: el 31/01 más un mes es el 03/03, así un mismo lapso siempre da el mismo texto. */
+const masMeses = (f: Date, n: number) => new Date(Date.UTC(f.getUTCFullYear(), f.getUTCMonth() + n, f.getUTCDate()));
+
 /** Tiempo de servicios con el día del egreso incluido (art. 80 LCT, E93). */
-export const tiempoServicios = (ingreso: Date, egreso: Date): Tiempo => antiguedadDetalle(ingreso, new Date(egreso.getTime() + 86400000));
+export function tiempoServicios(ingreso: Date, egreso: Date): Tiempo {
+  const fin = new Date(egreso.getTime() + DIA);
+  let meses = 0;
+  while (masMeses(ingreso, meses + 1) <= fin) meses++;
+  return { anios: Math.floor(meses / 12), meses: meses % 12, dias: Math.round((fin.getTime() - masMeses(ingreso, meses).getTime()) / DIA) };
+}
 
 export function textoTiempo(t: Tiempo): string {
   const partes = [[t.anios, 'año', 'años'], [t.meses, 'mes', 'meses'], [t.dias, 'día', 'días']].filter(([n]) => n).map(([n, s, p]) => `${n} ${n === 1 ? s : p}`);
