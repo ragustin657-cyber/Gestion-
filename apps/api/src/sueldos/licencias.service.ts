@@ -104,18 +104,28 @@ export class LicenciasService {
     for (const l of ls) if (l.estado === 'BORRADOR') await this.liquidaciones.recalcularEn(tx, l.id);
   }
 
+  /** Valida una licencia sin crearla (solicitudes, E96). El empleado debe estar bloqueado. */
+  async validarEn(tx: TxEmpresa, d: DatosLicencia) {
+    const v = await this.validar(tx, d);
+    if (d.tipo === 'SIN_GOCE') await this.sinGoceAbierto(tx, d.empleadoId, v.desde, v.hasta);
+    return v.avisos;
+  }
+
+  /** Crea la licencia dentro de una transacción en curso (carga directa y aprobación de solicitudes, E96). */
+  async crearEn(tx: TxEmpresa, d: DatosLicencia) {
+    await this.bloquearEmpleado(tx, d.empleadoId);
+    const v = await this.validar(tx, d);
+    const afectadas = d.tipo === 'SIN_GOCE' ? await this.sinGoceAbierto(tx, d.empleadoId, v.desde, v.hasta) : [];
+    const l = await tx.licenciaEmpleado.create({ data: {
+      empresaId: this.tenant.empresaId, empleadoId: d.empleadoId, tipo: d.tipo, desde: v.desde, hasta: v.hasta, dias: v.dias,
+      observaciones: d.observaciones?.trim() || null, creadoPor: this.cls.get<ContextoRequest>(CLAVE_CONTEXTO)?.usuarioId ?? null,
+    } });
+    await this.recalcular(tx, afectadas);
+    return { id: l.id, avisos: v.avisos };
+  }
+
   crear(d: DatosLicencia) {
-    return this.tenant.transaccion(async (tx) => {
-      await this.bloquearEmpleado(tx, d.empleadoId);
-      const v = await this.validar(tx, d);
-      const afectadas = d.tipo === 'SIN_GOCE' ? await this.sinGoceAbierto(tx, d.empleadoId, v.desde, v.hasta) : [];
-      const l = await tx.licenciaEmpleado.create({ data: {
-        empresaId: this.tenant.empresaId, empleadoId: d.empleadoId, tipo: d.tipo, desde: v.desde, hasta: v.hasta, dias: v.dias,
-        observaciones: d.observaciones?.trim() || null, creadoPor: this.cls.get<ContextoRequest>(CLAVE_CONTEXTO)?.usuarioId ?? null,
-      } });
-      await this.recalcular(tx, afectadas);
-      return { id: l.id, avisos: v.avisos };
-    });
+    return this.tenant.transaccion((tx) => this.crearEn(tx, d));
   }
 
   private async existente(tx: TxEmpresa, id: string) {
