@@ -157,9 +157,13 @@ export class PagosSueldosService {
     const lineas = CODIGOS_VEP.map(([impuesto, descripcion, k]) => ({ impuesto, descripcion, concepto: '019', subconcepto: '019', importe: d[k] }))
       .filter((l) => !new D(l.importe).isZero());
     const total = lineas.reduce((a, l) => a.plus(l.importe), new D(0));
-    const pagado = new D((await tx.pagoCargasSociales.aggregate({ where: { anio, mes, anulado: false, cuentaContableDeudaId: cfg.cuentaCargasSocialesId }, _sum: { importe: true } }))._sum.importe ?? 0);
+    // La cuenta de Cargas sociales también puede recibir otros descuentos (destino OTRO sin cuenta propia): los pagos
+    // se imputan primero a esos y el pendiente del VEP nunca supera ni el total ni lo que la cuenta debe.
+    const cuenta = (await this.cargasSociales(anio, mes, tx)).find((f) => f.cuentaContableId === cfg.cuentaCargasSocialesId);
+    const pendiente = D.max(0, D.min(total, cuenta?.pendiente ?? total));
+    const pagado = total.minus(pendiente);
     const empresa = await tx.empresa.findUniqueOrThrow({ where: { id: this.tenant.empresaId } });
-    return { periodo: `${anio}-${String(mes).padStart(2, '0')}`, cuit: empresa.cuit.replace(/\D/g, ''), lineas, total: total.toFixed(2), pagado: pagado.toFixed(2), pendiente: total.minus(pagado).toFixed(2) };
+    return { periodo: `${anio}-${String(mes).padStart(2, '0')}`, cuit: empresa.cuit.replace(/\D/g, ''), lineas, total: total.toFixed(2), pagado: pagado.toFixed(2), pendiente: pendiente.toFixed(2) };
   }
 
   /** Composición de Cargas sociales a pagar como la muestra el F.931. */

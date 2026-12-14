@@ -59,6 +59,38 @@ describe('sueldos: datos del VEP del F.931 (E87)', () => {
     expect(pdf.headers['content-type']).toContain('application/pdf');
   });
 
+  it('otros descuentos de la cuenta no entran en el VEP ni dejan el pendiente negativo; códigos en cero se omiten', async () => {
+    const x = await escenario();
+    await prisma.contribucionPatronal.updateMany({ where: { empresaId: x.empresaId, destino: 'SEGURO_VIDA' }, data: { activa: false } });
+    await x.http.post('/api/sueldos/conceptos', { codigo: '810', nombre: 'Cuota préstamo', clase: 'DESCUENTO', tipo: 'FIJO', parametros: { importe: 10000 }, orden: 810 });
+    await x.http.post(`/api/sueldos/liquidaciones/${x.l.id}/cerrar`);
+    const ver = async () => (await x.http.get('/api/sueldos/vep-f931?anio=2026&mes=11')).body as Vep;
+    const v = await ver();
+    expect(v.lineas.map((l) => l.impuesto)).toEqual(['301', '351', '302', '352', '312']);
+    const cs = ((await x.http.get('/api/sueldos/cargas-sociales?anio=2026&mes=11')).body as { codigo: string; cuentaContableId: string; pendiente: string }[]).find((f) => f.codigo === '2.1.03.002')!;
+    expect(cs.pendiente).toBe(v.lineas.reduce((a, l) => a + Number(l.importe), 10000).toFixed(2));
+    const p = await x.http.post('/api/sueldos/cargas-sociales/pagos', { anio: 2026, mes: 11, cuentaContableDeudaId: cs.cuentaContableId, importe: 10000, fecha: '2026-11-30', cuentaBancariaId: x.ars.id });
+    expect(p.status).toBe(201);
+    expect(await ver()).toMatchObject({ pagado: '0.00', pendiente: v.total });
+    await x.http.post('/api/sueldos/cargas-sociales/pagos', { anio: 2026, mes: 11, cuentaContableDeudaId: cs.cuentaContableId, importe: Number(v.total), fecha: '2026-11-30', cuentaBancariaId: x.ars.id });
+    expect(await ver()).toMatchObject({ pagado: v.total, pendiente: '0.00' });
+  });
+
+  it('suma la mensual y el SAC del mes', async () => {
+    const x = await escenario();
+    await x.http.post(`/api/sueldos/liquidaciones/${x.l.id}/cerrar`);
+    const m = (await x.http.post('/api/sueldos/liquidaciones', { tipo: 'MENSUAL', anio: 2026, mes: 12, fechaPago: '2026-12-30' })).body as { id: string };
+    expect((await x.http.post(`/api/sueldos/liquidaciones/${m.id}/cerrar`)).status).toBe(201);
+    const solo = (await x.http.get('/api/sueldos/vep-f931?anio=2026&mes=12')).body as Vep;
+    const sac = (await x.http.post('/api/sueldos/liquidaciones', { tipo: 'SAC', anio: 2026, mes: 12, fechaPago: '2026-12-18' })).body as { id: string };
+    expect((await x.http.post(`/api/sueldos/liquidaciones/${sac.id}/cerrar`)).status).toBe(201);
+    const v = (await x.http.get('/api/sueldos/vep-f931?anio=2026&mes=12')).body as Vep;
+    const det = ((await x.http.get('/api/sueldos/cargas-sociales?anio=2026&mes=12')).body as { codigo: string; detalle?: Record<string, string> }[]).find((f) => f.codigo === '2.1.03.002')!.detalle!;
+    expect(v.lineas.find((l) => l.impuesto === '301')!.importe).toBe(det.aportesSS);
+    expect(v.total).toBe(Object.values(det).reduce((a, y) => a + Number(y), 0).toFixed(2));
+    expect(Number(v.total)).toBeGreaterThan(Number(solo.total));
+  });
+
   it('errores', async () => {
     const x = await escenario();
     expect((await x.http.get('/api/sueldos/vep-f931?anio=2026&mes=11')).body.message).toBe('No hay liquidaciones cerradas de 11/2026');

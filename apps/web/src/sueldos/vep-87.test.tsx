@@ -36,4 +36,11 @@ describe('datos para el VEP del F.931 (E87)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'PDF' }));
     expect(bajadas).toEqual(['xlsx', 'pdf']);
   });
+
+  it('avisa si no se puede copiar', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    render(<MantineProvider><DatosVep vep={vep} /></MantineProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar importes' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'No se pudo copiar' })).toBeInTheDocument());
+  });
 });
