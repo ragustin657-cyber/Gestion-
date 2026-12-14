@@ -7,7 +7,7 @@ import { formatoFecha, formatoMoneda, hoy } from '../compras/formato';
 import { errorConsulta, opcionesCajas, opcionesCuentas, useCajas, useCuentasBancarias, useOperacion } from '../tesoreria/comun';
 import { FilaCargas, mesTexto } from './comun';
 
-const DETALLE: [keyof NonNullable<FilaCargas['detalle']>, string][] = [['aportesSS', 'Aportes seguridad social'], ['aportesOS', 'Aportes obra social'], ['contribucionesSS', 'Contribuciones seguridad social'], ['contribucionesOS', 'Contribuciones obra social'], ['art', 'ART'], ['scvo', 'Seguro colectivo de vida']];
+const DETALLE: [Exclude<keyof NonNullable<FilaCargas['detalle']>, 'asignaciones' | 'saldoAFavor'>, string][] = [['aportesSS', 'Aportes seguridad social'], ['aportesOS', 'Aportes obra social'], ['contribucionesSS', 'Contribuciones seguridad social'], ['contribucionesOS', 'Contribuciones obra social'], ['art', 'ART'], ['scvo', 'Seguro colectivo de vida']];
 
 /** Deuda de sueldos del mes por cuenta, con el detalle F.931 de las cargas sociales. */
 export function TablaCargasSociales({ filas, onPagar }: { filas: FilaCargas[]; onPagar?: (f: FilaCargas) => void }) {
@@ -21,8 +21,13 @@ export function TablaCargasSociales({ filas, onPagar }: { filas: FilaCargas[]; o
             <Table.Td ta="right" c={Number(f.pendiente) < 0 ? 'red' : undefined}>{formatoMoneda(f.pendiente)}</Table.Td>
             <Table.Td>{onPagar && Number(f.pendiente) > 0 && <Button size="compact-xs" onClick={() => onPagar(f)}>Pagar</Button>}</Table.Td>
           </Table.Tr>,
-          ...(f.detalle ? DETALLE.map(([k, etiqueta]) => (
-            <Table.Tr key={`${f.cuentaContableId}-${k}`}><Table.Td pl="xl"><Text size="sm" c="dimmed">{etiqueta}</Text></Table.Td><Table.Td ta="right"><Text size="sm" c="dimmed">{formatoMoneda(f.detalle![k])}</Text></Table.Td><Table.Td colSpan={3} /></Table.Tr>
+          ...(f.detalle ? [
+            ...DETALLE.map(([k, etiqueta]) => [k, etiqueta, f.detalle![k]] as const),
+            // Asignaciones familiares pagadas por el empleador (E89)
+            ...(Number(f.detalle.asignaciones ?? 0) ? [['asignaciones', 'Asignaciones familiares compensadas', String(-Number(f.detalle.asignaciones))] as const] : []),
+            ...(Number(f.detalle.saldoAFavor ?? 0) ? [['saldoAFavor', 'Saldo a favor (se reclama a ANSES)', f.detalle.saldoAFavor!] as const] : []),
+          ].map(([k, etiqueta, importe]) => (
+            <Table.Tr key={`${f.cuentaContableId}-${k}`}><Table.Td pl="xl"><Text size="sm" c="dimmed">{etiqueta}</Text></Table.Td><Table.Td ta="right"><Text size="sm" c="dimmed">{formatoMoneda(importe)}</Text></Table.Td><Table.Td colSpan={3} /></Table.Tr>
           )) : []),
         ])}
       </Table.Tbody>
@@ -30,7 +35,7 @@ export function TablaCargasSociales({ filas, onPagar }: { filas: FilaCargas[]; o
   );
 }
 
-export interface Vep { periodo: string; cuit: string; lineas: { impuesto: string; descripcion: string; concepto: string; subconcepto: string; importe: string }[]; total: string; pagado: string; pendiente: string }
+export interface Vep { periodo: string; cuit: string; lineas: { impuesto: string; descripcion: string; concepto: string; subconcepto: string; importe: string }[]; total: string; pagado: string; pendiente: string; saldoAFavor?: string }
 
 /** Importes por código de impuesto para cargar el VEP del F.931 (E87). */
 export function DatosVep({ vep, onDescargar }: { vep: Vep; onDescargar?: (formato: 'xlsx' | 'pdf') => void }) {
@@ -60,6 +65,7 @@ export function DatosVep({ vep, onDescargar }: { vep: Vep; onDescargar?: (format
         </Table.Tbody>
       </Table>
       <Text size="sm" mt={4}>{`Pagado ${formatoMoneda(vep.pagado)} — pendiente ${formatoMoneda(vep.pendiente)}`}</Text>
+      {Number(vep.saldoAFavor ?? 0) > 0 && <Text size="sm" mt={4} c="orange">{`Las asignaciones superan la seguridad social: el saldo a favor de ${formatoMoneda(vep.saldoAFavor!)} se reclama a ANSES`}</Text>}
     </>
   );
 }

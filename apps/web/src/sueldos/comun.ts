@@ -57,7 +57,7 @@ export type DestinoContribucion = 'SEGURIDAD_SOCIAL' | 'OBRA_SOCIAL' | 'ART' | '
 export const DESTINOS_CONTRIBUCION: Record<DestinoContribucion, string> = { SEGURIDAD_SOCIAL: 'Seguridad social', OBRA_SOCIAL: 'Obra social', ART: 'ART', SEGURO_VIDA: 'Seguro de vida' };
 export const DESTINOS_DESCUENTO: Record<string, string> = { SEGURIDAD_SOCIAL: 'Seguridad social', OBRA_SOCIAL: 'Obra social', SINDICAL: 'Sindical', OTRO: 'Otro' };
 export interface Contribucion { id: string; codigo: string; nombre: string; destino: DestinoContribucion; alicuota: string; importeFijo: string; aplicaDetraccion: boolean; cuentaContableId: string; desdeAnio: number; desdeMes: number; activa: boolean }
-export interface FilaCargas { cuentaContableId: string; codigo: string; nombre: string; devengado: string; pagado: string; pendiente: string; detalle?: Record<'aportesSS' | 'aportesOS' | 'contribucionesSS' | 'contribucionesOS' | 'art' | 'scvo', string> }
+export interface FilaCargas { cuentaContableId: string; codigo: string; nombre: string; devengado: string; pagado: string; pendiente: string; detalle?: Record<'aportesSS' | 'aportesOS' | 'contribucionesSS' | 'contribucionesOS' | 'art' | 'scvo', string> & { asignaciones?: string; saldoAFavor?: string } }
 export interface PagoSueldos { id: string; numero: number; fecha: string; cuenta: string; importe: string; anulado: boolean; empleados: number }
 export interface ResumenContribuciones { porRecibo: Record<string, string>; porDestino: Record<DestinoContribucion, string>; total: string }
 export const mesTexto = (anio: number, mes: number) => `${String(mes).padStart(2, '0')}/${anio}`;
