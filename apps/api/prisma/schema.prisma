@@ -2560,6 +2560,43 @@ enum TipoLicencia {
 }
 
 /// Licencias especiales del art. 158 LCT y sin goce de haberes (Entrega 95).
+enum ClaseSolicitud {
+  VACACIONES
+  LICENCIA
+}
+
+enum EstadoSolicitud {
+  PENDIENTE
+  APROBADA
+  RECHAZADA
+  CANCELADA
+}
+
+/// Pedido de vacaciones o licencia que quien liquida aprueba o rechaza (E96)
+model SolicitudAusencia {
+  id                String          @id @default(uuid()) @db.Uuid
+  empresaId         String          @db.Uuid
+  empleadoId        String          @db.Uuid
+  clase             ClaseSolicitud
+  tipoLicencia      TipoLicencia?
+  anio              Int?
+  desde             DateTime        @db.Date
+  hasta             DateTime        @db.Date
+  dias              Int
+  observaciones     String?
+  estado            EstadoSolicitud @default(PENDIENTE)
+  solicitadoPor     String?         @db.Uuid
+  solicitadoEn      DateTime        @default(now())
+  resueltoPor       String?         @db.Uuid
+  resueltoEn        DateTime?
+  motivoRechazo     String?
+  vacacionPeriodoId String?         @db.Uuid
+  licenciaId        String?         @db.Uuid
+
+  @@index([empresaId, estado, desde])
+  @@index([empresaId, empleadoId, desde])
+}
+
 model LicenciaEmpleado {
   id            String       @id @default(uuid()) @db.Uuid
   empresaId     String       @db.Uuid

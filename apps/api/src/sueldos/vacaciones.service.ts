@@ -129,17 +129,25 @@ export class VacacionesService {
     return p;
   }
 
+  /** Valida un período sin crearlo (solicitudes, E96). El empleado debe estar bloqueado. */
+  async validarEn(tx: TxEmpresa, d: DatosPeriodo) {
+    return (await this.validar(tx, d)).avisos;
+  }
+
+  /** Crea el período dentro de una transacción en curso (carga directa y aprobación de solicitudes, E96). */
+  async crearEn(tx: TxEmpresa, d: DatosPeriodo) {
+    await tx.$queryRawUnsafe(`SELECT id FROM "Empleado" WHERE id = $1::uuid AND "empresaId" = $2::uuid FOR UPDATE`, d.empleadoId, this.tenant.empresaId);
+    const v = await this.validar(tx, d);
+    const p = await tx.vacacionPeriodo.create({ data: {
+      empresaId: this.tenant.empresaId, empleadoId: d.empleadoId, anio: d.anio, desde: v.desde, hasta: v.hasta, dias: v.dias, diasSaldo: v.diasSaldo, liquidadoAfuera: !!d.liquidadoAfuera,
+      observaciones: d.observaciones ?? null, creadoPor: this.cls.get<ContextoRequest>(CLAVE_CONTEXTO).usuarioId,
+    } });
+    await this.recalcular(tx, d.empleadoId, v.desde);
+    return { id: p.id, avisos: v.avisos };
+  }
+
   crear(d: DatosPeriodo) {
-    return this.tenant.transaccion(async (tx) => {
-      await tx.$queryRawUnsafe(`SELECT id FROM "Empleado" WHERE id = $1::uuid AND "empresaId" = $2::uuid FOR UPDATE`, d.empleadoId, this.tenant.empresaId);
-      const v = await this.validar(tx, d);
-      const p = await tx.vacacionPeriodo.create({ data: {
-        empresaId: this.tenant.empresaId, empleadoId: d.empleadoId, anio: d.anio, desde: v.desde, hasta: v.hasta, dias: v.dias, diasSaldo: v.diasSaldo, liquidadoAfuera: !!d.liquidadoAfuera,
-        observaciones: d.observaciones ?? null, creadoPor: this.cls.get<ContextoRequest>(CLAVE_CONTEXTO).usuarioId,
-      } });
-      await this.recalcular(tx, d.empleadoId, v.desde);
-      return { id: p.id, avisos: v.avisos };
-    });
+    return this.tenant.transaccion((tx) => this.crearEn(tx, d));
   }
 
   modificar(id: string, d: DatosPeriodo) {

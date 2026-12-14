@@ -54,6 +54,7 @@ export const PERMISOS = {
   'presupuesto.aprobar': 'Aprobar presupuestos',
   'sueldos.ver': 'Ver sueldos',
   'sueldos.liquidar': 'Liquidar sueldos',
+  'sueldos.solicitar': 'Solicitar vacaciones y licencias',
   'ganancias.configurar': 'Configurar las tablas de Ganancias de cuarta categoría',
   'informes.ver': 'Ver informes de gestión',
   'informes.programar': 'Programar envíos de informes por mail',
