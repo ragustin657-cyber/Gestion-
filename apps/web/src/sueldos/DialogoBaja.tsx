@@ -52,7 +52,7 @@ export function DialogoBaja({ empleado, onConfirmar, causaInicial = 'DESPIDO_SIN
           <Button variant="subtle" color="red" style={{ flexGrow: 0 }} onClick={() => setD({ ...d, agravantes: agravantes.filter((_, j) => j !== i) })}>Quitar</Button>
         </Group>
       ))}
-      <Group><Button size="compact-xs" variant="light" onClick={() => setD({ ...d, agravantes: [...agravantes, { tipo: 'OTRO', descripcion: '', importe: 0 }] })}>Agregar otro importe</Button></Group>
+      <Group><Button size="compact-xs" variant="light" onClick={() => setD({ ...d, agravantes: [...agravantes, { tipo: 'OTRO', descripcion: '', importe: 0 }] })}>Agregar otro importe</Button>{otros.length > 0 && <Text size="xs" c="dimmed">No remunerativos, gravados en Ganancias</Text>}</Group>
       <NumberInput label="Mejor remuneración (opcional, reemplaza la calculada)" min={0} decimalSeparator="," thousandSeparator="." decimalScale={2} value={d.mejorRemuneracion ?? ''} onChange={(v) => setD({ ...d, mejorRemuneracion: Number(v) || undefined })} />
       <Group justify="flex-end"><Button color="red" onClick={enviar} disabled={!d.fechaEgreso || !d.fechaPago} loading={enviando}>{textoBoton}</Button></Group>
     </Stack>

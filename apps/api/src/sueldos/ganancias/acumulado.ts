@@ -45,7 +45,7 @@ export function sumar(a: AcumuladoEmpleado, x: RenglonSuma, conceptos: Map<strin
     return;
   }
   if (c?.exentoGanancias) { const r = c.rubroExentoGanancias ?? 'INDUMENTARIA'; a.exentos[r] = a.exentos[r].plus(imp); return; }
-  if (!c && ['300', '360', '361', '362'].includes(x.codigo)) { a.exentos.INDEMNIZACIONES = a.exentos.INDEMNIZACIONES.plus(imp); return; }
+  if (!c && ['300', '360', '361'].includes(x.codigo)) { a.exentos.INDEMNIZACIONES = a.exentos.INDEMNIZACIONES.plus(imp); return; }
   // SAC: proporcional (200/201) y SAC sobre preaviso, integración y vacaciones no gozadas (311/321/331), por cuota según el mes de pago (E33)
   if (!c && CODIGOS_SAC.includes(x.codigo)) {
     if (x.fechaPago.getUTCMonth() < 6) a.sac1 = a.sac1.plus(imp); else a.sac2 = a.sac2.plus(imp);

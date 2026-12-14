@@ -17,7 +17,7 @@ En el egreso hay una lista de **agravantes**. Cada uno genera un renglón no rem
 - "Cada agravante se carga una sola vez" (salvo OTRO).
 
 ## Ganancias
-Los tres renglones se informan como exentos (rubro Indemnizaciones), igual que el 300.
+El 360 y el 361 son exentos (rubro Indemnizaciones), igual que el 300. Los otros importes (362) son gravados: pueden ser diferencias salariales o acuerdos (revisión E92). Si alguno es exento, se carga con un concepto exento.
 
 ## Libro de Sueldos
 Códigos ARCA 520014 para el 360 y el 361, y 550000 para el 362.
