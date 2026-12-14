@@ -74,7 +74,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 
 39. ~~**Generación del VEP** del F.931.~~ Hecho en la entrega 87 hasta donde se puede sin ARCA: datos para el VEP (importes por código de impuesto 301/351/302/352/312/028, concepto y subconcepto 019, pagado y pendiente) en Cargas sociales, con copiar importes y Excel/PDF. Generar el VEP en ARCA queda bloqueado como el pendiente 12 (códigos de impuesto a verificar con ARCA).
 40. ~~**Embargos y asignaciones familiares** pagadas por el empleador.~~ Embargos hechos en la entrega 88 (común y cuota alimentaria, tope del Decreto 484/87 sobre el salario mínimo vital y móvil, saldo, prioridad de alimentos, levantamiento). Asignaciones familiares pagadas por el empleador hechas en la entrega 89 (no son base de aportes, compensan la seguridad social en asiento, F.931 y VEP con saldo a favor, inembargables).
-41. **Reducciones de contribuciones** por regímenes promocionales. Hoy solo se informa el código.
+41. ~~**Reducciones de contribuciones** por regímenes promocionales.~~ Hecho en la entrega 90: reducción por empleado (régimen, porcentaje, vigencia) sobre las contribuciones de seguridad social, marca "corresponde reducción" en F.931 y Libro de Sueldos. Los porcentajes de cada régimen los carga el usuario.
 42. **Liquidación final:** faltan el certificado de trabajo (art. 80), las multas e indemnizaciones agravadas, el descuento por falta de preaviso del empleado, el fallecimiento (art. 248) y la jubilación.
 43. **Vacaciones:** fraccionadas o adicionales por convenio, licencias especiales, solicitudes con aprobación, calendario de feriados y cómputo en días hábiles.
 44. **Liquidaciones quincenales, por día o por hora.**
