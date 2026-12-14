@@ -40,6 +40,18 @@ export function TablaRecibo({ recibo }: { recibo: Recibo }) {
 }
 
 /** Liquidaciones con novedades: la mensual y la final (en la final un jornalizado carga sus días u horas, E97). */
+/** Observación del empleado para el Libro de Sueldos (registro 06, E99); sin onGuardar, solo lectura. */
+export function ObservacionLibro({ valor, onGuardar }: { valor: string; onGuardar?: (texto: string) => void }) {
+  const [t, setT] = useState(valor);
+  useEffect(() => setT(valor), [valor]);
+  return (
+    <Group align="flex-end">
+      <TextInput style={{ flex: 1 }} label="Observación del Libro (registro 06)" description="Hasta 80 caracteres; vacía, no se informa" maxLength={80} readOnly={!onGuardar} value={t} onChange={(e) => setT(e.currentTarget.value)} />
+      {onGuardar && <Button variant="light" onClick={() => onGuardar(t)}>Guardar observación</Button>}
+    </Group>
+  );
+}
+
 /** Qué ofrece una liquidación cerrada: la primera quincena no se contabiliza ni se declara y se paga sin asiento (E98). */
 export const salidasCerrada = (l: { tipo: string; asiento?: { id: string } | null }) => {
   const quin = l.tipo === 'QUINCENA';
@@ -177,6 +189,7 @@ export function LiquidacionPage() {
   const origenes = [...opcionesCuentas(bancos).map((o) => ({ ...o, value: `b:${o.value}` })), ...opcionesCajas(cajas).map((o) => ({ ...o, value: `c:${o.value}` }))];
   const l = q.data;
   const recibo = l?.recibos.find((r) => r.empleadoId === elegido) ?? null;
+  const observacionesQ = useQuery({ queryKey: ['/sueldos/liquidaciones/observaciones', id], queryFn: () => api<{ empleadoId: string; texto: string }[]>(`/sueldos/liquidaciones/${id}/observaciones`), enabled: !!elegido });
   // Remuneración de la categoría del empleado elegido (jornalizados, E97)
   const empleadosQ = useEmpleados(), conveniosQ = useConvenios();
   const categoriaElegido = empleadosQ.data?.find((e) => e.id === elegido)?.categoriaId;
@@ -294,6 +307,10 @@ export function LiquidacionPage() {
                 onCambiar={(n) => accion(() => api(`/sueldos/liquidaciones/${id}/novedades`, { metodo: 'PUT', body: { empleadoId: recibo.empleadoId, novedades: n } }), 'Novedades guardadas')} />
             )}
             <TablaRecibo recibo={recibo} />
+            {l.tipo !== 'QUINCENA' && observacionesQ.data && (
+              <ObservacionLibro valor={observacionesQ.data.find((o) => o.empleadoId === recibo.empleadoId)?.texto ?? ''}
+                onGuardar={liquidar ? (texto) => void op.ejecutar(() => api(`/sueldos/liquidaciones/${id}/observaciones/${recibo.empleadoId}`, { metodo: 'PUT', body: { texto } }), () => 'Observación guardada').then((r) => { if (r) void observacionesQ.refetch(); }) : undefined} />
+            )}
             <Group justify="flex-end">
               {recibo.hojaGanancias && <Button variant="subtle" onClick={() => setVerGanancias((x) => !x)}>Ver cálculo de Ganancias</Button>}
               {recibo.hojaGanancias && <Button variant="light" onClick={() => bajar(`/sueldos/liquidaciones/${id}/recibos/${recibo.id}/ganancias.pdf`, {}, `ganancias-legajo-${recibo.legajo}.pdf`)}>Cálculo de Ganancias PDF</Button>}

@@ -166,6 +166,67 @@ export function FormReduccion({ onGuardar, enviando }: { onGuardar: (d: DatosRed
   );
 }
 
+export interface EventualFila { id: string; empleadoId: string; cuitUsuaria: string; categoria: string; puesto: string; desde: string; hasta: string | null }
+export interface DatosEventual { cuitUsuaria: string; categoria: string; puesto: string; desde: string; hasta: string | null }
+
+/** Asignaciones del trabajador eventual a empresas usuarias (Dec. 342/92): registro 05 del Libro (E99). */
+export function TablaEventuales({ filas, onEliminar }: { filas: EventualFila[]; onEliminar?: (f: EventualFila) => void }) {
+  return (
+    <Table withTableBorder striped>
+      <Table.Thead><Table.Tr><Table.Th>CUIT usuaria</Table.Th><Table.Th>Categoría</Table.Th><Table.Th>Puesto</Table.Th><Table.Th>Desde</Table.Th><Table.Th>Hasta</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+      <Table.Tbody>
+        {filas.map((f) => (
+          <Table.Tr key={f.id}>
+            <Table.Td>{formatoCuil(f.cuitUsuaria)}</Table.Td><Table.Td>{f.categoria}</Table.Td><Table.Td>{f.puesto}</Table.Td><Table.Td>{formatoFecha(f.desde)}</Table.Td><Table.Td>{f.hasta ? formatoFecha(f.hasta) : 'Sin fin'}</Table.Td>
+            <Table.Td>{onEliminar && <Button size="compact-xs" variant="subtle" color="red" onClick={() => onEliminar(f)}>Eliminar</Button>}</Table.Td>
+          </Table.Tr>
+        ))}
+      </Table.Tbody>
+    </Table>
+  );
+}
+
+export function FormEventual({ onGuardar, enviando }: { onGuardar: (d: DatosEventual) => void; enviando?: boolean }) {
+  const [d, setD] = useState({ cuitUsuaria: '', categoria: '', puesto: '', desde: hoy(), hasta: '' });
+  const campo = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: e.currentTarget.value });
+  return (
+    <Stack>
+      <TextInput label="CUIT de la empresa usuaria" value={d.cuitUsuaria} onChange={campo('cuitUsuaria')} />
+      <Group grow>
+        <TextInput label="Categoría" description="Hasta 6 caracteres" maxLength={6} value={d.categoria} onChange={campo('categoria')} />
+        <TextInput label="Puesto" description="Hasta 4 caracteres" maxLength={4} value={d.puesto} onChange={campo('puesto')} />
+      </Group>
+      <Group grow>
+        <TextInput type="date" label="Desde" value={d.desde} onChange={campo('desde')} />
+        <TextInput type="date" label="Hasta" description="Vacío: sin fin" value={d.hasta} onChange={campo('hasta')} />
+      </Group>
+      <Button loading={enviando} onClick={() => onGuardar({ ...d, hasta: d.hasta || null })}>Guardar asignación</Button>
+    </Stack>
+  );
+}
+
+function EventualesEmpleado({ empleadoId, editable }: { empleadoId: string; editable: boolean }) {
+  const op = useOperacion();
+  const qc = useQueryClient();
+  const clave = ['/sueldos/empleados/eventuales', empleadoId];
+  const q = useQuery({ queryKey: clave, queryFn: () => api<EventualFila[]>(`/sueldos/empleados/${empleadoId}/eventuales`) });
+  const [alta, setAlta] = useState(false);
+  const refrescar = () => void qc.invalidateQueries({ queryKey: clave });
+  return (
+    <Stack gap={4}>
+      <Group justify="space-between"><Title order={5}>Asignaciones eventuales (Libro, registro 05)</Title>{editable && <Button size="compact-xs" variant="light" onClick={() => setAlta(true)}>Nueva asignación</Button>}</Group>
+      {errorConsulta(q.error)}
+      {op.alerta}
+      {q.data && q.data.length > 0 && <TablaEventuales filas={q.data}
+        onEliminar={editable ? async (f) => { if (await op.ejecutar(() => api(`/sueldos/eventuales/${f.id}`, { metodo: 'DELETE' }), () => 'Asignación eliminada')) refrescar(); } : undefined} />}
+      <Modal opened={alta} onClose={() => setAlta(false)} title="Nueva asignación eventual">
+        {op.alerta}
+        <FormEventual enviando={op.enviando} onGuardar={async (d) => { if (await op.ejecutar(() => api(`/sueldos/empleados/${empleadoId}/eventuales`, { metodo: 'POST', body: d }), () => 'Asignación guardada')) { setAlta(false); refrescar(); } }} />
+      </Modal>
+    </Stack>
+  );
+}
+
 function ReduccionesEmpleado({ empleadoId, editable }: { empleadoId: string; editable: boolean }) {
   const op = useOperacion();
   const qc = useQueryClient();
@@ -262,6 +323,7 @@ export function EmpleadosPage() {
             {form.id && <VacacionesEmpleado empleadoId={form.id} />}
             {form.id && <EmbargosEmpleado empleadoId={form.id} editable={editable} />}
             {form.id && <ReduccionesEmpleado empleadoId={form.id} editable={editable} />}
+            {form.id && <EventualesEmpleado empleadoId={form.id} editable={editable} />}
             <Title order={5}>Datos para el F.931</Title>
             <SimpleGrid cols={3}>
               {codigo('codigoSituacion', 'Situación', [[1, '1 Activo'], [13, '13 Licencia'], [5, '5 Licencia por maternidad']])}
