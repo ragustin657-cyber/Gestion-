@@ -4,6 +4,7 @@ import { TenantPrisma } from '../prisma/tenant-prisma.service';
 import { ContribucionesService } from './contribuciones.service';
 import { DatosF931, lineaF931 } from './f931-diseno';
 import { importesRecibo } from './importes-recibo';
+import { reduccionesVigentes } from './reducciones.service';
 
 const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
@@ -35,6 +36,7 @@ export class F931Service {
     const conceptos = new Map((await db.concepto.findMany()).map((c) => [c.id, c]));
     const novedades = await db.novedad.findMany({ where: { liquidacionId: { in: [...(mensual ? [mensual.id] : []), ...finales.map((l) => l.id)] }, tipo: { in: ['HORAS_EXTRA_50', 'HORAS_EXTRA_100'] } } });
     const scvo = vigentes.some((c) => c.codigo === 'SCVO' && c.importeFijo.gt(0));
+    const reducciones = await reduccionesVigentes(db, [...empleados.keys()], anio, mes);
     const ini = new Date(Date.UTC(anio, mes - 1, 1));
     const cero = () => new D(0);
     const porEmpleado = new Map<string, DatosF931 & { legajo: number }>();
@@ -47,7 +49,7 @@ export class F931Service {
           legajo: e.legajo, cuil: e.cuil, apellidoNombre: `${e.apellido} ${e.nombre}`, conyuge: e.conyuge, cantidadHijos: e.cantidadHijos, codigoSituacion: e.codigoSituacion, codigoCondicion: e.codigoCondicion,
           codigoActividad: e.codigoActividad, codigoZona: e.codigoZona ?? empresa.codigoZonaSicoss, codigoModalidad: e.codigoModalidad, codigoObraSocial: e.codigoObraSocial, adherentes: e.adherentesObraSocial,
           codigoSiniestrado: e.codigoSiniestrado, regimen: e.regimen, diaInicioRevista: e.fechaIngreso >= ini ? e.fechaIngreso.getUTCDate() : 1, convencionado: e.trabajadorConvencionado,
-          localidad: empresa.domicilio ?? '', tipoEmpresa: empresa.tipoEmpresaSicoss, scvo,
+          localidad: empresa.domicilio ?? '', tipoEmpresa: empresa.tipoEmpresaSicoss, scvo, reduccion: reducciones.has(e.id),
           remuneracionTotal: cero(), imponible1: cero(), imponible2: cero(), imponible3: cero(), imponible4: cero(), imponible5: cero(), imponible8: cero(), imponible9: cero(), imponible11: cero(),
           sueldoAdicionales: cero(), sac: cero(), horasExtrasImporte: cero(), noRemunerativo: cero(), detraccion: cero(), diasTrabajados: 0, asignaciones: cero(),
           horasExtras: Math.round(novedades.filter((n) => n.empleadoId === e.id).reduce((s, n) => s + Number(n.cantidad ?? 0), 0)),

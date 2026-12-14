@@ -177,7 +177,7 @@ export interface ContribucionResultado { codigo: string; nombre: string; destino
  * Contribuciones patronales de un recibo (spec E19 §2): base = remunerativo, menos la detracción (proporcional a los días
  * en el mensual, 50 % en el SAC) si corresponde; importe = base × alícuota + fijo (el fijo solo en el mensual). Omite los 0.
  */
-export function calcularContribuciones(remunerativo: Dec, diasTrabajados: number, tipo: 'MENSUAL' | 'SAC' | 'FINAL', contribuciones: ContribucionCalc[], detraccion: Dec, sac: Dec = new D(0)): ContribucionResultado[] {
+export function calcularContribuciones(remunerativo: Dec, diasTrabajados: number, tipo: 'MENSUAL' | 'SAC' | 'FINAL', contribuciones: ContribucionCalc[], detraccion: Dec, sac: Dec = new D(0), reduccionPct: Dec = new D(0)): ContribucionResultado[] {
   if (tipo !== 'SAC' && diasTrabajados <= 0) return [];
   const rem = D.max(new D(remunerativo), 0);
   // Final: proporcional a los días del mes, más el 50 % si incluye SAC (spec E20 §9.6); nunca más que el remunerativo
@@ -185,9 +185,12 @@ export function calcularContribuciones(remunerativo: Dec, diasTrabajados: number
   const out: ContribucionResultado[] = [];
   for (const c of contribuciones) {
     const base = c.aplicaDetraccion ? D.max(rem.minus(det), 0) : rem;
-    const importe = r2(base.times(c.alicuota).div(100)).plus(tipo !== 'SAC' ? c.importeFijo : 0);
+    // Reducción por régimen promocional (E90): solo seguridad social, con la alícuota efectiva
+    const factor = c.destino === 'SEGURIDAD_SOCIAL' ? new D(1).minus(new D(reduccionPct).div(100)) : new D(1);
+    const alicuota = new D(c.alicuota).times(factor).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP);
+    const importe = r2(base.times(alicuota).div(100)).plus(tipo !== 'SAC' ? r2(new D(c.importeFijo).times(factor)) : 0);
     if (importe.isZero()) continue;
-    out.push({ codigo: c.codigo, nombre: c.nombre, destino: c.destino, base, alicuota: new D(c.alicuota), importe: r2(importe), cuentaContableId: c.cuentaContableId });
+    out.push({ codigo: c.codigo, nombre: c.nombre, destino: c.destino, base, alicuota, importe: r2(importe), cuentaContableId: c.cuentaContableId });
   }
   return out;
 }

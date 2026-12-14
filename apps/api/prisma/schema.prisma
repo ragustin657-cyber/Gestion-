@@ -2795,6 +2795,22 @@ model Embargo {
   @@index([empresaId, empleadoId])
 }
 
+/// Reducción de contribuciones de seguridad social por un régimen promocional (E90)
+model ReduccionContribuciones {
+  id         String   @id @default(uuid()) @db.Uuid
+  empresaId  String   @db.Uuid
+  empleadoId String   @db.Uuid
+  regimen    String
+  porcentaje Decimal  @db.Decimal(9, 4)
+  desdeAnio  Int
+  desdeMes   Int
+  hastaAnio  Int?
+  hastaMes   Int?
+  creadoEn   DateTime @default(now())
+
+  @@index([empresaId, empleadoId])
+}
+
 enum DestinoContribucion {
   SEGURIDAD_SOCIAL
   OBRA_SOCIAL

@@ -5,6 +5,7 @@ import { ContribucionesService } from './contribuciones.service';
 import { importesRecibo } from './importes-recibo';
 import { RENGLONES_FIJOS } from './lsd-conceptos';
 import { Datos03, DatosConceptoLsd, linea, REG01, REG02, REG03, REG04, REG_CONCEPTO } from './lsd-diseno';
+import { reduccionesVigentes } from './reducciones.service';
 
 const D = Prisma.Decimal;
 const iso8 = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '');
@@ -80,6 +81,7 @@ export class LsdService {
         if (m) for (const r of await tx.reciboSueldo.findMany({ where: { liquidacionId: m.id }, select: { empleadoId: true, diasTrabajados: true } })) diasMensual.set(r.empleadoId, r.diasTrabajados);
       }
       const scvo = vigentes.some((c) => c.codigo === 'SCVO' && c.importeFijo.gt(0));
+      const reducciones = await reduccionesVigentes(tx, recibos.map((r) => r.empleadoId), l.anio, l.mes);
       const ini = new Date(Date.UTC(l.anio, l.mes - 1, 1));
       const esSac = l.tipo === 'SAC';
       const esFinal = l.tipo === 'FINAL';
@@ -103,7 +105,7 @@ export class LsdService {
           lineas.push(linea(REG04, {
             cuil: r.cuil.replace(/\D/g, ''), conyuge: e.conyuge, hijos: e.cantidadHijos, cct: e.trabajadorConvencionado, scvo, tipoEmpresa: empresa.tipoEmpresaSicoss,
             situacion: e.codigoSituacion, condicion: e.codigoCondicion, actividad: e.codigoActividad, modalidad: e.codigoModalidad, siniestrado: e.codigoSiniestrado,
-            zona: e.codigoZona ?? empresa.codigoZonaSicoss, diaInicio: ingresoEnMes ? e.fechaIngreso.getUTCDate() : 1, dias: esSac ? diasMensual.get(e.id) ?? 0 : r.diasTrabajados,
+            zona: e.codigoZona ?? empresa.codigoZonaSicoss, diaInicio: ingresoEnMes ? e.fechaIngreso.getUTCDate() : 1, reduccion: reducciones.has(e.id), dias: esSac ? diasMensual.get(e.id) ?? 0 : r.diasTrabajados,
             obraSocial: e.codigoObraSocial, adherentes: e.adherentesObraSocial, remuneracionBruta: im.remuneracionTotal,
             imponible1: im.imponible1, imponible2: im.imponible2, imponible3: im.imponible3, imponible4: im.imponible4, imponible5: im.imponible5, imponible8: im.imponible8, imponible9: im.imponible9,
             base10: im.imponible11, detraccion: im.detraccion,
