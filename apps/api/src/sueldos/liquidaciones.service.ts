@@ -13,6 +13,7 @@ import { RetencionGananciasService, SinTablaGanancias } from './ganancias/retenc
 import { calcularEmbargos } from './embargos';
 import { esAsignacion } from './importes-recibo';
 import { EmbargosService } from './embargos.service';
+import { diasSinGoceEntre } from './licencias-dias';
 import { feriadosEntre } from './feriados.service';
 import type { HojaGanancias } from './ganancias/calculo';
 
@@ -158,6 +159,8 @@ export class LiquidacionesService {
     const conceptos = (await tx.concepto.findMany({ where: { activo: true } }));
     const basicos = await basicosVigentes(tx, [...new Set(empleados.map((e) => e.categoriaId))], l.anio, l.mes);
     const novedades = await tx.novedad.findMany({ where: { liquidacionId: l.id } });
+    // Licencias sin goce del período (E95): mes de la mensual o la final, semestre del SAC
+    const sinGoce = await diasSinGoceEntre(tx, empleados.map((e) => e.id), ini, fin);
     // Vacaciones que empiezan en el mes (las liquidadas fuera del sistema no se pagan)
     const vacacionesMes = await tx.vacacionPeriodo.findMany({ where: { empleadoId: { in: empleados.map((e) => e.id) }, liquidadoAfuera: false, desde: { gte: new Date(Date.UTC(l.anio, l.mes - 1, 1)), lte: fin } }, orderBy: { desde: 'asc' } });
     const param = await this.contribuciones.parametros(tx, l.anio, l.mes);
@@ -187,7 +190,7 @@ export class LiquidacionesService {
       const cs = conceptos.filter((c) => !c.convenioId || c.convenioId === cat.convenioId).map(aCalc);
       const invalido = cs.map((c) => ({ c, error: validarConcepto(c.tipo, c.clase, c.parametros) })).find((x) => x.error);
       if (invalido) { errores.push({ empleadoId: e.id, mensaje: `El concepto ${invalido.c.codigo} ${invalido.c.nombre} tiene parámetros inválidos: ${invalido.error}` }); continue; }
-      const calcE = { fechaIngreso: e.fechaIngreso, fechaEgreso: e.fechaEgreso, afiliadoSindicato: e.afiliadoSindicato, basicoMensual: basico, horasMensuales: cat.convenio.horasMensuales };
+      const calcE = { fechaIngreso: e.fechaIngreso, fechaEgreso: e.fechaEgreso, afiliadoSindicato: e.afiliadoSindicato, basicoMensual: basico, horasMensuales: cat.convenio.horasMensuales, diasSinGoce: sinGoce.get(e.id) ?? 0 };
       let r: ResultadoCalc;
       if (l.tipo === 'FINAL' && egreso) {
         const nov: NovedadCalc[] = novedades.filter((n) => n.empleadoId === e.id).map((n) => ({ tipo: n.tipo, conceptoId: n.conceptoId, cantidad: n.cantidad ? new D(n.cantidad) : null, importe: n.importe ? new D(n.importe) : null }));
@@ -197,7 +200,7 @@ export class LiquidacionesService {
         const vac = await this.vacacionesFinal(tx, e, egreso.fechaEgreso, cat.convenio);
         const vacMes = vacacionesMes.filter((v) => v.empleadoId === e.id && v.desde <= egreso.fechaEgreso)
           .map((v) => ({ periodoId: v.id, dias: Math.round(((v.hasta < egreso.fechaEgreso ? v.hasta : egreso.fechaEgreso).getTime() - v.desde.getTime()) / 86400000) + 1 }));
-        r = liquidarFinal(calcE, cs, nov, { causa: egreso.causa, fechaEgreso: egreso.fechaEgreso, preavisoOtorgado: egreso.preavisoOtorgado, descontarPreaviso: egreso.descontarPreaviso, agravantes: egreso.agravantes as Agravante[], mejorRemuneracion: mejor, mejorRemuneracionSemestre: mejorSemestre, topeIndemnizatorio: tope, baseMaxima: param.baseMaxima, gratificacion: egreso.gratificacion, ...vac, vacaciones: vacMes });
+        r = liquidarFinal(calcE, cs, nov, { causa: egreso.causa, fechaEgreso: egreso.fechaEgreso, preavisoOtorgado: egreso.preavisoOtorgado, descontarPreaviso: egreso.descontarPreaviso, agravantes: egreso.agravantes as Agravante[], mejorRemuneracion: mejor, mejorRemuneracionSemestre: mejorSemestre, topeIndemnizatorio: tope, baseMaxima: param.baseMaxima, gratificacion: egreso.gratificacion, ...vac, vacaciones: vacMes, diasSinGoceSemestre: (await diasSinGoceEntre(tx, [e.id], new Date(Date.UTC(l.anio, l.mes <= 6 ? 0 : 6, 1)), egreso.fechaEgreso)).get(e.id) ?? 0 });
       } else if (l.tipo === 'SAC') {
         const mejor = mejores.get(e.id);
         if (!mejor) continue; // sin sueldos cerrados en el semestre

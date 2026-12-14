@@ -2550,6 +2550,31 @@ enum TipoNovedad {
   IMPORTE
 }
 
+enum TipoLicencia {
+  NACIMIENTO
+  MATRIMONIO
+  FALLECIMIENTO
+  FALLECIMIENTO_HERMANO
+  EXAMEN
+  SIN_GOCE
+}
+
+/// Licencias especiales del art. 158 LCT y sin goce de haberes (Entrega 95).
+model LicenciaEmpleado {
+  id            String       @id @default(uuid()) @db.Uuid
+  empresaId     String       @db.Uuid
+  empleadoId    String       @db.Uuid
+  tipo          TipoLicencia
+  desde         DateTime     @db.Date
+  hasta         DateTime     @db.Date
+  dias          Int
+  observaciones String?
+  creadoPor     String?      @db.Uuid
+  createdAt     DateTime     @default(now())
+
+  @@index([empresaId, empleadoId, desde])
+}
+
 enum TipoLiquidacion {
   MENSUAL
   SAC

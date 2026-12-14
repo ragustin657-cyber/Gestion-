@@ -311,4 +311,20 @@ describe('cálculo de sueldos', () => {
       expect(marzo({ diasVacacionesAdicionales: 3 })).toBe(marzo({}));
     });
   });
+  describe('licencias sin goce (E95)', () => {
+    it('la mensual resta los días sin goce del básico, sin bajar de cero', () => {
+      const r = liquidarMes(empleado({ diasSinGoce: 10 }), COMERCIO, [], 2026, 11);
+      expect(r.diasTrabajados).toBe(20);
+      expect(r.renglones.find((x) => x.codigo === '100')!.importe.toFixed(2)).toBe(liquidarMes(empleado(), COMERCIO, [], 2026, 11).renglones.find((x) => x.codigo === '100')!.importe.times(20).div(30).toFixed(2));
+      expect(liquidarMes(empleado({ diasSinGoce: 40 }), COMERCIO, [], 2026, 11).diasTrabajados).toBe(0);
+    });
+    it('el SAC resta los días sin goce del semestre', () => {
+      const s = liquidarSac(empleado({ diasSinGoce: 18 }), COMERCIO, D(1168965), 2026, 2);
+      expect(s.diasTrabajados).toBe(166);
+      expect(s.renglones[0].importe.toFixed(2)).toBe(D(1168965).div(2).times(166).div(184).toFixed(2));
+    });
+    it('la remuneración del mes completo no considera los días sin goce', () => {
+      expect(remuneracionMesCompleto(empleado({ diasSinGoce: 10 }), COMERCIO, 2026, 11).toFixed(2)).toBe(remuneracionMesCompleto(empleado(), COMERCIO, 2026, 11).toFixed(2));
+    });
+  });
 });
