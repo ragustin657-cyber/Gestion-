@@ -7,9 +7,9 @@ import { api, descargar } from '../api/cliente';
 import { formatoMoneda } from '../compras/formato';
 import { errorConsulta } from '../tesoreria/comun';
 
-type Importes = { origenInicio: string; altas: string; bajas: string; origenCierre: string; amortInicio: string; amortBajas: string; amortEjercicio: string; amortCierre: string; neto: string };
+type Importes = { origenInicio: string; altas: string; revaluos: string; bajas: string; origenCierre: string; amortInicio: string; amortBajas: string; amortEjercicio: string; amortCierre: string; neto: string };
 export interface Planilla { fecha: string; aviso?: string; filas: (Importes & { rubroId: string; rubro: string })[]; totales: Importes; control: { origen: string; amortizacion: string } }
-const COLS: [keyof Importes, string][] = [['origenInicio', 'Origen al inicio'], ['altas', 'Altas'], ['bajas', 'Bajas'], ['origenCierre', 'Origen al cierre'], ['amortInicio', 'Amort. al inicio'], ['amortBajas', 'Amort. bajas'], ['amortEjercicio', 'Amort. del ejercicio'], ['amortCierre', 'Amort. al cierre'], ['neto', 'Neto']];
+const COLS: [keyof Importes, string][] = [['origenInicio', 'Origen al inicio'], ['altas', 'Altas'], ['revaluos', 'Revalúos'], ['bajas', 'Bajas'], ['origenCierre', 'Origen al cierre'], ['amortInicio', 'Amort. al inicio'], ['amortBajas', 'Amort. bajas'], ['amortEjercicio', 'Amort. del ejercicio'], ['amortCierre', 'Amort. al cierre'], ['neto', 'Neto']];
 
 export function TablaPlanilla({ datos, reexpresada = false }: { datos: Planilla; reexpresada?: boolean }) {
   const ok = Number(datos.control.origen) === 0 && Number(datos.control.amortizacion) === 0;

@@ -8,13 +8,14 @@ import { CamposBien } from './comun';
 import { TablaPlanilla } from './PlanillaBienesPage';
 
 const envolver = (n: ReactNode) => render(<MantineProvider><MemoryRouter>{n}</MemoryRouter></MantineProvider>);
-const fila = (rubro: string, neto: string) => ({ rubroId: rubro, rubro, origenInicio: '0.00', altas: neto, bajas: '0.00', origenCierre: neto, amortInicio: '0.00', amortBajas: '0.00', amortEjercicio: '0.00', amortCierre: '0.00', neto });
+const fila = (rubro: string, neto: string) => ({ rubroId: rubro, rubro, origenInicio: '0.00', altas: neto, revaluos: '0.00', bajas: '0.00', origenCierre: neto, amortInicio: '0.00', amortBajas: '0.00', amortEjercicio: '0.00', amortCierre: '0.00', neto });
 
 describe('bienes de uso (web)', () => {
   it('planilla con totales y control con el Mayor', () => {
     const datos = { fecha: '2026-10-31', filas: [fila('Muebles y útiles', '117000.00'), fila('Rodados', '0.00')], totales: fila('Total', '117000.00'), control: { origen: '0.00', amortizacion: '0.00' } };
     const { unmount } = envolver(<TablaPlanilla datos={datos} />);
     expect(within(screen.getByTestId('fila-total')).getAllByText('$ 117.000,00').length).toBeGreaterThan(0);
+    expect(screen.getByRole('columnheader', { name: 'Revalúos' })).toBeInTheDocument();
     expect(screen.getByText('Coincide con el Mayor')).toBeInTheDocument();
     unmount();
     envolver(<TablaPlanilla datos={{ ...datos, control: { origen: '500.00', amortizacion: '0.00' } }} />);

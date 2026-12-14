@@ -3995,10 +3995,17 @@ model MejoraBienUso {
   mesesAdicionales      Int      @default(0)
   cuentaContrapartidaId String   @db.Uuid
   asientoId             String?  @db.Uuid
+  /// E85: un revalúo técnico es un ajuste de valor desde su mes (importe = valor revaluado − residual, puede ser negativo)
+  tipo                  TipoMejoraBien @default(MEJORA)
   creadoPor             String
   creadoEn              DateTime @default(now())
 
   @@index([empresaId, bienId])
+}
+
+enum TipoMejoraBien {
+  MEJORA
+  REVALUO
 }
 
 /// E82: escenario del flujo de fondos (demora, ajustes, sueldos, impuestos y partidas recurrentes)

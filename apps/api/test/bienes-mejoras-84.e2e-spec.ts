@@ -73,7 +73,7 @@ describe('bienes de uso: mejoras (E84)', () => {
     const m1 = (await mejora()).body.mejoras[0];
     await b.generar('2026-10');
     const m2 = (await mejora({ fecha: '2026-11-03', descripcion: 'Caja', mesesAdicionales: 0, importe: 1000 })).body.mejoras.find((x: { descripcion: string }) => x.descripcion === 'Caja');
-    expect((await b.http.delete(`/api/bienes-uso/${bien.id}/mejoras/${m1.id}`)).body.message).toBe('Solo se puede eliminar la última mejora');
+    expect((await b.http.delete(`/api/bienes-uso/${bien.id}/mejoras/${m1.id}`)).body.message).toBe('Solo se puede eliminar la última mejora o revalúo');
     expect((await b.http.delete(`/api/bienes-uso/${bien.id}/mejoras/${m2.id}`)).status).toBe(200);
     expect((await b.http.delete(`/api/bienes-uso/${bien.id}/mejoras/${m1.id}`)).body.message).toBe('El bien tiene amortizaciones desde 10/2026: anúlelas primero');
     expect(await b.saldo('1.2.01.002')).toBe('1500000.00');
@@ -91,8 +91,8 @@ describe('bienes de uso: mejoras (E84)', () => {
     await b.generar('2026-10');
     for (const [mes, valor] of [[3, 100], [10, 200]]) await prisma.indiceInflacion.create({ data: { anio: 2026, mes, valor, actualizadoPor: 't' } });
     const r = (await b.http.get(`/api/bienes-uso/planilla?ejercicioId=${ej.id}&fecha=2026-10-31&reexpresar=true`)).body;
-    // 1.200.000 × 2 + 300.000; (140.000 + 16.738,46) × 2 + 4.184,62
-    expect(r.totales).toMatchObject({ altas: '2700000.00', amortEjercicio: '317661.54' });
+    // 1.200.000 × 2 + 300.000; (140.000 + 16.307,69) × 2 + 4.615,39 (reparto por lo que falta amortizar)
+    expect(r.totales).toMatchObject({ altas: '2700000.00', amortEjercicio: '317230.77' });
   });
 
   it('revisión: asientos por componente (ajuste por inflación), fechas y venta en curso', async () => {
@@ -117,7 +117,7 @@ describe('bienes de uso: mejoras (E84)', () => {
     // Amortización: la parte de la mejora se reexpresa desde su mes
     const g = await b.generar('2026-10');
     const am = await lineas(g.asientoId);
-    expect(am.filter((r) => Number(r.debe) > 0).map((r) => [Number(r.debe).toFixed(2), fo(r)]).sort()).toEqual([['16738.46', '2026-03-01'], ['4184.62', '2026-10-01']]);
+    expect(am.filter((r) => Number(r.debe) > 0).map((r) => [Number(r.debe).toFixed(2), fo(r)]).sort()).toEqual([['16307.69', '2026-03-01'], ['4615.39', '2026-10-01']]);
     // Baja: cada componente con su fecha de origen
     const baja = await b.http.post(`/api/bienes-uso/${bien.id}/baja`, { fecha: '2026-11-25', motivo: 'DESUSO' });
     expect(baja.status).toBe(201);
@@ -125,7 +125,7 @@ describe('bienes de uso: mejoras (E84)', () => {
     const bl = await lineas(baja.body.asientoBajaId);
     expect(bl.filter((r) => r.cuentaContableId === origen).map((r) => [Number(r.haber).toFixed(2), fo(r)]).sort()).toEqual([['1200000.00', '2026-03-01'], ['300000.00', '2026-10-01']]);
     const amort = await b.cuenta('1.2.02.002');
-    expect(bl.filter((r) => r.cuentaContableId === amort).map((r) => [Number(r.debe).toFixed(2), fo(r)]).sort()).toEqual([['156738.46', '2026-03-01'], ['4184.62', '2026-10-01']]);
+    expect(bl.filter((r) => r.cuentaContableId === amort).map((r) => [Number(r.debe).toFixed(2), fo(r)]).sort()).toEqual([['156307.69', '2026-03-01'], ['4615.39', '2026-10-01']]);
     expect([await b.saldo('1.2.01.002'), await b.saldo('1.2.02.002')]).toEqual(['0.00', '0.00']);
   });
 

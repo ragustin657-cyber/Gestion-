@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { acumuladaEsperada, DatosBien, mesesEntre, sumarMeses, ultimoMesAmortizable, valorTotal, componentesValor, repartir } from './calculo';
+import { acumuladaEsperada, DatosBien, mesesEntre, sumarMeses, ultimoMesAmortizable, valorTotal, componentesValor, repartir, pesosAmortizacion } from './calculo';
 
 const D = (n: number) => new Prisma.Decimal(n);
 const f = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -90,5 +90,19 @@ describe('cálculo de amortización', () => {
     expect(componentesValor(b, '2026-10').map((c) => [c.origen, c.valor.toFixed(2)])).toEqual([['2026-03', '1200000.00'], ['2026-10', '300000.00']]);
     expect(repartir(D(20923.08), componentesValor(b, '2026-10')).map((c) => [c.origen, c.importe.toFixed(2)])).toEqual([['2026-03', '16738.46'], ['2026-10', '4184.62']]);
     expect(repartir(D(0.01), componentesValor(b, '2026-10')).map((c) => c.importe.toFixed(2))).toEqual(['0.01', '0.00']);
+  });
+
+  it('revisión E85: la amortización se reparte por lo que le falta amortizar a cada parte', () => {
+    const b = bien({ mejoras: [{ fecha: f('2026-10-20'), importe: D(300000), mesesAdicionales: 12 }] });
+    const p = (x: DatosBien, m: string) => pesosAmortizacion(x, m).map((c) => [c.origen, c.valor.toFixed(2)]);
+    expect(p(b, '2026-09')).toEqual([['2026-03', '1200000.00']]);
+    // 1.200.000 − 140.000 amortizados hasta septiembre
+    expect(p(b, '2026-10')).toEqual([['2026-03', '1060000.00'], ['2026-10', '300000.00']]);
+    expect(repartir(D(20923.08), pesosAmortizacion(b, '2026-10')).map((c) => c.importe.toFixed(2))).toEqual(['16307.69', '4615.39']);
+    // Vida agotada: lo que se amortiza después del revalúo es todo del revalúo
+    const agotado = bien({ fechaAlta: f('2026-01-10'), valorOrigen: D(1200), vidaUtilMeses: 12, mejoras: [{ fecha: f('2027-03-01'), importe: D(5000), mesesAdicionales: 12 }] });
+    expect(p(agotado, '2027-05')).toEqual([['2026-01', '0.00'], ['2027-03', '5000.00']]);
+    // Valor residual: no se amortiza
+    expect(p(bien({ valorResidual: D(100000) }), '2026-09')).toEqual([['2026-03', '1100000.00']]);
   });
 });

@@ -129,7 +129,7 @@ export class BienesService {
       amortizaciones: amortizaciones.map((a) => ({ mes: a.mes, importe: a.importe.toFixed(2), asientoId: a.proceso.asientoId })),
       amortizacionContabilizada: contabilizada.toFixed(2), residualContable: total.minus(contabilizada).toFixed(2),
       valorTotal: total.toFixed(2), finVida: finDeVida(b),
-      mejoras: mejoras.map((m) => ({ id: m.id, fecha: dia(m.fecha), descripcion: m.descripcion, importe: m.importe.toFixed(2), mesesAdicionales: m.mesesAdicionales, asientoId: m.asientoId })),
+      mejoras: mejoras.map((m) => ({ id: m.id, tipo: m.tipo, fecha: dia(m.fecha), descripcion: m.descripcion, importe: m.importe.toFixed(2), mesesAdicionales: m.mesesAdicionales, asientoId: m.asientoId })),
     };
   }
 

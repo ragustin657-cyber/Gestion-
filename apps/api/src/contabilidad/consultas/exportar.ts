@@ -15,7 +15,7 @@ export async function tablaXlsx(titulo: string, subtitulo: string, columnas: Col
   ws.addRow([]);
   ws.addRow(columnas.map((c) => c.titulo)).font = { bold: true };
   columnas.forEach((c, i) => {
-    ws.getColumn(i + 1).width = Math.max(10, c.ancho / 6);
+    ws.getColumn(i + 1).width = Math.max(c.importe ? 14 : 10, c.ancho / 6);
     if (c.importe) ws.getColumn(i + 1).numFmt = '#,##0.00';
   });
   for (const f of filas) ws.addRow(f.map((v, i) => (columnas[i]?.importe && v !== null && v !== '' ? Number(v) : v)));
