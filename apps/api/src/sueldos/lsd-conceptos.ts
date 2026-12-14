@@ -36,7 +36,7 @@ export function validarCodigoArca(codigo: string, clase: ClaseConcepto): string 
 }
 
 /** Renglones que arma el cálculo sin concepto (SAC y liquidación final), con su código ARCA fijo. */
-export const RENGLONES_FIJOS: { codigo: string; nombre: string; codigoArca: string; clase: 'REMUNERATIVO' | 'NO_REMUNERATIVO' }[] = [
+export const RENGLONES_FIJOS: { codigo: string; nombre: string; codigoArca: string; clase: 'REMUNERATIVO' | 'NO_REMUNERATIVO' | 'DESCUENTO' }[] = [
   { codigo: '200', nombre: 'SAC', codigoArca: '120000', clase: 'REMUNERATIVO' },
   { codigo: '201', nombre: 'SAC proporcional', codigoArca: '120003', clase: 'REMUNERATIVO' },
   { codigo: '300', nombre: 'Indemnización por antigüedad', codigoArca: '520014', clase: 'NO_REMUNERATIVO' },
@@ -47,4 +47,5 @@ export const RENGLONES_FIJOS: { codigo: string; nombre: string; codigoArca: stri
   { codigo: '330', nombre: 'Vacaciones no gozadas', codigoArca: '520012', clase: 'NO_REMUNERATIVO' },
   { codigo: '331', nombre: 'SAC sobre vacaciones no gozadas', codigoArca: '520018', clase: 'NO_REMUNERATIVO' },
   { codigo: '340', nombre: 'Gratificación por cese', codigoArca: '520010', clase: 'NO_REMUNERATIVO' },
+  { codigo: '350', nombre: 'Descuento por falta de preaviso', codigoArca: '820000', clase: 'DESCUENTO' },
 ];

@@ -9,7 +9,7 @@ import { LiquidacionesService } from './liquidaciones.service';
 
 const aFecha = (s: string) => new Date(`${s}T00:00:00Z`);
 const mmaaaa = (anio: number, mes: number) => `${String(mes).padStart(2, '0')}/${anio}`;
-export interface DatosEgreso { causa: CausaEgreso; fechaEgreso: string; preavisoOtorgado: boolean; mejorRemuneracion?: number | null; gratificacion?: number; fechaPago: string }
+export interface DatosEgreso { causa: CausaEgreso; fechaEgreso: string; preavisoOtorgado: boolean; descontarPreaviso?: boolean; mejorRemuneracion?: number | null; gratificacion?: number; fechaPago: string }
 
 /** Baja de empleados con liquidación final (spec E20 §3, §9). */
 @Injectable()
@@ -18,6 +18,7 @@ export class EgresosService {
 
   private validarDatos(d: DatosEgreso, ingreso: Date) {
     if (aFecha(d.fechaEgreso) < ingreso) throw new BadRequestException('La fecha de egreso es anterior al ingreso');
+    if (d.descontarPreaviso && d.causa !== 'RENUNCIA') throw new BadRequestException('El descuento por falta de preaviso corresponde solo a la renuncia');
     if ((d.gratificacion ?? 0) > 0 && d.causa !== 'MUTUO_ACUERDO') throw new BadRequestException('La gratificación corresponde solo al mutuo acuerdo');
   }
 
@@ -54,7 +55,7 @@ export class EgresosService {
         creadoPor: this.cls.get<ContextoRequest>(CLAVE_CONTEXTO).usuarioId,
       } });
       await tx.egresoEmpleado.create({ data: {
-        empresaId: this.tenant.empresaId, liquidacionId: l.id, empleadoId: e.id, causa: d.causa, fechaEgreso: fecha, preavisoOtorgado: d.preavisoOtorgado,
+        empresaId: this.tenant.empresaId, liquidacionId: l.id, empleadoId: e.id, causa: d.causa, fechaEgreso: fecha, preavisoOtorgado: d.preavisoOtorgado, descontarPreaviso: d.descontarPreaviso ?? false,
         mejorRemuneracion: d.mejorRemuneracion ?? null, gratificacion: d.gratificacion ?? 0, creadoPor: this.cls.get<ContextoRequest>(CLAVE_CONTEXTO).usuarioId,
       } });
       // Las novedades del mes pasan de la mensual en borrador a la final; la mensual se recalcula sin el empleado
@@ -79,7 +80,7 @@ export class EgresosService {
       if (fecha.getUTCFullYear() !== l.anio || fecha.getUTCMonth() + 1 !== l.mes) throw new BadRequestException('Para cambiar el mes del egreso, elimine la liquidación final y vuelva a darlo de baja');
       const e = await tx.empleado.findUniqueOrThrow({ where: { id: eg.empleadoId } });
       this.validarDatos(d, e.fechaIngreso);
-      await tx.egresoEmpleado.update({ where: { id: eg.id }, data: { causa: d.causa, fechaEgreso: fecha, preavisoOtorgado: d.preavisoOtorgado, mejorRemuneracion: d.mejorRemuneracion ?? null, gratificacion: new Prisma.Decimal(d.gratificacion ?? 0) } });
+      await tx.egresoEmpleado.update({ where: { id: eg.id }, data: { causa: d.causa, fechaEgreso: fecha, preavisoOtorgado: d.preavisoOtorgado, descontarPreaviso: d.descontarPreaviso ?? false, mejorRemuneracion: d.mejorRemuneracion ?? null, gratificacion: new Prisma.Decimal(d.gratificacion ?? 0) } });
       await tx.empleado.update({ where: { id: e.id }, data: { fechaEgreso: fecha } });
       await tx.liquidacion.update({ where: { id: l.id }, data: { fechaPago: aFecha(d.fechaPago) } });
       await this.liquidaciones.recalcularEn(tx, l.id);

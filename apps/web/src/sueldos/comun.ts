@@ -44,9 +44,9 @@ export const periodoLiquidacion = (l: { tipo: string; anio: number; mes: number;
   l.tipo === 'SAC' ? `SAC ${l.mes === 6 ? '1.er' : '2.º'} semestre ${l.anio}`
     : l.tipo === 'FINAL' ? `Final ${String(l.mes).padStart(2, '0')}/${l.anio}${l.empleado ? ` - ${l.empleado.apellido}, ${l.empleado.nombre}` : ''}`
       : `${String(l.mes).padStart(2, '0')}/${l.anio}`;
-export type CausaEgreso = 'RENUNCIA' | 'DESPIDO_SIN_CAUSA' | 'DESPIDO_CON_CAUSA' | 'MUTUO_ACUERDO';
-export const CAUSAS_EGRESO: Record<CausaEgreso, string> = { RENUNCIA: 'Renuncia', DESPIDO_SIN_CAUSA: 'Despido sin causa', DESPIDO_CON_CAUSA: 'Despido con causa', MUTUO_ACUERDO: 'Mutuo acuerdo' };
-export interface Egreso { causa: CausaEgreso; fechaEgreso: string; preavisoOtorgado: boolean; mejorRemuneracion: string | null; gratificacion: string; empleado: { id: string; legajo: number; apellido: string; nombre: string } | null }
+export type CausaEgreso = 'RENUNCIA' | 'DESPIDO_SIN_CAUSA' | 'DESPIDO_CON_CAUSA' | 'MUTUO_ACUERDO' | 'FALLECIMIENTO' | 'JUBILACION';
+export const CAUSAS_EGRESO: Record<CausaEgreso, string> = { RENUNCIA: 'Renuncia', DESPIDO_SIN_CAUSA: 'Despido sin causa', DESPIDO_CON_CAUSA: 'Despido con causa', MUTUO_ACUERDO: 'Mutuo acuerdo', FALLECIMIENTO: 'Fallecimiento', JUBILACION: 'Jubilación' };
+export interface Egreso { causa: CausaEgreso; fechaEgreso: string; preavisoOtorgado: boolean; descontarPreaviso?: boolean; mejorRemuneracion: string | null; gratificacion: string; empleado: { id: string; legajo: number; apellido: string; nombre: string } | null }
 export const formatoCuil = (c: string) => (c.length === 11 ? `${c.slice(0, 2)}-${c.slice(2, 10)}-${c.slice(10)}` : c);
 
 export const useConvenios = () => useQuery({ queryKey: ['/sueldos/convenios'], queryFn: () => api<Convenio[]>('/sueldos/convenios') });
