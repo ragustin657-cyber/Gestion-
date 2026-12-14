@@ -55,7 +55,7 @@ export class F1359Service {
       for (const reg of REGISTROS_EMPLEADO) lineas.push(linea(reg, d));
     }
     for (const l of lineas) if (l.length !== LARGOS_F1359[l.slice(0, 2)]) throw new InternalServerErrorException(`Error interno: registro ${l.slice(0, 2)} de largo ${l.length}`);
-    return { nombre: `F1359.${cab.cuit}.${periodoNombre}.0000.txt`, contenido: Buffer.from(lineas.map((l) => `${l}\r\n`).join(''), 'latin1') };
+    return { nombre: `F1359.${cab.cuit}.${periodoNombre}.${String(cab.secuencia).padStart(4, '0')}.txt`, contenido: Buffer.from(lineas.map((l) => `${l}\r\n`).join(''), 'latin1') };
   }
 
   private async filas(anio: number, distracto: boolean) {
@@ -64,17 +64,17 @@ export class F1359Service {
     return l ? this.tenant.db.liquidacionAnualGananciasEmpleado.findMany({ where: { anualId: l.id, distracto } }) : [];
   }
 
-  async anual(anio: number) {
+  async anual(anio: number, secuencia = 0) {
     const fs = await this.filas(anio, false);
-    return this.archivo({ cuit: '', periodo: `${anio}00`, tipo: 1 }, fs.map((x) => ({ empleadoId: x.empleadoId, datos: x.f1359 as unknown as DatosF1359Empleado })), `${anio}0000`);
+    return this.archivo({ cuit: '', periodo: `${anio}00`, tipo: 1, secuencia }, fs.map((x) => ({ empleadoId: x.empleadoId, datos: x.f1359 as unknown as DatosF1359Empleado })), `${anio}0000`);
   }
 
-  async distracto(anio: number) {
+  async distracto(anio: number, secuencia = 0) {
     const h = hoy();
     if (h < new Date(Date.UTC(anio + 1, 0, 1)) || h > new Date(Date.UTC(anio + 1, 2, 31))) throw new BadRequestException('El F.1359 de distracto se presenta del 1/1 al 31/3');
     const fs = await this.filas(anio, true);
     if (!fs.length) throw new BadRequestException(`No hay distractos de ${anio}`);
-    return this.archivo({ cuit: '', periodo: `${anio}00`, tipo: 4 }, fs.map((x) => ({ empleadoId: x.empleadoId, datos: x.f1359 as unknown as DatosF1359Empleado })), `${anio}0000`);
+    return this.archivo({ cuit: '', periodo: `${anio}00`, tipo: 4, secuencia }, fs.map((x) => ({ empleadoId: x.empleadoId, datos: x.f1359 as unknown as DatosF1359Empleado })), `${anio}0000`);
   }
 
   /** Datos de la final de un empleado, recalculados desde los recibos con las reglas vigentes (E32 §7). */
@@ -96,12 +96,54 @@ export class F1359Service {
     return { l, out };
   }
 
-  async final(anio: number, mes: number) {
+  async final(anio: number, mes: number, secuencia = 0) {
     const ls = await this.tenant.db.liquidacion.findMany({ where: { tipo: 'FINAL', estado: 'CERRADA', fechaPago: { gte: new Date(Date.UTC(anio, mes - 1, 1)), lt: new Date(Date.UTC(anio, mes, 1)) } } });
     if (!ls.length) throw new BadRequestException(`No hay liquidaciones finales cerradas en ${mm(mes)}/${anio}`);
     const items: { empleadoId: string; datos: DatosF1359Empleado }[] = [];
     for (const l of ls) items.push(...(await this.datosFinal(l.id)).out);
-    return this.archivo({ cuit: '', periodo: `${anio}${mm(mes)}`, tipo: 2 }, items, `${anio}${mm(mes)}00`);
+    return this.archivo({ cuit: '', periodo: `${anio}${mm(mes)}`, tipo: 2, secuencia }, items, `${anio}${mm(mes)}00`);
+  }
+
+  /**
+   * Datos de la informativa (E101): el cálculo de la final al último día del mes, con el «hasta» del 02 en el egreso o el fin de mes.
+   * Sólo empleados de la empresa con recibos cerrados del año pagados hasta ese día.
+   */
+  private async datosInformativa(anio: number, mes: number, ids: string[]) {
+    if (!Number.isInteger(mes) || mes < 1 || mes > 12 || !Number.isInteger(anio)) throw new BadRequestException('Mes inválido');
+    if (!ids.length) throw new BadRequestException('Elija al menos un empleado');
+    const h = hoy();
+    if (anio * 12 + mes > h.getUTCFullYear() * 12 + h.getUTCMonth() + 1) throw new BadRequestException('La informativa no puede ser de un mes posterior al actual');
+    const db = this.tenant.db;
+    const unicos = [...new Set(ids)];
+    const emps = await db.empleado.findMany({ where: { id: { in: unicos } }, orderBy: { legajo: 'asc' } });
+    if (emps.length !== unicos.length) throw new BadRequestException('Empleado inválido');
+    const fin = new Date(Date.UTC(anio, mes, 0));
+    const con = new Set((await db.reciboSueldo.findMany({
+      where: { empleadoId: { in: unicos }, liquidacion: { estado: 'CERRADA', fechaPago: { gte: new Date(Date.UTC(anio, 0, 1)), lte: fin } } }, select: { empleadoId: true },
+    })).map((r) => r.empleadoId));
+    const sin = emps.filter((e) => !con.has(e.id));
+    if (sin.length) throw new BadRequestException(`Sin recibos cerrados de ${anio} hasta ${mm(mes)}/${anio}: ${sin.map((e) => `${e.apellido}, ${e.nombre}`).join('; ')}`);
+    const out: { empleadoId: string; datos: DatosF1359Empleado }[] = [];
+    for (const e of emps) {
+      const hasta = e.fechaEgreso && e.fechaEgreso < fin ? e.fechaEgreso : fin;
+      try {
+        const res = await this.tenant.transaccion((tx) => this.anuales.liquidacionDeEmpleado(tx, e.id, anio, { modo: 'FINAL', fechaPago: fin, mes, hasta }));
+        out.push({ empleadoId: e.id, datos: res.f1359 });
+      } catch (x) {
+        if (x instanceof SinTablaGanancias) throw new BadRequestException(x.message);
+        throw x;
+      }
+    }
+    return out;
+  }
+
+  async informativa(anio: number, mes: number, ids: string[], secuencia = 0) {
+    const items = await this.datosInformativa(anio, mes, ids);
+    return this.archivo({ cuit: '', periodo: `${anio}${mm(mes)}`, tipo: 3, secuencia }, items, `${anio}${mm(mes)}00`);
+  }
+
+  async certificadosInformativa(anio: number, mes: number, ids: string[]) {
+    return this.certificados(await this.datosInformativa(anio, mes, ids), anio, 'Liquidación informativa');
   }
 
   private async certificados(items: { empleadoId: string; datos: DatosF1359Empleado }[], anio: number, tipo: string) {

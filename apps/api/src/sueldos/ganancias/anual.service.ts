@@ -31,7 +31,7 @@ export class AnualGananciasService {
    * Liquidación de un empleado para la DJ (E32 §5 a §7): ANUAL con la tabla anual del 2.º semestre al 31/12;
    * FINAL con la tabla anual del semestre de pago, acumulado hasta la fecha de pago de la final.
    */
-  async liquidacionDeEmpleado(tx: TxEmpresa, empleadoId: string, anio: number, o: { modo: 'ANUAL' | 'FINAL'; fechaPago: Date; mes: number }): Promise<AnualEmpleado> {
+  async liquidacionDeEmpleado(tx: TxEmpresa, empleadoId: string, anio: number, o: { modo: 'ANUAL' | 'FINAL'; fechaPago: Date; mes: number; hasta?: Date }): Promise<AnualEmpleado> {
     const e = await tx.empleado.findUniqueOrThrow({ where: { id: empleadoId } });
     const { t1, t2 } = await this.tablas.tablasDelAnio(tx, anio);
     const c1 = t1 ? aTablaCalc(t1) : null;
@@ -51,7 +51,7 @@ export class AnualGananciasService {
     const retenido = a.retenido.plus(a.previo.retenido).plus(a.otros.retenido);
     const saldo = impuesto.minus(retenido).minus(a.pagosACuenta);
     const hoja: HojaGanancias = { ...res.hoja, retenidoAnterior: f(retenido), pagosACuenta: f(a.pagosACuenta), calculado: f(saldo), importe: f(saldo), topeMes: '0.00', noRetenido: '0.00' };
-    const f1359 = armarF1359Empleado(a, hoja, detalle, { cuil: e.cuil, anio, ingreso: e.fechaIngreso, egreso: e.fechaEgreso, retenido, pagosACuenta: a.pagosACuenta });
+    const f1359 = armarF1359Empleado(a, hoja, detalle, { cuil: e.cuil, anio, ingreso: e.fechaIngreso, egreso: o.hasta ?? e.fechaEgreso, retenido, pagosACuenta: a.pagosACuenta });
     return { hoja, impuesto, retenido, pagosACuenta: a.pagosACuenta, saldo, f1359 };
   }
 

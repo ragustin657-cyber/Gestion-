@@ -5,7 +5,8 @@ import { DatosF1359Empleado, PAGOS_F1359 } from './f1359-datos';
  * Diseño de registro del F.1359 v2.0 (ARCA, DJ anuales, finales e informativas 2025; docs/referencias/arca-F1359-v2.0-manual.txt; spec E32 §7).
  * Importes con 2 decimales implícitos; IS admite signo.
  */
-export interface DatosCabecera { cuit: string; periodo: string; tipo: 1 | 2 | 4 }
+/** Tipo: 1 anual, 2 final, 3 informativa, 4 distracto. Secuencia: 0 original, 1.. rectificativas (E101). */
+export interface DatosCabecera { cuit: string; periodo: string; tipo: 1 | 2 | 3 | 4; secuencia: number }
 
 const c = <T>(nombre: string, largo: number, tipo: CampoLsd<T>['tipo'], valor: CampoLsd<T>['valor']): CampoLsd<T> => ({ nombre, largo, tipo, valor });
 const fijo = (v: string) => () => v;
@@ -16,7 +17,7 @@ const cuil = c<DatosF1359Empleado>('CUIL', 11, 'N', (d) => d.cuil);
 
 export const F1359_01: CampoLsd<DatosCabecera>[] = [
   c('Tipo de registro', 2, 'C', fijo('01')), c('CUIT agente de retención', 11, 'N', (d) => d.cuit), c('Período informado', 6, 'N', (d) => d.periodo),
-  c('Secuencia', 2, 'C', fijo('00')), c('Código de impuesto', 4, 'C', fijo('0103')), c('Código de concepto', 3, 'C', fijo('593')),
+  c('Secuencia', 2, 'C', (d) => String(d.secuencia).padStart(2, '0')), c('Código de impuesto', 4, 'C', fijo('0103')), c('Código de concepto', 3, 'C', fijo('593')),
   c('Número de formulario', 4, 'C', fijo('1359')), c('Tipo de presentación', 1, 'N', (d) => d.tipo), c('Versión del sistema', 5, 'C', fijo('00200')),
 ];
 
