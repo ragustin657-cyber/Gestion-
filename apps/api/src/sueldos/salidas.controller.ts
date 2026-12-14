@@ -9,6 +9,7 @@ import { CAUSAS_EGRESO } from './contabilizacion.service';
 import { DatosRecibo, pdfRecibos } from './recibo-pdf';
 import { HojaGanancias } from './ganancias/calculo';
 import { pdfHojaGanancias } from './ganancias/hoja-pdf';
+import { datosCertificadoTrabajo, pdfCertificadoTrabajo } from './certificado-trabajo';
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -30,6 +31,14 @@ export class SalidasSueldosController {
     const pdf = await pdfHojaGanancias({ empresa, empleado: r, periodo: this.periodo(r.liquidacion), hoja: r.hojaGanancias as unknown as HojaGanancias });
     res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="ganancias-legajo-${r.legajo}.pdf"` });
     return new StreamableFile(pdf);
+  }
+
+  /** Certificado de trabajo del art. 80 LCT desde la liquidación final cerrada (E93). */
+  @Get(':id/certificado-trabajo.pdf') @RequierePermiso('sueldos.ver')
+  async certificadoTrabajo(@Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) res: Response) {
+    const d = await datosCertificadoTrabajo(this.tenant.db, this.tenant.empresaId, id);
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="certificado-trabajo-legajo-${d.empleado.legajo}.pdf"` });
+    return new StreamableFile(await pdfCertificadoTrabajo(d));
   }
 
   @Get(':id/recibos.pdf') @RequierePermiso('sueldos.ver')
