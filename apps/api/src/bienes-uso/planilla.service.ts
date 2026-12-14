@@ -6,7 +6,7 @@ import { componentesValor, mesDe, repartir } from './calculo';
 
 type Dec = Prisma.Decimal;
 const D = Prisma.Decimal;
-const CAMPOS = ['origenInicio', 'altas', 'bajas', 'origenCierre', 'amortInicio', 'amortBajas', 'amortEjercicio', 'amortCierre', 'neto'] as const;
+const CAMPOS = ['origenInicio', 'altas', 'revaluos', 'bajas', 'origenCierre', 'amortInicio', 'amortBajas', 'amortEjercicio', 'amortCierre', 'neto'] as const;
 type Campo = (typeof CAMPOS)[number];
 type Importes = Record<Campo, Dec>;
 const vacio = (): Importes => Object.fromEntries(CAMPOS.map((c) => [c, new D(0)])) as Importes;
@@ -51,7 +51,10 @@ export class PlanillaService {
       const k = coef(mesDe(b.fechaAlta));
       // E84: cada mejora reexpresada desde su mes, al inicio o en altas según su fecha
       const mejorasInicio = b.mejoras.filter((m) => m.fecha < ej.desde).reduce((s, m) => s.plus(new D(m.importe).times(coef(mesDe(m.fecha)))), new D(0));
-      const mejorasEjercicio = b.mejoras.filter((m) => m.fecha >= ej.desde).reduce((s, m) => s.plus(new D(m.importe).times(coef(mesDe(m.fecha)))), new D(0));
+      const delEjercicio = (tipo: string) => b.mejoras.filter((m) => m.fecha >= ej.desde && m.tipo === tipo).reduce((s, m) => s.plus(new D(m.importe).times(coef(mesDe(m.fecha)))), new D(0));
+      // E85: los revalúos del ejercicio van en su propia columna
+      const mejorasEjercicio = delEjercicio('MEJORA');
+      const revaluosEjercicio = delEjercicio('REVALUO');
       const v = new D(b.valorOrigen).times(k);
       const alInicio = b.fechaAlta < ej.desde;
       const bajaEnPeriodo = b.fechaBaja && b.fechaBaja <= fecha;
@@ -63,9 +66,10 @@ export class PlanillaService {
       if (alInicio) { r.x.origenInicio = r.x.origenInicio.plus(v).plus(mejorasInicio); r.x.amortInicio = r.x.amortInicio.plus(antes); }
       else r.x.altas = r.x.altas.plus(v);
       r.x.altas = r.x.altas.plus(mejorasEjercicio);
+      r.x.revaluos = r.x.revaluos.plus(revaluosEjercicio);
       r.x.amortEjercicio = r.x.amortEjercicio.plus(enEjercicio);
       if (bajaEnPeriodo) {
-        r.x.bajas = r.x.bajas.minus(v).minus(mejorasInicio).minus(mejorasEjercicio);
+        r.x.bajas = r.x.bajas.minus(v).minus(mejorasInicio).minus(mejorasEjercicio).minus(revaluosEjercicio);
         r.x.amortBajas = r.x.amortBajas.minus(antes.plus(enEjercicio));
       }
       porRubro.set(b.rubroId, r);
@@ -73,7 +77,7 @@ export class PlanillaService {
     const tot = vacio();
     const cerrar = (x: Importes) => {
       for (const c of CAMPOS) x[c] = x[c].toDecimalPlaces(2);
-      x.origenCierre = x.origenInicio.plus(x.altas).plus(x.bajas);
+      x.origenCierre = x.origenInicio.plus(x.altas).plus(x.revaluos).plus(x.bajas);
       x.amortCierre = x.amortInicio.plus(x.amortEjercicio).plus(x.amortBajas);
       x.neto = x.origenCierre.minus(x.amortCierre);
       return x;

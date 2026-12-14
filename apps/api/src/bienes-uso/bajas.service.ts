@@ -3,7 +3,7 @@ import { BienUso, MejoraBienUso, MotivoBajaBienUso, Prisma, RubroBienUso } from 
 import { AsientosService, RenglonAsiento } from '../contabilidad/asientos/asientos.service';
 import { ConfigComprasService } from '../compras/config/config-compras.service';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
-import { AmortizacionService, bloquearBienes } from './amortizacion.service';
+import { AmortizacionService, bloquearBienes, renglonConSigno } from './amortizacion.service';
 import { BienesService } from './bienes.service';
 import { componentesValor, Mes, mesDe, repartir, sumarMeses } from './calculo';
 
@@ -50,9 +50,9 @@ export class BajasService {
       const fechaOrigen = new Date(`${p.origen}-01T00:00:00Z`);
       const a = acum.get(p.origen)!;
       return [
-        { cuentaContableId: b.rubro.cuentaAmortizacionId, debe: a.toFixed(2), fechaOrigen },
-        { cuentaContableId: cuentaResidualId, centroCostoId: b.centroCostoId, debe: p.valor.minus(a).toFixed(2), fechaOrigen },
-        { cuentaContableId: b.rubro.cuentaOrigenId, haber: p.valor.toFixed(2), fechaOrigen },
+        renglonConSigno({ cuentaContableId: b.rubro.cuentaAmortizacionId, fechaOrigen }, a),
+        renglonConSigno({ cuentaContableId: cuentaResidualId, centroCostoId: b.centroCostoId, fechaOrigen }, p.valor.minus(a)),
+        renglonConSigno({ cuentaContableId: b.rubro.cuentaOrigenId, fechaOrigen }, p.valor.negated()),
       ];
     });
     const asiento = await this.asientos.generar(tx, { fecha, descripcion: `Baja del bien de uso N° ${b.numero} - ${b.descripcion}`, origenTipo: 'BIEN_USO_BAJA', origenId: b.id, renglones });

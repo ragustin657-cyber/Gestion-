@@ -34,8 +34,8 @@ export class PlanillaController {
 
 /** Columnas y filas de la planilla anexa (también en el juego completo de estados contables). */
 export function tablaPlanilla(r: Awaited<ReturnType<PlanillaService['planilla']>>): { columnas: Columna[]; filas: (string | null)[][] } {
-  const imp = (titulo: string): Columna => ({ titulo, ancho: 72, importe: true });
-  const columnas: Columna[] = [{ titulo: 'Rubro', ancho: 120 }, imp('Origen al inicio'), imp('Altas'), imp('Bajas'), imp('Origen al cierre'), imp('Amort. al inicio'), imp('Amort. bajas'), imp('Amort. del ejercicio'), imp('Amort. al cierre'), imp('Neto')];
-  const fila = (n: string, x: typeof r.totales) => [n, x.origenInicio, x.altas, x.bajas, x.origenCierre, x.amortInicio, x.amortBajas, x.amortEjercicio, x.amortCierre, x.neto];
+  const imp = (titulo: string): Columna => ({ titulo, ancho: 66, importe: true });
+  const columnas: Columna[] = [{ titulo: 'Rubro', ancho: 120 }, imp('Origen al inicio'), imp('Altas'), imp('Revalúos'), imp('Bajas'), imp('Origen al cierre'), imp('Amort. al inicio'), imp('Amort. bajas'), imp('Amort. del ejercicio'), imp('Amort. al cierre'), imp('Neto')];
+  const fila = (n: string, x: typeof r.totales) => [n, x.origenInicio, x.altas, x.revaluos, x.bajas, x.origenCierre, x.amortInicio, x.amortBajas, x.amortEjercicio, x.amortCierre, x.neto];
   return { columnas, filas: [...r.filas.map((f) => fila(f.rubro, f)), fila('Total', r.totales)] };
 }

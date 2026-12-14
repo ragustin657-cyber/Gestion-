@@ -9,6 +9,10 @@ import { acumuladaEsperada, componentesValor, Mes, mesDe, repartir } from './cal
 
 type Dec = Prisma.Decimal;
 const D = Prisma.Decimal;
+/** E85: un importe con signo va al debe (positivo) o al haber (negativo, en valor absoluto): un revalúo negativo da partes negativas. */
+export function renglonConSigno(r: Omit<RenglonAsiento, 'debe' | 'haber'>, importe: Dec): RenglonAsiento {
+  return importe.isNegative() ? { ...r, haber: importe.abs().toFixed(2) } : { ...r, debe: importe.toFixed(2) };
+}
 const mmaaaa = (m: Mes) => `${m.slice(5, 7)}/${m.slice(0, 4)}`;
 const finDeMes = (m: Mes) => { const [a, mm] = m.split('-').map(Number); return new Date(Date.UTC(a, mm, 0)); };
 const inicioDeMes = (m: Mes) => new Date(`${m}-01T00:00:00Z`);
@@ -96,8 +100,8 @@ export class AmortizacionService {
           grupos.set(k, g);
         }
       const renglones: RenglonAsiento[] = [...grupos.values()].flatMap((g) => [
-        { cuentaContableId: g.gasto, centroCostoId: g.centro, debe: g.importe.toFixed(2), fechaOrigen: inicioDeMes(g.origen) },
-        { cuentaContableId: g.amort, haber: g.importe.toFixed(2), fechaOrigen: inicioDeMes(g.origen) },
+        renglonConSigno({ cuentaContableId: g.gasto, centroCostoId: g.centro, fechaOrigen: inicioDeMes(g.origen) }, g.importe),
+        renglonConSigno({ cuentaContableId: g.amort, fechaOrigen: inicioDeMes(g.origen) }, g.importe.negated()),
       ]);
       const id = randomUUID();
       const asiento = await this.asientos.generar(tx, { fecha: finDeMes(mes), descripcion: `Amortización de bienes de uso ${mmaaaa(mes)}`, origenTipo: 'AMORTIZACION', origenId: id, renglones });

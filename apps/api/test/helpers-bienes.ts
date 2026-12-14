@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { datosCompras, sesionConPlan } from './helpers';
@@ -31,7 +32,7 @@ export async function prepararBienes<T extends Base = Awaited<ReturnType<typeof 
   /** Saldo deudor − acreedor de una cuenta (todos los asientos o hasta una fecha). */
   const saldo = async (codigo: string, hasta?: string) => {
     const rs = await prisma.asientoRenglon.findMany({ where: { empresaId: s.empresaId, cuentaContableId: await s.cuenta(codigo), ...(hasta ? { asiento: { fecha: { lte: new Date(`${hasta}T00:00:00Z`) } } } : {}) } });
-    return rs.reduce((t, r) => t + Number(r.debe) - Number(r.haber), 0).toFixed(2);
+    return rs.reduce((t, r) => t.plus(r.debe).minus(r.haber), new Prisma.Decimal(0)).toFixed(2);
   };
   const cuentaCapital = await s.cuenta('3.1.01');
   return { ...s, proveedorId, rubro, factura, facturaBien, generar, saldo, cuentaCapital };
