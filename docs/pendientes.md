@@ -78,7 +78,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 42. ~~**Liquidación final:**~~ hecho: el descuento por falta de preaviso, el fallecimiento (art. 248) y la jubilación en la entrega 91; las indemnizaciones agravadas (art. 182, art. 245 bis) y los otros importes del egreso en la 92; el certificado de trabajo del art. 80 en la 93 (sin el formulario PS.6.2 de ANSES).
 43. **Vacaciones:** calendario de feriados, cómputo en días hábiles y días adicionales por convenio hechos en la 94; las fraccionadas ya se cubren con varios períodos en el año. Licencias especiales (art. 158) y sin goce de haberes hechas en la 95. Solicitudes con aprobación hechas en la 96.
 44. ~~**Liquidaciones quincenales, por día o por hora:**~~ hecho: categorías por jornal o por hora con días u horas trabajados (97) y primera quincena como anticipo que descuenta la mensual o la final (98).
-45. **Libro de Sueldos Digital:** registros 05 (eventuales) y 06 (observaciones), y el envío rectificativo `RE`.
+45. ~~**Libro de Sueldos Digital:** registros 05 (eventuales) y 06 (observaciones), y el envío rectificativo `RE`.~~ hecho (99): asignaciones eventuales por empleado (registro 05 prorrateado), observaciones por recibo (registro 06) y descarga rectificativa `RE` por empleados.
 46. **Ganancias de cuarta:**
    - presentación informativa (tipo 3);
    - rectificativas del F.1359 y envío por webservice;
