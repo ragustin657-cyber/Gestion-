@@ -5,6 +5,8 @@ import { VacacionesController } from './vacaciones.controller';
 import { VacacionesService } from './vacaciones.service';
 import { EmbargosController } from './embargos.controller';
 import { EmbargosService } from './embargos.service';
+import { ReduccionesController } from './reducciones.controller';
+import { ReduccionesService } from './reducciones.service';
 import { EgresosController } from './egresos.controller';
 import { EgresosService } from './egresos.service';
 import { F931Controller } from './f931.controller';
@@ -32,8 +34,8 @@ import { SalidasSueldosController } from './salidas.controller';
 
 @Module({
   imports: [AsientosModule],
-  controllers: [EmbargosController, F1359Controller, AnualGananciasController, F572Controller, TablasGananciasController, LsdController, VacacionesController, EgresosController, F931Controller, PagosSueldosController, ContribucionesController, MaestrosSueldosController, LiquidacionesController, SalidasSueldosController],
-  providers: [EmbargosService, F1359Service, AnualGananciasService, RetencionGananciasService, F572Service, TablasGananciasService, LsdService, VacacionesService, EgresosService, F931Service, PagosSueldosService, ContabilizacionService, ContribucionesService, MaestrosSueldosService, LiquidacionesService],
+  controllers: [ReduccionesController, EmbargosController, F1359Controller, AnualGananciasController, F572Controller, TablasGananciasController, LsdController, VacacionesController, EgresosController, F931Controller, PagosSueldosController, ContribucionesController, MaestrosSueldosController, LiquidacionesController, SalidasSueldosController],
+  providers: [ReduccionesService, EmbargosService, F1359Service, AnualGananciasService, RetencionGananciasService, F572Service, TablasGananciasService, LsdService, VacacionesService, EgresosService, F931Service, PagosSueldosService, ContabilizacionService, ContribucionesService, MaestrosSueldosService, LiquidacionesService],
   exports: [TablasGananciasService, ContribucionesService, MaestrosSueldosService, LiquidacionesService],
 })
 export class SueldosModule {}

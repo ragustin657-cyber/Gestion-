@@ -9,7 +9,7 @@ export interface DatosF931 {
   codigoZona: number; codigoModalidad: number; codigoObraSocial: string; adherentes: number; codigoSiniestrado: number; regimen: number; diaInicioRevista: number;
   convencionado: boolean; localidad: string; tipoEmpresa: number; scvo: boolean;
   remuneracionTotal: Dec; imponible1: Dec; imponible2: Dec; imponible3: Dec; imponible4: Dec; imponible5: Dec; imponible8: Dec; imponible9: Dec; imponible11: Dec;
-  sueldoAdicionales: Dec; sac: Dec; horasExtrasImporte: Dec; noRemunerativo: Dec; detraccion: Dec; diasTrabajados: number; horasExtras: number; vacaciones?: Dec; asignaciones?: Dec;
+  sueldoAdicionales: Dec; sac: Dec; horasExtrasImporte: Dec; noRemunerativo: Dec; detraccion: Dec; diasTrabajados: number; horasExtras: number; vacaciones?: Dec; asignaciones?: Dec; reduccion?: boolean;
 }
 
 export interface CampoF931 { numero: number; nombre: string; largo: number; tipo: 'N' | 'C' | 'I'; valor: (d: DatosF931) => string | number | Dec }
@@ -41,7 +41,7 @@ const campos: [string, number, CampoF931['tipo'], CampoF931['valor']][] = [
   ['Remuneración imponible 3', 12, 'I', (d) => d.imponible3],
   ['Remuneración imponible 4', 12, 'I', (d) => d.imponible4],
   ['Código de siniestrado', 2, 'N', (d) => d.codigoSiniestrado],
-  ['Marca de corresponde reducción', 1, 'N', cero],
+  ['Marca de corresponde reducción', 1, 'N', (d) => b(!!d.reduccion)],
   ['Capital de recomposición LRT', 9, 'I', cero],
   ['Tipo de empresa', 1, 'N', (d) => d.tipoEmpresa],
   ['Aporte adicional OS', 9, 'I', cero],

@@ -5,6 +5,7 @@ import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
 import { calcularContribuciones, ContribucionResultado } from './calculo';
 import { ContribucionesService } from './contribuciones.service';
 import { sumaAsignaciones } from './importes-recibo';
+import { reduccionesVigentes } from './reducciones.service';
 
 const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
@@ -25,7 +26,8 @@ export class ContabilizacionService {
       this.contribuciones.vigentes(tx, l.anio, l.mes), this.contribuciones.parametros(tx, l.anio, l.mes),
       tx.reciboSueldo.findMany({ where: { liquidacionId: l.id }, include: { renglones: { where: { codigo: '200', conceptoId: null } } } }),
     ]);
-    return new Map(recibos.map((r) => [r.id, calcularContribuciones(r.totalRemunerativo, r.diasTrabajados, l.tipo, vigentes, param.detraccion, r.renglones.reduce((s, x) => s.plus(x.importe), new D(0)))]));
+    const reducciones = await reduccionesVigentes(tx, recibos.map((r) => r.empleadoId), l.anio, l.mes);
+    return new Map(recibos.map((r) => [r.id, calcularContribuciones(r.totalRemunerativo, r.diasTrabajados, l.tipo, vigentes, param.detraccion, r.renglones.reduce((s, x) => s.plus(x.importe), new D(0)), reducciones.get(r.empleadoId))]));
   }
 
   /** Resumen para la consulta: grabadas si está contabilizada, si no calculadas. */

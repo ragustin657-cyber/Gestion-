@@ -15,7 +15,7 @@ export interface Datos02 { cuil: string; legajo: string; dependencia: string; cb
 export interface Datos03 { cuil: string; codigo: string; cantidad: Dec | null; unidad: string; importe: Dec; dc: 'D' | 'C' }
 export interface Datos04 {
   cuil: string; conyuge: boolean; hijos: number; cct: boolean; scvo: boolean; tipoEmpresa: number; situacion: number; condicion: number; actividad: number; modalidad: number;
-  siniestrado: number; zona: number; diaInicio: number; dias: number; obraSocial: string; adherentes: number;
+  siniestrado: number; zona: number; diaInicio: number; reduccion?: boolean; dias: number; obraSocial: string; adherentes: number;
   remuneracionBruta: Dec; imponible1: Dec; imponible2: Dec; imponible3: Dec; imponible4: Dec; imponible5: Dec; imponible8: Dec; imponible9: Dec; base10: Dec; detraccion: Dec;
 }
 export interface DatosConceptoLsd { codigoArca: string; codigo: string; descripcion: string; clase: ClaseConcepto }
@@ -45,7 +45,7 @@ export const REG03: CampoLsd<Datos03>[] = [
 const i15 = (nombre: string, f: (d: Datos04) => Dec | number) => c<Datos04>(nombre, 15, 'I', f);
 export const REG04: CampoLsd<Datos04>[] = [
   c('Tipo de registro', 2, 'C', fijo('04')), c('CUIL', 11, 'N', (d) => d.cuil), c('Cónyuge', 1, 'C', (d) => b(d.conyuge)), c('Cantidad de hijos', 2, 'N', (d) => d.hijos),
-  c('Trabajador en CCT', 1, 'C', (d) => b(d.cct)), c('SCVO', 1, 'C', (d) => b(d.scvo)), c('Corresponde reducción', 1, 'C', fijo('0')),
+  c('Trabajador en CCT', 1, 'C', (d) => b(d.cct)), c('SCVO', 1, 'C', (d) => b(d.scvo)), c('Corresponde reducción', 1, 'C', (d) => b(!!d.reduccion)),
   c('Tipo de empleador', 1, 'N', (d) => d.tipoEmpresa), c('Tipo de operación', 1, 'C', fijo('0')), c('Código de situación', 2, 'N', (d) => d.situacion),
   c('Código de condición', 2, 'N', (d) => d.condicion), c('Código de actividad', 3, 'N', (d) => d.actividad), c('Código de modalidad', 3, 'N', (d) => d.modalidad),
   c('Código de siniestrado', 2, 'N', (d) => d.siniestrado), c('Código de localidad', 2, 'N', (d) => d.zona), c('Situación de revista 1', 2, 'N', (d) => d.situacion),
