@@ -23,7 +23,7 @@ export interface HojaGanancias {
   deducciones: { tipo: string; nombre: string; informado: string; computado: string }[];
   personales: { gni: string; especial: string; cargas: string; especifica?: string };
   sujeta: string; tramo: { desde: string; fijo: string; porcentaje: string }; impuesto: string;
-  retenidoAnterior: string; pagosACuenta?: string; calculado: string; topeMes: string; importe: string; noRetenido: string; avisos: string[];
+  retenidoAnterior: string; pagosACuenta?: string; autorretenido?: string; calculado: string; topeMes: string; importe: string; noRetenido: string; avisos: string[];
 }
 export interface ResultadoF572 { importados: { archivo: string; empleado: string; avisos: string[] }[]; omitidos: { archivo: string; motivo: string }[]; pendientes: { archivo: string; empleado: string }[] }
 
@@ -147,6 +147,7 @@ export function HojaGananciasVista({ hoja }: { hoja: HojaGanancias }) {
           {fila(`Escala: ${formatoMoneda(hoja.tramo.fijo)} más el ${porc(hoja.tramo.porcentaje)} sobre el excedente de ${formatoMoneda(hoja.tramo.desde)}`, formatoMoneda(hoja.impuesto))}
           {fila('Retenido anteriormente', menos(hoja.retenidoAnterior))}
           {Number(hoja.pagosACuenta ?? 0) !== 0 && fila('Pagos a cuenta', menos(hoja.pagosACuenta!))}
+          {Number(hoja.autorretenido ?? 0) !== 0 && fila('Impuesto autorretenido (RG 5683/25)', menos(hoja.autorretenido!))}
           {fila('Tope del mes (35 % del bruto)', formatoMoneda(hoja.topeMes))}
           {fila(devolucion ? 'Devolución del mes' : 'Retención del mes', formatoMoneda(Math.abs(Number(hoja.importe))), true)}
           {Number(hoja.noRetenido) > 0 && fila('Excedente no retenido (se retiene después)', formatoMoneda(hoja.noRetenido))}
@@ -196,6 +197,7 @@ interface DatosF572Web {
   otrosEmpleadores: { cuit: string; nombre: string; meses: { mes: number; bruta: string; aportes: string; retenido: string }[] }[];
   deducciones: { tipo: string; codigo: string; prestador: string; meses: { mes: number; importe: string }[] }[];
   pagosACuenta?: PagoACuentaWeb[];
+  autorretenciones?: { mes: number; importe: string }[];
   beneficios?: BeneficiosWeb;
   ajustes?: AjustesWeb;
 }
@@ -257,6 +259,24 @@ export function EditorPagosACuenta({ pagos, onChange }: { pagos: PagoACuentaWeb[
   );
 }
 /** Editor de la sección 6 del F.572: retroactivos de otros empleadores y reintegro de aportes a SGR (E104). */
+/** Impuesto autorretenido por el trabajador con VEP (RG ARCA 5683/25, E106). */
+export function EditorAutorretenciones({ autorretenciones, onChange }: { autorretenciones: { mes: number; importe: string }[]; onChange: (a: { mes: number; importe: string }[]) => void }) {
+  const set = (i: number, a: { mes: number; importe: string }) => onChange(autorretenciones.map((y, j) => (j === i ? a : y)));
+  return (
+    <Stack gap="xs">
+      <Text fw={600}>Impuesto autorretenido por el trabajador (RG 5683/25)</Text>
+      {autorretenciones.map((a, i) => (
+        <Group key={i} gap="xs" wrap="nowrap">
+          <NumberInput aria-label="Mes del pago" w={70} min={1} max={12} value={a.mes} onChange={(x) => set(i, { ...a, mes: Number(x) || 1 })} />
+          <NumberInput aria-label="Importe autorretenido" w={140} min={0} decimalScale={2} value={a.importe} onChange={(x) => set(i, { ...a, importe: String(x || 0) })} />
+          <ActionIcon variant="subtle" color="red" aria-label="Quitar autorretención" onClick={() => onChange(autorretenciones.filter((_, j) => j !== i))}>×</ActionIcon>
+        </Group>
+      ))}
+      <Group><Button size="xs" variant="light" onClick={() => onChange([...autorretenciones, { mes: 1, importe: '0' }])}>Agregar autorretención</Button></Group>
+    </Stack>
+  );
+}
+
 export function EditorAjustes({ ajustes, onChange }: { ajustes: AjustesWeb; onChange: (a: AjustesWeb) => void }) {
   type Retro = AjustesWeb['retroactivos'][number];
   const setR = (i: number, r: Retro) => onChange({ ...ajustes, retroactivos: ajustes.retroactivos.map((y, j) => (j === i ? r : y)) });
@@ -339,7 +359,7 @@ export function GananciasEmpleado({ empleadoId, editable }: { empleadoId: string
         </Group>}
       </Group>
       {!datos && <Text size="sm" c="dimmed">Sin F.572 del año: se computan solo la ganancia no imponible, la deducción especial y los aportes.</Text>}
-      {datos && <Text size="sm">{`F.572 ${f.data!.origen === 'IMPORTADO' ? `presentación ${f.data!.nroPresentacion}` : 'cargado a mano'}${f.data!.modificadoAMano ? ' (corregido a mano)' : ''}: ${datos.cargas.length} carga(s) de familia, ${datos.deducciones.length} deducción(es), ${datos.otrosEmpleadores.length} otro(s) empleador(es), ${(datos.pagosACuenta ?? []).length} pago(s) a cuenta, ${(datos.ajustes?.retroactivos.length ?? 0) + (datos.ajustes?.sgr.length ?? 0)} ajuste(s)${datos.beneficios?.jubilado ? ', jubilado' : ''}${datos.beneficios?.zonaPatagonica ? ', zona patagónica' : ''}${datos.beneficios?.cautelar ? ', medida cautelar' : ''}`}</Text>}
+      {datos && <Text size="sm">{`F.572 ${f.data!.origen === 'IMPORTADO' ? `presentación ${f.data!.nroPresentacion}` : 'cargado a mano'}${f.data!.modificadoAMano ? ' (corregido a mano)' : ''}: ${datos.cargas.length} carga(s) de familia, ${datos.deducciones.length} deducción(es), ${datos.otrosEmpleadores.length} otro(s) empleador(es), ${(datos.pagosACuenta ?? []).length} pago(s) a cuenta, ${(datos.autorretenciones ?? []).length} autorretención(es), ${(datos.ajustes?.retroactivos.length ?? 0) + (datos.ajustes?.sgr.length ?? 0)} ajuste(s)${datos.beneficios?.jubilado ? ', jubilado' : ''}${datos.beneficios?.zonaPatagonica ? ', zona patagónica' : ''}${datos.beneficios?.cautelar ? ', medida cautelar' : ''}`}</Text>}
       {datos?.deducciones.map((d, i) => <Text key={i} size="xs" c="dimmed">{`${TIPOS_DEDUCCION.find((t) => t.value === d.tipo)?.label ?? d.tipo}${d.prestador ? ` (${d.prestador})` : ''}: ${formatoMoneda(total(d.meses))}`}</Text>)}
       <Group gap="xs" align="end">
         <Text size="sm">{`Acumulado previo (fuera del sistema): bruto ${formatoMoneda(a.data?.bruta)}, aportes ${formatoMoneda(a.data?.aportes)}, retenido ${formatoMoneda(a.data?.retenido)}`}</Text>
@@ -385,6 +405,7 @@ export function GananciasEmpleado({ empleadoId, editable }: { empleadoId: string
           })}
           <Group><Button size="xs" variant="light" onClick={() => setEdicion({ ...edicion, deducciones: [...edicion.deducciones, { tipo: 'CUOTAS_MEDICAS', codigo: '', prestador: '', meses: Array.from({ length: 12 }, (_, k) => ({ mes: k + 1, importe: '0' })) }] })}>Agregar deducción</Button></Group>
           <EditorPagosACuenta pagos={edicion.pagosACuenta ?? []} onChange={(p) => setEdicion({ ...edicion, pagosACuenta: p })} />
+          <EditorAutorretenciones autorretenciones={edicion.autorretenciones ?? []} onChange={(a) => setEdicion({ ...edicion, autorretenciones: a })} />
           <CasillasBeneficios valor={edicion.beneficios ?? { jubilado: false }} onChange={(b) => setEdicion({ ...edicion, beneficios: b })} />
           <EditorAjustes ajustes={edicion.ajustes ?? { retroactivos: [], sgr: [] }} onChange={(a) => setEdicion({ ...edicion, ajustes: a })} />
           {edicion.otrosEmpleadores.length > 0 && <Text size="sm" c="dimmed">{`Otros empleadores: ${edicion.otrosEmpleadores.map((o) => o.nombre || o.cuit).join(', ')} (se editan reimportando el F.572)`}</Text>}
