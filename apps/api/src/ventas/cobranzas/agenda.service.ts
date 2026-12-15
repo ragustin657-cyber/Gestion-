@@ -73,7 +73,7 @@ export class AgendaCobranzasService {
     for (const g of todas) if (g.promesaFecha && (!desde.has(g.terceroId) || g.fecha < desde.get(g.terceroId)!)) desde.set(g.terceroId, g.fecha);
     const cobros = desde.size
       ? await db.movimientoCuentaCorriente.findMany({
-          where: { anulado: false, origenTipo: { in: ['RECIBO', 'COBRO', 'CHEQUE_RECHAZADO_CLIENTE'] }, OR: [...desde.entries()].map(([terceroId, fecha]) => ({ terceroId, fecha: { gte: fecha } })) },
+          where: { anulado: false, origenTipo: { in: ['RECIBO', 'COBRO', 'CHEQUE_RECHAZADO_CLIENTE', 'CONTRACARGO_TARJETA_CLIENTE'] }, OR: [...desde.entries()].map(([terceroId, fecha]) => ({ terceroId, fecha: { gte: fecha } })) },
           select: { terceroId: true, origenTipo: true, fecha: true, importePesos: true },
         })
       : [];

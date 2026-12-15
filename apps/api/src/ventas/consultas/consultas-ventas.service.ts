@@ -72,7 +72,13 @@ export class ConsultasVentasService {
     const recibos = await db.recibo.findMany({ where: { id: { in: ids } } });
     const ingresos = await db.ingresoValores.findMany({ where: { id: { in: ids } } });
     const cheques = await db.chequeTercero.findMany({ where: { id: { in: ids } } });
+    const cupones = await db.cuponTarjeta.findMany({ where: { id: { in: movs.filter((m) => m.origenTipo === 'CONTRACARGO_TARJETA_CLIENTE').map((m) => m.origenId) } } });
+    const tarjetas = new Map((cupones.length ? await db.tarjeta.findMany({ where: { id: { in: cupones.map((c) => c.tarjetaId) } } }) : []).map((t) => [t.id, t.nombre]));
     return (m: MovimientoCuentaCorriente) => {
+      if (m.origenTipo === 'CONTRACARGO_TARJETA_CLIENTE') {
+        const c = cupones.find((x) => x.id === m.origenId);
+        if (c) return `Contracargo ${tarjetas.get(c.tarjetaId) ?? ''} cupón ${c.numero ?? c.id.slice(0, 8)}`;
+      }
       const v = ventas.find((x) => x.id === m.origenId);
       if (v) return `${NOMBRE[v.tipo]} ${v.letra} ${numeroVenta(v.puntoVenta, v.numero)}`;
       const r = recibos.find((x) => x.id === m.origenId);

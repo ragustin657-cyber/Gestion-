@@ -8,7 +8,7 @@ import { formatoFecha, formatoMoneda, hoy } from '../compras/formato';
 import { errorConsulta, numero, opcionesCuentas, useCuentasBancarias, useOperacion } from './comun';
 import { FormatoLiquidacionModal } from './ImportacionTarjetas';
 
-export interface Tarjeta { id: string; nombre: string; tipo?: string; cuentaBancariaId?: string; cuentaContableId?: string; activa: boolean }
+export interface Tarjeta { id: string; nombre: string; tipo?: string; cuentaBancariaId?: string; cuentaContableId?: string; activa: boolean; planesCuotas?: { cuotas: number; tasa: number }[]; alicuotaIvaCostoFinanciero?: string }
 export interface CuponEditable { tarjetaId: string | null; lote: string; numero: string; cuotas: number; importe: string }
 export interface CuponPendiente { id: string; fecha: string; numero: string | null; lote: string | null; cuotas: number; importe: string; cliente: string; tarjeta?: string; dias?: number; estado?: string }
 interface ImpuestoEditable { clase: 'RETENCION' | 'PERCEPCION'; tipo: 'IVA' | 'GANANCIAS' | 'IIBB'; jurisdiccion: string; importe: string }
@@ -52,6 +52,19 @@ export function diferenciaLiquidacion(d: { bruto: number; arancel: number; ivaAr
 
 export interface DatosLiquidacionWeb { cuponIds: string[]; arancel: number; ivaArancel: number; costoFinanciero: number; ivaCostoFinanciero: number; impuestos: { clase: string; tipo: string; jurisdiccion: string | null; importe: number }[]; neto: number; fecha: string; referencia: string | null }
 
+type ParCosto = { costoFinanciero: string; ivaCostoFinanciero: string };
+const sinCero = (x: string) => (Number(x) ? x : '');
+
+/**
+ * Propuesta de costo financiero (E115): reemplaza los valores solo si están vacíos o son la propuesta anterior
+ * (el usuario no los cambió). Una propuesta en cero deja los campos vacíos.
+ */
+export function aplicarPropuesta(v: ParCosto, anterior: ParCosto | null, nueva: ParCosto): ParCosto {
+  const vacio = v.costoFinanciero === '' && v.ivaCostoFinanciero === '';
+  const igualAnterior = !!anterior && v.costoFinanciero === sinCero(anterior.costoFinanciero) && v.ivaCostoFinanciero === sinCero(anterior.ivaCostoFinanciero);
+  return vacio || igualAnterior ? { costoFinanciero: sinCero(nueva.costoFinanciero), ivaCostoFinanciero: sinCero(nueva.ivaCostoFinanciero) } : { costoFinanciero: v.costoFinanciero, ivaCostoFinanciero: v.ivaCostoFinanciero };
+}
+
 /** Liquidación: cupones tildados, descuentos, impuestos sufridos y neto, con la diferencia en vivo. */
 export function FormLiquidacion({ cupones, onConfirmar, enviando }: { cupones: CuponPendiente[]; onConfirmar: (d: DatosLiquidacionWeb) => void; enviando?: boolean }) {
   const [elegidos, setElegidos] = useState<string[]>([]);
@@ -61,6 +74,20 @@ export function FormLiquidacion({ cupones, onConfirmar, enviando }: { cupones: C
   useEffect(() => { setElegidos((x) => (x.every((id) => cupones.some((c) => c.id === id)) ? x : x.filter((id) => cupones.some((c) => c.id === id)))); }, [cupones]);
   // Solo cuentan los tildados que siguen pendientes (un refresco puede sacar los que ya se liquidaron)
   const vigentes = elegidos.filter((id) => cupones.some((c) => c.id === id));
+  // E115: costo financiero propuesto por los planes de cuotas de la tarjeta
+  const [propuesta, setPropuesta] = useState<ParCosto | null>(null);
+  const clave = [...vigentes].sort().join(',');
+  useEffect(() => {
+    if (!clave) return;
+    let vigente = true;
+    api<ParCosto>('/tesoreria/liquidaciones-tarjeta/propuesta', { query: { cuponIds: clave } }).then((p) => {
+      if (!vigente || !p) return;
+      setV((x) => ({ ...x, ...aplicarPropuesta(x, propuesta, p) }));
+      setPropuesta(p);
+    }).catch(() => {});
+    return () => { vigente = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clave]);
   const bruto = cupones.filter((c) => vigentes.includes(c.id)).reduce((s, c) => s + Number(c.importe), 0);
   const dif = diferenciaLiquidacion({ bruto, arancel: n0(v.arancel), ivaArancel: n0(v.ivaArancel), costoFinanciero: n0(v.costoFinanciero), ivaCostoFinanciero: n0(v.ivaCostoFinanciero), impuestos: impuestos.map((i) => n0(i.importe)), neto: n0(v.neto) });
   const campo = (k: keyof typeof v, etiqueta: string) => <TextInput label={etiqueta} inputMode="decimal" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.currentTarget.value })} />;
@@ -109,8 +136,33 @@ export function FormLiquidacion({ cupones, onConfirmar, enviando }: { cupones: C
   );
 }
 
+/** Contracargo de un cupón (E115): fecha y motivo; el importe es el del cupón. */
+export function FormContracargo({ cupon, importe, fechaInicial, onConfirmar, enviando }: { cupon: string; importe: string; fechaInicial: string; onConfirmar: (d: { fecha: string; motivo: string }) => void; enviando?: boolean }) {
+  const [fecha, setFecha] = useState(fechaInicial);
+  const [motivo, setMotivo] = useState('');
+  return (
+    <Stack>
+      <Text size="sm">{`Cupón ${cupon} por ${formatoMoneda(importe)}. El cliente vuelve a deberlo; si estaba liquidado, se registra el débito en el banco.`}</Text>
+      <TextInput type="date" label="Fecha" value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} />
+      <TextInput label="Motivo" value={motivo} onChange={(e) => setMotivo(e.currentTarget.value)} />
+      <Button color="red" disabled={!fecha || !motivo.trim()} loading={enviando} onClick={() => onConfirmar({ fecha, motivo: motivo.trim() })}>Registrar contracargo</Button>
+    </Stack>
+  );
+}
+
 export function CuponesTarjetasPage() {
   const tarjetas = useTarjetas();
+  const qc = useQueryClient();
+  const op = useOperacion();
+  const { puede } = useAuth();
+  const [contracargo, setContracargo] = useState<CuponPendiente | null>(null);
+  const registrarContracargo = async (d: { fecha: string; motivo: string }) => {
+    if (!contracargo) return;
+    if (await op.ejecutar(() => api(`/tesoreria/cupones/${contracargo.id}/contracargo`, { metodo: 'POST', body: d }), () => 'Contracargo registrado')) {
+      setContracargo(null);
+      void qc.invalidateQueries({ queryKey: ['/tesoreria/cupones'] });
+    }
+  };
   const [tarjetaId, setTarjetaId] = useState<string | null>(null);
   const [estado, setEstado] = useState<string | null>('PENDIENTE');
   const q = useQuery({ queryKey: ['/tesoreria/cupones', tarjetaId, estado], queryFn: () => api<{ cupones: CuponPendiente[]; totales: { tarjetaId: string; tarjeta: string; cantidad: number; importe: string }[] }>('/tesoreria/cupones', { query: { tarjetaId, estado } }) });
@@ -120,22 +172,26 @@ export function CuponesTarjetasPage() {
         <Title order={3}>Cupones de tarjetas</Title>
         <Group>
           <Select clearable placeholder="Todas las tarjetas" data={tarjetas.map((t) => ({ value: t.id, label: t.nombre }))} value={tarjetaId} onChange={setTarjetaId} aria-label="Tarjeta" />
-          <Select clearable data={[{ value: 'PENDIENTE', label: 'Pendientes' }, { value: 'LIQUIDADO', label: 'Liquidados' }, { value: 'ANULADO', label: 'Anulados' }]} value={estado} onChange={setEstado} aria-label="Estado" />
+          <Select clearable data={[{ value: 'PENDIENTE', label: 'Pendientes' }, { value: 'LIQUIDADO', label: 'Liquidados' }, { value: 'ANULADO', label: 'Anulados' }, { value: 'CONTRACARGO', label: 'Con contracargo' }]} value={estado} onChange={setEstado} aria-label="Estado" />
         </Group>
       </Group>
       {errorConsulta(q.error)}
       <Group mb="sm">{(q.data?.totales ?? []).map((t) => <Badge key={t.tarjetaId} size="lg" variant="light">{t.tarjeta}: {t.cantidad} · {formatoMoneda(t.importe)}</Badge>)}</Group>
       <Table withTableBorder striped>
-        <Table.Thead><Table.Tr><Table.Th>Fecha</Table.Th><Table.Th>Tarjeta</Table.Th><Table.Th>Cliente</Table.Th><Table.Th>Lote</Table.Th><Table.Th>Cupón</Table.Th><Table.Th ta="right">Cuotas</Table.Th><Table.Th ta="right">Importe</Table.Th><Table.Th ta="right">Días</Table.Th><Table.Th>Estado</Table.Th></Table.Tr></Table.Thead>
+        <Table.Thead><Table.Tr><Table.Th>Fecha</Table.Th><Table.Th>Tarjeta</Table.Th><Table.Th>Cliente</Table.Th><Table.Th>Lote</Table.Th><Table.Th>Cupón</Table.Th><Table.Th ta="right">Cuotas</Table.Th><Table.Th ta="right">Importe</Table.Th><Table.Th ta="right">Días</Table.Th><Table.Th>Estado</Table.Th><Table.Th /></Table.Tr></Table.Thead>
         <Table.Tbody>
           {(q.data?.cupones ?? []).map((c) => (
             <Table.Tr key={c.id}>
               <Table.Td>{formatoFecha(c.fecha)}</Table.Td><Table.Td>{c.tarjeta}</Table.Td><Table.Td>{c.cliente}</Table.Td><Table.Td>{c.lote}</Table.Td><Table.Td>{c.numero}</Table.Td>
               <Table.Td ta="right">{c.cuotas}</Table.Td><Table.Td ta="right">{formatoMoneda(c.importe)}</Table.Td><Table.Td ta="right">{c.dias}</Table.Td><Table.Td>{c.estado}</Table.Td>
+              <Table.Td>{puede('tesoreria.tarjetas') && (c.estado === 'PENDIENTE' || c.estado === 'LIQUIDADO') && <Button size="compact-xs" variant="subtle" color="red" onClick={() => setContracargo(c)}>Contracargo</Button>}</Table.Td>
             </Table.Tr>
           ))}
         </Table.Tbody>
       </Table>
+      <Modal opened={!!contracargo} onClose={() => setContracargo(null)} title="Contracargo">
+        {contracargo && <Stack>{op.alerta}<FormContracargo cupon={contracargo.numero ?? contracargo.id.slice(0, 8)} importe={contracargo.importe} fechaInicial={hoy()} onConfirmar={(d) => void registrarContracargo(d)} enviando={op.enviando} /></Stack>}
+      </Modal>
     </Paper>
   );
 }
@@ -226,27 +282,48 @@ export function CostoTarjetasPage() {
 }
 
 /** Maestro de tarjetas. */
+export interface PlanEditable { cuotas: number | string; tasa: number | string }
+export const cuerpoPlanes = (ps: PlanEditable[]) => ps.filter((p) => p.cuotas !== '' && p.tasa !== '').map((p) => ({ cuotas: Number(p.cuotas), tasa: Number(p.tasa) }));
+
+/** Planes de cuotas con tasa a cargo del comercio (E115): costo financiero sobre el bruto según la cantidad de cuotas. */
+export function EditorPlanesCuotas({ planes, onChange }: { planes: PlanEditable[]; onChange: (p: PlanEditable[]) => void }) {
+  const cambiar = (i: number, p: Partial<PlanEditable>) => onChange(planes.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  return (
+    <Stack gap={4}>
+      <Text size="sm" fw={500}>Planes de cuotas a cargo del comercio</Text>
+      {planes.map((p, i) => (
+        <Group key={i} gap="xs">
+          <NumberInput aria-label={`Cuotas del plan ${i + 1}`} placeholder="Cuotas" min={2} max={60} allowDecimal={false} w={100} value={p.cuotas} onChange={(x) => cambiar(i, { cuotas: x })} />
+          <NumberInput aria-label={`Tasa del plan ${i + 1}`} placeholder="Tasa %" min={0} max={100} decimalScale={2} decimalSeparator="," w={110} value={p.tasa} onChange={(x) => cambiar(i, { tasa: x })} />
+          <ActionIcon variant="subtle" color="red" aria-label={`Quitar plan ${i + 1}`} onClick={() => onChange(planes.filter((_, j) => j !== i))}><IconTrash size={16} /></ActionIcon>
+        </Group>
+      ))}
+      <Group><Button size="xs" variant="subtle" onClick={() => onChange([...planes, { cuotas: '', tasa: '' }])}>Agregar plan</Button></Group>
+    </Stack>
+  );
+}
+
 export function TarjetasMaestroPage() {
   const qc = useQueryClient();
   const op = useOperacion();
   const tarjetas = useTarjetas();
   const cuentas = useCuentasBancarias().filter((c) => c.monedaCodigo === 'ARS');
-  const [form, setForm] = useState<{ id?: string; nombre: string; tipo: string; cuentaBancariaId: string | null; activa: boolean } | null>(null);
+  const [form, setForm] = useState<{ id?: string; nombre: string; tipo: string; cuentaBancariaId: string | null; activa: boolean; planes: PlanEditable[]; alicuota: string } | null>(null);
   const [formato, setFormato] = useState<string | null>(null);
   const guardar = async () => {
     if (!form) return;
-    const body = { nombre: form.nombre, tipo: form.tipo, cuentaBancariaId: form.cuentaBancariaId, activa: form.activa };
+    const body = { nombre: form.nombre, tipo: form.tipo, cuentaBancariaId: form.cuentaBancariaId, activa: form.activa, planesCuotas: cuerpoPlanes(form.planes), alicuotaIvaCostoFinanciero: Number(form.alicuota) };
     if (await op.ejecutar(() => api(form.id ? `/tesoreria/tarjetas/${form.id}` : '/tesoreria/tarjetas', { metodo: form.id ? 'PUT' : 'POST', body }), () => 'Tarjeta guardada')) { setForm(null); void qc.invalidateQueries({ queryKey: ['/tesoreria/tarjetas'] }); }
   };
   const tipos: Record<string, string> = { CREDITO: 'Crédito', DEBITO: 'Débito', QR: 'QR / billetera' };
   return (
     <Paper withBorder p="md" radius="md">
-      <Group justify="space-between" mb="md"><Title order={3}>Tarjetas</Title><Button size="xs" onClick={() => setForm({ nombre: '', tipo: 'CREDITO', cuentaBancariaId: cuentas[0]?.id ?? null, activa: true })}>Nueva tarjeta</Button></Group>
+      <Group justify="space-between" mb="md"><Title order={3}>Tarjetas</Title><Button size="xs" onClick={() => setForm({ nombre: '', tipo: 'CREDITO', cuentaBancariaId: cuentas[0]?.id ?? null, activa: true, planes: [], alicuota: '10.5' })}>Nueva tarjeta</Button></Group>
       <Table withTableBorder striped highlightOnHover>
         <Table.Thead><Table.Tr><Table.Th>Nombre</Table.Th><Table.Th>Tipo</Table.Th><Table.Th>Estado</Table.Th></Table.Tr></Table.Thead>
         <Table.Tbody>
           {tarjetas.map((t) => (
-            <Table.Tr key={t.id} style={{ cursor: 'pointer' }} onClick={() => setForm({ id: t.id, nombre: t.nombre, tipo: t.tipo ?? 'CREDITO', cuentaBancariaId: t.cuentaBancariaId ?? null, activa: t.activa })}>
+            <Table.Tr key={t.id} style={{ cursor: 'pointer' }} onClick={() => setForm({ id: t.id, nombre: t.nombre, tipo: t.tipo ?? 'CREDITO', cuentaBancariaId: t.cuentaBancariaId ?? null, activa: t.activa, planes: t.planesCuotas ?? [], alicuota: String(Number(t.alicuotaIvaCostoFinanciero ?? 10.5)) })}>
               <Table.Td>{t.nombre}</Table.Td><Table.Td>{tipos[t.tipo ?? ''] ?? t.tipo}</Table.Td>
               <Table.Td>{t.activa ? <Badge color="green" variant="light">Activa</Badge> : <Badge color="gray" variant="light">Inactiva</Badge>}</Table.Td>
             </Table.Tr>
@@ -260,6 +337,8 @@ export function TarjetasMaestroPage() {
             <Select label="Tipo" data={Object.entries(tipos).map(([value, label]) => ({ value, label }))} value={form.tipo} onChange={(v) => setForm({ ...form, tipo: v ?? 'CREDITO' })} />
             <Select label="Acredita en" data={opcionesCuentas(cuentas)} value={form.cuentaBancariaId} onChange={(v) => setForm({ ...form, cuentaBancariaId: v })} />
             <Checkbox label="Activa" checked={form.activa} onChange={(e) => setForm({ ...form, activa: e.currentTarget.checked })} />
+            <EditorPlanesCuotas planes={form.planes} onChange={(planes) => setForm({ ...form, planes })} />
+            <Select label="IVA del costo financiero" data={[{ value: '10.5', label: '10,5 %' }, { value: '21', label: '21 %' }, { value: '0', label: 'Sin IVA' }]} value={form.alicuota} onChange={(v) => setForm({ ...form, alicuota: v ?? '10.5' })} allowDeselect={false} />
             {op.alerta}
             <Button onClick={guardar} loading={op.enviando} disabled={!form.nombre || !form.cuentaBancariaId}>Guardar</Button>
             {form.id && <Button variant="subtle" onClick={() => { setFormato(form.id!); setForm(null); }}>Formato del archivo de liquidación</Button>}

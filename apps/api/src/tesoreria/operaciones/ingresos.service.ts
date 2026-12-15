@@ -235,6 +235,9 @@ export class IngresosService {
     const sinEfectivo = efectivo.gt(0) && (await saldoCaja(tx, ing.cajaId)).lt(efectivo);
     const cheques = await tx.chequeTercero.findMany({ where: { ingresoId: id } });
     const transf = await tx.transferenciaRecibida.findMany({ where: { ingresoId: id } });
+    // E115: un cupón con contracargo ya volvió a la cuenta del cliente; el cobro no se anula
+    const contracargo = await tx.cuponTarjeta.findFirst({ where: { ingresoId: id, estado: 'CONTRACARGO' } });
+    if (contracargo) throw new BadRequestException(`El cupón ${contracargo.numero ?? contracargo.id.slice(0, 8)} tiene un contracargo: no se puede anular el cobro`);
     const liquidado = await tx.cuponTarjeta.findFirst({ where: { ingresoId: id, estado: 'LIQUIDADO' } });
     if (liquidado) {
       const [t, l] = await Promise.all([tx.tarjeta.findUnique({ where: { id: liquidado.tarjetaId } }), liquidado.liquidacionId ? tx.liquidacionTarjeta.findUnique({ where: { id: liquidado.liquidacionId } }) : null]);
