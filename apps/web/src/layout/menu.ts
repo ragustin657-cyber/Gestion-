@@ -67,6 +67,7 @@ export const MENU: NodoMenu[] = [
           { titulo: 'Fondos fijos', ruta: '/tesoreria/fondos-fijos', permiso: 'tesoreria.ver' },
           { titulo: 'Diferencia de cambio', ruta: '/tesoreria/diferencia-cambio', permiso: 'tesoreria.ver' },
           { titulo: 'Liquidaciones de tarjetas', ruta: '/tesoreria/tarjetas/liquidaciones', permiso: 'tesoreria.tarjetas' },
+          { titulo: 'Importar liquidación de tarjeta', ruta: '/tesoreria/tarjetas/importar', permiso: 'tesoreria.tarjetas' },
           { titulo: 'Conciliación bancaria', ruta: '/conciliacion', permiso: 'conciliacion.operar' },
         ],
       },

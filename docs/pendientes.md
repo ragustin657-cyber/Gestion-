@@ -101,8 +101,8 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 48. ~~**Cobranzas:** cobradores asignados por cliente, y bloqueo de ventas por deuda o por límite de crédito.~~ — hecho (112): maestro de cobradores, cobrador por cliente y filtro en la agenda; límite de crédito y días de mora por cliente controlados al emitir facturas y ND (incluye comprobantes en emisión), con permiso `venta.excederCredito` para excederlo (auditado).
 49. ~~**Intereses:** tasas por cliente o por tramo, interés compuesto e intereses sobre cheques rechazados.~~ — hecho (113): tasa propia por cliente, tramos por días de mora, interés compuesto opcional (las ND de intereses impagas generan intereses) e intereses sobre cheques rechazados desde la fecha del rechazo (IVA 21 %, nota asociada a una factura común del cliente).
 50. **Tarjetas:**
-   - importar liquidaciones (Prisma, Fiserv, Mercado Pago);
-   - conciliación automática;
+   - ~~importar liquidaciones (Prisma, Fiserv, Mercado Pago);~~ hecho (114): formato del archivo por tarjeta con modelos por procesadora (a verificar con un archivo real), vista previa y creación de las liquidaciones;
+   - ~~conciliación automática;~~ hecho (114): cada cupón del archivo se busca entre los pendientes por número, lote e importe;
    - contracargos;
    - cuotas con tasa a cargo del comercio;
    - pagos con tarjeta corporativa.

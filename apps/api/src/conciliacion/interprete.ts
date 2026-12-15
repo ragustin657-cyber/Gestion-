@@ -39,7 +39,7 @@ export interface ResultadoParseo {
   advertencias: string[];
 }
 
-type Celda = string | number | Date | null;
+export type Celda = string | number | Date | null;
 
 /** Columna por número ("3") o letra ("C", "AB") → índice desde 0. */
 export function indiceColumna(c: string): number {
@@ -247,16 +247,16 @@ export async function leerPdf(buf: Buffer, formatoFecha: FormatoFecha): Promise<
   });
 }
 
-const texto = (c: Celda | undefined): string => (c === null || c === undefined ? '' : c instanceof Date ? c.toISOString().slice(0, 10) : String(c)).trim();
+export const textoCelda = (c: Celda | undefined): string => (c === null || c === undefined ? '' : c instanceof Date ? c.toISOString().slice(0, 10) : String(c)).trim();
 
-function fechaCelda(c: Celda | undefined, formato: FormatoFecha): Date | null {
+export function fechaCelda(c: Celda | undefined, formato: FormatoFecha): Date | null {
   if (c instanceof Date) return new Date(Date.UTC(c.getUTCFullYear(), c.getUTCMonth(), c.getUTCDate()));
-  return parsearFecha(texto(c), formato);
+  return parsearFecha(textoCelda(c), formato);
 }
 
-function importeCelda(c: Celda | undefined, sep: ',' | '.'): Dec | null | 'invalido' {
+export function importeCelda(c: Celda | undefined, sep: ',' | '.'): Dec | null | 'invalido' {
   if (typeof c === 'number') return new D(c).toDecimalPlaces(2);
-  const t = texto(c);
+  const t = textoCelda(c);
   if (!t) return null;
   return parsearImporte(t, sep) ?? 'invalido';
 }
@@ -289,7 +289,7 @@ export async function parsearExtracto(archivo: Buffer, f: FormatoParseo): Promis
   for (let i = esPdf ? 0 : Math.max(0, f.filaInicio - 1); i < filas.length; i++) {
     const fila = filas[i];
     const numero = i + 1;
-    if (!fila.some((c) => texto(c) !== '')) continue;
+    if (!fila.some((c) => textoCelda(c) !== '')) continue;
     // PDF: encabezados, pies, «Saldo anterior» y totales no tienen fecha; se omiten (se avisan los que traen importe)
     if (esPdf && !fechaCelda(col(fila, f.columnaFecha), f.formatoFecha)) {
       const montos = f.modoImporte === 'IMPORTE_CON_SIGNO' ? [col(fila, f.columnaImporte)] : [col(fila, f.columnaDebito), col(fila, f.columnaCredito)];
@@ -329,8 +329,8 @@ export async function parsearExtracto(archivo: Buffer, f: FormatoParseo): Promis
       saldo = s === 'invalido' ? null : s;
     }
     lineas.push({
-      fila: numero, fecha, concepto: texto(col(fila, f.columnaConcepto)).replace(/\s+/g, ' '),
-      referencia: texto(col(fila, f.columnaReferencia)) || null, importe, saldo,
+      fila: numero, fecha, concepto: textoCelda(col(fila, f.columnaConcepto)).replace(/\s+/g, ' '),
+      referencia: textoCelda(col(fila, f.columnaReferencia)) || null, importe, saldo,
     });
   }
   if (f.columnaSaldo)
@@ -345,4 +345,9 @@ export async function parsearExtracto(archivo: Buffer, f: FormatoParseo): Promis
   if (omitidas) advertencias.push(`Se omitieron ${omitidas} filas vacías o con importe cero`);
   if (sinFecha) advertencias.push(`Se omitieron ${sinFecha} renglones del PDF sin fecha`);
   return { lineas, errores, advertencias };
+}
+
+/** Filas crudas de un CSV o XLSX (E114: también para los archivos de liquidación de tarjeta). */
+export async function leerFilas(archivo: Buffer, tipoArchivo: 'CSV' | 'XLSX', separador: string | null, hoja: string | null): Promise<Celda[][]> {
+  return tipoArchivo === 'CSV' ? leerCsv(decodificar(archivo), separador ?? ';') : leerXlsx(archivo, hoja);
 }

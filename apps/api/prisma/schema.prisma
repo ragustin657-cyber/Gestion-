@@ -3203,6 +3203,36 @@ model LiquidacionTarjeta {
   impuestos          LiquidacionTarjetaImpuesto[]
 }
 
+/// Formato del archivo de liquidación de la procesadora (Entrega 114): una fila por cupón. Columnas por número o letra.
+model FormatoLiquidacionTarjeta {
+  id                        String              @id @default(uuid()) @db.Uuid
+  empresaId                 String              @db.Uuid
+  tarjetaId                 String              @unique @db.Uuid
+  tipoArchivo               TipoArchivoExtracto
+  separador                 String?
+  hoja                      String?
+  filaInicio                Int                 @default(2)
+  formatoFecha              String
+  separadorDecimal          String              @default(",")
+  columnaFechaPago          String
+  columnaReferencia         String?
+  columnaLote               String?
+  columnaCupon              String
+  columnaBruto              String
+  columnaArancel            String?
+  columnaIvaArancel         String?
+  columnaCostoFinanciero    String?
+  columnaIvaCostoFinanciero String?
+  columnaRetIva             String?
+  columnaRetIibb            String?
+  columnaRetGanancias       String?
+  columnaPercIva            String?
+  columnaPercIibb           String?
+  /// Jurisdicción (9xx) de las retenciones y percepciones de IIBB del archivo
+  jurisdiccionIibb          String?
+  columnaNeto               String?
+}
+
 model LiquidacionTarjetaImpuesto {
   id            String               @id @default(uuid()) @db.Uuid
   empresaId     String               @db.Uuid

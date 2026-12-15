@@ -6,6 +6,7 @@ import { api, descargar } from '../api/cliente';
 import { useAuth } from '../auth/AuthContext';
 import { formatoFecha, formatoMoneda, hoy } from '../compras/formato';
 import { errorConsulta, numero, opcionesCuentas, useCuentasBancarias, useOperacion } from './comun';
+import { FormatoLiquidacionModal } from './ImportacionTarjetas';
 
 export interface Tarjeta { id: string; nombre: string; tipo?: string; cuentaBancariaId?: string; cuentaContableId?: string; activa: boolean }
 export interface CuponEditable { tarjetaId: string | null; lote: string; numero: string; cuotas: number; importe: string }
@@ -231,6 +232,7 @@ export function TarjetasMaestroPage() {
   const tarjetas = useTarjetas();
   const cuentas = useCuentasBancarias().filter((c) => c.monedaCodigo === 'ARS');
   const [form, setForm] = useState<{ id?: string; nombre: string; tipo: string; cuentaBancariaId: string | null; activa: boolean } | null>(null);
+  const [formato, setFormato] = useState<string | null>(null);
   const guardar = async () => {
     if (!form) return;
     const body = { nombre: form.nombre, tipo: form.tipo, cuentaBancariaId: form.cuentaBancariaId, activa: form.activa };
@@ -260,9 +262,11 @@ export function TarjetasMaestroPage() {
             <Checkbox label="Activa" checked={form.activa} onChange={(e) => setForm({ ...form, activa: e.currentTarget.checked })} />
             {op.alerta}
             <Button onClick={guardar} loading={op.enviando} disabled={!form.nombre || !form.cuentaBancariaId}>Guardar</Button>
+            {form.id && <Button variant="subtle" onClick={() => { setFormato(form.id!); setForm(null); }}>Formato del archivo de liquidación</Button>}
           </Stack>
         )}
       </Modal>
+      <FormatoLiquidacionModal tarjetaId={formato} onCerrar={() => setFormato(null)} />
     </Paper>
   );
 }
