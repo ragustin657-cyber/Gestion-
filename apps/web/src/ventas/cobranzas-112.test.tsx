@@ -27,3 +27,21 @@ describe('cobradores y crédito (E112)', () => {
     expect(rutas(filtrarMenu(MENU, []))).not.toContain('/maestros/cobradores');
   });
 });
+
+describe('casilla exceder crédito (revisión E112)', () => {
+  it('se destilda al cambiar cliente o tipo y no aplica a notas de crédito', async () => {
+    const { renderHook, act } = await import('@testing-library/react');
+    const { useExcederCredito } = await import('./ComprobanteVentaPage');
+    const h = renderHook(({ t, tipo }) => useExcederCredito(t, tipo), { initialProps: { t: 'c1', tipo: 'FACTURA' } });
+    act(() => h.result.current[1](true));
+    expect(h.result.current[0]).toBe(true);
+    h.rerender({ t: 'c2', tipo: 'FACTURA' });
+    expect(h.result.current[0]).toBe(false);
+    act(() => h.result.current[1](true));
+    h.rerender({ t: 'c2', tipo: 'NOTA_DEBITO' });
+    expect(h.result.current[0]).toBe(false);
+    act(() => h.result.current[1](true));
+    h.rerender({ t: 'c2', tipo: 'NOTA_CREDITO' });
+    expect(h.result.current[0]).toBe(false);
+  });
+});

@@ -15,9 +15,6 @@ import { EstadoEmision } from './EstadoEmision';
 import { TablaPendientes, type Pendiente } from './PedidosRemitosPages';
 import { convertirPrecio, precioSugerido, bonificacionSugerida } from './precios';
 import { CamposFce } from './fce';
-
-/** Cuerpo de POST /emitir: solo se envía cuando el usuario decide exceder el crédito. */
-export const cuerpoEmision = (exceder: boolean) => (exceder ? { excederCredito: true } : undefined);
 import { cuerpoRenglonVenta, GrillaVenta, renglonVacio, totalesVenta, TituloComprobante, type RenglonVentaEditable } from './GrillaVenta';
 
 const sumarDias = (f: string, d: number) => {
@@ -92,6 +89,17 @@ export function elegirDevoluciones(pendientes: PendienteAcreditar[], claves: str
   if (!primera) return { facturaId: null, renglones: [] };
   const sel = pendientes.filter((p) => claves.includes(claveDevolucion(p)) && p.facturaId === primera.facturaId);
   return { facturaId: primera.facturaId, renglones: sel.map(renglonDeDevolucion) };
+}
+
+/** Cuerpo de POST /emitir: solo se envía cuando el usuario decide exceder el crédito. */
+export const cuerpoEmision = (exceder: boolean) => (exceder ? { excederCredito: true } : undefined);
+
+/** Casilla "exceder el crédito": vale para un cliente y tipo; al cambiar cualquiera se destilda. Las NC no se controlan. */
+export function useExcederCredito(terceroId: string | null, tipo: string): [boolean, (v: boolean) => void] {
+  const clave = `${terceroId}|${tipo}`;
+  const [estado, setEstado] = useState({ clave, valor: false });
+  const valor = tipo !== 'NOTA_CREDITO' && estado.clave === clave && estado.valor;
+  return [valor, (v: boolean) => setEstado({ clave, valor: v })];
 }
 
 export function ComprobanteVentaPage() {
@@ -198,7 +206,7 @@ export function ComprobanteVentaPage() {
   const depositos = (useQuery({ queryKey: ['/depositos', 'ventas'], queryFn: () => api<{ id: string; nombre: string }[]>('/depositos') }).data ?? []).map((d) => ({ value: d.id, label: d.nombre }));
   const [renglones, setRenglones] = useState<RenglonVentaEditable[]>([renglonVacio()]);
   const [actual, setActual] = useState<ComprobanteVenta | null>(null);
-  const [excederCredito, setExcederCredito] = useState(false);
+  const [excederCredito, setExcederCredito] = useExcederCredito(terceroId, tipo);
   const [params] = useSearchParams();
   const idEditar = params.get('id');
 
@@ -291,6 +299,7 @@ export function ComprobanteVentaPage() {
 
   function nuevo() {
     setActual(null);
+    setExcederCredito(false);
     setRenglones([renglonVacio()]);
     setAsociadoId(null);
     setFce(false); setTransferenciaFce(null); setAnulacionFce(false); setDescuentoPct('');
@@ -368,7 +377,7 @@ export function ComprobanteVentaPage() {
           {actual && <Button variant="default" onClick={nuevo}>Nuevo comprobante</Button>}
           {avisosStock.map((a) => <Alert key={a} color="yellow">{a}</Alert>)}
           {editable && <Button variant="default" loading={op.enviando} disabled={!terceroId || !puntoVentaId} onClick={() => void guardar(false)}>Guardar</Button>}
-          {editable && puede('venta.excederCredito') && <Checkbox label="Exceder el crédito del cliente" checked={excederCredito} onChange={(e) => setExcederCredito(e.currentTarget.checked)} />}
+          {editable && puede('venta.excederCredito') && tipo !== 'NOTA_CREDITO' && <Checkbox label="Exceder el crédito del cliente" checked={excederCredito} onChange={(e) => setExcederCredito(e.currentTarget.checked)} />}
           {editable && <Button loading={op.enviando} disabled={!terceroId || !puntoVentaId} onClick={() => void guardar(true)}>Emitir</Button>}
         </Group>
       </Paper>

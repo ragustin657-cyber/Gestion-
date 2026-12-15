@@ -74,4 +74,23 @@ describe('cobranzas: cobradores y control de crédito (112)', () => {
     const aud = await prisma.auditoria.findMany({ where: { empresaId: v.empresaId, entidadId: borrador.id } });
     expect(JSON.stringify(aud.map((a) => a.datos))).toContain('excedeCredito');
   });
+  it('revisión: los comprobantes en emisión (número reservado) cuentan para el límite', async () => {
+    const v = await prepararVentas(app, prisma);
+    expect((await v.http.patch(`/api/terceros/${v.clienteRI.id}`, { limiteCredito: 2000 })).status).toBe(200);
+    const b = await v.http.post('/api/ventas/comprobantes', v.datos());
+    expect(b.status).toBe(201);
+    await prisma.comprobanteVenta.update({ where: { id: b.body.id }, data: { tipo: 'NOTA_DEBITO', numeroReservado: 77, emisionEnCurso: new Date(), estado: 'PENDIENTE_CAE' } });
+    const r = await v.http.post('/api/ventas/comprobantes', { ...v.datos(), emitir: true });
+    expect([r.status, r.body.message]).toEqual([400, expect.stringContaining('deuda $1.210,00 + este comprobante $1.210,00')]);
+  });
+
+  it('revisión: las notas de débito de intereses no se bloquean por la mora del cliente', async () => {
+    const v = await prepararVentas(app, prisma);
+    await v.http.put('/api/ventas/intereses/configuracion', { tasaMensual: 5 });
+    await v.factura(vieja);
+    expect((await v.http.patch(`/api/terceros/${v.clienteRI.id}`, { diasMoraBloqueo: 30, limiteCredito: 1300 })).status).toBe(200);
+    const l = await v.http.post('/api/ventas/intereses', { anio: 2026, mes: 10 });
+    expect(l.status).toBe(201);
+    expect(l.body.notas.map((n: { estado: string; mensaje?: string }) => [n.estado, n.mensaje])).toEqual([['AUTORIZADO', undefined]]);
+  });
 });

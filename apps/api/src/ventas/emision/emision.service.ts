@@ -111,14 +111,23 @@ export class EmisionService {
    * E112: límite de crédito (deuda en cuenta corriente en pesos, neta de lo a favor, más este comprobante) y días de mora del cliente.
    * Con `excederCredito` y el permiso `venta.excederCredito` se emite igual y queda auditado.
    */
-  private async controlCredito(tx: TxEmpresa, c: { id: string; terceroId: string; totalPesos: Prisma.Decimal }, excederCredito: boolean) {
+  private async controlCredito(tx: TxEmpresa, c: { id: string; tipo: string; terceroId: string; totalPesos: Prisma.Decimal }, excederCredito: boolean) {
     const t = await tx.tercero.findUniqueOrThrow({ where: { id: c.terceroId }, select: { razonSocial: true, limiteCredito: true, diasMoraBloqueo: true } });
     if (t.limiteCredito === null && t.diasMoraBloqueo === null) return;
+    // Las notas de débito de una liquidación de intereses existen por la mora: no son crédito nuevo (revisión E112)
+    if (c.tipo === 'NOTA_DEBITO' && (await tx.liquidacionInteresesRenglon.count({ where: { notaDebitoId: c.id } }))) return;
+    // Serializa los controles del cliente: dos emisiones simultáneas no ven la misma deuda
+    await bloquear(tx, 'Tercero', this.tenant.empresaId, [c.terceroId]);
     const movs = await tx.movimientoCuentaCorriente.findMany({ where: { terceroId: c.terceroId, anulado: false, origenTipo: { in: ORIGENES_CLIENTE }, NOT: { saldo: 0 } } });
     const problemas: string[] = [];
     const pesos = (x: Prisma.Decimal) => '$' + importeAR(x.toFixed(2));
     if (t.limiteCredito !== null) {
-      const deuda = movs.reduce((s, m) => s.plus(m.saldoPesos), new Prisma.Decimal(0));
+      // Más los comprobantes del cliente en emisión (número reservado o emisión en curso), que aún no están en la cuenta corriente
+      const enCurso = await tx.comprobanteVenta.aggregate({
+        _sum: { totalPesos: true },
+        where: { terceroId: c.terceroId, id: { not: c.id }, tipo: { in: ['FACTURA', 'NOTA_DEBITO'] }, estado: { not: 'AUTORIZADO' }, OR: [{ numeroReservado: { not: null } }, { emisionEnCurso: { not: null } }] },
+      });
+      const deuda = movs.reduce((s, m) => s.plus(m.saldoPesos), new Prisma.Decimal(0)).plus(enCurso._sum.totalPesos ?? 0);
       const total = deuda.plus(c.totalPesos);
       if (total.gt(t.limiteCredito))
         problemas.push(`Supera el límite de crédito de ${t.razonSocial}: deuda ${pesos(deuda)} + este comprobante ${pesos(c.totalPesos)} = ${pesos(total)} (límite ${pesos(t.limiteCredito)})`);
