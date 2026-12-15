@@ -40,6 +40,12 @@ describe('tarjetas: contracargos y cuotas (115)', () => {
     expect(await prisma.movimientoTesoreria.count({ where: { origenTipo: 'CONTRACARGO_TARJETA' } })).toBe(0);
     const pend = (await x.http.get(`/api/ventas/clientes/${x.clienteId}/pendientes`)).body as { debitos: { descripcion: string; saldo: string }[] };
     expect(pend.debitos.map((d) => d.descripcion)).toContain('Contracargo Visa crédito cupón 1001');
+    // Revisión: la cuenta corriente y el filtro de cupones lo muestran
+    const cc = (await x.http.get(`/api/ventas/clientes/${x.clienteId}/cuenta-corriente`)).body as { movimientos: { comprobante: string }[]; pendientes: { comprobante: string }[] };
+    expect(cc.movimientos.map((m) => m.comprobante)).toContain('Contracargo Visa crédito cupón 1001');
+    expect(cc.pendientes.map((m) => m.comprobante)).toContain('Contracargo Visa crédito cupón 1001');
+    const filtro = (await x.http.get('/api/tesoreria/cupones').query({ estado: 'CONTRACARGO' })).body as { cupones: { numero: string }[] };
+    expect(filtro.cupones.map((c) => c.numero)).toEqual(['1001']);
     // Revisión: el cobro con un cupón con contracargo no se anula
     const ingreso = await prisma.cuponTarjeta.findFirstOrThrow({ where: { numero: '1001' } });
     const an = await x.http.post(`/api/tesoreria/ingresos/${ingreso.ingresoId}/anular`, { motivo: 'Error' });
@@ -61,6 +67,18 @@ describe('tarjetas: contracargos y cuotas (115)', () => {
     expect([m.tipo, m.importe.toFixed(2), m.cuentaBancariaId]).toEqual(['EGRESO', '50000.00', x.ars.id]);
     const an = await x.http.post(`/api/tesoreria/liquidaciones-tarjeta/${l.body.id}/anular`, { motivo: 'Error' });
     expect([an.status, an.body.message]).toEqual([400, 'Tiene cupones con contracargo']);
+  });
+
+  it('contracargo y anulación de la liquidación en paralelo: nunca quedan los dos', async () => {
+    for (let i = 0; i < 4; i++) {
+      await limpiarBase(prisma);
+      const x = await escenario();
+      const c = await x.cupon('1002');
+      const l = await x.http.post('/api/tesoreria/liquidaciones-tarjeta', { tarjetaId: x.visa.id, fecha: '2026-11-06', cuponIds: [c.id], arancel: 0, ivaArancel: 0, impuestos: [], neto: 50000 });
+      const [cc, an] = await Promise.all([x.contracargo('1002', { fecha: '2026-11-12' }), x.http.post(`/api/tesoreria/liquidaciones-tarjeta/${l.body.id}/anular`, { motivo: 'Error' })]);
+      expect([cc.status === 201, an.status === 201]).not.toEqual([true, true]);
+      if (cc.status === 201) expect((await x.cupon('1002')).estado).toBe('CONTRACARGO');
+    }
   });
 
   it('cupón de un ingreso sin cliente', async () => {

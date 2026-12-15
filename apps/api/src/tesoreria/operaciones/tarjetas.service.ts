@@ -1,3 +1,4 @@
+import { bloquear } from '../../compras/comun';
 import { verificarMesIibbAbierto, verificarMesIvaAbierto } from '../../impuestos/posicion-iva/bloqueo';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -85,7 +86,7 @@ export class TarjetasService {
   /** Cupones con filtros y totales por tarjeta (limitado a la sucursal del usuario si tiene una). */
   async cupones(f: { tarjetaId?: string; estado?: string; desde?: string; hasta?: string }) {
     const db = this.tenant.db;
-    const estado = f.estado && ['PENDIENTE', 'LIQUIDADO', 'ANULADO'].includes(f.estado) ? (f.estado as 'PENDIENTE' | 'LIQUIDADO' | 'ANULADO') : undefined;
+    const estado = f.estado && ['PENDIENTE', 'LIQUIDADO', 'ANULADO', 'CONTRACARGO'].includes(f.estado) ? (f.estado as 'PENDIENTE' | 'LIQUIDADO' | 'ANULADO' | 'CONTRACARGO') : undefined;
     const cs = await db.cuponTarjeta.findMany({
       where: {
         ...(this.alcance.sucursalUsuario() ? { sucursalId: this.alcance.sucursalUsuario()! } : {}), tarjetaId: f.tarjetaId || undefined, estado,
@@ -188,6 +189,8 @@ export class TarjetasService {
       const l = await tx.liquidacionTarjeta.findUnique({ where: { id } });
       if (!l || !(await this.visible(tx, [id])).has(id)) throw new NotFoundException('Liquidación inexistente');
       if (l.estado === 'ANULADO') throw new BadRequestException('La liquidación ya está anulada');
+      // Bloquea los cupones antes de mirar contracargos: un contracargo en curso termina antes (E115)
+      await bloquear(tx, 'CuponTarjeta', this.tenant.empresaId, (await tx.cuponTarjeta.findMany({ where: { liquidacionId: id }, select: { id: true } })).map((c) => c.id));
       if (await tx.cuponTarjeta.count({ where: { liquidacionId: id, estado: 'CONTRACARGO' } })) throw new BadRequestException('Tiene cupones con contracargo');
       await this.verificarMeses(tx, l.fecha, await tx.liquidacionTarjetaImpuesto.findMany({ where: { liquidacionId: id } }));
       if (await tx.movimientoTesoreria.count({ where: { origenTipo: ORIGEN_LIQUIDACION_TARJETA, origenId: id, vinculoId: { not: null } } }))
