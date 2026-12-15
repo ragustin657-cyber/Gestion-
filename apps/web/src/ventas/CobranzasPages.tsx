@@ -6,6 +6,12 @@ import { api, descargar } from '../api/cliente';
 import { useAuth } from '../auth/AuthContext';
 import { formatoFecha, formatoMoneda, hoy } from '../compras/formato';
 import { useOperacionVentas } from './comun';
+import { useCobradores } from './CobradoresPage';
+
+/** Parámetros de la agenda de cobranzas ('ninguno' = clientes sin cobrador). */
+export function consultaAgenda(f: { filtros: string[]; minDias: number | string; busqueda: string; cobradorId: string | null }) {
+  return { soloHoy: f.filtros.includes('hoy') ? 'true' : undefined, incumplidas: f.filtros.includes('incumplidas') ? 'true' : undefined, minDias: f.minDias === '' ? undefined : f.minDias, q: f.busqueda || undefined, cobradorId: f.cobradorId || undefined };
+}
 
 type Estado = 'CUMPLIDA' | 'INCUMPLIDA' | 'PENDIENTE';
 export interface FilaAgenda {
@@ -113,8 +119,10 @@ export function AgendaCobranzasPage() {
   const [filtros, setFiltros] = useState<string[]>([]);
   const [minDias, setMinDias] = useState<number | string>('');
   const [busqueda, setBusqueda] = useState('');
-  useEffect(() => setSeleccion(seleccionTrasFiltro()), [filtros, minDias, busqueda]);
-  const query = { soloHoy: filtros.includes('hoy') ? 'true' : undefined, incumplidas: filtros.includes('incumplidas') ? 'true' : undefined, minDias: minDias === '' ? undefined : minDias, q: busqueda || undefined };
+  const [cobradorId, setCobradorId] = useState<string | null>(null);
+  const cobradores = useCobradores();
+  useEffect(() => setSeleccion(seleccionTrasFiltro()), [filtros, minDias, busqueda, cobradorId]);
+  const query = consultaAgenda({ filtros, minDias, busqueda, cobradorId });
   const q = useQuery({ queryKey: ['/ventas/cobranzas', query], queryFn: () => api<{ clientes: FilaAgenda[] }>('/ventas/cobranzas', { query }) });
   return (
     <Paper withBorder p="md" radius="md">
@@ -126,10 +134,11 @@ export function AgendaCobranzasPage() {
             <Chip value="incumplidas">Promesas incumplidas</Chip>
           </Chip.Group>
           <NumberInput aria-label="Mínimo de días de atraso" placeholder="Mín. días" w={110} min={0} value={minDias} onChange={setMinDias} />
+          {!!cobradores.length && <Select aria-label="Cobrador" placeholder="Cobrador" w={170} clearable value={cobradorId} onChange={setCobradorId} data={[{ value: 'ninguno', label: 'Sin cobrador' }, ...cobradores.map((c) => ({ value: c.id, label: c.nombre }))]} />}
           <TextInput aria-label="Buscar cliente" placeholder="Buscar cliente" value={busqueda} onChange={(e) => setBusqueda(e.currentTarget.value)} />
         </Group>
       </Group>
-      {q.data && !q.data.clientes.length && <Text c="dimmed">No hay clientes con deuda vencida{filtros.length || minDias !== '' || busqueda ? ' con esos filtros' : ''}.</Text>}
+      {q.data && !q.data.clientes.length && <Text c="dimmed">No hay clientes con deuda vencida{filtros.length || minDias !== '' || busqueda || cobradorId ? ' con esos filtros' : ''}.</Text>}
       {puede('cobranzas.gestionar') && !!q.data?.clientes.length && (
         <Group mb="sm">
           <Button size="xs" variant="light" disabled={!seleccion.length || seleccion.length > 50} loading={op.enviando} onClick={async () => {

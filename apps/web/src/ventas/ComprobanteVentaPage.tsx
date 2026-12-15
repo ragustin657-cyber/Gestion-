@@ -15,6 +15,9 @@ import { EstadoEmision } from './EstadoEmision';
 import { TablaPendientes, type Pendiente } from './PedidosRemitosPages';
 import { convertirPrecio, precioSugerido, bonificacionSugerida } from './precios';
 import { CamposFce } from './fce';
+
+/** Cuerpo de POST /emitir: solo se envía cuando el usuario decide exceder el crédito. */
+export const cuerpoEmision = (exceder: boolean) => (exceder ? { excederCredito: true } : undefined);
 import { cuerpoRenglonVenta, GrillaVenta, renglonVacio, totalesVenta, TituloComprobante, type RenglonVentaEditable } from './GrillaVenta';
 
 const sumarDias = (f: string, d: number) => {
@@ -195,6 +198,7 @@ export function ComprobanteVentaPage() {
   const depositos = (useQuery({ queryKey: ['/depositos', 'ventas'], queryFn: () => api<{ id: string; nombre: string }[]>('/depositos') }).data ?? []).map((d) => ({ value: d.id, label: d.nombre }));
   const [renglones, setRenglones] = useState<RenglonVentaEditable[]>([renglonVacio()]);
   const [actual, setActual] = useState<ComprobanteVenta | null>(null);
+  const [excederCredito, setExcederCredito] = useState(false);
   const [params] = useSearchParams();
   const idEditar = params.get('id');
 
@@ -272,7 +276,7 @@ export function ComprobanteVentaPage() {
   }
 
   async function emitirActual(id: string) {
-    const r = await op.ejecutar(() => api<ComprobanteVenta & { advertencias: string[] }>(`/ventas/comprobantes/${id}/emitir`, { metodo: 'POST' }),
+    const r = await op.ejecutar(() => api<ComprobanteVenta & { advertencias: string[] }>(`/ventas/comprobantes/${id}/emitir`, { metodo: 'POST', body: cuerpoEmision(excederCredito) }),
       (x) => `${NOMBRE_TIPO[x.tipo]} ${x.letra} ${numeroVenta(x.puntoVenta, x.numero)} autorizada${x.advertencias?.length ? ` (${x.advertencias.join('; ')})` : ''}`);
     if (!r) {
       try {
@@ -364,6 +368,7 @@ export function ComprobanteVentaPage() {
           {actual && <Button variant="default" onClick={nuevo}>Nuevo comprobante</Button>}
           {avisosStock.map((a) => <Alert key={a} color="yellow">{a}</Alert>)}
           {editable && <Button variant="default" loading={op.enviando} disabled={!terceroId || !puntoVentaId} onClick={() => void guardar(false)}>Guardar</Button>}
+          {editable && puede('venta.excederCredito') && <Checkbox label="Exceder el crédito del cliente" checked={excederCredito} onChange={(e) => setExcederCredito(e.currentTarget.checked)} />}
           {editable && <Button loading={op.enviando} disabled={!terceroId || !puntoVentaId} onClick={() => void guardar(true)}>Emitir</Button>}
         </Group>
       </Paper>

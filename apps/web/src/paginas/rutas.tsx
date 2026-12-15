@@ -8,6 +8,7 @@ import { ConfigCorreoPage } from '../correo/ConfigCorreoPage';
 import { InteresesPage } from '../ventas/InteresesPages';
 import { AgendaCobranzasPage, FichaCobranzaPage } from '../ventas/CobranzasPages';
 import { ComisionesPage, VendedoresPage } from '../ventas/ComisionesPages';
+import { CobradoresPage } from '../ventas/CobradoresPage';
 import { CostoTarjetasPage, CuponesTarjetasPage, LiquidacionesTarjetaPage, TarjetasMaestroPage } from '../tesoreria/TarjetasPages';
 import { ReactNode } from 'react';
 import { ConfigComprasPage } from '../compras/ConfigComprasPage';
@@ -139,6 +140,7 @@ export const RUTAS_PAGINAS: { ruta: string; elemento: ReactNode }[] = [
   { ruta: '/maestros/tesoreria', elemento: <TesoreriaPage /> },
   { ruta: '/maestros/tarjetas', elemento: <TarjetasMaestroPage /> },
   { ruta: '/maestros/vendedores', elemento: <VendedoresPage /> },
+  { ruta: '/maestros/cobradores', elemento: <CobradoresPage /> },
   { ruta: '/ventas/comisiones', elemento: <ComisionesPage /> },
   { ruta: '/ventas/cobranzas', elemento: <AgendaCobranzasPage /> },
   { ruta: '/ventas/intereses', elemento: <InteresesPage /> },

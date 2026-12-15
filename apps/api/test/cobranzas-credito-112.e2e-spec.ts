@@ -23,7 +23,7 @@ describe('cobranzas: cobradores y control de crédito (112)', () => {
     expect([c.status, c.body.nombre, c.body.activo]).toEqual([201, 'Ruiz', true]);
     const dup = await v.http.post('/api/ventas/cobradores', { nombre: 'Ruiz' });
     expect([dup.status, dup.body.message]).toEqual([400, 'Ya existe el cobrador Ruiz']);
-    expect((await v.http.put(`/api/ventas/cobradores/${c.body.id}`, { nombre: 'Ruiz Díaz', activo: true })).status).toBe(200);
+    expect((await v.http.patch(`/api/ventas/cobradores/${c.body.id}`, { nombre: 'Ruiz Díaz', activo: true })).status).toBe(200);
     expect((await v.http.get('/api/ventas/cobradores')).body.map((x: { nombre: string }) => x.nombre)).toEqual(['Ruiz Díaz']);
     expect((await v.http.patch(`/api/terceros/${v.clienteRI.id}`, { cobradorId: c.body.id })).status).toBe(200);
     await v.factura(vieja);

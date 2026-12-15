@@ -244,6 +244,7 @@ export const MENU: NodoMenu[] = [
       { titulo: 'Transportistas', ruta: '/maestros/transportistas', permiso: 'tercero.ver' },
       { titulo: 'Listas de precios', ruta: '/maestros/listas-precios', permiso: 'precios.editar' },
       { titulo: 'Vendedores', ruta: '/maestros/vendedores', permiso: 'venta.maestros' },
+      { titulo: 'Cobradores', ruta: '/maestros/cobradores', permiso: 'venta.maestros' },
       { titulo: 'Rubros de bienes de uso', ruta: '/maestros/rubros-bienes', permiso: 'bienes.gestionar' },
       { titulo: 'Plan de cuentas', ruta: '/maestros/plan-cuentas', permiso: 'plancuentas.ver' },
       { titulo: 'Monedas y cotizaciones', ruta: '/maestros/monedas', permiso: 'moneda.editar' },
