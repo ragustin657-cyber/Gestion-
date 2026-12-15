@@ -77,6 +77,40 @@ describe('comisiones: varios vendedores por factura (110)', () => {
     expect(await x.mes()).toEqual([]);
   });
 
+  it('revisión: rechazo de cheque repartido; anular después descuenta a cada uno su cobro menos su rechazo', async () => {
+    const x = await escenario();
+    const banco = (await x.http.post('/api/tesoreria/bancos', { nombre: 'Banco Nación' })).body;
+    const cuenta = (await x.http.post('/api/tesoreria/cuentas-bancarias', { bancoId: banco.id, numero: '1', monedaCodigo: 'ARS', cuentaContableId: await x.cuenta('1.1.01.002') })).body as { id: string };
+    const fc = await x.compartida();
+    const cheque = { tipo: 'FISICO', banco: 'Galicia', numero: '77001', libradorNombre: 'Librador SA', libradorCuit: '30500010912', fechaEmision: '2026-11-01', fechaPago: '2026-11-04', importe: 600 };
+    const r = await x.http.post('/api/ventas/recibos', { terceroId: x.clienteRI.id, fecha: '2026-11-03', puntoVentaId: x.puntoVenta.id, cajaId: x.caja.id, efectivo: { importe: 610 }, cheques: [cheque], transferencias: [], retenciones: [], aplicaciones: [{ comprobanteId: fc.id, importe: 1210 }] });
+    expect(r.status).toBe(201);
+    const ch = await prisma.chequeTercero.findFirstOrThrow({ where: { empresaId: x.empresaId, numero: '77001' } });
+    expect((await x.http.post('/api/tesoreria/depositos', { fecha: '2026-11-05', cajaId: x.caja.id, cuentaBancariaId: cuenta.id, cheques: [ch.id] })).status).toBe(201);
+    expect((await x.http.post(`/api/tesoreria/cheques/${ch.id}/rechazar`, { fecha: '2026-11-05', motivo: 'Sin fondos' })).status).toBe(200);
+    // Rechazo total −14,88 (30 × 600 / 1210): 30 % para Gómez, el resto para Pérez
+    expect(x.porVendedor(await x.mes())).toEqual([['Gómez', [['COBRO', '9.00'], ['RECHAZO', '-4.46']]], ['Pérez', [['COBRO', '21.00'], ['RECHAZO', '-10.42']]]]);
+    expect((await x.liquidar()).status).toBe(201);
+    await prisma.aplicacionCobro.updateMany({ where: { empresaId: x.empresaId }, data: { anulada: true } });
+    expect(x.porVendedor(await x.mes(2026, 12))).toEqual([['Gómez', [['ANULACION', '-4.54']]], ['Pérez', [['ANULACION', '-10.58']]]]);
+  });
+
+  it('revisión: adicional inactivo; el borrador conserva el que ya tenía; la NC copia el reparto', async () => {
+    const x = await escenario();
+    const borrador = await x.http.post('/api/ventas/comprobantes', x.datos({ vendedorId: x.perez.id, vendedoresAdicionales: [{ vendedorId: x.gomez.id, participacion: 30 }] }));
+    expect(borrador.status).toBe(201);
+    await prisma.vendedor.update({ where: { id: x.gomez.id }, data: { activo: false } });
+    const nuevo = await x.http.post('/api/ventas/comprobantes', x.datos({ vendedorId: x.perez.id, vendedoresAdicionales: [{ vendedorId: x.gomez.id, participacion: 30 }] }));
+    expect([nuevo.status, nuevo.body.message]).toEqual([400, 'Vendedor inválido']);
+    const mod = await x.http.put(`/api/ventas/comprobantes/${borrador.body.id}`, { ...x.datos({ vendedorId: x.perez.id, vendedoresAdicionales: [{ vendedorId: x.gomez.id, participacion: 40 }] }), version: borrador.body.version });
+    expect([mod.status, mod.body.message]).toEqual([200, undefined]);
+    expect((await x.http.get(`/api/ventas/comprobantes/${borrador.body.id}`)).body.vendedoresAdicionales).toEqual([{ vendedorId: x.gomez.id, participacion: '40.00' }]);
+    await prisma.vendedor.update({ where: { id: x.gomez.id }, data: { activo: true } });
+    const fc = await x.compartida();
+    const nc = await x.http.post('/api/ventas/comprobantes', x.datos({ tipo: 'NOTA_CREDITO', comprobanteAsociadoId: fc.id, renglones: [{ descripcion: 'Bonificación', cantidad: 1, precioUnitario: 100, alicuota: 21 }] }));
+    expect([nc.status, nc.body.vendedoresAdicionales]).toEqual([201, [{ vendedorId: x.gomez.id, participacion: '30.00' }]]);
+  });
+
   it('validaciones', async () => {
     const x = await escenario();
     const intento = async (o: Record<string, unknown>) => {
