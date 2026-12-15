@@ -16,15 +16,15 @@ export class RubrosArticulosService {
     return this.tenant.db.rubroArticulo.findMany({ where: activos ? { activo: true } : {}, orderBy: { nombre: 'asc' } });
   }
 
-  crear(d: { nombre: string }) {
+  crear(d: { nombre: string; comisionPct?: number | null }) {
     return conUnicidad(DUPLICADO, () => this.tenant.transaccion(async (tx) => {
-      const r = await tx.rubroArticulo.create({ data: { empresaId: this.tenant.empresaId, nombre: d.nombre } });
+      const r = await tx.rubroArticulo.create({ data: { empresaId: this.tenant.empresaId, nombre: d.nombre, comisionPct: d.comisionPct ?? null } });
       await this.auditoria.registrar(tx, { entidad: 'RubroArticulo', entidadId: r.id, accion: 'CREAR', datos: d });
       return r;
     }));
   }
 
-  modificar(id: string, d: { nombre?: string; activo?: boolean }) {
+  modificar(id: string, d: { nombre?: string; activo?: boolean; comisionPct?: number | null }) {
     return conUnicidad(DUPLICADO, () => this.tenant.transaccion(async (tx) => {
       if (!(await tx.rubroArticulo.findUnique({ where: { id } }))) throw new NotFoundException('Rubro inexistente');
       const r = await tx.rubroArticulo.update({ where: { id }, data: d });

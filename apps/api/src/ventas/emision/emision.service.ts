@@ -1,4 +1,5 @@
 import { TIPO_EXPO_FEX } from '@gestion/shared';
+import { comisionAlAutorizar } from '../comisiones/comision-comprobante';
 import type { ClienteFex, DatosFex } from '../../arca/wsfex';
 import { FceRegistroService } from '../fce/registro.service';
 import { Obligacion, ObligacionFceService } from '../fce/obligacion.service';
@@ -271,10 +272,12 @@ export class EmisionService {
       if (actual.estado === 'AUTORIZADO') return { ...(await this.comprobantes.obtener(id, tx)), advertencias: ['El comprobante ya había sido autorizado por otro intento'] };
       // El porcentaje de comisión de una factura es el del vendedor al emitir (E24 §4); NC y ND conservan el heredado
       const comisionPct = actual.vendedorId && !actual.comprobanteAsociadoId ? (await tx.vendedor.findUnique({ where: { id: actual.vendedorId } }))?.porcentaje ?? actual.comisionPct : actual.comisionPct;
+      // E107: comisión del comprobante por artículo, rubro o vendedor, sobre el neto o el margen
+      const comisionImporte = await comisionAlAutorizar(tx, actual, comisionPct, advertencias);
       const c = await tx.comprobanteVenta.update({
         where: { id },
         data: {
-          estado: 'AUTORIZADO', comisionPct, numero, cae: r.cae, caeVencimiento: fechaDe(r.caeVencimiento), emisionEnCurso: null, numeroReservado: null,
+          estado: 'AUTORIZADO', comisionPct, comisionImporte, numero, cae: r.cae, caeVencimiento: fechaDe(r.caeVencimiento), emisionEnCurso: null, numeroReservado: null,
           ultimoError: r.observaciones.length ? `Observaciones de ARCA: ${r.observaciones.join('; ')}` : null,
         },
         include: { tercero: true, renglones: true, percepcionesDetalle: true },

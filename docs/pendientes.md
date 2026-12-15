@@ -93,8 +93,8 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 
 47. **Comisiones:**
    - escalas por monto;
-   - porcentaje por artículo o rubro;
-   - comisión sobre lo facturado o sobre el margen;
+   - ~~porcentaje por artículo o rubro;~~ hecho (107): porcentaje del artículo, si no del rubro, si no del vendedor, calculado al autorizar;
+   - comisión sobre lo facturado o ~~sobre el margen~~ (margen hecho en la 107: neto − costo promedio, con aviso si el artículo no tiene costo);
    - varios vendedores por factura;
    - objetivos de venta;
    - asiento contable propio.

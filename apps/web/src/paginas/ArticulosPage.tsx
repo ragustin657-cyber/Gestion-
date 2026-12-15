@@ -2,7 +2,7 @@ import { ALICUOTAS_IVA, UNIDADES_ARBA } from '@gestion/shared';
 import { Button, Modal, Select } from '@mantine/core';
 import { useState } from 'react';
 import { EditorEscalas } from '../articulos/EditorEscalas';
-import { useRubrosArticulos } from '../articulos/RubrosArticulosPage';
+import { useRubrosArticulos, CAMPO_COMISION } from '../articulos/RubrosArticulosPage';
 import { useAuth } from '../auth/AuthContext';
 import { estado, Maestro, siNo } from '../abm/Maestro';
 import { useCuentasImputables } from '../abm/opciones';
@@ -23,6 +23,7 @@ export function ArticulosPage() {
     { nombre: 'unidad', etiqueta: 'Unidad', tipo: 'texto' as const, requerido: true },
     { nombre: 'alicuotaIva', etiqueta: 'Alícuota IVA', tipo: 'select' as const, requerido: true, numerico: true, opciones: alicuotas },
     { nombre: 'rubroId', etiqueta: 'Rubro', tipo: 'select' as const, opciones: rubros.map((r) => ({ value: r.id, label: r.nombre })) },
+    CAMPO_COMISION,
     { nombre: 'cuentaCompraId', etiqueta: 'Cuenta contable de compra', tipo: 'select' as const, opciones: cuentas },
     { nombre: 'cuentaVentaId', etiqueta: 'Cuenta contable de venta', tipo: 'select' as const, opciones: cuentas },
     { nombre: 'esServicio', etiqueta: 'Es un servicio', tipo: 'booleano' as const },

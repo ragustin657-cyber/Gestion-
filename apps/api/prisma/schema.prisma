@@ -289,6 +289,8 @@ model Articulo {
   costoPromedio         Decimal     @default(0) @db.Decimal(18, 6)
   /// E56: rubro (familia) del artículo
   rubroId               String?     @db.Uuid
+  /// E107: porcentaje de comisión del artículo (prevalece sobre el del rubro y el del vendedor)
+  comisionPct           Decimal?    @db.Decimal(5, 2)
   /// E57: código del nomenclador del COT de ARBA y unidad de medida de la tabla de ARBA
   codigoNomencladorArba String?
   unidadMedidaArba      String?
@@ -1714,6 +1716,8 @@ model ComprobanteVenta {
   vendedorId            String?                      @db.Uuid
   /// Copia del porcentaje del vendedor al emitir.
   comisionPct           Decimal?                     @db.Decimal(5, 2)
+  /// E107: comisión del comprobante al autorizar, en su moneda (por artículo, rubro o vendedor; neto o margen). null = comprobante anterior
+  comisionImporte       Decimal?                     @db.Decimal(18, 2)
   asientoId             String?                      @db.Uuid
   creadoPor             String
   creadoEn              DateTime                     @default(now())
@@ -3210,6 +3214,11 @@ enum EstadoLiquidacionComisiones {
   ANULADA
 }
 
+enum BaseComision {
+  NETO
+  MARGEN
+}
+
 enum TipoRenglonComision {
   COBRO
   ANULACION
@@ -3223,6 +3232,8 @@ model Vendedor {
   nombre      String
   tipo        TipoVendedor
   porcentaje  Decimal      @db.Decimal(5, 2)
+  /// E107: comisión sobre el neto o sobre el margen (neto − costo)
+  baseComision BaseComision @default(NETO)
   empleadoId  String?      @db.Uuid
   proveedorId String?      @db.Uuid
   activo      Boolean      @default(true)
@@ -3780,6 +3791,8 @@ model RubroArticulo {
   id        String   @id @default(uuid()) @db.Uuid
   empresaId String   @db.Uuid
   nombre    String
+  /// E107: porcentaje de comisión de los artículos del rubro (si el artículo no tiene uno propio)
+  comisionPct Decimal? @db.Decimal(5, 2)
   activo    Boolean  @default(true)
   creadoEn  DateTime @default(now())
 

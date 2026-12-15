@@ -21,6 +21,8 @@ const esquema = z.object({
   controlLote: z.enum(['NINGUNO', 'LOTE', 'SERIE']).nullish().transform((v) => v ?? undefined),
   exigeVencimiento: z.boolean().nullish().transform((v) => v ?? undefined),
   rubroId: z.string().uuid('Valor inválido').nullish(),
+  // E107: porcentaje de comisión del artículo
+  comisionPct: z.number().min(0, 'El porcentaje debe estar entre 0 y 100').max(100, 'El porcentaje debe estar entre 0 y 100').nullish(),
   // E57: COT de ARBA
   codigoNomencladorArba: z.string().trim().regex(/^\d{6}$/, 'El código del nomenclador de ARBA tiene 6 dígitos').nullish(),
   unidadMedidaArba: z.string().trim().refine(esUnidadArba, 'Unidad de medida de ARBA inválida').nullish(),
