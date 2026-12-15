@@ -1,6 +1,6 @@
 import { SelectorTercero, useTercerosPorId } from '../terceros/SelectorTercero';
 import { camposExportacion, exentoParaExportacion, exportacionDeAsociado, exportacionVacia, restaurarAlicuotas, SeccionExportacion, type DatosExportacion } from './exportacion';
-import { SelectorVendedor, useVendedores } from './ComisionesPages';
+import { AdicionalForm, EditorVendedoresAdicionales, SelectorVendedor, useVendedores } from './ComisionesPages';
 import { Button, Checkbox, Group, Modal, Paper, Select, Stack, Text, TextInput, Title, Alert } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -138,6 +138,8 @@ export function ComprobanteVentaPage() {
   // Vendedor: undefined = el que propone el sistema (pedido de origen o cliente); null = sin vendedor (E24 §4)
   const [vendedor, setVendedor] = useState<string | null | undefined>(undefined);
   const vendedores = useVendedores();
+  // E110: vendedores que comparten la comisión con el principal
+  const [adicionales, setAdicionales] = useState<AdicionalForm[]>([]);
   const [aplicarAAsociado, setAplicarAAsociado] = useState(true);
   const [depositoId, setDepositoId] = useState<string | null>(null);
   const [devuelveMercaderia, setDevuelveMercaderia] = useState(false);
@@ -203,7 +205,7 @@ export function ComprobanteVentaPage() {
       const f = (x: string | null) => (x ? x.slice(0, 10) : '');
       setActual(c); setTipo(c.tipo); setTerceroId(c.terceroId); setPuntoVentaId(c.puntoVentaId); setFecha(f(c.fecha)); setFechaVencimiento(f(c.fechaVencimiento));
       setConcepto(c.concepto); setServDesde(f(c.fechaServicioDesde)); setServHasta(f(c.fechaServicioHasta)); setVencePago(f(c.fechaVencimientoPago));
-      setMoneda(c.monedaCodigo); setCotizacion(c.monedaCodigo === 'USD' ? String(Number(c.cotizacion)) : ''); setAsociadoId(c.comprobanteAsociadoId); setDescuentoPct(c.descuentoPct && Number(c.descuentoPct) ? String(Number(c.descuentoPct)) : ''); setFce(!!c.fce); setTransferenciaFce(c.transferenciaFce ?? null); setAnulacionFce(!!c.anulacionFce); setVendedor(c.vendedorId ?? null); setAplicarAAsociado(c.aplicarAAsociado); setDepositoId(depositoParaEditar(c.depositoId, puntos.find((x) => x.id === c.puntoVentaId)?.depositoId)); setDevuelveMercaderia(!!c.devuelveMercaderia);
+      setMoneda(c.monedaCodigo); setCotizacion(c.monedaCodigo === 'USD' ? String(Number(c.cotizacion)) : ''); setAsociadoId(c.comprobanteAsociadoId); setDescuentoPct(c.descuentoPct && Number(c.descuentoPct) ? String(Number(c.descuentoPct)) : ''); setFce(!!c.fce); setTransferenciaFce(c.transferenciaFce ?? null); setAnulacionFce(!!c.anulacionFce); setVendedor(c.vendedorId ?? null); setAdicionales((c.vendedoresAdicionales ?? []).map((a) => ({ vendedorId: a.vendedorId, participacion: Number(a.participacion) }))); setAplicarAAsociado(c.aplicarAAsociado); setDepositoId(depositoParaEditar(c.depositoId, puntos.find((x) => x.id === c.puntoVentaId)?.depositoId)); setDevuelveMercaderia(!!c.devuelveMercaderia);
       setRenglones((c.renglones ?? []).map(renglonDesdeComprobante));
       setExportacion(!!c.exportacion);
       setDatosExpo(c.exportacion ? { tipoExportacion: c.tipoExportacion ?? 'SERVICIOS', paisDestino: c.paisDestino ?? null, incoterm: c.incoterm ?? null, incotermDescripcion: c.incotermDescripcion ?? '', formaPago: c.formaPago ?? '', idioma: (c.idioma ?? 1) as 1 | 2 | 3, permisoExistente: c.permisoExistente ?? null, permisos: c.permisos ?? [] } : exportacionVacia());
@@ -245,6 +247,7 @@ export function ComprobanteVentaPage() {
     fce, transferenciaFce: tipo === 'FACTURA' && fce ? transferenciaFce : null, anulacionFce: tipo !== 'FACTURA' && fce ? anulacionFce : null,
     monedaCodigo: moneda, cotizacion: moneda === 'USD' && cotizacion ? numero(cotizacion) : null,
     comprobanteAsociadoId: tipo === 'FACTURA' ? null : asociadoId, aplicarAAsociado, vendedorId: tipo === 'FACTURA' ? vendedor : undefined,
+    vendedoresAdicionales: tipo === 'FACTURA' && (vendedor === undefined ? cliente?.vendedorId : vendedor) ? adicionales.filter((a) => a.vendedorId).map((a) => ({ vendedorId: a.vendedorId!, participacion: Number(a.participacion) })) : undefined,
     depositoId, devuelveMercaderia: tipo === 'NOTA_CREDITO' && devuelveMercaderia,
     descuentoPct: descuentoPct.trim() ? numero(descuentoPct) : 0,
     exportacion, ...camposExportacion(tipo, exportacion, datosExpo),
@@ -312,6 +315,7 @@ export function ComprobanteVentaPage() {
           {tipo === 'FACTURA' && <SelectorVendedor vendedores={vendedores} value={vendedor === undefined ? (cliente?.vendedorId ?? null) : vendedor} onChange={setVendedor} disabled={!editable} />}
           {moneda === 'USD' && <TextInput label="Cotización" w={120} inputMode="decimal" placeholder="Del día" value={cotizacion} onChange={(e) => setCotizacion(e.currentTarget.value)} disabled={!editable} />}
         </Group>
+        {tipo === 'FACTURA' && <EditorVendedoresAdicionales vendedores={vendedores} principalId={vendedor === undefined ? (cliente?.vendedorId ?? null) : vendedor} value={adicionales} onChange={setAdicionales} disabled={!editable} />}
         {concepto !== 'PRODUCTOS' && (
           <Group mt="sm" align="flex-end">
             <TextInput label="Servicio desde" type="date" value={servDesde} onChange={(e) => setServDesde(e.currentTarget.value)} disabled={!editable} />
