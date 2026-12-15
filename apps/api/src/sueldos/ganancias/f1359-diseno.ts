@@ -23,7 +23,8 @@ export const F1359_01: CampoLsd<DatosCabecera>[] = [
 
 export const F1359_02: CampoLsd<DatosF1359Empleado>[] = [
   tipo('02'), cuil, c('Período trabajado desde', 8, 'N', (d) => d.desde), c('Período trabajado hasta', 8, 'N', (d) => d.hasta), c('Meses', 2, 'N', (d) => d.meses),
-  c('Beneficio', 1, 'N', (d) => d.beneficio ?? 1), c('Personal de pozo', 1, 'N', cero), c('Actor', 1, 'N', cero), c('Medida cautelar', 1, 'N', cero), c('Poder judicial', 1, 'N', cero),
+  c('Beneficio', 1, 'N', (d) => d.beneficio ?? 1), c('Personal de pozo', 1, 'N', (d) => +!!d.marcas?.pozo), c('Actor', 1, 'N', (d) => +!!d.marcas?.actor), c('Medida cautelar', 1, 'N', (d) => +!!d.marcas?.cautelar),
+  c('Poder judicial', 1, 'N', (d) => +!!d.marcas?.judicial),
 ];
 
 export const F1359_03: CampoLsd<DatosF1359Empleado>[] = [
@@ -35,22 +36,22 @@ export const F1359_03: CampoLsd<DatosF1359Empleado>[] = [
 
 export const F1359_04: CampoLsd<DatosF1359Empleado>[] = [
   tipo('04'), cuil, i15('Asignaciones familiares', (d) => d.r04.asignaciones), i15('Intereses préstamos al empleador', (d) => d.r04.intereses),
-  i15('Indemnizaciones', (d) => d.r04.indemnizaciones), i15('Tierra del Fuego', cero), i15('Petroleros - personal de pozo', cero), i15('Cursos y seminarios', (d) => d.r04.cursos),
+  i15('Indemnizaciones', (d) => d.r04.indemnizaciones), i15('Tierra del Fuego', (d) => d.r04.tierraDelFuego ?? 0), i15('Petroleros - personal de pozo', (d) => d.r04.petroleros ?? 0), i15('Cursos y seminarios', (d) => d.r04.cursos),
   i15('Indumentaria y equipamiento provistos', (d) => d.r04.indumentaria), i15('Ajustes de períodos anteriores', cero),
   ...['asignaciones', 'intereses', 'indemnizaciones', 'Tierra del Fuego', 'petroleros', 'cursos', 'indumentaria'].map((n) => i15(`Otros empleos - ${n}`, cero)),
   i15('Otros empleos - ajustes', (d) => d.r04.otrosAjustes ?? 0),
   i15('Total remuneración no gravada / exenta', (d) => d.r04.totalExento), i15('Total remuneraciones', (d) => d.r04.totalRemuneraciones),
-  i15('Poder judicial', cero), i15('Otros empleos - poder judicial', cero),
+  i15('Poder judicial', (d) => d.r04.poderJudicial ?? 0), i15('Otros empleos - poder judicial', cero),
 ];
 
 type K5 = keyof DatosF1359Empleado['r05'];
 /** Campos 3 a 32 del registro 05 en orden (null = siempre 0). */
 const CAMPOS_05: (K5 | null)[] = [
   'aportesSS', 'otrosAportes', 'cajas', null, 'aportesOS', null, 'sindical', null, 'cuotasMedicas', 'seguroMuerte', 'seguroMixto', null, 'sepelio', 'corredores',
-  'donaciones', 'alquiler', null, 'gastosMedicos', 'hipotecarios', 'sgr', 'domestico', null, null, null, 'seguroRetiro', 'indumentaria', 'educacion', 'alquiler10', null, null,
+  'donaciones', 'alquiler', null, 'gastosMedicos', 'hipotecarios', 'sgr', 'domestico', null, null, null, 'seguroRetiro', 'indumentaria', 'educacion', 'alquiler10', 'antartida', 'actores',
 ];
 export const F1359_05: CampoLsd<DatosF1359Empleado>[] = [
-  tipo('05'), cuil, ...CAMPOS_05.map((k, i) => i15(`Campo ${i + 3}${k ? ` (${k})` : ''}`, k ? (d) => d.r05[k] : cero)), i15('Total deducciones generales', (d) => d.r05.total),
+  tipo('05'), cuil, ...CAMPOS_05.map((k, i) => i15(`Campo ${i + 3}${k ? ` (${k})` : ''}`, k ? (d) => d.r05[k] ?? 0 : cero)), i15('Total deducciones generales', (d) => d.r05.total),
 ];
 
 export const F1359_06: CampoLsd<DatosF1359Empleado>[] = [

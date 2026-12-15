@@ -65,6 +65,23 @@ describe('Ganancias de cuarta: cálculo de la retención', () => {
     expect(r.hoja.deducciones.find((x) => x.tipo === 'ALQUILER_10')!.nombre).toBe('Alquiler de casa habitación – 10 % (art. 85 inc. k)');
   });
 
+  it('zona patagónica: GNI, especial y cargas con el 22 % (E105)', () => {
+    const sin = retencionGanancias(base({ cargas: [{ parentesco: 'CONYUGE', importe: D(100000) }] }));
+    const con = retencionGanancias(base({ cargas: [{ parentesco: 'CONYUGE', importe: D(100000) }], zonaPatagonica: true }));
+    expect([sin.hoja.personales.gni, sin.hoja.personales.especial, sin.hoja.personales.cargas]).toEqual(['100000.00', '400000.00', '100000.00']);
+    expect([con.hoja.personales.gni, con.hoja.personales.especial, con.hoja.personales.cargas]).toEqual(['122000.00', '488000.00', '122000.00']);
+    // El tope del alquiler (GNI) no cambia
+    const a = retencionGanancias(base({ deducciones: [{ tipo: 'ALQUILER', importe: D(3000000) }], zonaPatagonica: true }));
+    expect(a.hoja.deducciones[0].computado).toBe('100000.00');
+    expect(con.hoja.avisos).toContain('Zona patagónica: ganancia no imponible, deducción especial y cargas de familia con el 22 % (art. 30)');
+    expect(sin.hoja.avisos.some((x) => x.startsWith('Zona patagónica'))).toBe(false);
+  });
+
+  it('Antártida y actores: sin tope (E105)', () => {
+    const r = retencionGanancias(base({ deducciones: [{ tipo: 'ANTARTIDA', importe: D(500000) }, { tipo: 'ACTORES', importe: D(70000) }] }));
+    expect(r.hoja.deducciones.map((d) => [d.tipo, d.computado])).toEqual([['ANTARTIDA', '500000.00'], ['ACTORES', '70000.00']]);
+  });
+
   it('jubilado: la deducción específica reemplaza a GNI y especial si es mayor (E103)', () => {
     const conEsp = (x: number) => tablaAcumulada({ ...TABLA, deduccionEspecifica: D(x) }, { ...TABLA, deduccionEspecifica: D(x) }, 1).tabla;
     const r = retencionGanancias({ ...base({ jubilado: true }), tabla: conEsp(8000000) });

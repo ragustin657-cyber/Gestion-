@@ -3424,6 +3424,9 @@ enum RubroExentoGanancias {
   INDEMNIZACIONES
   CURSOS_SEMINARIOS
   INDUMENTARIA
+  TIERRA_DEL_FUEGO
+  PETROLEROS_POZO
+  PODER_JUDICIAL
 }
 
 // Liquidación anual de Ganancias de cuarta (E32 §5)

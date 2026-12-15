@@ -196,13 +196,27 @@ interface DatosF572Web {
   otrosEmpleadores: { cuit: string; nombre: string; meses: { mes: number; bruta: string; aportes: string; retenido: string }[] }[];
   deducciones: { tipo: string; codigo: string; prestador: string; meses: { mes: number; importe: string }[] }[];
   pagosACuenta?: PagoACuentaWeb[];
-  beneficios?: { jubilado: boolean };
+  beneficios?: BeneficiosWeb;
   ajustes?: AjustesWeb;
 }
 /** F.572 sección 6 (E104). */
 export interface AjustesWeb {
   retroactivos: { cuit: string; nombre: string; mes: number; gravado: string; exento: string; aportes: string }[];
   sgr: { mes: number; importe: string }[];
+}
+
+/** F.572 sección 5 (E103) y marcas del empleador (E105). */
+export interface BeneficiosWeb { jubilado: boolean; zonaPatagonica?: boolean; cautelar?: boolean }
+
+/** Casillas de beneficios del F.572: cambiar una conserva las demás. */
+export function CasillasBeneficios({ valor, onChange }: { valor: BeneficiosWeb; onChange: (v: BeneficiosWeb) => void }) {
+  return (
+    <Stack gap={4}>
+      <CasillaJubilado valor={valor.jubilado} onChange={(j) => onChange({ ...valor, jubilado: j })} />
+      <Checkbox label="Zona patagónica: deducciones del art. 30 con el 22 %" checked={!!valor.zonaPatagonica} onChange={(e) => onChange({ ...valor, zonaPatagonica: e.currentTarget.checked })} />
+      <Checkbox label="Medida cautelar sobre la retención de Ganancias" checked={!!valor.cautelar} onChange={(e) => onChange({ ...valor, cautelar: e.currentTarget.checked })} />
+    </Stack>
+  );
 }
 
 /** F.572 sección 5 (E103): jubilado, pensionado o retirado con deducción específica. */
@@ -281,7 +295,8 @@ export const TIPOS_DEDUCCION = [
   ['CUOTAS_MEDICAS', 'Cuotas médico-asistenciales'], ['GASTOS_MEDICOS', 'Gastos médicos y paramédicos'], ['ALQUILER', 'Alquiler de casa habitación'], ['ALQUILER_10', 'Alquiler pagado (se deduce el 10 %, art. 85 inc. k)'], ['SERVICIO_DOMESTICO', 'Personal doméstico'],
   ['EDUCACION', 'Gastos de educación'], ['INTERESES_HIPOTECARIOS', 'Intereses hipotecarios'], ['SEGURO_MUERTE', 'Seguro de muerte'], ['SEGURO_MIXTO', 'Seguros mixtos'], ['SEGURO_RETIRO', 'Planes de retiro'],
   ['SEPELIO', 'Gastos de sepelio'], ['DONACIONES', 'Donaciones'], ['INDUMENTARIA', 'Indumentaria y equipamiento'], ['SGR', 'Aporte a SGR'], ['VEHICULOS_CORREDORES', 'Vehículos de corredores'],
-  ['INTERESES_CORREDORES', 'Intereses de corredores'], ['CAJAS_JUBILACION', 'Aportes a cajas de jubilación'], ['OTRA', 'Otra (no se deduce)'],
+  ['INTERESES_CORREDORES', 'Intereses de corredores'], ['CAJAS_JUBILACION', 'Aportes a cajas de jubilación'], ['ANTARTIDA', 'Antártida – adicional remunerativo'],
+  ['ACTORES', 'Actores – retribución a representantes (RG 2442/08)'], ['OTRA', 'Otra (no se deduce)'],
 ].map(([value, label]) => ({ value, label }));
 
 type DeduccionWeb = DatosF572Web['deducciones'][number];
@@ -324,7 +339,7 @@ export function GananciasEmpleado({ empleadoId, editable }: { empleadoId: string
         </Group>}
       </Group>
       {!datos && <Text size="sm" c="dimmed">Sin F.572 del año: se computan solo la ganancia no imponible, la deducción especial y los aportes.</Text>}
-      {datos && <Text size="sm">{`F.572 ${f.data!.origen === 'IMPORTADO' ? `presentación ${f.data!.nroPresentacion}` : 'cargado a mano'}${f.data!.modificadoAMano ? ' (corregido a mano)' : ''}: ${datos.cargas.length} carga(s) de familia, ${datos.deducciones.length} deducción(es), ${datos.otrosEmpleadores.length} otro(s) empleador(es), ${(datos.pagosACuenta ?? []).length} pago(s) a cuenta, ${(datos.ajustes?.retroactivos.length ?? 0) + (datos.ajustes?.sgr.length ?? 0)} ajuste(s)${datos.beneficios?.jubilado ? ', jubilado' : ''}`}</Text>}
+      {datos && <Text size="sm">{`F.572 ${f.data!.origen === 'IMPORTADO' ? `presentación ${f.data!.nroPresentacion}` : 'cargado a mano'}${f.data!.modificadoAMano ? ' (corregido a mano)' : ''}: ${datos.cargas.length} carga(s) de familia, ${datos.deducciones.length} deducción(es), ${datos.otrosEmpleadores.length} otro(s) empleador(es), ${(datos.pagosACuenta ?? []).length} pago(s) a cuenta, ${(datos.ajustes?.retroactivos.length ?? 0) + (datos.ajustes?.sgr.length ?? 0)} ajuste(s)${datos.beneficios?.jubilado ? ', jubilado' : ''}${datos.beneficios?.zonaPatagonica ? ', zona patagónica' : ''}${datos.beneficios?.cautelar ? ', medida cautelar' : ''}`}</Text>}
       {datos?.deducciones.map((d, i) => <Text key={i} size="xs" c="dimmed">{`${TIPOS_DEDUCCION.find((t) => t.value === d.tipo)?.label ?? d.tipo}${d.prestador ? ` (${d.prestador})` : ''}: ${formatoMoneda(total(d.meses))}`}</Text>)}
       <Group gap="xs" align="end">
         <Text size="sm">{`Acumulado previo (fuera del sistema): bruto ${formatoMoneda(a.data?.bruta)}, aportes ${formatoMoneda(a.data?.aportes)}, retenido ${formatoMoneda(a.data?.retenido)}`}</Text>
@@ -370,7 +385,7 @@ export function GananciasEmpleado({ empleadoId, editable }: { empleadoId: string
           })}
           <Group><Button size="xs" variant="light" onClick={() => setEdicion({ ...edicion, deducciones: [...edicion.deducciones, { tipo: 'CUOTAS_MEDICAS', codigo: '', prestador: '', meses: Array.from({ length: 12 }, (_, k) => ({ mes: k + 1, importe: '0' })) }] })}>Agregar deducción</Button></Group>
           <EditorPagosACuenta pagos={edicion.pagosACuenta ?? []} onChange={(p) => setEdicion({ ...edicion, pagosACuenta: p })} />
-          <CasillaJubilado valor={!!edicion.beneficios?.jubilado} onChange={(j) => setEdicion({ ...edicion, beneficios: { jubilado: j } })} />
+          <CasillasBeneficios valor={edicion.beneficios ?? { jubilado: false }} onChange={(b) => setEdicion({ ...edicion, beneficios: b })} />
           <EditorAjustes ajustes={edicion.ajustes ?? { retroactivos: [], sgr: [] }} onChange={(a) => setEdicion({ ...edicion, ajustes: a })} />
           {edicion.otrosEmpleadores.length > 0 && <Text size="sm" c="dimmed">{`Otros empleadores: ${edicion.otrosEmpleadores.map((o) => o.nombre || o.cuit).join(', ')} (se editan reimportando el F.572)`}</Text>}
           <Group justify="flex-end"><Button loading={op.enviando} onClick={async () => { if (await op.ejecutar(() => api(rutaF, { metodo: 'PUT', body: { datos: edicion } }), () => 'F.572 guardado')) { setEdicion(null); void refrescar(); } }}>Guardar</Button></Group>

@@ -96,6 +96,16 @@ describe('ganancias: F.572 web', () => {
     expect([h.nroPresentacion, h.datos.beneficios, h.datos.ajustes.sgr]).toEqual([2, { jubilado: true }, [{ mes: 2, importe: '10.00' }]]);
   });
 
+  it('revisión E105: reimportar conserva zona patagónica y medida cautelar', async () => {
+    const x = await escenario();
+    await x.importar([{ nombre: 'a.xml', xml: f572() }]);
+    const g = (await x.ver()).body;
+    const beneficios = { jubilado: false, zonaPatagonica: true, cautelar: true };
+    expect((await x.http.put(`/api/sueldos/ganancias/f572/${x.e.id}/2026`, { datos: { ...g.datos, beneficios } })).status).toBe(200);
+    await x.importar([{ nombre: 'b.xml', xml: f572({ nro: 2 }) }], true);
+    expect((await x.ver()).body.datos.beneficios).toEqual(beneficios);
+  });
+
   it('carga manual sin importar', async () => {
     const x = await escenario();
     const datos = { cargas: [], otrosEmpleadores: [], deducciones: [{ tipo: 'ALQUILER', codigo: '', prestador: 'Dueño', meses: [{ mes: 1, importe: '300000.00' }] }] };
