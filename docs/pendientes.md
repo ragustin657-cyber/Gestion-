@@ -98,7 +98,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
    - ~~varios vendedores por factura;~~ hecho (110): principal y hasta 5 adicionales con su participación; cada renglón de comisión se reparte y cada vendedor se liquida por separado;
    - ~~objetivos de venta;~~ hecho (109): objetivo mensual por vendedor con premio fijo; el premio de un vendedor diferido queda pendiente;
    - ~~asiento contable propio.~~ hecho (111): devengamiento de las comisiones de externos (5.2.16 / 2.1.04.003) al confirmar, contraasiento al anular; las de empleados van por sueldos.
-48. **Cobranzas:** cobradores asignados por cliente, y bloqueo de ventas por deuda o por límite de crédito.
+48. ~~**Cobranzas:** cobradores asignados por cliente, y bloqueo de ventas por deuda o por límite de crédito.~~ — hecho (112): maestro de cobradores, cobrador por cliente y filtro en la agenda; límite de crédito y días de mora por cliente controlados al emitir facturas y ND (incluye comprobantes en emisión), con permiso `venta.excederCredito` para excederlo (auditado).
 49. **Intereses:** tasas por cliente o por tramo, interés compuesto e intereses sobre cheques rechazados.
 50. **Tarjetas:**
    - importar liquidaciones (Prisma, Fiserv, Mercado Pago);
