@@ -99,7 +99,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
    - ~~objetivos de venta;~~ hecho (109): objetivo mensual por vendedor con premio fijo; el premio de un vendedor diferido queda pendiente;
    - ~~asiento contable propio.~~ hecho (111): devengamiento de las comisiones de externos (5.2.16 / 2.1.04.003) al confirmar, contraasiento al anular; las de empleados van por sueldos.
 48. ~~**Cobranzas:** cobradores asignados por cliente, y bloqueo de ventas por deuda o por límite de crédito.~~ — hecho (112): maestro de cobradores, cobrador por cliente y filtro en la agenda; límite de crédito y días de mora por cliente controlados al emitir facturas y ND (incluye comprobantes en emisión), con permiso `venta.excederCredito` para excederlo (auditado).
-49. **Intereses:** tasas por cliente o por tramo, interés compuesto e intereses sobre cheques rechazados.
+49. ~~**Intereses:** tasas por cliente o por tramo, interés compuesto e intereses sobre cheques rechazados.~~ — hecho (113): tasa propia por cliente, tramos por días de mora, interés compuesto opcional (las ND de intereses impagas generan intereses) e intereses sobre cheques rechazados desde la fecha del rechazo (IVA 21 %, nota asociada a una factura común del cliente).
 50. **Tarjetas:**
    - importar liquidaciones (Prisma, Fiserv, Mercado Pago);
    - conciliación automática;
