@@ -24,7 +24,7 @@ export class CobranzasController {
   }
 
   @Get() @RequiereAlguno('venta.ver', 'cobranzas.gestionar')
-  listar(@Query() q: { soloHoy?: string; incumplidas?: string; minDias?: string; q?: string }) { return this.agenda.agenda(q); }
+  listar(@Query() q: { soloHoy?: string; incumplidas?: string; minDias?: string; q?: string; cobradorId?: string }) { return this.agenda.agenda(q); }
 
   @Get(':terceroId/resumen.pdf') @RequiereAlguno('venta.ver', 'cobranzas.gestionar')
   async resumen(@Param('terceroId', ParseUUIDPipe) terceroId: string, @Res({ passthrough: true }) res: Response) {

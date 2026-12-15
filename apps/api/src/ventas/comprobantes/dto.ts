@@ -52,6 +52,8 @@ export const esquemaComprobanteVenta = z
       }))
       .min(1, 'El comprobante debe tener al menos un renglón'),
     emitir: z.boolean().default(false),
+    /** E112: emitir aunque el cliente supere su crédito (requiere el permiso venta.excederCredito) */
+    excederCredito: z.boolean().optional(),
     descuentoPct: zDescuento,
     // E50: factura de crédito electrónica MiPyME
     fce: z.boolean().optional(),

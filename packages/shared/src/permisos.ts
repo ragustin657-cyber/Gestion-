@@ -61,6 +61,7 @@ export const PERMISOS = {
   'venta.maestros': 'Editar vendedores',
   'comisiones.liquidar': 'Liquidar comisiones de vendedores',
   'cobranzas.gestionar': 'Registrar gestiones de cobranza',
+  'venta.excederCredito': 'Emitir aunque el cliente supere su límite de crédito o tenga mora',
   'intereses.liquidar': 'Liquidar intereses por mora',
   'correo.configurar': 'Configurar el correo de la empresa',
 } as const;

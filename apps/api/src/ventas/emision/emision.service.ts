@@ -1,5 +1,10 @@
 import { TIPO_EXPO_FEX } from '@gestion/shared';
 import { comisionAlAutorizar } from '../comisiones/comision-comprobante';
+import { ClsService } from 'nestjs-cls';
+import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
+import { ORIGENES_CLIENTE } from '../../compras/comun';
+import { hoy } from '../../tesoreria/operaciones/tesoreria-comun';
+import { importeAR } from '../pdf/pdf-venta';
 import type { ClienteFex, DatosFex } from '../../arca/wsfex';
 import { FceRegistroService } from '../fce/registro.service';
 import { Obligacion, ObligacionFceService } from '../fce/obligacion.service';
@@ -7,6 +12,7 @@ import { verificarMesesAbiertos } from '../../impuestos/posicion-iva/bloqueo';
 import { BajasService } from '../../bienes-uso/bajas.service';
 import { BadGatewayException, BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import type { AmbienteArca, ComprobanteVenta, PeriodoContable, Tercero } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { alicuotaArca, cbteTipo, condicionIvaReceptorArca, docTipoArca, monedaArca, nombreJurisdiccion, normalizarCuit, type AlicuotaIva, type LetraVenta } from '@gestion/shared';
 import { ConfigArcaService } from '../../arca/config-arca.service';
 import { ClienteArca, DatosCae, ErrorConexionArca, ErrorServicioArca, ResultadoCae } from '../../arca/cliente-arca';
@@ -50,6 +56,7 @@ export class EmisionService {
     private readonly percepciones: PercepcionesVentaService,
     private readonly obligacionFce: ObligacionFceService,
     private readonly registroFce: FceRegistroService,
+    private readonly cls: ClsService,
   ) {}
 
   registrarAlAutorizar(f: AlAutorizar) {
@@ -60,7 +67,7 @@ export class EmisionService {
    * Pide el CAE en tres pasos: reserva (transacción), ARCA (fuera de transacción) y resultado (transacción).
    * La cuenta corriente y el asiento se generan recién con la aprobación.
    */
-  async emitir(id: string) {
+  async emitir(id: string, opciones: { excederCredito?: boolean } = {}) {
     const { ambiente } = await this.arca.obtener();
     const previo = await this.tenant.db.comprobanteVenta.findUnique({ where: { id } });
     // E58: los comprobantes E van por WSFEX (adaptado a la interfaz del WSFEv1 para la reserva, la recuperación y el resultado)
@@ -68,7 +75,7 @@ export class EmisionService {
     const fex = exportacion ? await this.arca.clienteFex() : null;
     // E50: la obligación de FCE se consulta fuera de la transacción (llama a ARCA); la regla se aplica con el total definitivo
     const obligacion = !exportacion && previo && previo.tipo === 'FACTURA' && previo.estado !== 'AUTORIZADO' ? await this.obligacionFce.obligacion(previo.terceroId, previo.fecha.toISOString().slice(0, 10)) : null;
-    const r = await this.reservar(id, ambiente, obligacion);
+    const r = await this.reservar(id, ambiente, obligacion, !!opciones.excederCredito);
     const cliente: ClienteArca = fex ? clienteArcaDesdeFex(fex, r.datosFex!) : await this.arca.cliente();
     let resultado: ResultadoCae;
     let numero: number;
@@ -100,6 +107,36 @@ export class EmisionService {
     }
   }
 
+  /**
+   * E112: límite de crédito (deuda en cuenta corriente en pesos, neta de lo a favor, más este comprobante) y días de mora del cliente.
+   * Con `excederCredito` y el permiso `venta.excederCredito` se emite igual y queda auditado.
+   */
+  private async controlCredito(tx: TxEmpresa, c: { id: string; terceroId: string; totalPesos: Prisma.Decimal }, excederCredito: boolean) {
+    const t = await tx.tercero.findUniqueOrThrow({ where: { id: c.terceroId }, select: { razonSocial: true, limiteCredito: true, diasMoraBloqueo: true } });
+    if (t.limiteCredito === null && t.diasMoraBloqueo === null) return;
+    const movs = await tx.movimientoCuentaCorriente.findMany({ where: { terceroId: c.terceroId, anulado: false, origenTipo: { in: ORIGENES_CLIENTE }, NOT: { saldo: 0 } } });
+    const problemas: string[] = [];
+    const pesos = (x: Prisma.Decimal) => '$' + importeAR(x.toFixed(2));
+    if (t.limiteCredito !== null) {
+      const deuda = movs.reduce((s, m) => s.plus(m.saldoPesos), new Prisma.Decimal(0));
+      const total = deuda.plus(c.totalPesos);
+      if (total.gt(t.limiteCredito))
+        problemas.push(`Supera el límite de crédito de ${t.razonSocial}: deuda ${pesos(deuda)} + este comprobante ${pesos(c.totalPesos)} = ${pesos(total)} (límite ${pesos(t.limiteCredito)})`);
+    }
+    if (t.diasMoraBloqueo !== null) {
+      const corte = hoy();
+      const vencidos = movs.filter((m) => m.saldo.gt(0) && m.fechaVencimiento < corte);
+      const masViejo = vencidos.reduce<Date | null>((v, m) => (!v || m.fechaVencimiento < v ? m.fechaVencimiento : v), null);
+      const dias = masViejo ? Math.round((corte.getTime() - masViejo.getTime()) / 86400000) : 0;
+      if (dias > t.diasMoraBloqueo) problemas.push(`${t.razonSocial} tiene deuda vencida hace ${dias} días (máximo ${t.diasMoraBloqueo})`);
+    }
+    if (!problemas.length) return;
+    if (!excederCredito) throw new BadRequestException(problemas.join('. '));
+    const ctx = this.cls.get<ContextoRequest>(CLAVE_CONTEXTO);
+    if (!ctx.superadmin && !(ctx.permisos as string[]).includes('venta.excederCredito')) throw new BadRequestException('No tiene permiso para exceder el crédito del cliente');
+    await this.auditoria.registrar(tx, { entidad: 'ComprobanteVenta', entidadId: c.id, accion: 'MODIFICAR', datos: { excedeCredito: problemas } });
+  }
+
   /** Resultado R de ARCA: el comprobante queda rechazado y sin número reservado. */
   async registrarRechazo(id: string, propietario: Date, errores: string[]): Promise<never> {
     const texto = errores.join('; ');
@@ -116,7 +153,7 @@ export class EmisionService {
   }
 
   /** Paso 1: bloquea el comprobante y el talonario ARCA, valida y marca la emisión en curso. */
-  private reservar(id: string, ambiente: AmbienteArca, obligacion: Obligacion | null = null) {
+  private reservar(id: string, ambiente: AmbienteArca, obligacion: Obligacion | null = null, excederCredito = false) {
     return this.tenant.transaccion(async (tx) => {
       const empresaId = this.tenant.empresaId;
       await this.comprobantes.obtener(id, tx);
@@ -136,6 +173,7 @@ export class EmisionService {
         const error = ObligacionFceService.errorEmision(obligacion, c.fce, c.totalPesos);
         if (error) throw new BadRequestException(error);
       }
+      if (!reintento && (c.tipo === 'FACTURA' || c.tipo === 'NOTA_DEBITO')) await this.controlCredito(tx, c, excederCredito);
       const clave = `ARCA-${ambiente}-${tipoArca}`;
       await tx.$executeRaw`INSERT INTO "Talonario" ("id", "empresaId", "tipoComprobante", "puntoVenta", "ultimoNumero")
         VALUES (gen_random_uuid(), ${empresaId}::uuid, ${clave}, ${c.puntoVenta}, 0) ON CONFLICT ("empresaId", "tipoComprobante", "puntoVenta") DO NOTHING`;
