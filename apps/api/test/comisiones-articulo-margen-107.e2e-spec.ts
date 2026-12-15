@@ -69,6 +69,17 @@ describe('comisiones: por artículo o rubro y sobre el margen (107)', () => {
     expect(vs[0].baseComision).toBe('MARGEN');
   });
 
+  it('revisión: margen con un artículo sin costo avisa; la ND hereda vendedor y comisiona', async () => {
+    const x = await escenario('MARGEN');
+    const a = await x.articulo('SC', { comisionPct: 10 });
+    const fc = (await x.http.post('/api/ventas/comprobantes', { ...x.datos({ renglones: [{ articuloId: a.id, descripcion: 'SC', cantidad: 1, precioUnitario: 1000, alicuota: 21 }] }), emitir: true })).body;
+    expect(fc.advertencias).toContain('Comisión sobre el margen: SC no tiene costo, comisiona sobre el neto');
+    const nd = await x.http.post('/api/ventas/comprobantes', x.datos({ tipo: 'NOTA_DEBITO', comprobanteAsociadoId: fc.id, renglones: [{ articuloId: a.id, descripcion: 'SC', cantidad: 1, precioUnitario: 500, alicuota: 21 }], emitir: true }));
+    expect(nd.status).toBe(201);
+    const c = await prisma.comprobanteVenta.findUniqueOrThrow({ where: { id: nd.body.id } });
+    expect([c.vendedorId !== null, c.comisionImporte?.toFixed(2)]).toEqual([true, '50.00']);
+  });
+
   it('comprobante autorizado antes (sin comisión guardada): como antes', async () => {
     const x = await escenario();
     const fc = await x.factura();

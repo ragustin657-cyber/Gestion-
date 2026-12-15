@@ -11,7 +11,7 @@ describe('comisión del comprobante (E107)', () => {
     expect(c.toFixed(2)).toBe('180.00');
   });
 
-  it('descuento general: los netos de los renglones se llevan al neto del comprobante', () => {
+  it('si los netos de los renglones no suman el neto del comprobante, se prorratean (hoy ya vienen con el descuento general)', () => {
     const c = comisionComprobante({ renglones: [r(1000, { art: 10 }), r(1000)], netoComprobante: D(1800), cotizacion: D(1), pctVendedor: D(5), base: 'NETO' });
     expect(c.toFixed(2)).toBe('135.00');
   });

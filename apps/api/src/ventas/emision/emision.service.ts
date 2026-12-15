@@ -273,7 +273,7 @@ export class EmisionService {
       // El porcentaje de comisión de una factura es el del vendedor al emitir (E24 §4); NC y ND conservan el heredado
       const comisionPct = actual.vendedorId && !actual.comprobanteAsociadoId ? (await tx.vendedor.findUnique({ where: { id: actual.vendedorId } }))?.porcentaje ?? actual.comisionPct : actual.comisionPct;
       // E107: comisión del comprobante por artículo, rubro o vendedor, sobre el neto o el margen
-      const comisionImporte = await comisionAlAutorizar(tx, actual, comisionPct);
+      const comisionImporte = await comisionAlAutorizar(tx, actual, comisionPct, advertencias);
       const c = await tx.comprobanteVenta.update({
         where: { id },
         data: {

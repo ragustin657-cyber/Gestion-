@@ -33,14 +33,22 @@ export function comisionComprobante(o: { renglones: RenglonParaComision[]; netoC
 }
 
 /** Comisión de un comprobante con vendedor al autorizarlo (E107): lee renglones, artículos, rubros y la base del vendedor. */
-export async function comisionAlAutorizar(tx: TxEmpresa, c: { id: string; vendedorId: string | null; netoGravado: Dec; noGravado: Dec; exento: Dec; cotizacion: Dec }, pctVendedor: Dec | null): Promise<Dec | null> {
-  if (!c.vendedorId || pctVendedor === null) return null;
+export async function comisionAlAutorizar(
+  tx: TxEmpresa, c: { id: string; tipo: string; vendedorId: string | null; netoGravado: Dec; noGravado: Dec; exento: Dec; cotizacion: Dec }, pctVendedor: Dec | null, avisos: string[] = [],
+): Promise<Dec | null> {
+  // Las NC no comisionan (E24): no se calcula
+  if (!c.vendedorId || pctVendedor === null || c.tipo === 'NOTA_CREDITO') return null;
   const vendedor = await tx.vendedor.findUnique({ where: { id: c.vendedorId } });
   const renglones = await tx.comprobanteVentaRenglon.findMany({ where: { comprobanteId: c.id } });
   const ids = [...new Set(renglones.flatMap((r) => (r.articuloId ? [r.articuloId] : [])))];
   const articulos = new Map((ids.length ? await tx.articulo.findMany({ where: { id: { in: ids } } }) : []).map((a) => [a.id, a]));
   const rubroIds = [...new Set([...articulos.values()].flatMap((a) => (a.rubroId ? [a.rubroId] : [])))];
   const rubros = new Map((rubroIds.length ? await tx.rubroArticulo.findMany({ where: { id: { in: rubroIds } } }) : []).map((r) => [r.id, r]));
+  // El costo promedio lo mantiene el motor de stock: sin costo, el margen es el neto (revisión E107)
+  if (vendedor?.baseComision === 'MARGEN') {
+    const sinCosto = [...new Set(renglones.flatMap((r) => { const a = r.articuloId ? articulos.get(r.articuloId) : undefined; return a && !a.esServicio && a.costoPromedio.isZero() ? [a.codigo] : []; }))];
+    if (sinCosto.length) avisos.push(`Comisión sobre el margen: ${sinCosto.join(', ')} no tiene${sinCosto.length > 1 ? 'n' : ''} costo, comisiona sobre el neto`);
+  }
   return comisionComprobante({
     renglones: renglones.map((r) => {
       const a = r.articuloId ? articulos.get(r.articuloId) : undefined;
