@@ -96,6 +96,16 @@ describe('ganancias: F.572 web', () => {
     expect([h.nroPresentacion, h.datos.beneficios, h.datos.ajustes.sgr]).toEqual([2, { jubilado: true }, [{ mes: 2, importe: '10.00' }]]);
   });
 
+  it('E106: reimportar conserva las autorretenciones', async () => {
+    const x = await escenario();
+    await x.importar([{ nombre: 'a.xml', xml: f572() }]);
+    const g = (await x.ver()).body;
+    const autorretenciones = [{ mes: 3, importe: '1234.50' }];
+    expect((await x.http.put(`/api/sueldos/ganancias/f572/${x.e.id}/2026`, { datos: { ...g.datos, autorretenciones } })).status).toBe(200);
+    await x.importar([{ nombre: 'b.xml', xml: f572({ nro: 2 }) }], true);
+    expect((await x.ver()).body.datos.autorretenciones).toEqual(autorretenciones);
+  });
+
   it('revisión E105: reimportar conserva zona patagónica y medida cautelar', async () => {
     const x = await escenario();
     await x.importar([{ nombre: 'a.xml', xml: f572() }]);

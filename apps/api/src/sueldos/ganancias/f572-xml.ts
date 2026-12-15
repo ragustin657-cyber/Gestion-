@@ -13,6 +13,8 @@ export interface DatosF572 {
   beneficios?: { jubilado: boolean; zonaPatagonica?: boolean; cautelar?: boolean };
   /** Sección 6 (E104): retroactivos de otros empleadores y reintegro de aportes a SGR. Carga manual. */
   ajustes?: AjustesF572;
+  /** Impuesto autorretenido por el trabajador con VEP (RG ARCA 5683/25, E106): mes del pago e importe; se carga a mano. */
+  autorretenciones?: { mes: number; importe: string }[];
 }
 export interface AjustesF572 {
   retroactivos: { cuit: string; nombre: string; mes: number; gravado: string; exento: string; aportes: string }[];

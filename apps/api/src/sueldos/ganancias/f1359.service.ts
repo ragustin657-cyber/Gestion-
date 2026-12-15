@@ -31,7 +31,7 @@ export class F1359Service {
       !iguales(d.r06.total, s([d.r06.gni, d.r06.especial, d.r06.especifica ?? '0', d.r06.totalCargas])) && 'total art. 30',
       !iguales(d.r08.sujeta, D.max(new D(d.r03.total).minus(d.r05.total).minus(d.r06.total), 0)) && 'remuneración sujeta',
       !iguales(d.r08.subtotal, new D(d.r08.determinado).minus(d.r08.retenido)) && 'subtotal',
-      !iguales(d.r08.saldo, new D(d.r08.subtotal).minus(d.r07.total)) && 'saldo',
+      !iguales(d.r08.saldo, new D(d.r08.subtotal).minus(d.r08.autorretenido ?? '0').minus(d.r07.total)) && 'saldo',
     ].filter(Boolean);
     if (errores.length) throw new InternalServerErrorException(`Error interno en el F.1359 de ${d.cuil}: ${errores.join(', ')}`);
   }

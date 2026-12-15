@@ -69,7 +69,7 @@ export const F1359_07: CampoLsd<DatosF1359Empleado>[] = [
 export const F1359_08: CampoLsd<DatosF1359Empleado>[] = [
   tipo('08'), cuil, i15('Remuneración sujeta a impuesto', (d) => d.r08.sujeta), c('Alícuota art. 94', 2, 'C', (d) => d.r08.alicuota),
   i15('Impuesto determinado', (d) => d.r08.determinado), i15('Impuesto retenido', (d) => d.r08.retenido), c('Subtotal saldo', 15, 'IS', (d) => d.r08.subtotal),
-  i15('Impuesto autorretenido', cero), c('Saldo determinado', 15, 'IS', (d) => d.r08.saldo),
+  i15('Impuesto autorretenido', (d) => d.r08.autorretenido ?? 0), c('Saldo determinado', 15, 'IS', (d) => d.r08.saldo),
 ];
 
 export const LARGOS_F1359: Record<string, number> = { '01': 38, '02': 36, '03': 178, '04': 313, '05': 478, '06': 160, '07': 178, '08': 105 };

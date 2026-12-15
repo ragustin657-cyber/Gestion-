@@ -57,6 +57,7 @@ export function pdfCertificados(cs: DatosCertificado[]): Promise<Buffer> {
       fila('REMUNERACIÓN SUJETA A IMPUESTO', $(d.r08.sujeta), true);
       fila('Impuesto determinado', $(d.r08.determinado));
       fila('Impuesto retenido', $(d.r08.retenido));
+      if (Number(d.r08.autorretenido ?? 0)) fila('Impuesto autorretenido (RG 5683/25)', $(d.r08.autorretenido!));
       fila('Pagos a cuenta', $(d.r07.total));
       fila(Number(d.r08.saldo) < 0 ? 'SALDO A FAVOR DEL BENEFICIARIO' : 'SALDO A RETENER', $(String(Math.abs(Number(d.r08.saldo)))), true);
       doc.moveDown(2).font('Helvetica').text('Lugar y fecha: ______________________          Firma del responsable: ______________________');

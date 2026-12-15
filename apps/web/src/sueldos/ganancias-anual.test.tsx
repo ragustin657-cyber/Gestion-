@@ -28,6 +28,12 @@ describe('Ganancias: liquidación anual (web)', () => {
     expect(await screen.findByText('Ganancia sujeta a impuesto')).toBeTruthy();
   });
 
+  it('revisión E106: columna de autorretenido con su total', () => {
+    envolver(<TablaAnualGanancias filas={[fila({ autorretenido: '7.00' }), fila({ empleadoId: 'e2', legajo: 2, autorretenido: '5.00' })]} />);
+    expect(screen.getByText('Autorretenido')).toBeTruthy();
+    expect(screen.getByText('$ 12,00')).toBeTruthy();
+  });
+
   it('aviso de final cerrada en la fila', () => {
     envolver(<TablaAnualGanancias filas={[fila({ aviso: 'Su final ya está cerrada: el saldo se retiene o devuelve fuera del sistema' })]} />);
     expect(screen.getByText('Su final ya está cerrada: el saldo se retiene o devuelve fuera del sistema')).toBeTruthy();
