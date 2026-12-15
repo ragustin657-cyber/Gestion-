@@ -8,7 +8,7 @@ const rutas = (n: NodoMenu[]): string[] => n.flatMap((x) => [...(x.ruta ? [x.rut
 describe('cobradores y crédito (E112)', () => {
   it('cuerpo del tercero: vacíos como null', () => {
     expect(cuerpoTercero({ razonSocial: 'X', cobradorId: '', limiteCredito: '', diasMoraBloqueo: '', listaPreciosId: '', vendedorId: '' }))
-      .toEqual({ razonSocial: 'X', cobradorId: null, limiteCredito: null, diasMoraBloqueo: null, listaPreciosId: null, vendedorId: null });
+      .toEqual({ razonSocial: 'X', cobradorId: null, limiteCredito: null, diasMoraBloqueo: null, listaPreciosId: null, vendedorId: null, tasaInteresMensual: null });
     expect(cuerpoTercero({ cobradorId: 'c1', limiteCredito: 5000, diasMoraBloqueo: 0 })).toMatchObject({ cobradorId: 'c1', limiteCredito: 5000, diasMoraBloqueo: 0 });
   });
 

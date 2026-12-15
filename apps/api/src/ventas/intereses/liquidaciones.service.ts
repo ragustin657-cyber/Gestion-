@@ -51,12 +51,16 @@ export class LiquidacionesInteresesService {
       const notas: { id: string; terceroId: string; monedaCodigo: string }[] = [];
       const fecha = iso(hoy());
       for (const rs of grupos.values()) {
-        // Asociada a la factura vencida más vieja del grupo (ARCA exige un comprobante asociado)
-        const asociado = [...rs].sort((a, b) => a.fechaComprobante.getTime() - b.fechaComprobante.getTime() || a.numeroComprobante - b.numeroComprobante)[0];
-        const a = await tx.comprobanteVenta.findUniqueOrThrow({ where: { id: asociado.comprobanteId }, include: { tercero: { select: { razonSocial: true } } } });
+        // Asociada a la factura vencida más vieja del grupo (ARCA exige un comprobante asociado); un grupo de solo cheques
+        // rechazados (E113), a la última factura común (no FCE ni de exportación) autorizada del cliente en esa moneda
+        const asociado = rs.filter((r) => r.origenTipo === 'VENTA').sort((a, b) => a.fechaComprobante.getTime() - b.fechaComprobante.getTime() || a.numeroComprobante - b.numeroComprobante)[0];
+        const a = asociado
+          ? await tx.comprobanteVenta.findUniqueOrThrow({ where: { id: asociado.comprobanteId }, include: { tercero: { select: { razonSocial: true } } } })
+          : await tx.comprobanteVenta.findFirst({ where: { terceroId: rs[0].terceroId, monedaCodigo: rs[0].monedaCodigo, tipo: 'FACTURA', estado: 'AUTORIZADO', fce: false, letra: { not: 'E' } }, orderBy: [{ fecha: 'desc' }, { numeroInterno: 'desc' }], include: { tercero: { select: { razonSocial: true } } } });
+        if (!a) throw new BadRequestException(`${rs[0].cliente}: No hay una factura para asociar la nota de débito`);
         // Mismo esquema que la API (fechas, importes); la cotización de una nota en dólares es la del día, como en un alta manual.
         // Un error de un grupo nombra al cliente, así el usuario sabe qué destildar
-        const nd = await this.crearNota(a.tercero?.razonSocial ?? asociado.cliente, () => this.comprobantes.crearEnTx(tx, validar({
+        const nd = await this.crearNota(a.tercero?.razonSocial ?? rs[0].cliente, () => this.comprobantes.crearEnTx(tx, validar({
           terceroId: a.terceroId, puntoVentaId: a.puntoVentaId, tipo: 'NOTA_DEBITO', concepto: 'SERVICIOS', fecha, fechaVencimiento: fecha,
           fechaServicioDesde: iso(new Date(Date.UTC(anio, mes - 1, 1))), fechaServicioHasta: iso(new Date(Date.UTC(anio, mes, 0))), fechaVencimientoPago: fecha,
           monedaCodigo: a.monedaCodigo, cotizacion: null, comprobanteAsociadoId: a.id, aplicarAAsociado: false, devuelveMercaderia: false,
@@ -65,7 +69,7 @@ export class LiquidacionesInteresesService {
           renglones: rs.map((r) => ({ origen: 'DIRECTO' as const, descripcion: `${cfg.descripcion} ${r.comprobante} (${r.dias} días)`, cantidad: 1, precioUnitario: Number(r.interes), alicuota: r.alicuota === 'EXENTO' ? 'EXENTO' : Number(r.alicuota) })),
         }), { cuentaContableId: cuenta, sinVendedor: true }));
         await tx.liquidacionInteresesRenglon.createMany({
-          data: rs.map((r) => ({ empresaId: this.tenant.empresaId, liquidacionId: liq.id, comprobanteId: r.comprobanteId, terceroId: r.terceroId, monedaCodigo: r.monedaCodigo, saldo: r.saldo, dias: r.dias, interes: r.interes, alicuota: r.alicuota, notaDebitoId: nd.id })),
+          data: rs.map((r) => ({ empresaId: this.tenant.empresaId, liquidacionId: liq.id, comprobanteId: r.comprobanteId, terceroId: r.terceroId, monedaCodigo: r.monedaCodigo, saldo: r.saldo, dias: r.dias, interes: r.interes, tasa: r.tasa, origenTipo: r.origenTipo, alicuota: r.alicuota, notaDebitoId: nd.id })),
         });
         notas.push({ id: nd.id, terceroId: a.terceroId, monedaCodigo: a.monedaCodigo });
       }
