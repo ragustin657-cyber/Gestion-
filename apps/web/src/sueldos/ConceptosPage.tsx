@@ -14,6 +14,8 @@ const vacio: Form = { codigo: '', nombre: '', clase: 'NO_REMUNERATIVO', tipo: 'F
 export const RUBROS_EXENTOS = [
   { value: 'ASIGNACIONES_FAMILIARES', label: 'Asignaciones familiares' }, { value: 'INTERESES_PRESTAMOS', label: 'Intereses de préstamos al empleador' },
   { value: 'INDEMNIZACIONES', label: 'Indemnizaciones' }, { value: 'CURSOS_SEMINARIOS', label: 'Cursos y seminarios' }, { value: 'INDUMENTARIA', label: 'Indumentaria y equipamiento' },
+  { value: 'TIERRA_DEL_FUEGO', label: 'Tierra del Fuego (Ley 19.640)' }, { value: 'PETROLEROS_POZO', label: 'Petroleros – personal de pozo (Ley 26.176)' },
+  { value: 'PODER_JUDICIAL', label: 'Poder Judicial no alcanzado (art. 82 inc. a)' },
 ];
 export const faltaRubroExento = (f: { exentoGanancias: boolean; rubroExentoGanancias: string | null }) => f.exentoGanancias && !f.rubroExentoGanancias;
 
