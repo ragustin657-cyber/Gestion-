@@ -1,13 +1,14 @@
-import { Alert, Badge, Button, Checkbox, Group, NumberInput, Paper, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { ActionIcon, Alert, Badge, Button, Checkbox, Group, NumberInput, Paper, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { Fragment, useEffect, useState } from 'react';
 import { api } from '../api/cliente';
 import { formatoFecha, formatoMoneda, hoy } from '../compras/formato';
+import { IconTrash } from '@tabler/icons-react';
 import { useOperacionVentas } from './comun';
 
 export interface GrupoIntereses {
   terceroId: string; cliente: string; monedaCodigo: string; total: string;
-  renglones: { comprobanteId: string; comprobante: string; vencimiento: string; saldo: string; dias: number; interes: string; alicuota: string }[];
+  renglones: { comprobanteId: string; origenTipo?: string; comprobante: string; vencimiento: string; saldo: string; dias: number; tasa?: string; interes: string; alicuota: string }[];
 }
 interface NotaResultado { id: string; monedaCodigo: string; total: string; estado: string; mensaje?: string }
 interface Liquidacion { id: string; numero: number; anio: number; mes: number; tasa: string; totales: Record<string, string>; notas: { id: string; cliente: string; monedaCodigo: string; total: string; estado: string; numero: string | null }[] }
@@ -26,7 +27,7 @@ export function TablaIntereses({ grupos, excluidos, onCambiar }: { grupos: Grupo
   return (
     <Stack>
       <Table withTableBorder>
-        <Table.Thead><Table.Tr><Table.Th w={40} /><Table.Th>Comprobante</Table.Th><Table.Th>Vencimiento</Table.Th><Table.Th ta="right">Saldo al cierre</Table.Th><Table.Th ta="right">Días</Table.Th><Table.Th ta="right">IVA</Table.Th><Table.Th ta="right">Interés</Table.Th></Table.Tr></Table.Thead>
+        <Table.Thead><Table.Tr><Table.Th w={40} /><Table.Th>Comprobante</Table.Th><Table.Th>Vencimiento</Table.Th><Table.Th ta="right">Saldo al cierre</Table.Th><Table.Th ta="right">Días</Table.Th><Table.Th ta="right">Tasa</Table.Th><Table.Th ta="right">IVA</Table.Th><Table.Th ta="right">Interés</Table.Th></Table.Tr></Table.Thead>
         <Table.Tbody>
           {grupos.map((g) => {
             const ids = g.renglones.map((r) => r.comprobanteId);
@@ -35,14 +36,15 @@ export function TablaIntereses({ grupos, excluidos, onCambiar }: { grupos: Grupo
               <Fragment key={`${g.terceroId}-${g.monedaCodigo}`}>
                 <Table.Tr bg="var(--mantine-color-gray-0)">
                   <Table.Td><Checkbox aria-label={`Cliente ${g.cliente}`} checked={elegidos.length === ids.length} indeterminate={elegidos.length > 0 && elegidos.length < ids.length} onChange={() => alternar(ids, elegidos.length < ids.length)} /></Table.Td>
-                  <Table.Td colSpan={5}><Text fw={600}>{g.cliente}{g.monedaCodigo !== 'ARS' ? ` (${g.monedaCodigo})` : ''}</Text></Table.Td>
+                  <Table.Td colSpan={6}><Text fw={600}>{g.cliente}{g.monedaCodigo !== 'ARS' ? ` (${g.monedaCodigo})` : ''}</Text></Table.Td>
                   <Table.Td ta="right"><Text fw={600}>{formatoMoneda(g.renglones.filter((r) => !excluidos.includes(r.comprobanteId)).reduce((s, r) => s + Number(r.interes), 0), g.monedaCodigo)}</Text></Table.Td>
                 </Table.Tr>
                 {g.renglones.map((r) => (
                   <Table.Tr key={r.comprobanteId}>
-                    <Table.Td><Checkbox aria-label={`Factura ${r.comprobante}`} checked={!excluidos.includes(r.comprobanteId)} onChange={(e) => alternar([r.comprobanteId], e.currentTarget.checked)} /></Table.Td>
+                    <Table.Td><Checkbox aria-label={r.origenTipo === 'CHEQUE_RECHAZADO_CLIENTE' ? r.comprobante : `Factura ${r.comprobante}`} checked={!excluidos.includes(r.comprobanteId)} onChange={(e) => alternar([r.comprobanteId], e.currentTarget.checked)} /></Table.Td>
                     <Table.Td>{r.comprobante}</Table.Td><Table.Td>{formatoFecha(r.vencimiento)}</Table.Td>
                     <Table.Td ta="right">{formatoMoneda(r.saldo, g.monedaCodigo)}</Table.Td><Table.Td ta="right">{r.dias}</Table.Td>
+                    <Table.Td ta="right">{r.tasa ? `${r.tasa.replace('.', ',')} %` : ''}</Table.Td>
                     <Table.Td ta="right">{r.alicuota === 'EXENTO' ? 'Exento' : `${r.alicuota.replace('.', ',')} %`}</Table.Td>
                     <Table.Td ta="right">{formatoMoneda(r.interes, g.monedaCodigo)}</Table.Td>
                   </Table.Tr>
@@ -57,13 +59,46 @@ export function TablaIntereses({ grupos, excluidos, onCambiar }: { grupos: Grupo
   );
 }
 
+export interface TramoEditable { desdeDias: number | string; tasaMensual: number | string }
+
+/** Cuerpo del PUT de configuración (E113): los tramos sin completar no se envían. */
+export function cuerpoConfigIntereses(c: { tasa: number | string; descripcion: string; tramos: TramoEditable[]; compuesto: boolean; chequesRechazados: boolean }) {
+  return {
+    tasaMensual: Number(c.tasa), descripcion: c.descripcion,
+    tramos: c.tramos.filter((t) => t.desdeDias !== '' && t.tasaMensual !== '').map((t) => ({ desdeDias: Number(t.desdeDias), tasaMensual: Number(t.tasaMensual) })),
+    compuesto: c.compuesto, chequesRechazados: c.chequesRechazados,
+  };
+}
+
+/** Tramos por días de mora: desde N días de atraso al cierre, otra tasa mensual. */
+export function EditorTramos({ tramos, onChange }: { tramos: TramoEditable[]; onChange: (t: TramoEditable[]) => void }) {
+  const cambiar = (i: number, t: Partial<TramoEditable>) => onChange(tramos.map((x, j) => (j === i ? { ...x, ...t } : x)));
+  return (
+    <Stack gap={4}>
+      <Text size="sm" fw={500}>Tasas por tramo de mora</Text>
+      {tramos.map((t, i) => (
+        <Group key={i} gap="xs">
+          <NumberInput aria-label={`Desde días ${i + 1}`} placeholder="Desde días" min={1} max={3650} allowDecimal={false} w={120} value={t.desdeDias} onChange={(v) => cambiar(i, { desdeDias: v })} />
+          <NumberInput aria-label={`Tasa del tramo ${i + 1}`} placeholder="Tasa %" min={0} max={100} decimalScale={2} decimalSeparator="," w={110} value={t.tasaMensual} onChange={(v) => cambiar(i, { tasaMensual: v })} />
+          <ActionIcon variant="subtle" color="red" aria-label={`Quitar tramo ${i + 1}`} onClick={() => onChange(tramos.filter((_, j) => j !== i))}><IconTrash size={16} /></ActionIcon>
+        </Group>
+      ))}
+      <Group><Button size="xs" variant="subtle" disabled={tramos.length >= 10} onClick={() => onChange([...tramos, { desdeDias: '', tasaMensual: '' }])}>Agregar tramo</Button></Group>
+      <Text size="xs" c="dimmed">Se aplica el tramo de mayor «desde» alcanzado por los días de mora al cierre. La tasa propia del cliente tiene prioridad.</Text>
+    </Stack>
+  );
+}
+
 /** Tasa mensual y descripción del renglón. */
 export function ConfigIntereses() {
   const op = useOperacionVentas();
-  const q = useQuery({ queryKey: ['/ventas/intereses/configuracion'], queryFn: () => api<{ tasaMensual: string | null; descripcion: string }>('/ventas/intereses/configuracion') });
+  const q = useQuery({ queryKey: ['/ventas/intereses/configuracion'], queryFn: () => api<{ tasaMensual: string | null; descripcion: string; tramos?: { desdeDias: number; tasaMensual: string }[]; compuesto?: boolean; chequesRechazados?: boolean }>('/ventas/intereses/configuracion') });
+  const [tramos, setTramos] = useState<TramoEditable[]>([]);
+  const [compuesto, setCompuesto] = useState(false);
+  const [cheques, setCheques] = useState(false);
   const [tasa, setTasa] = useState<number | string>('');
   const [descripcion, setDescripcion] = useState('Intereses por mora');
-  useEffect(() => { if (q.data) { setTasa(q.data.tasaMensual ? Number(q.data.tasaMensual) : ''); setDescripcion(q.data.descripcion); } }, [q.data]);
+  useEffect(() => { if (q.data) { setTasa(q.data.tasaMensual ? Number(q.data.tasaMensual) : ''); setDescripcion(q.data.descripcion); setTramos((q.data.tramos ?? []).map((t) => ({ desdeDias: t.desdeDias, tasaMensual: Number(t.tasaMensual) }))); setCompuesto(!!q.data.compuesto); setCheques(!!q.data.chequesRechazados); } }, [q.data]);
   return (
     <Paper withBorder p="md" radius="md">
       <Title order={4} mb="sm">Configuración</Title>
@@ -71,8 +106,13 @@ export function ConfigIntereses() {
       <Group align="flex-end">
         <NumberInput label="Tasa mensual (%)" min={0} max={100} decimalScale={2} decimalSeparator="," value={tasa} onChange={setTasa} w={160} />
         <TextInput label="Descripción del renglón" value={descripcion} onChange={(e) => setDescripcion(e.currentTarget.value)} w={260} />
-        <Button variant="light" loading={op.enviando} disabled={tasa === ''} onClick={() => void op.ejecutar(() => api('/ventas/intereses/configuracion', { metodo: 'PUT', body: { tasaMensual: Number(tasa), descripcion } }), () => 'Configuración guardada')}>Guardar</Button>
+        <Button variant="light" loading={op.enviando} disabled={tasa === ''} onClick={() => void op.ejecutar(() => api('/ventas/intereses/configuracion', { metodo: 'PUT', body: cuerpoConfigIntereses({ tasa, descripcion, tramos, compuesto, chequesRechazados: cheques }) }), () => 'Configuración guardada')}>Guardar</Button>
       </Group>
+      <Stack mt="sm" gap="xs">
+        <EditorTramos tramos={tramos} onChange={setTramos} />
+        <Checkbox label="Interés compuesto: las notas de débito de intereses impagas también generan intereses" checked={compuesto} onChange={(e) => setCompuesto(e.currentTarget.checked)} />
+        <Checkbox label="Liquidar intereses sobre cheques rechazados desde la fecha del rechazo" checked={cheques} onChange={(e) => setCheques(e.currentTarget.checked)} />
+      </Stack>
       {op.error && <Alert color="red" mt="sm">{op.error}</Alert>}
     </Paper>
   );

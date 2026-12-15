@@ -31,7 +31,7 @@ export const CAMPOS_PAGO: CampoAbm[] = [
 /** Cuerpo del alta/edición de un tercero: los selects y números opcionales vacíos van como null. */
 export function cuerpoTercero(v: Record<string, unknown>): Record<string, unknown> {
   const b: Record<string, unknown> = { ...v };
-  for (const k of ['listaPreciosId', 'vendedorId', 'cobradorId', 'limiteCredito', 'diasMoraBloqueo']) b[k] = b[k] === '' || b[k] === undefined ? null : b[k];
+  for (const k of ['listaPreciosId', 'vendedorId', 'cobradorId', 'limiteCredito', 'diasMoraBloqueo', 'tasaInteresMensual']) b[k] = b[k] === '' || b[k] === undefined ? null : b[k];
   return b;
 }
 
@@ -48,6 +48,7 @@ const CAMPOS_GENERALES: CampoAbm[] = [
   { nombre: 'cobradorId', etiqueta: 'Cobrador', tipo: 'select', ayuda: 'Para clientes: filtra la agenda de cobranzas' },
   { nombre: 'limiteCredito', etiqueta: 'Límite de crédito', tipo: 'numero', ayuda: 'Para clientes: vacío = sin límite. Se controla al emitir facturas y notas de débito' },
   { nombre: 'diasMoraBloqueo', etiqueta: 'Días de mora para bloquear', tipo: 'numero', ayuda: 'Para clientes: vacío = sin control. Bloquea la emisión si tiene deuda vencida hace más días' },
+  { nombre: 'tasaInteresMensual', etiqueta: 'Tasa de interés mensual propia (%)', tipo: 'numero', ayuda: 'Para clientes: vacío = la de la empresa (o la del tramo)' },
   { nombre: 'sinIntereses', etiqueta: 'Sin intereses por mora', tipo: 'booleano', ayuda: 'Para clientes: no se le liquidan intereses' },
   { nombre: 'esProveedor', etiqueta: 'Es proveedor', tipo: 'booleano' },
   { nombre: 'esCliente', etiqueta: 'Es cliente', tipo: 'booleano' },
