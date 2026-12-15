@@ -55,6 +55,7 @@ const base = z.object({
   cobradorId: z.string().uuid('Valor inválido').nullish(),
   limiteCredito: z.number().min(0, 'El límite de crédito no puede ser negativo').nullish(),
   diasMoraBloqueo: z.number().int().min(0).max(3650).nullish(),
+  tasaInteresMensual: z.number().refine((n) => Number.isFinite(n) && n > 0 && n <= 100 && Number(n.toFixed(2)) === n, 'Tasa de interés inválida').nullish(),
   sinIntereses: z.boolean().optional(),
   // E65: datos para transferencias (pagos masivos)
   cbu: z

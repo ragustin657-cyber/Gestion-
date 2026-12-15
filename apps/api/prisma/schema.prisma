@@ -138,6 +138,8 @@ model Tercero {
   cobradorId              String?             @db.Uuid
   limiteCredito           Decimal?            @db.Decimal(18, 2)
   diasMoraBloqueo         Int?
+  /// Entrega 113: tasa mensual de intereses propia del cliente (reemplaza a la de la empresa)
+  tasaInteresMensual      Decimal?  @db.Decimal(5, 2)
   /// Exceptuado de los intereses por mora (Entrega 27).
   sinIntereses            Boolean             @default(false)
   /// Datos para transferencias (E65)
@@ -3366,6 +3368,12 @@ model ConfigIntereses {
   empresaId   String  @unique @db.Uuid
   tasaMensual Decimal @db.Decimal(5, 2)
   descripcion String  @default("Intereses por mora")
+  /// Entrega 113: [{desdeDias, tasaMensual}] por días de mora al cierre
+  tramos            Json    @default("[]")
+  /// Las ND de intereses impagas también generan intereses
+  compuesto         Boolean @default(false)
+  /// La deuda por cheques rechazados genera intereses desde el rechazo
+  chequesRechazados Boolean @default(false)
 }
 
 model LiquidacionIntereses {
@@ -3395,6 +3403,9 @@ model LiquidacionInteresesRenglon {
   dias          Int
   interes       Decimal              @db.Decimal(18, 2)
   alicuota      String
+  /// Entrega 113: tasa aplicada y origen (VENTA: comprobanteId es la factura; CHEQUE_RECHAZADO_CLIENTE: es el cheque)
+  tasa          Decimal?             @db.Decimal(5, 2)
+  origenTipo    String               @default("VENTA")
   /// Nota de débito que factura el interés (sin clave foránea: si se elimina el borrador, el renglón queda libre)
   notaDebitoId  String?              @db.Uuid
 
