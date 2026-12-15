@@ -29,15 +29,16 @@ export const F1359_02: CampoLsd<DatosF1359Empleado>[] = [
 export const F1359_03: CampoLsd<DatosF1359Empleado>[] = [
   tipo('03'), cuil, i15('Remuneración bruta', (d) => d.r03.bruta), i15('Retribuciones no habituales', (d) => d.r03.noHabituales ?? 0), i15('SAC primera cuota', (d) => d.r03.sac1),
   i15('SAC segunda cuota', (d) => d.r03.sac2), i15('Otros empleos - remuneración bruta', (d) => d.r03.otrosBruta), i15('Otros empleos - no habituales', cero),
-  i15('Otros empleos - SAC primera cuota', cero), i15('Otros empleos - SAC segunda cuota', cero), i15('Ajustes de períodos anteriores', cero),
-  i15('Otros empleos - ajustes', cero), i15('Total remuneración gravada', (d) => d.r03.total),
+  i15('Otros empleos - SAC primera cuota', cero), i15('Otros empleos - SAC segunda cuota', cero), i15('Ajustes de períodos anteriores', (d) => d.r03.ajustes ?? 0),
+  i15('Otros empleos - ajustes', (d) => d.r03.otrosAjustes ?? 0), i15('Total remuneración gravada', (d) => d.r03.total),
 ];
 
 export const F1359_04: CampoLsd<DatosF1359Empleado>[] = [
   tipo('04'), cuil, i15('Asignaciones familiares', (d) => d.r04.asignaciones), i15('Intereses préstamos al empleador', (d) => d.r04.intereses),
   i15('Indemnizaciones', (d) => d.r04.indemnizaciones), i15('Tierra del Fuego', cero), i15('Petroleros - personal de pozo', cero), i15('Cursos y seminarios', (d) => d.r04.cursos),
   i15('Indumentaria y equipamiento provistos', (d) => d.r04.indumentaria), i15('Ajustes de períodos anteriores', cero),
-  ...['asignaciones', 'intereses', 'indemnizaciones', 'Tierra del Fuego', 'petroleros', 'cursos', 'indumentaria', 'ajustes'].map((n) => i15(`Otros empleos - ${n}`, cero)),
+  ...['asignaciones', 'intereses', 'indemnizaciones', 'Tierra del Fuego', 'petroleros', 'cursos', 'indumentaria'].map((n) => i15(`Otros empleos - ${n}`, cero)),
+  i15('Otros empleos - ajustes', (d) => d.r04.otrosAjustes ?? 0),
   i15('Total remuneración no gravada / exenta', (d) => d.r04.totalExento), i15('Total remuneraciones', (d) => d.r04.totalRemuneraciones),
   i15('Poder judicial', cero), i15('Otros empleos - poder judicial', cero),
 ];

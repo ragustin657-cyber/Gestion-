@@ -87,7 +87,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
    - autorretención;
    - ~~retribuciones no habituales separadas;~~ hecho (102): marca de concepto, prorrateo RG 4003 en la mensual sobre el 20 % y campo propio en el F.1359;
    - ~~beneficios del F.572 (sección 5)~~ hecho (103): deducción específica de jubilados, pensionados y retirados en el cálculo, la hoja y el F.1359;
-   - ajustes del F.572 (sección 6): retroactivos de otros empleadores y SGR.
+   - ~~ajustes del F.572 (sección 6)~~ hecho (104): retroactivos de otros empleadores (gravado, exento y aportes) y reintegro de SGR en el cálculo, el F.1359 y el certificado.
 
 ### 1.7 Cobranzas, comisiones, tarjetas y correo
 

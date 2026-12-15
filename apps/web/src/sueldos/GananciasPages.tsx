@@ -197,6 +197,12 @@ interface DatosF572Web {
   deducciones: { tipo: string; codigo: string; prestador: string; meses: { mes: number; importe: string }[] }[];
   pagosACuenta?: PagoACuentaWeb[];
   beneficios?: { jubilado: boolean };
+  ajustes?: AjustesWeb;
+}
+/** F.572 sección 6 (E104). */
+export interface AjustesWeb {
+  retroactivos: { cuit: string; nombre: string; mes: number; gravado: string; exento: string; aportes: string }[];
+  sgr: { mes: number; importe: string }[];
 }
 
 /** F.572 sección 5 (E103): jubilado, pensionado o retirado con deducción específica. */
@@ -233,6 +239,38 @@ export function EditorPagosACuenta({ pagos, onChange }: { pagos: PagoACuentaWeb[
         </Group>
       ))}
       <Group><Button size="xs" variant="light" onClick={() => onChange([...pagos, { tipo: 'DOLAR_ATESORAMIENTO', codigo: '', meses: [{ mes: 1, importe: '0' }] }])}>Agregar pago a cuenta</Button></Group>
+    </Stack>
+  );
+}
+/** Editor de la sección 6 del F.572: retroactivos de otros empleadores y reintegro de aportes a SGR (E104). */
+export function EditorAjustes({ ajustes, onChange }: { ajustes: AjustesWeb; onChange: (a: AjustesWeb) => void }) {
+  type Retro = AjustesWeb['retroactivos'][number];
+  const setR = (i: number, r: Retro) => onChange({ ...ajustes, retroactivos: ajustes.retroactivos.map((y, j) => (j === i ? r : y)) });
+  const imp = (label: string, valor: string, cambiar: (x: string) => void) => <NumberInput aria-label={label} placeholder={label} w={120} min={0} decimalScale={2} value={valor} onChange={(x) => cambiar(String(x || 0))} />;
+  return (
+    <Stack gap="xs">
+      <Text fw={600}>Ajustes: retroactivos de otros empleadores</Text>
+      {ajustes.retroactivos.map((r, i) => (
+        <Group key={i} gap="xs" wrap="nowrap">
+          <TextInput aria-label="CUIT del otro empleador" placeholder="CUIT" w={140} value={r.cuit} onChange={(e) => setR(i, { ...r, cuit: e.currentTarget.value })} />
+          <TextInput aria-label="Nombre del otro empleador" placeholder="Nombre" w={160} value={r.nombre} onChange={(e) => setR(i, { ...r, nombre: e.currentTarget.value })} />
+          <NumberInput aria-label="Mes del cobro" w={70} min={1} max={12} value={r.mes} onChange={(x) => setR(i, { ...r, mes: Number(x) || 1 })} />
+          {imp('Gravado', r.gravado, (x) => setR(i, { ...r, gravado: x }))}
+          {imp('Exento', r.exento, (x) => setR(i, { ...r, exento: x }))}
+          {imp('Aportes', r.aportes, (x) => setR(i, { ...r, aportes: x }))}
+          <ActionIcon variant="subtle" color="red" aria-label="Quitar retroactivo" onClick={() => onChange({ ...ajustes, retroactivos: ajustes.retroactivos.filter((_, j) => j !== i) })}>×</ActionIcon>
+        </Group>
+      ))}
+      <Group><Button size="xs" variant="light" onClick={() => onChange({ ...ajustes, retroactivos: [...ajustes.retroactivos, { cuit: '', nombre: '', mes: 1, gravado: '0', exento: '0', aportes: '0' }] })}>Agregar retroactivo</Button></Group>
+      <Text fw={600}>Ajustes: reintegro de aportes a SGR</Text>
+      {ajustes.sgr.map((s, i) => (
+        <Group key={i} gap="xs" wrap="nowrap">
+          <NumberInput aria-label="Mes del reintegro" w={70} min={1} max={12} value={s.mes} onChange={(x) => onChange({ ...ajustes, sgr: ajustes.sgr.map((y, j) => (j === i ? { ...y, mes: Number(x) || 1 } : y)) })} />
+          {imp('Importe reintegrado', s.importe, (x) => onChange({ ...ajustes, sgr: ajustes.sgr.map((y, j) => (j === i ? { ...y, importe: x } : y)) }))}
+          <ActionIcon variant="subtle" color="red" aria-label="Quitar reintegro de SGR" onClick={() => onChange({ ...ajustes, sgr: ajustes.sgr.filter((_, j) => j !== i) })}>×</ActionIcon>
+        </Group>
+      ))}
+      <Group><Button size="xs" variant="light" onClick={() => onChange({ ...ajustes, sgr: [...ajustes.sgr, { mes: 1, importe: '0' }] })}>Agregar reintegro de SGR</Button></Group>
     </Stack>
   );
 }
@@ -286,7 +324,7 @@ export function GananciasEmpleado({ empleadoId, editable }: { empleadoId: string
         </Group>}
       </Group>
       {!datos && <Text size="sm" c="dimmed">Sin F.572 del año: se computan solo la ganancia no imponible, la deducción especial y los aportes.</Text>}
-      {datos && <Text size="sm">{`F.572 ${f.data!.origen === 'IMPORTADO' ? `presentación ${f.data!.nroPresentacion}` : 'cargado a mano'}${f.data!.modificadoAMano ? ' (corregido a mano)' : ''}: ${datos.cargas.length} carga(s) de familia, ${datos.deducciones.length} deducción(es), ${datos.otrosEmpleadores.length} otro(s) empleador(es), ${(datos.pagosACuenta ?? []).length} pago(s) a cuenta`}</Text>}
+      {datos && <Text size="sm">{`F.572 ${f.data!.origen === 'IMPORTADO' ? `presentación ${f.data!.nroPresentacion}` : 'cargado a mano'}${f.data!.modificadoAMano ? ' (corregido a mano)' : ''}: ${datos.cargas.length} carga(s) de familia, ${datos.deducciones.length} deducción(es), ${datos.otrosEmpleadores.length} otro(s) empleador(es), ${(datos.pagosACuenta ?? []).length} pago(s) a cuenta, ${(datos.ajustes?.retroactivos.length ?? 0) + (datos.ajustes?.sgr.length ?? 0)} ajuste(s)${datos.beneficios?.jubilado ? ', jubilado' : ''}`}</Text>}
       {datos?.deducciones.map((d, i) => <Text key={i} size="xs" c="dimmed">{`${TIPOS_DEDUCCION.find((t) => t.value === d.tipo)?.label ?? d.tipo}${d.prestador ? ` (${d.prestador})` : ''}: ${formatoMoneda(total(d.meses))}`}</Text>)}
       <Group gap="xs" align="end">
         <Text size="sm">{`Acumulado previo (fuera del sistema): bruto ${formatoMoneda(a.data?.bruta)}, aportes ${formatoMoneda(a.data?.aportes)}, retenido ${formatoMoneda(a.data?.retenido)}`}</Text>
@@ -333,6 +371,7 @@ export function GananciasEmpleado({ empleadoId, editable }: { empleadoId: string
           <Group><Button size="xs" variant="light" onClick={() => setEdicion({ ...edicion, deducciones: [...edicion.deducciones, { tipo: 'CUOTAS_MEDICAS', codigo: '', prestador: '', meses: Array.from({ length: 12 }, (_, k) => ({ mes: k + 1, importe: '0' })) }] })}>Agregar deducción</Button></Group>
           <EditorPagosACuenta pagos={edicion.pagosACuenta ?? []} onChange={(p) => setEdicion({ ...edicion, pagosACuenta: p })} />
           <CasillaJubilado valor={!!edicion.beneficios?.jubilado} onChange={(j) => setEdicion({ ...edicion, beneficios: { jubilado: j } })} />
+          <EditorAjustes ajustes={edicion.ajustes ?? { retroactivos: [], sgr: [] }} onChange={(a) => setEdicion({ ...edicion, ajustes: a })} />
           {edicion.otrosEmpleadores.length > 0 && <Text size="sm" c="dimmed">{`Otros empleadores: ${edicion.otrosEmpleadores.map((o) => o.nombre || o.cuit).join(', ')} (se editan reimportando el F.572)`}</Text>}
           <Group justify="flex-end"><Button loading={op.enviando} onClick={async () => { if (await op.ejecutar(() => api(rutaF, { metodo: 'PUT', body: { datos: edicion } }), () => 'F.572 guardado')) { setEdicion(null); void refrescar(); } }}>Guardar</Button></Group>
         </Stack>}

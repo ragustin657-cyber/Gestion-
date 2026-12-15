@@ -37,6 +37,9 @@ export function prepararDatos(a: AcumuladoEmpleado, o: { tabla: TablaCalc; c1: T
     else { detalle.incapacitados = detalle.incapacitados.plus(importe); if (c.porcentaje === 50) detalle.incapacitados50++; else detalle.incapacitados100++; }
     return { parentesco, importe };
   });
+  // Reintegro de SGR (F.572 sección 6, E104): descuenta la deducción SGR informada (el excedente ya suma a la bruta)
+  let resto = a.ajustes.sgrDescontado;
+  for (const d of deducciones) if (d.tipo === 'SGR' && resto.gt(0)) { const x = D.min(resto, d.importe); d.importe = d.importe.minus(x); resto = resto.minus(x); }
   return { deducciones, cargas, detalle, jubilado: !!a.f572.beneficios?.jubilado };
 }
 

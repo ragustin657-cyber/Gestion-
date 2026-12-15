@@ -24,8 +24,8 @@ export class F1359Service {
     const s = (xs: string[]) => xs.reduce((t, x) => t.plus(x), new D(0));
     const r05 = Object.entries(d.r05).filter(([k]) => k !== 'total').map(([, v]) => v);
     const errores = [
-      !iguales(d.r03.total, s([d.r03.bruta, d.r03.noHabituales ?? '0', d.r03.sac1, d.r03.sac2, d.r03.otrosBruta])) && 'total gravado',
-      !iguales(d.r04.totalExento, s([d.r04.asignaciones, d.r04.intereses, d.r04.indemnizaciones, d.r04.cursos, d.r04.indumentaria])) && 'total exento',
+      !iguales(d.r03.total, s([d.r03.bruta, d.r03.noHabituales ?? '0', d.r03.sac1, d.r03.sac2, d.r03.otrosBruta, d.r03.ajustes ?? '0', d.r03.otrosAjustes ?? '0'])) && 'total gravado',
+      !iguales(d.r04.totalExento, s([d.r04.asignaciones, d.r04.intereses, d.r04.indemnizaciones, d.r04.cursos, d.r04.indumentaria, d.r04.otrosAjustes ?? '0'])) && 'total exento',
       !iguales(d.r05.total, s(r05)) && 'total deducciones generales',
       !iguales(d.r06.totalCargas, s([d.r06.conyuge, d.r06.hijos, d.r06.incapacitados])) && 'total cargas',
       !iguales(d.r06.total, s([d.r06.gni, d.r06.especial, d.r06.especifica ?? '0', d.r06.totalCargas])) && 'total art. 30',

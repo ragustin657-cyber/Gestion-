@@ -3,7 +3,7 @@ import { Concepto } from '@prisma/client';
 import { AcumuladoEmpleado, brutaGravada, diferidoNoHabitual, RUBROS, sumar } from './acumulado';
 
 const D = (x: number) => new Prisma.Decimal(x);
-const vacio = () => ({ brutaSinSac: D(0), sac1: D(0), sac2: D(0), exentos: Object.fromEntries(RUBROS.map((r) => [r, D(0)])), aportesSS: D(0), aportesOS: D(0), aportesSindical: D(0), retenido: D(0), noHabituales: D(0), porMes: {}, previo: { bruta: D(0), aportes: D(0), retenido: D(0) }, otros: { bruta: D(0), aportes: D(0), retenido: D(0) } }) as unknown as AcumuladoEmpleado;
+const vacio = () => ({ brutaSinSac: D(0), sac1: D(0), sac2: D(0), exentos: Object.fromEntries(RUBROS.map((r) => [r, D(0)])), aportesSS: D(0), aportesOS: D(0), aportesSindical: D(0), retenido: D(0), noHabituales: D(0), porMes: {}, ajustes: { gravado: D(0), exento: D(0), aportes: D(0), sgrDescontado: D(0), sgrExcedente: D(0) }, previo: { bruta: D(0), aportes: D(0), retenido: D(0) }, otros: { bruta: D(0), aportes: D(0), retenido: D(0) } }) as unknown as AcumuladoEmpleado;
 
 describe('acumulado de Ganancias: renglones de la final', () => {
   it('indemnización (300) y agravadas (360/361) son exentas; preaviso (310) y otros importes del egreso (362) son bruta (E92)', () => {

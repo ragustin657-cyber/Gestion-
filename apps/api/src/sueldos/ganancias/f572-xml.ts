@@ -10,6 +10,12 @@ export interface DatosF572 {
   pagosACuenta?: { tipo: TipoPagoACuenta; codigo: string; meses: { mes: number; importe: string }[] }[];
   /** Sección 5 (E103): jubilado, pensionado o retirado con deducción específica. Carga manual. */
   beneficios?: { jubilado: boolean };
+  /** Sección 6 (E104): retroactivos de otros empleadores y reintegro de aportes a SGR. Carga manual. */
+  ajustes?: AjustesF572;
+}
+export interface AjustesF572 {
+  retroactivos: { cuit: string; nombre: string; mes: number; gravado: string; exento: string; aportes: string }[];
+  sgr: { mes: number; importe: string }[];
 }
 
 /** Pagos a cuenta del registro 07 del F.1359 (E32 §4). */

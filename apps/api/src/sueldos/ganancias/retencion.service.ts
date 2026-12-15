@@ -55,6 +55,8 @@ export class RetencionGananciasService {
       bruta: brutaGravada(a).minus(diferido), aportes: aportesTotales(a), retenidoAnterior: retenidoEmpresa.plus(a.otros.retenido),
     });
     if (diferido.gt(0)) avisos.push(`Retribuciones no habituales: ${diferido.toFixed(2)} se imputan en los meses que restan del año (RG 4003)`);
+    const { sgrDescontado, sgrExcedente } = a.ajustes;
+    if (sgrDescontado.plus(sgrExcedente).gt(0)) avisos.push(`Reintegro de SGR: ${sgrDescontado.plus(sgrExcedente).toFixed(2)} (${sgrDescontado.toFixed(2)} descontado de la deducción SGR, ${sgrExcedente.toFixed(2)} suma a la remuneración bruta)`);
     res.hoja.avisos.unshift(...avisos);
     if (!res.importe.isZero()) {
       const renglon: RenglonCalc = {

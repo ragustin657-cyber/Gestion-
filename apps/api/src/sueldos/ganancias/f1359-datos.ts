@@ -26,8 +26,8 @@ export interface DatosF1359Empleado {
   cuil: string; desde: string; hasta: string; meses: number;
   /** Tabla 2: 1 sin beneficio, 2 J/P/R con deducción específica (E103); los datos viejos no lo traen (= 1). */
   beneficio?: 1 | 2;
-  r03: { bruta: string; noHabituales: string; sac1: string; sac2: string; otrosBruta: string; total: string };
-  r04: { asignaciones: string; intereses: string; indemnizaciones: string; cursos: string; indumentaria: string; totalExento: string; totalRemuneraciones: string };
+  r03: { bruta: string; noHabituales: string; sac1: string; sac2: string; otrosBruta: string; ajustes?: string; otrosAjustes?: string; total: string };
+  r04: { asignaciones: string; intereses: string; indemnizaciones: string; cursos: string; indumentaria: string; otrosAjustes?: string; totalExento: string; totalRemuneraciones: string };
   r05: {
     aportesSS: string; otrosAportes: string; cajas: string; aportesOS: string; sindical: string; cuotasMedicas: string; seguroMuerte: string; seguroMixto: string;
     sepelio: string; corredores: string; donaciones: string; alquiler: string; alquiler10: string; gastosMedicos: string; hipotecarios: string; sgr: string; domestico: string;
@@ -54,11 +54,11 @@ export function armarF1359Empleado(
   const hasta = o.egreso && o.egreso < fin ? o.egreso : fin;
   const meses = Math.max(1, Math.min(12, hasta.getUTCMonth() - desde.getUTCMonth() + 1));
   const bruta = a.brutaSinSac.plus(a.previo.bruta);
-  const totalGravada = bruta.plus(a.noHabituales).plus(a.sac1).plus(a.sac2).plus(a.otros.bruta);
-  const exenta = totalExento(a);
+  const totalGravada = bruta.plus(a.noHabituales).plus(a.sac1).plus(a.sac2).plus(a.otros.bruta).plus(a.ajustes.sgrExcedente).plus(a.ajustes.gravado);
+  const exenta = totalExento(a).plus(a.ajustes.exento);
   const r05 = Object.fromEntries(['aportesSS', 'otrosAportes', 'cajas', 'aportesOS', 'sindical', 'cuotasMedicas', 'seguroMuerte', 'seguroMixto', 'sepelio', 'corredores', 'donaciones', 'alquiler', 'alquiler10', 'gastosMedicos', 'hipotecarios', 'sgr', 'domestico', 'seguroRetiro', 'indumentaria', 'educacion'].map((k) => [k, new D(0)])) as Record<string, Dec>;
   r05.aportesSS = a.aportesSS.plus(a.previo.aportes);
-  r05.otrosAportes = a.otros.aportes;
+  r05.otrosAportes = a.otros.aportes.plus(a.ajustes.aportes);
   r05.aportesOS = a.aportesOS;
   r05.sindical = a.aportesSindical;
   for (const d of hoja.deducciones) { const k = CAMPO_DEDUCCION[d.tipo]; if (k) r05[k] = r05[k].plus(d.computado); }
@@ -83,10 +83,10 @@ export function armarF1359Empleado(
   r07.total = f(o.pagosACuenta);
   return {
     cuil: o.cuil.replace(/\D/g, ''), desde: aaaammdd(desde), hasta: aaaammdd(hasta), meses, beneficio: new D(hoja.personales.especifica ?? 0).gt(0) ? 2 : 1,
-    r03: { bruta: f(bruta), noHabituales: f(a.noHabituales), sac1: f(a.sac1), sac2: f(a.sac2), otrosBruta: f(a.otros.bruta), total: f(totalGravada) },
+    r03: { bruta: f(bruta), noHabituales: f(a.noHabituales), sac1: f(a.sac1), sac2: f(a.sac2), otrosBruta: f(a.otros.bruta), ajustes: f(a.ajustes.sgrExcedente), otrosAjustes: f(a.ajustes.gravado), total: f(totalGravada) },
     r04: {
       asignaciones: f(a.exentos.ASIGNACIONES_FAMILIARES), intereses: f(a.exentos.INTERESES_PRESTAMOS), indemnizaciones: f(a.exentos.INDEMNIZACIONES),
-      cursos: f(a.exentos.CURSOS_SEMINARIOS), indumentaria: f(a.exentos.INDUMENTARIA), totalExento: f(exenta), totalRemuneraciones: f(totalGravada.plus(exenta)),
+      cursos: f(a.exentos.CURSOS_SEMINARIOS), indumentaria: f(a.exentos.INDUMENTARIA), otrosAjustes: f(a.ajustes.exento), totalExento: f(exenta), totalRemuneraciones: f(totalGravada.plus(exenta)),
     },
     r05: { ...(Object.fromEntries(Object.entries(r05).map(([k, v]) => [k, f(v)])) as unknown as DatosF1359Empleado['r05']), total: f(totalGenerales) },
     r06: {
