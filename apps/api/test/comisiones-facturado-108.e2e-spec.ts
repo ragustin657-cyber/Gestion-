@@ -72,6 +72,30 @@ describe('comisiones: sobre lo facturado (108)', () => {
     expect((await x.mes())[0].comision).toBe('30.00');
   });
 
+  it('revisión: NC de una factura ya liquidada descuenta en su mes; un cobro anulado no genera nada', async () => {
+    const x = await escenario();
+    const fc = await x.factura();
+    expect((await x.liquidar()).status).toBe(201);
+    await x.recibo(fc, 1210);
+    const rec = await prisma.recibo.findFirstOrThrow({ where: { empresaId: x.empresaId } });
+    const an = await x.http.post(`/api/ventas/recibos/${rec.id}/anular`, { motivo: 'Error' });
+    expect([an.status, an.body.message]).toEqual([200, undefined]);
+    const nc = await x.http.post('/api/ventas/comprobantes', x.datos({ tipo: 'NOTA_CREDITO', fecha: '2026-12-03', fechaVencimiento: '2027-01-03', comprobanteAsociadoId: fc.id, renglones: [{ descripcion: 'Bonificación', cantidad: 1, precioUnitario: 100, alicuota: 21 }], emitir: true }));
+    expect([nc.status, nc.body.message]).toEqual([201, undefined]);
+    const [p] = await x.mes(2026, 12);
+    expect([p.detalle.map((d) => d.tipo), p.comision, p.liquidable]).toEqual([['NOTA_CREDITO'], '-3.00', false]);
+  });
+
+  it('revisión: un renglón de factura no se puede liquidar dos veces (índice)', async () => {
+    const x = await escenario();
+    const fc = await x.factura();
+    const l = await x.liquidar();
+    const r = await prisma.liquidacionComisionesRenglon.findFirstOrThrow({ where: { liquidacionId: l.body.id } });
+    const { id: _, ...copia } = r;
+    await expect(prisma.liquidacionComisionesRenglon.create({ data: copia })).rejects.toThrow(/Unique constraint/);
+    expect(fc.id).toBeTruthy();
+  });
+
   it('el momento se fija al autorizar: cambiar el vendedor no mueve facturas ya emitidas', async () => {
     const x = await escenario('COBRADO');
     const fc = await x.factura();

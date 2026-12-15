@@ -47,7 +47,7 @@ export class ComisionesCalculoService {
         OR (NOT a.anulada AND EXISTS (SELECT 1 FROM "ChequeTercero" ch WHERE ch."empresaId" = $1::uuid AND ch."fechaRechazo" IS NOT NULL AND ch."fechaRechazo" <= $2::date
           AND ch."ingresoId" = CASE WHEN cr."origenTipo" = 'COBRO' THEN cr."origenId" ELSE r."ingresoId" END))
       )`, empresaId, fin);
-    const facturados = await this.facturados(tx, fin);
+    const facturados = await this.facturados(tx, fin, empresaId);
     if (!candidatas.length) return facturados;
     const aplicaciones = await tx.aplicacionCobro.findMany({ where: { id: { in: candidatas.map((x) => x.id) } }, orderBy: [{ fecha: 'asc' }, { numero: 'asc' }, { id: 'asc' }] });
     const movs = new Map((await tx.movimientoCuentaCorriente.findMany({ where: { id: { in: [...new Set(aplicaciones.flatMap((a) => [a.debitoMovId, a.creditoMovId]))] } }, select: { id: true, origenTipo: true, origenId: true } })).map((m) => [m.id, m]));
@@ -139,12 +139,14 @@ export class ComisionesCalculoService {
    * Comisiones al facturar (E108): facturas y ND autorizadas hasta el fin de mes con momento FACTURADO y sin renglón vigente,
    * y NC de esos comprobantes, que descuentan el neto por el porcentaje efectivo del asociado. En pesos, a la cotización del comprobante.
    */
-  private async facturados(tx: TxEmpresa, fin: Date): Promise<RenglonComision[]> {
-    const cs = await tx.comprobanteVenta.findMany({ where: { estado: 'AUTORIZADO', comisionMomento: 'FACTURADO', vendedorId: { not: null }, fecha: { lte: fin } }, orderBy: [{ fecha: 'asc' }, { numero: 'asc' }] });
-    if (!cs.length) return [];
-    const ya = new Set((await tx.liquidacionComisionesRenglon.findMany({ where: { anulado: false, tipo: { in: ['FACTURA', 'NOTA_CREDITO'] }, comprobanteId: { in: cs.map((c) => c.id) } }, select: { comprobanteId: true } })).map((r) => r.comprobanteId));
-    const pendientes = cs.filter((c) => !ya.has(c.id));
-    if (!pendientes.length) return [];
+  private async facturados(tx: TxEmpresa, fin: Date, empresaId: string): Promise<RenglonComision[]> {
+    // Solo los pendientes, filtrados en SQL: los ya liquidados se acumulan mes a mes y no hace falta traerlos
+    const ids = await tx.$queryRawUnsafe<{ id: string }[]>(`
+      SELECT c.id FROM "ComprobanteVenta" c
+      WHERE c."empresaId" = $1::uuid AND c."estado" = 'AUTORIZADO' AND c."comisionMomento" = 'FACTURADO' AND c."vendedorId" IS NOT NULL AND c."fecha" <= $2::date
+        AND NOT EXISTS (SELECT 1 FROM "LiquidacionComisionesRenglon" x WHERE x."comprobanteId" = c.id AND x."tipo" IN ('FACTURA', 'NOTA_CREDITO') AND NOT x."anulado")`, empresaId, fin);
+    if (!ids.length) return [];
+    const pendientes = await tx.comprobanteVenta.findMany({ where: { id: { in: ids.map((x) => x.id) } }, orderBy: [{ fecha: 'asc' }, { numero: 'asc' }] });
     const asociados = new Map((await tx.comprobanteVenta.findMany({ where: { id: { in: pendientes.flatMap((c) => (c.tipo === 'NOTA_CREDITO' && c.comprobanteAsociadoId ? [c.comprobanteAsociadoId] : [])) } } })).map((c) => [c.id, c]));
     const clientes = new Map((await tx.tercero.findMany({ where: { id: { in: [...new Set(pendientes.map((c) => c.terceroId))] } }, select: { id: true, razonSocial: true } })).map((t) => [t.id, t.razonSocial]));
     const nombre = (c: { tipo: string; letra: string; puntoVenta: number; numero: number | null }) => `${c.tipo === 'FACTURA' ? 'FC' : c.tipo === 'NOTA_DEBITO' ? 'ND' : 'NC'} ${c.letra} ${String(c.puntoVenta).padStart(4, '0')}-${String(c.numero ?? 0).padStart(8, '0')}`;
