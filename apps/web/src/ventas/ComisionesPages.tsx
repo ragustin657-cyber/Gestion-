@@ -22,6 +22,31 @@ export function SelectorVendedor({ vendedores, value, onChange, disabled, w = 22
   return <Select label="Vendedor" w={w} data={data} value={value ?? ''} onChange={(v) => onChange(v || null)} disabled={disabled} allowDeselect={false} />;
 }
 
+/** E110: vendedores que comparten la comisión de la factura con el principal. */
+export interface AdicionalForm { vendedorId: string | null; participacion: number | string }
+export function EditorVendedoresAdicionales({ vendedores, principalId, value, onChange, disabled }: { vendedores: Vendedor[]; principalId: string | null; value: AdicionalForm[]; onChange: (v: AdicionalForm[]) => void; disabled?: boolean }) {
+  if (!principalId) return null;
+  const principal = vendedores.find((v) => v.id === principalId);
+  const resto = 100 - value.reduce((s, a) => s + (Number(a.participacion) || 0), 0);
+  const cambiar = (i: number, a: Partial<AdicionalForm>) => onChange(value.map((x, j) => (j === i ? { ...x, ...a } : x)));
+  return (
+    <Stack gap={4}>
+      {value.map((a, i) => (
+        <Group key={i} gap="xs" wrap="nowrap">
+          <Select aria-label="Vendedor adicional" placeholder="Vendedor adicional" w={200} disabled={disabled} value={a.vendedorId} onChange={(v) => cambiar(i, { vendedorId: v })}
+            data={vendedores.filter((v) => v.id !== principalId && (v.activo || v.id === a.vendedorId)).map((v) => ({ value: v.id, label: v.nombre }))} />
+          <NumberInput aria-label="Participación (%)" placeholder="%" w={90} min={0} max={100} decimalScale={2} decimalSeparator="," disabled={disabled} value={a.participacion} onChange={(v) => cambiar(i, { participacion: v })} />
+          {!disabled && <ActionIcon variant="subtle" color="red" aria-label="Quitar vendedor" onClick={() => onChange(value.filter((_, j) => j !== i))}><IconTrash size={14} /></ActionIcon>}
+        </Group>
+      ))}
+      <Group gap="xs">
+        {value.length > 0 && <Text size="xs" c={resto > 0 ? 'dimmed' : 'red'}>{principal?.nombre ?? 'Principal'} (principal): {resto.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %</Text>}
+        {!disabled && value.length < 5 && <Button size="compact-xs" variant="subtle" onClick={() => onChange([...value, { vendedorId: null, participacion: '' }])}>Agregar vendedor</Button>}
+      </Group>
+    </Stack>
+  );
+}
+
 const TIPOS: Record<string, string> = { EMPLEADO: 'Empleado', EXTERNO: 'Externo' };
 /** Porcentaje del vendedor en el mes: el único de sus renglones, o "varios" si cambió entre facturas. */
 const porcentaje = (detalle: { porcentaje: string }[]) => {
