@@ -5,22 +5,22 @@ import { formatoDesdeModelo, TablaImportacion, type GrupoImportado } from './Imp
 
 const rutas = (n: NodoMenu[]): string[] => n.flatMap((x) => [...(x.ruta ? [x.ruta] : []), ...rutas(x.hijos ?? [])]);
 const grupo = (o: Partial<GrupoImportado>): GrupoImportado => ({
-  fecha: '2026-11-06', referencia: 'L-500', liquidable: true, motivo: null, bruto: '150000.00', arancel: '2700.00', ivaArancel: '567.00', neto: '142983.00',
+  clave: '2026-11-06|L-500', fecha: '2026-11-06', referencia: 'L-500', liquidable: true, motivo: null, bruto: '150000.00', arancel: '2700.00', ivaArancel: '567.00', neto: '142983.00',
   filas: [{ fila: 2, lote: 'L1', cupon: '1001', bruto: '100000.00', estado: 'ENCONTRADO', cuponId: 'c1' }], ...o,
 });
 
 describe('importación de liquidaciones de tarjeta (E114)', () => {
   it('tabla: estados, motivo y solo se eligen las liquidables', () => {
     const cambios: string[][] = [];
-    render(<MantineProvider><TablaImportacion elegidas={['L-500']} onCambiar={(x) => cambios.push(x)} grupos={[
+    render(<MantineProvider><TablaImportacion elegidas={['2026-11-06|L-500']} onCambiar={(x) => cambios.push(x)} grupos={[
       grupo({}),
-      grupo({ fecha: '2026-11-07', referencia: 'L-501', liquidable: false, motivo: 'Hay cupones sin conciliar', filas: [{ fila: 4, lote: null, cupon: '9999', bruto: '20000.00', estado: 'NO_ENCONTRADO', cuponId: null }] }),
+      grupo({ clave: '2026-11-07|L-501', fecha: '2026-11-07', referencia: 'L-501', liquidable: false, motivo: 'Hay cupones sin conciliar', filas: [{ fila: 4, lote: null, cupon: '9999', bruto: '20000.00', estado: 'NO_ENCONTRADO', cuponId: null }] }),
     ]} /></MantineProvider>);
     expect(screen.getByText('Encontrado')).toBeTruthy();
     expect(screen.getByText('No encontrado')).toBeTruthy();
     expect(screen.getByText('Hay cupones sin conciliar')).toBeTruthy();
-    expect((screen.getByLabelText('Liquidación L-501') as HTMLInputElement).disabled).toBe(true);
-    fireEvent.click(screen.getByLabelText('Liquidación L-500'));
+    expect((screen.getByLabelText('Liquidación L-501 del 07/11/2026') as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText('Liquidación L-500 del 06/11/2026'));
     expect(cambios).toEqual([[]]);
   });
 

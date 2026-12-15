@@ -7,7 +7,7 @@ import { useOperacion } from './comun';
 import { useTarjetas } from './TarjetasPages';
 
 export interface FilaImportada { fila: number; lote: string | null; cupon: string; bruto: string; estado: string; cuponId: string | null }
-export interface GrupoImportado { fecha: string; referencia: string; liquidable: boolean; motivo: string | null; bruto: string; arancel: string; ivaArancel: string; neto: string; filas: FilaImportada[] }
+export interface GrupoImportado { clave: string; fecha: string; referencia: string; liquidable: boolean; motivo: string | null; bruto: string; arancel: string; ivaArancel: string; neto: string; filas: FilaImportada[] }
 
 const ESTADOS: Record<string, { texto: string; color: string }> = {
   ENCONTRADO: { texto: 'Encontrado', color: 'green' }, NO_ENCONTRADO: { texto: 'No encontrado', color: 'red' }, IMPORTE_DISTINTO: { texto: 'Importe distinto', color: 'orange' },
@@ -21,10 +21,10 @@ export function TablaImportacion({ grupos, elegidas, onCambiar }: { grupos: Grup
       <Table.Thead><Table.Tr><Table.Th w={40} /><Table.Th>Cupón</Table.Th><Table.Th>Lote</Table.Th><Table.Th ta="right">Importe</Table.Th><Table.Th>Conciliación</Table.Th></Table.Tr></Table.Thead>
       <Table.Tbody>
         {grupos.map((g) => (
-          <Fragment key={`${g.fecha}|${g.referencia}`}>
+          <Fragment key={g.clave}>
             <Table.Tr bg="var(--mantine-color-gray-0)">
-              <Table.Td><Checkbox aria-label={`Liquidación ${g.referencia}`} disabled={!g.liquidable} checked={g.liquidable && elegidas.includes(g.referencia)}
-                onChange={(e) => onCambiar(e.currentTarget.checked ? [...elegidas, g.referencia] : elegidas.filter((x) => x !== g.referencia))} /></Table.Td>
+              <Table.Td><Checkbox aria-label={`Liquidación ${g.referencia || 's/n'} del ${formatoFecha(g.fecha)}`} disabled={!g.liquidable} checked={g.liquidable && elegidas.includes(g.clave)}
+                onChange={(e) => onCambiar(e.currentTarget.checked ? [...elegidas, g.clave] : elegidas.filter((x) => x !== g.clave))} /></Table.Td>
               <Table.Td colSpan={2}><Text fw={600}>{`Liquidación ${g.referencia || 's/n'} del ${formatoFecha(g.fecha)}`}</Text></Table.Td>
               <Table.Td ta="right"><Text size="sm">{`Bruto ${formatoMoneda(g.bruto)} · Neto ${formatoMoneda(g.neto)}`}</Text></Table.Td>
               <Table.Td>{g.motivo ? <Text c="red" size="sm">{g.motivo}</Text> : <Badge color="green" variant="light">Lista para liquidar</Badge>}</Table.Td>
@@ -51,7 +51,7 @@ export function ImportarLiquidacionTarjetaPage() {
   const [grupos, setGrupos] = useState<GrupoImportado[] | null>(null);
   const [errores, setErrores] = useState<{ fila: number; mensaje: string }[]>([]);
   const [elegidas, setElegidas] = useState<string[]>([]);
-  const [resultado, setResultado] = useState<{ creadas: { referencia: string; numero: number }[]; errores: { referencia: string; mensaje: string }[] } | null>(null);
+  const [resultado, setResultado] = useState<{ creadas: { referencia: string; fecha: string; numero: number }[]; errores: { referencia: string; fecha: string; mensaje: string }[] } | null>(null);
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
   useEffect(() => { setGrupos(null); setResultado(null); }, [tarjetaId, archivo]);
@@ -61,10 +61,10 @@ export function ImportarLiquidacionTarjetaPage() {
   };
   const previsualizar = () => ejecutar(async () => {
     const r = await subirArchivo<{ grupos: GrupoImportado[]; errores: { fila: number; mensaje: string }[] }>('/tesoreria/liquidaciones-tarjeta/importar', { tarjetaId: tarjetaId! }, archivo!);
-    setGrupos(r.grupos); setErrores(r.errores); setElegidas(r.grupos.filter((g) => g.liquidable).map((g) => g.referencia)); setResultado(null);
+    setGrupos(r.grupos); setErrores(r.errores); setElegidas(r.grupos.filter((g) => g.liquidable).map((g) => g.clave)); setResultado(null);
   });
   const confirmar = () => ejecutar(async () => {
-    const r = await subirArchivo<NonNullable<typeof resultado>>('/tesoreria/liquidaciones-tarjeta/importar/confirmar', { tarjetaId: tarjetaId!, referencias: JSON.stringify(elegidas) }, archivo!);
+    const r = await subirArchivo<NonNullable<typeof resultado>>('/tesoreria/liquidaciones-tarjeta/importar/confirmar', { tarjetaId: tarjetaId!, grupos: JSON.stringify(elegidas) }, archivo!);
     setResultado(r); setGrupos(null);
     void qc.invalidateQueries({ queryKey: ['/tesoreria/liquidaciones-tarjeta'] });
     void qc.invalidateQueries({ queryKey: ['/tesoreria/cupones'] });
@@ -89,8 +89,8 @@ export function ImportarLiquidacionTarjetaPage() {
       )}
       {resultado && (
         <Stack mt="sm">
-          {resultado.creadas.map((c) => <Alert key={c.referencia} color="green">{`Liquidación ${c.referencia || 's/n'}: creada con el N° ${c.numero}`}</Alert>)}
-          {resultado.errores.map((e) => <Alert key={e.referencia} color="red">{`Liquidación ${e.referencia || 's/n'}: ${e.mensaje}`}</Alert>)}
+          {resultado.creadas.map((c) => <Alert key={`${c.fecha}|${c.referencia}`} color="green">{`Liquidación ${c.referencia || 's/n'} del ${formatoFecha(c.fecha)}: creada con el N° ${c.numero}`}</Alert>)}
+          {resultado.errores.map((e) => <Alert key={`${e.fecha}|${e.referencia}`} color="red">{`Liquidación ${e.referencia || 's/n'} del ${formatoFecha(e.fecha)}: ${e.mensaje}`}</Alert>)}
         </Stack>
       )}
     </Paper>

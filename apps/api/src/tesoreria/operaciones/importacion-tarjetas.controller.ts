@@ -20,7 +20,7 @@ const esquemaFormato = z.object({
   jurisdiccionIibb: z.string().regex(/^9\d\d$/, 'Jurisdicción inválida').nullish().or(z.literal('').transform(() => null)).transform((x) => x ?? null),
   columnaNeto: zOpcional,
 }).refine((f) => f.tipoArchivo !== 'CSV' || !!f.separador, { message: 'Indique el separador del CSV' });
-const esquemaSubida = z.object({ tarjetaId: z.string().uuid('Tarjeta inválida'), referencias: z.string().optional() });
+const esquemaSubida = z.object({ tarjetaId: z.string().uuid('Tarjeta inválida'), grupos: z.string().optional() });
 
 /** Importación de liquidaciones de tarjeta (spec E114). */
 @Controller('tesoreria')
@@ -43,16 +43,16 @@ export class ImportacionTarjetasController {
 
   @Post('liquidaciones-tarjeta/importar/confirmar') @RequierePermiso('tesoreria.tarjetas') @UseInterceptors(subida)
   confirmar(@Body(new ZodValidationPipe(esquemaSubida)) b: z.infer<typeof esquemaSubida>, @UploadedFile() archivo?: Archivo) {
-    let referencias: string[] | null = null;
-    if (b.referencias) {
+    let grupos: string[] | null = null;
+    if (b.grupos) {
       try {
-        const r = JSON.parse(b.referencias);
+        const r = JSON.parse(b.grupos);
         if (!Array.isArray(r) || r.some((x) => typeof x !== 'string')) throw new Error();
-        referencias = r;
+        grupos = r;
       } catch {
-        throw new BadRequestException('Referencias inválidas');
+        throw new BadRequestException('Liquidaciones elegidas inválidas');
       }
     }
-    return this.s.confirmar(b.tarjetaId, archivo?.buffer, referencias);
+    return this.s.confirmar(b.tarjetaId, archivo?.buffer, grupos);
   }
 }

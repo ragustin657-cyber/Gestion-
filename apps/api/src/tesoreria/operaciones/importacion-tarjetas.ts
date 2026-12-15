@@ -47,24 +47,31 @@ export const MODELOS_LIQUIDACION_TARJETA: Record<string, FormatoLiquidacion & { 
 };
 
 /** Interpreta las filas de un archivo de liquidación. No toca la base de datos. */
-export function interpretarLiquidacion(filas: Celda[][], f: FormatoLiquidacion): { filas: FilaLiquidacion[]; errores: { fila: number; mensaje: string }[] } {
+export interface ErrorFila { fila: number; mensaje: string; clave: string | null }
+
+/** Clave de la liquidación de una fila: fecha de pago + número de liquidación. */
+export const claveGrupo = (fecha: string, referencia: string) => `${fecha}|${referencia}`;
+
+export function interpretarLiquidacion(filas: Celda[][], f: FormatoLiquidacion): { filas: FilaLiquidacion[]; errores: ErrorFila[] } {
   const col = (fila: Celda[], c: string | null) => (c ? fila[indiceColumna(c)] : undefined);
   const salida: FilaLiquidacion[] = [];
-  const errores: { fila: number; mensaje: string }[] = [];
+  const errores: ErrorFila[] = [];
   for (let i = Math.max(0, f.filaInicio - 1); i < filas.length; i++) {
     const fila = filas[i];
     const numero = i + 1;
     if (!fila.some((c) => textoCelda(c) !== '')) continue;
     const fecha = fechaCelda(col(fila, f.columnaFechaPago), f.formatoFecha);
-    if (!fecha) { errores.push({ fila: numero, mensaje: 'Fecha de pago inválida' }); continue; }
+    if (!fecha) { errores.push({ fila: numero, mensaje: 'Fecha de pago inválida', clave: null }); continue; }
+    const referencia = textoCelda(col(fila, f.columnaReferencia));
+    const clave = claveGrupo(fecha.toISOString().slice(0, 10), referencia);
     const cupon = textoCelda(col(fila, f.columnaCupon)).replace(/^0+(?=\d)/, '');
-    if (!cupon) { errores.push({ fila: numero, mensaje: 'Falta el número de cupón' }); continue; }
+    if (!cupon) { errores.push({ fila: numero, mensaje: 'Falta el número de cupón', clave }); continue; }
     const importe = (c: string | null): Dec | null | 'invalido' => {
       const v = importeCelda(col(fila, c), f.separadorDecimal);
       return v === 'invalido' || v === null ? v : v.abs();
     };
     const bruto = importe(f.columnaBruto);
-    if (bruto === null || bruto === 'invalido' || bruto.isZero()) { errores.push({ fila: numero, mensaje: 'Importe del cupón inválido' }); continue; }
+    if (bruto === null || bruto === 'invalido' || bruto.isZero()) { errores.push({ fila: numero, mensaje: 'Importe del cupón inválido', clave }); continue; }
     const descuentos = {} as Record<Descuento, Dec>;
     let invalido: string | null = null;
     for (const d of DESCUENTOS) {
@@ -73,9 +80,9 @@ export function interpretarLiquidacion(filas: Celda[][], f: FormatoLiquidacion):
       descuentos[d] = v === 'invalido' || v === null ? new D(0) : v;
     }
     const neto = importe(f.columnaNeto);
-    if (invalido || neto === 'invalido') { errores.push({ fila: numero, mensaje: 'Importe inválido' }); continue; }
+    if (invalido || neto === 'invalido') { errores.push({ fila: numero, mensaje: 'Importe inválido', clave }); continue; }
     salida.push({
-      fila: numero, fecha: fecha.toISOString().slice(0, 10), referencia: textoCelda(col(fila, f.columnaReferencia)), lote: textoCelda(col(fila, f.columnaLote)) || null,
+      fila: numero, fecha: fecha.toISOString().slice(0, 10), referencia, lote: textoCelda(col(fila, f.columnaLote)) || null,
       cupon, bruto, descuentos, neto,
     });
   }

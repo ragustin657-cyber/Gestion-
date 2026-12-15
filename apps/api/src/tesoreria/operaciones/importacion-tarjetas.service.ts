@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { leerFilas } from '../../conciliacion/interprete';
 import { TenantPrisma } from '../../prisma/tenant-prisma.service';
-import { DESCUENTOS, Descuento, FilaLiquidacion, FormatoLiquidacion, interpretarLiquidacion } from './importacion-tarjetas';
+import { claveGrupo, DESCUENTOS, Descuento, FilaLiquidacion, FormatoLiquidacion, interpretarLiquidacion } from './importacion-tarjetas';
 import { ImpuestoLiquidacion, TarjetasService } from './tarjetas.service';
 
 type Dec = Prisma.Decimal;
@@ -12,7 +12,7 @@ const normal = (n: string | null) => (n ?? '').trim().replace(/^0+(?=\d)/, '');
 
 export type EstadoFila = 'ENCONTRADO' | 'NO_ENCONTRADO' | 'IMPORTE_DISTINTO' | 'YA_LIQUIDADO' | 'REPETIDO';
 interface Grupo {
-  fecha: string; referencia: string; filas: (FilaLiquidacion & { estado: EstadoFila; cuponId: string | null })[];
+  clave: string; fecha: string; referencia: string; filas: (FilaLiquidacion & { estado: EstadoFila; cuponId: string | null })[];
   bruto: Dec; descuentos: Record<Descuento, Dec>; neto: Dec; liquidable: boolean; motivo: string | null;
 }
 
@@ -34,26 +34,26 @@ export class ImportacionTarjetasService {
   async previsualizar(tarjetaId: string, archivo?: Buffer) {
     const { grupos, errores } = await this.analizar(tarjetaId, archivo);
     return {
-      errores,
+      errores: errores.map((e) => ({ fila: e.fila, mensaje: e.mensaje })),
       grupos: grupos.map((g) => ({
-        fecha: g.fecha, referencia: g.referencia, liquidable: g.liquidable, motivo: g.motivo, bruto: f2(g.bruto), neto: f2(g.neto),
+        clave: g.clave, fecha: g.fecha, referencia: g.referencia, liquidable: g.liquidable, motivo: g.motivo, bruto: f2(g.bruto), neto: f2(g.neto),
         ...Object.fromEntries(DESCUENTOS.map((d) => [d, f2(g.descuentos[d])])),
         filas: g.filas.map((x) => ({ fila: x.fila, lote: x.lote, cupon: x.cupon, bruto: f2(x.bruto), estado: x.estado, cuponId: x.cuponId })),
       })),
     };
   }
 
-  /** Crea una liquidación por grupo liquidable (o por los elegidos); cada uno por separado: un error no frena a los demás. */
-  async confirmar(tarjetaId: string, archivo: Buffer | undefined, referencias: string[] | null) {
-    const { grupos } = await this.analizar(tarjetaId, archivo);
+  /** Crea una liquidación por grupo liquidable (o por los elegidos, por clave fecha|número); cada uno por separado: un error no frena a los demás. */
+  async confirmar(tarjetaId: string, archivo: Buffer | undefined, elegidos: string[] | null) {
+    const { grupos, formato } = await this.analizar(tarjetaId, archivo);
     const creadas: { referencia: string; fecha: string; id: string; numero: number }[] = [];
     const errores: { referencia: string; fecha: string; mensaje: string }[] = [];
     for (const g of grupos) {
-      if (referencias && !referencias.includes(g.referencia)) continue;
-      if (!g.liquidable) { if (referencias) errores.push({ referencia: g.referencia, fecha: g.fecha, mensaje: g.motivo ?? 'No se puede liquidar' }); continue; }
+      if (elegidos && !elegidos.includes(g.clave)) continue;
+      if (!g.liquidable) { if (elegidos) errores.push({ referencia: g.referencia, fecha: g.fecha, mensaje: g.motivo ?? 'No se puede liquidar' }); continue; }
       const impuestos: ImpuestoLiquidacion[] = [];
       const imp = (clase: ImpuestoLiquidacion['clase'], tipo: ImpuestoLiquidacion['tipo'], x: Dec, jurisdiccion?: string | null) => { if (x.gt(0)) impuestos.push({ clase, tipo, importe: Number(x), ...(jurisdiccion ? { jurisdiccion } : {}) }); };
-      const jur = (await this.verFormato(tarjetaId))?.jurisdiccionIibb ?? null;
+      const jur = formato.jurisdiccionIibb;
       imp('RETENCION', 'IVA', g.descuentos.retIva); imp('RETENCION', 'IIBB', g.descuentos.retIibb, jur); imp('RETENCION', 'GANANCIAS', g.descuentos.retGanancias);
       imp('PERCEPCION', 'IVA', g.descuentos.percIva); imp('PERCEPCION', 'IIBB', g.descuentos.percIibb, jur);
       try {
@@ -99,7 +99,8 @@ export class ImportacionTarjetasService {
       return { ...x, estado, cuponId: libre?.id ?? null };
     });
     const porClave = new Map<string, typeof conEstado>();
-    for (const x of conEstado) porClave.set(`${x.fecha}|${x.referencia}`, [...(porClave.get(`${x.fecha}|${x.referencia}`) ?? []), x]);
+    for (const x of conEstado) porClave.set(claveGrupo(x.fecha, x.referencia), [...(porClave.get(claveGrupo(x.fecha, x.referencia)) ?? []), x]);
+    const conError = new Set(errores.map((e) => e.clave).filter((c): c is string => !!c));
     const refs = [...new Set(conEstado.map((x) => x.referencia).filter(Boolean))];
     const importadas = new Set((refs.length ? await this.tenant.db.liquidacionTarjeta.findMany({ where: { tarjetaId, estado: { not: 'ANULADO' }, referencia: { in: refs } }, select: { referencia: true } }) : []).map((l) => l.referencia));
     const grupos: Grupo[] = [...porClave.values()].map((fs) => {
@@ -109,13 +110,15 @@ export class ImportacionTarjetasService {
       const neto = formato.columnaNeto ? fs.reduce((s, x) => s.plus(x.neto ?? 0), new D(0)) : bruto.minus(totalDesc);
       const referencia = fs[0].referencia;
       let motivo: string | null = null;
+      const clave = claveGrupo(fs[0].fecha, referencia);
       if (referencia && importadas.has(referencia)) motivo = 'Liquidación ya importada';
+      else if (conError.has(clave)) motivo = 'Hay filas con error';
       else if (fs.some((x) => x.estado !== 'ENCONTRADO')) motivo = 'Hay cupones sin conciliar';
       else if ((descuentos.retIibb.gt(0) || descuentos.percIibb.gt(0)) && !formato.jurisdiccionIibb) motivo = 'Indique en el formato la jurisdicción de la retención de IIBB';
       else if (!bruto.minus(totalDesc).minus(neto).isZero()) motivo = `El neto no cierra con los descuentos (diferencia ${f2(bruto.minus(totalDesc).minus(neto).abs())})`;
       else if (!neto.gt(0)) motivo = 'El neto debe ser mayor que cero';
-      return { fecha: fs[0].fecha, referencia, filas: fs, bruto, descuentos, neto, liquidable: !motivo, motivo };
+      return { clave, fecha: fs[0].fecha, referencia, filas: fs, bruto, descuentos, neto, liquidable: !motivo, motivo };
     }).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.referencia.localeCompare(b.referencia));
-    return { grupos, errores };
+    return { grupos, errores, formato };
   }
 }

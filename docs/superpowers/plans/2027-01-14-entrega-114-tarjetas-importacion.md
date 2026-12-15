@@ -7,7 +7,7 @@
 **Spec:** docs/superpowers/specs/2027-01-14-entrega-114-tarjetas-importacion-design.md
 
 ## Global Constraints
-- Rutas: GET `/api/tesoreria/tarjetas/modelos-liquidacion`; GET/PUT `/api/tesoreria/tarjetas/:id/formato-liquidacion`; POST `/api/tesoreria/liquidaciones-tarjeta/importar` (multipart tarjetaId, archivo) y `/importar/confirmar` (+ referencias JSON opcional).
+- Rutas: GET `/api/tesoreria/tarjetas/modelos-liquidacion`; GET/PUT `/api/tesoreria/tarjetas/:id/formato-liquidacion`; POST `/api/tesoreria/liquidaciones-tarjeta/importar` (multipart tarjetaId, archivo) y `/importar/confirmar` (+ grupos JSON opcional: claves fecha|número).
 - Estados de fila: ENCONTRADO, NO_ENCONTRADO, IMPORTE_DISTINTO, YA_LIQUIDADO, REPETIDO. Grupo: liquidable o motivo (`Hay cupones sin conciliar`, `Liquidación ya importada`, error de fila).
 - Sin formato: 400 'La tarjeta no tiene formato de liquidación configurado'.
 - Permisos: importar con `tesoreria.tarjetas`; formato con `tesoreria.maestros.editar`.

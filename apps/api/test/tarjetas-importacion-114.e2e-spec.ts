@@ -98,4 +98,26 @@ describe('tarjetas: importación de liquidaciones (114)', () => {
     const q = await x.subir('importar', ['encabezado', '06/11/2026;C;L1;1001;100.000,00;0;0;0;-100,00;99.900,00'].join('\n'));
     expect(q.body.grupos[0]).toMatchObject({ liquidable: false, motivo: 'Indique en el formato la jurisdicción de la retención de IIBB' });
   });
+  it('revisión: una fila con error bloquea su liquidación', async () => {
+    const x = await escenario();
+    await x.http.put(`/api/tesoreria/tarjetas/${x.visa.id}/formato-liquidacion`, FORMATO);
+    const p = await x.subir('importar', [
+      'encabezado',
+      '06/11/2026;L-500;L1;1001;100.000,00;0;0;0;0;100.000,00',
+      '06/11/2026;L-500;L2;1001;abc;0;0;0;0;50.000,00',
+    ].join('\n'));
+    expect(p.body.errores).toEqual([expect.objectContaining({ fila: 3, mensaje: 'Importe del cupón inválido' })]);
+    expect(p.body.grupos[0]).toMatchObject({ liquidable: false, motivo: 'Hay filas con error' });
+  });
+
+  it('revisión: sin número de liquidación los grupos se eligen por fecha', async () => {
+    const x = await escenario();
+    await x.http.put(`/api/tesoreria/tarjetas/${x.visa.id}/formato-liquidacion`, { ...FORMATO, columnaReferencia: null });
+    const archivo = ['encabezado', '06/11/2026;X;L1;1001;100.000,00;0;0;0;0;100.000,00', '07/11/2026;X;L2;1001;50.000,00;0;0;0;0;50.000,00'].join('\n');
+    const p = await x.subir('importar', archivo);
+    const claves = (p.body.grupos as { clave: string; liquidable: boolean }[]).map((g) => [g.clave, g.liquidable]);
+    expect(claves).toEqual([['2026-11-06|', true], ['2026-11-07|', true]]);
+    const c = await x.subir('importar/confirmar', archivo, { grupos: JSON.stringify(['2026-11-07|']) });
+    expect([c.status, c.body.creadas.map((l: { fecha: string }) => l.fecha)]).toEqual([201, ['2026-11-07']]);
+  });
 });
