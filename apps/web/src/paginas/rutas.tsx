@@ -10,6 +10,7 @@ import { AgendaCobranzasPage, FichaCobranzaPage } from '../ventas/CobranzasPages
 import { ComisionesPage, VendedoresPage } from '../ventas/ComisionesPages';
 import { CobradoresPage } from '../ventas/CobradoresPage';
 import { CostoTarjetasPage, CuponesTarjetasPage, LiquidacionesTarjetaPage, TarjetasMaestroPage } from '../tesoreria/TarjetasPages';
+import { ImportarLiquidacionTarjetaPage } from '../tesoreria/ImportacionTarjetas';
 import { ReactNode } from 'react';
 import { ConfigComprasPage } from '../compras/ConfigComprasPage';
 import { AntiguedadDeudaPage } from '../compras/consultas/AntiguedadDeudaPage';
@@ -148,6 +149,7 @@ export const RUTAS_PAGINAS: { ruta: string; elemento: ReactNode }[] = [
   { ruta: '/ventas/cobranzas/:terceroId', elemento: <FichaCobranzaPage /> },
   { ruta: '/tesoreria/tarjetas/cupones', elemento: <CuponesTarjetasPage /> },
   { ruta: '/tesoreria/tarjetas/liquidaciones', elemento: <LiquidacionesTarjetaPage /> },
+  { ruta: '/tesoreria/tarjetas/importar', elemento: <ImportarLiquidacionTarjetaPage /> },
   { ruta: '/tesoreria/tarjetas/costo', elemento: <CostoTarjetasPage /> },
   { ruta: '/maestros/organizacion', elemento: <OrganizacionPage /> },
   { ruta: '/admin/empresa', elemento: <EmpresaPage /> },
