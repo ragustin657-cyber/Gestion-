@@ -8,12 +8,12 @@ const cero = () => new D(0);
 
 export type TipoDeduccion =
   | 'CUOTAS_MEDICAS' | 'SEGURO_MUERTE' | 'SEGURO_MIXTO' | 'SEGURO_RETIRO' | 'DONACIONES' | 'INTERESES_HIPOTECARIOS' | 'SEPELIO' | 'GASTOS_MEDICOS'
-  | 'INDUMENTARIA' | 'ALQUILER' | 'ALQUILER_10' | 'SERVICIO_DOMESTICO' | 'SGR' | 'VEHICULOS_CORREDORES' | 'INTERESES_CORREDORES' | 'EDUCACION' | 'CAJAS_JUBILACION' | 'OTRA';
+  | 'INDUMENTARIA' | 'ALQUILER' | 'ALQUILER_10' | 'SERVICIO_DOMESTICO' | 'SGR' | 'VEHICULOS_CORREDORES' | 'INTERESES_CORREDORES' | 'EDUCACION' | 'CAJAS_JUBILACION' | 'ANTARTIDA' | 'ACTORES' | 'OTRA';
 
 export const NOMBRE_DEDUCCION: Record<TipoDeduccion, string> = {
   CUOTAS_MEDICAS: 'Cuotas médico-asistenciales', SEGURO_MUERTE: 'Primas de seguro para el caso de muerte', SEGURO_MIXTO: 'Primas de ahorro de seguros mixtos',
   SEGURO_RETIRO: 'Planes de seguro de retiro privados', DONACIONES: 'Donaciones', INTERESES_HIPOTECARIOS: 'Intereses de préstamo hipotecario', SEPELIO: 'Gastos de sepelio',
-  GASTOS_MEDICOS: 'Gastos médicos y paramédicos', INDUMENTARIA: 'Indumentaria y equipamiento', ALQUILER: 'Alquiler de casa habitación', ALQUILER_10: 'Alquiler de casa habitación – 10 % (art. 85 inc. k)', SERVICIO_DOMESTICO: 'Personal doméstico',
+  GASTOS_MEDICOS: 'Gastos médicos y paramédicos', INDUMENTARIA: 'Indumentaria y equipamiento', ALQUILER: 'Alquiler de casa habitación', ALQUILER_10: 'Alquiler de casa habitación – 10 % (art. 85 inc. k)', ANTARTIDA: 'Antártida Argentina – adicional remunerativo', ACTORES: 'Actores – retribución a representantes (RG 2442/08)', SERVICIO_DOMESTICO: 'Personal doméstico',
   SGR: 'Aporte a sociedades de garantía recíproca', VEHICULOS_CORREDORES: 'Vehículos de corredores y viajantes', INTERESES_CORREDORES: 'Intereses de corredores y viajantes',
   EDUCACION: 'Gastos de educación', CAJAS_JUBILACION: 'Aportes a cajas de jubilación', OTRA: 'Otra deducción',
 };
@@ -45,6 +45,8 @@ export interface DatosGanancias {
   netoRecibo?: Dec;
   /** F.572 sección 5: jubilado, pensionado o retirado (deducción específica, E103). */
   jubilado?: boolean;
+  /** Zona patagónica (Ley 23.272): GNI, especial y cargas de familia con el 22 % (art. 30, E105). */
+  zonaPatagonica?: boolean;
 }
 
 export interface HojaGanancias {
@@ -55,6 +57,9 @@ export interface HojaGanancias {
   retenidoAnterior: string; pagosACuenta: string; calculado: string; topeMes: string; importe: string; noRetenido: string;
   avisos: string[];
 }
+
+/** Incremento de las deducciones del art. 30 en la zona patagónica (Ley 23.272). */
+export const ZONA_PATAGONICA = 1.22;
 
 const CON_TOPE_PORCENTUAL: TipoDeduccion[] = ['CUOTAS_MEDICAS', 'GASTOS_MEDICOS', 'DONACIONES'];
 
@@ -84,7 +89,7 @@ export function retencionGanancias(d: DatosGanancias): { importe: Dec; hoja: Hoj
       case 'ALQUILER_10': limitar(tipo, v.times(0.1), null); break;
       case 'SERVICIO_DOMESTICO': limitar(tipo, v, p(t.gni)); break;
       case 'EDUCACION': limitar(tipo, v.times(0.4), p(t.gni).times(0.4)); break;
-      case 'INDUMENTARIA': case 'SGR': case 'VEHICULOS_CORREDORES': case 'INTERESES_CORREDORES': case 'CAJAS_JUBILACION': limitar(tipo, v, null); break;
+      case 'INDUMENTARIA': case 'SGR': case 'VEHICULOS_CORREDORES': case 'INTERESES_CORREDORES': case 'CAJAS_JUBILACION': case 'ANTARTIDA': case 'ACTORES': limitar(tipo, v, null); break;
       case 'OTRA': computado.set(tipo, cero()); avisos.push(`${NOMBRE_DEDUCCION.OTRA}: ${f(v)} informado que no es deducible en este régimen`); break;
       default: break;
     }
@@ -101,8 +106,10 @@ export function retencionGanancias(d: DatosGanancias): { importe: Dec; hoja: Hoj
   }
   const conPorcentual = CON_TOPE_PORCENTUAL.reduce((s, k) => s.plus(computado.get(k) ?? 0), cero());
   // Deducciones personales (art. 30) prorrateadas
-  let gni = r2(p(t.gni));
-  let especial = r2(p(t.deduccionEspecial));
+  // Zona patagónica: incremento del 22 % de los incisos a), b) y c) del art. 30 (E105); los topes de las deducciones no cambian
+  const zona = (x: Dec) => (d.zonaPatagonica ? r2(x.times(ZONA_PATAGONICA)) : x);
+  let gni = zona(r2(p(t.gni)));
+  let especial = zona(r2(p(t.deduccionEspecial)));
   // Jubilados, pensionados o retirados: la específica reemplaza a GNI y especial si es mayor (prevalece la mayor, E103)
   let especifica = cero();
   if (d.jubilado) {
@@ -110,7 +117,7 @@ export function retencionGanancias(d: DatosGanancias): { importe: Dec; hoja: Hoj
     if (e.isZero()) avisos.push('Beneficio de jubilado sin deducción específica en la tabla');
     else if (e.gt(gni.plus(especial))) { especifica = e; gni = cero(); especial = cero(); }
   }
-  const cargas = r2(d.cargas.reduce((s, c) => (c.parentesco === 'OTRO' ? s : s.plus(c.importe)), cero()));
+  const cargas = r2(d.cargas.reduce((s, c) => (c.parentesco === 'OTRO' ? s : s.plus(zona(c.importe))), cero()));
   const sujeta = r2(D.max(gananciaNeta.minus(conPorcentual).minus(gni).minus(especial).minus(especifica).minus(cargas), 0));
   // Escala del art. 94 con los límites prorrateados
   const tramos = t.tramos.map((x) => ({ desde: p(x.desde), hasta: x.hasta ? p(x.hasta) : null, fijo: p(x.fijo), porcentaje: x.porcentaje }));

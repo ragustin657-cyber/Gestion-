@@ -49,16 +49,16 @@ export class AnualGananciasService {
     const a = o.modo === 'INFORMATIVA'
       ? { ...acumulado, pagosACuenta: new D(0), f572: { ...acumulado.f572, deducciones: acumulado.f572.deducciones.filter((d) => !SIN_INFORMATIVA.includes(d.tipo)) } }
       : acumulado;
-    const { deducciones, cargas, detalle, jubilado } = prepararDatos(a, { tabla, c1, c2, mes: o.mes, modo: o.modo === 'INFORMATIVA' ? 'MENSUAL' : o.modo });
+    const { deducciones, cargas, detalle, jubilado, zonaPatagonica } = prepararDatos(a, { tabla, c1, c2, mes: o.mes, modo: o.modo === 'INFORMATIVA' ? 'MENSUAL' : o.modo });
     const res = retencionGanancias({
-      mes: o.mes, tabla, deducciones, cargas, jubilado, bruta: brutaGravada(a), aportes: aportesTotales(a),
+      mes: o.mes, tabla, deducciones, cargas, jubilado, zonaPatagonica, bruta: brutaGravada(a), aportes: aportesTotales(a),
       retenidoAnterior: new D(0), retenidoEmpresa: new D(0), brutaRecibo: new D('1e15'),
     });
     const impuesto = new D(res.hoja.impuesto);
     const retenido = a.retenido.plus(a.previo.retenido).plus(a.otros.retenido);
     const saldo = impuesto.minus(retenido).minus(a.pagosACuenta);
     const hoja: HojaGanancias = { ...res.hoja, retenidoAnterior: f(retenido), pagosACuenta: f(a.pagosACuenta), calculado: f(saldo), importe: f(saldo), topeMes: '0.00', noRetenido: '0.00' };
-    const f1359 = armarF1359Empleado(a, hoja, detalle, { cuil: e.cuil, anio, ingreso: e.fechaIngreso, egreso: o.hasta ?? e.fechaEgreso, retenido, pagosACuenta: a.pagosACuenta });
+    const f1359 = armarF1359Empleado(a, hoja, detalle, { actor: deducciones.some((d) => d.tipo === 'ACTORES' && d.importe.gt(0)), cuil: e.cuil, anio, ingreso: e.fechaIngreso, egreso: o.hasta ?? e.fechaEgreso, retenido, pagosACuenta: a.pagosACuenta });
     return { hoja, impuesto, retenido, pagosACuenta: a.pagosACuenta, saldo, f1359 };
   }
 

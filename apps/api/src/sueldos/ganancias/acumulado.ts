@@ -8,7 +8,7 @@ const D = Prisma.Decimal;
 const cero = () => new D(0);
 const DESTINOS = { SEGURIDAD_SOCIAL: 'aportesSS', OBRA_SOCIAL: 'aportesOS', SINDICAL: 'aportesSindical' } as const;
 const CODIGOS_SAC = ['200', '201', '311', '321', '331'];
-export const RUBROS: RubroExentoGanancias[] = ['ASIGNACIONES_FAMILIARES', 'INTERESES_PRESTAMOS', 'INDEMNIZACIONES', 'CURSOS_SEMINARIOS', 'INDUMENTARIA'];
+export const RUBROS: RubroExentoGanancias[] = ['ASIGNACIONES_FAMILIARES', 'INTERESES_PRESTAMOS', 'INDEMNIZACIONES', 'CURSOS_SEMINARIOS', 'INDUMENTARIA', 'TIERRA_DEL_FUEGO', 'PETROLEROS_POZO', 'PODER_JUDICIAL'];
 
 /** Acumulado del año de un empleado para Ganancias (E32): lo usan la retención mensual, la anual y el F.1359. */
 export interface AcumuladoEmpleado {

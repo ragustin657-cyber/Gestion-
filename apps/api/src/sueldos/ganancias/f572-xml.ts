@@ -9,7 +9,8 @@ export interface DatosF572 {
   /** Sección 4 del F.572 (E32 §4); los F.572 guardados antes de la E32 no la tienen. */
   pagosACuenta?: { tipo: TipoPagoACuenta; codigo: string; meses: { mes: number; importe: string }[] }[];
   /** Sección 5 (E103): jubilado, pensionado o retirado con deducción específica. Carga manual. */
-  beneficios?: { jubilado: boolean };
+  /** Sección 5 y marcas del empleador: jubilado (E103), zona patagónica y medida cautelar (E105). */
+  beneficios?: { jubilado: boolean; zonaPatagonica?: boolean; cautelar?: boolean };
   /** Sección 6 (E104): retroactivos de otros empleadores y reintegro de aportes a SGR. Carga manual. */
   ajustes?: AjustesF572;
 }
