@@ -4,9 +4,16 @@ import { useState } from 'react';
 import { estado, Maestro } from '../abm/Maestro';
 import { api } from '../api/cliente';
 import { useAuth } from '../auth/AuthContext';
+import type { CampoAbm } from '../abm/tipos';
 import { EditorEscalas } from './EditorEscalas';
 
-export interface RubroArticulo { id: string; nombre: string; activo: boolean }
+export interface RubroArticulo { id: string; nombre: string; activo: boolean; comisionPct?: string | null }
+
+/** E107: porcentaje de comisión del artículo o del rubro (vacío = el del rubro o el del vendedor). */
+export const CAMPO_COMISION: CampoAbm = {
+  nombre: 'comisionPct', etiqueta: 'Comisión (%)', tipo: 'numero', ayuda: 'Prevalece sobre el del vendedor (el del artículo, sobre el del rubro). Vacío = no cambia la comisión',
+  validar: (v) => (Number(v) < 0 || Number(v) > 100 ? 'El porcentaje debe estar entre 0 y 100' : null),
+};
 
 /** Rubros activos para elegir en los artículos (E56). */
 export const useRubrosArticulos = () =>
@@ -26,6 +33,7 @@ export function RubrosArticulosPage() {
           valoresNuevos: { activo: true },
           campos: [
             { nombre: 'nombre', etiqueta: 'Nombre', tipo: 'texto', requerido: true },
+            CAMPO_COMISION,
             { nombre: 'activo', etiqueta: 'Activo', tipo: 'booleano' },
           ],
           columnas: [
