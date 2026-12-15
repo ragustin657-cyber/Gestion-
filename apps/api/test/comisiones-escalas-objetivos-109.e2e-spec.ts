@@ -107,6 +107,45 @@ describe('comisiones: escalas y objetivos (109)', () => {
     expect(premios(p)).toEqual([]);
   });
 
+  it('revisión: el premio de un vendedor que queda para el mes siguiente no se pierde', async () => {
+    const x = await escenario({ momentoComision: 'COBRADO' });
+    const prov2 = await x.http.post('/api/terceros', { esProveedor: true, razonSocial: 'Gómez SA', cuit: '30-71999888-3', condicionIva: 'RESPONSABLE_INSCRIPTO' });
+    const g = await x.http.post('/api/ventas/vendedores', { nombre: 'Gómez', tipo: 'EXTERNO', porcentaje: 3, proveedorId: prov2.body.id, momentoComision: 'FACTURADO' });
+    expect([g.status, g.body.message]).toEqual([201, undefined]);
+    const recibo = async (fc: { id: string }, fecha: string) => {
+      const r = await x.http.post('/api/ventas/recibos', { terceroId: x.clienteRI.id, fecha, puntoVentaId: x.puntoVenta.id, cajaId: x.caja.id, efectivo: { importe: 1210 }, cheques: [], transferencias: [], retenciones: [], aplicaciones: [{ comprobanteId: fc.id, importe: 1210 }] });
+      if (r.status !== 201) throw new Error(JSON.stringify(r.body));
+      return r.body as { id: string };
+    };
+    // Octubre: Pérez cobra 30 y se liquida
+    const oct = await x.factura({ fecha: '2026-10-02', fechaVencimiento: '2026-11-02' });
+    const rec = await recibo(oct, '2026-10-05');
+    expect((await x.liquidar(2026, 10)).status).toBe(201);
+    // Noviembre: se anula el cobro (−30), vende 1000 (objetivo 900, premio 20): total −10, queda para diciembre
+    expect((await x.objetivo({ premio: 20 })).status).toBe(200);
+    const an = await x.http.post(`/api/ventas/recibos/${rec.id}/anular`, { motivo: "Error" });
+    expect([an.status, an.body.message]).toEqual([200, undefined]);
+    const nov = await x.factura();
+    await x.factura({ vendedorId: g.body.id });
+    const ln = await x.liquidar();
+    expect(ln.status).toBe(201);
+    expect(ln.body.vendedores.map((v: { nombre: string }) => v.nombre)).toEqual(['Gómez']);
+    const hist = await x.http.get('/api/ventas/comisiones/liquidaciones');
+    expect(hist.body.find((l: { mes: number }) => l.mes === 11).total).toBe('30.00');
+    // Diciembre: cobra la factura de noviembre (+30): −30 + 20 + 30 = 20, con el premio de noviembre
+    await recibo(nov, '2026-12-05');
+    const [p] = await x.mes(2026, 12);
+    expect(p.detalle.map((d) => [d.tipo, d.comision]).sort()).toEqual([['ANULACION', '-30.00'], ['COBRO', '30.00'], ['OBJETIVO', '20.00']]);
+    expect([p.comision, p.liquidable]).toEqual(['20.00', true]);
+    expect((await x.liquidar(2026, 12)).status).toBe(201);
+    expect(await x.mes(2026, 12)).toEqual([]);
+    const ld = (await x.http.get('/api/ventas/comisiones/liquidaciones')).body.find((l: { mes: number }) => l.mes === 12);
+    expect(ld.total).toBe('20.00');
+    // Anular diciembre: el premio vuelve a quedar pendiente
+    expect((await x.http.post(`/api/ventas/comisiones/liquidaciones/${ld.id}/anular`, { motivo: 'Error' })).status).toBe(201);
+    expect((await x.mes(2026, 12))[0].detalle.filter((d) => d.tipo === 'OBJETIVO').map((d) => d.comision)).toEqual(['20.00']);
+  });
+
   it('valida escalas y objetivos', async () => {
     const x = await escenario();
     const r = await x.http.put(`/api/ventas/vendedores/${x.vendedor.id}`, { ...x.body, escalas: [{ desde: 900, porcentaje: 1 }, { desde: 500, porcentaje: 2 }] });

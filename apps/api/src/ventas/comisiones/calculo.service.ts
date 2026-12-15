@@ -188,17 +188,25 @@ export class ComisionesCalculoService {
    */
   private async premios(tx: TxEmpresa, anio: number, mes: number): Promise<RenglonComision[]> {
     const periodo = anio * 100 + mes;
+    const renglon = (vendedorId: string, tipo: 'ESCALA' | 'OBJETIVO', neto: Dec, porcentaje: Dec, comision: Dec, p = periodo): RenglonComision => {
+      const a = Math.floor(p / 100);
+      const m = p % 100;
+      return {
+        vendedorId, tipo, aplicacionId: null, comprobanteId: null, chequeId: null, periodo: p, fecha: finDeMes(a, m).toISOString().slice(0, 10), cliente: '',
+        comprobante: `Período ${String(m).padStart(2, '0')}/${a}`, cobro: tipo === 'ESCALA' ? 'Escala' : 'Objetivo', cobrado: new D(0), neto, porcentaje, comision,
+      };
+    };
+    // Premios de meses anteriores que quedaron pendientes (vendedor con total ≤ 0 en su mes) y todavía no se pagaron
+    const vigentes = await tx.liquidacionComisionesRenglon.findMany({ where: { anulado: false, tipo: { in: ['ESCALA', 'OBJETIVO'] } } });
+    const pagado = new Set(vigentes.filter((r) => !r.pendiente).map((r) => `${r.vendedorId}|${r.tipo}|${r.periodo}`));
+    const salida: RenglonComision[] = vigentes
+      .filter((r) => r.pendiente && r.periodo !== null && r.periodo < periodo && !pagado.has(`${r.vendedorId}|${r.tipo}|${r.periodo}`))
+      .map((r) => renglon(r.vendedorId, r.tipo as 'ESCALA' | 'OBJETIVO', r.neto, r.porcentaje, r.comision, r.periodo!));
     const objetivos = await tx.objetivoVendedor.findMany({ where: { anio, mes } });
     const vendedores = (await tx.vendedor.findMany({ where: { activo: true } })).filter((v) => (v.escalas as unknown as TramoEscala[]).length || objetivos.some((o) => o.vendedorId === v.id));
-    if (!vendedores.length) return [];
-    const ya = new Set((await tx.liquidacionComisionesRenglon.findMany({ where: { anulado: false, periodo, tipo: { in: ['ESCALA', 'OBJETIVO'] } }, select: { vendedorId: true, tipo: true } })).map((r) => `${r.vendedorId}|${r.tipo}`));
+    if (!vendedores.length) return salida;
+    const ya = new Set(vigentes.filter((r) => r.periodo === periodo).map((r) => `${r.vendedorId}|${r.tipo}`));
     const ventas = await this.ventasDelMes(tx, anio, mes);
-    const fecha = finDeMes(anio, mes).toISOString().slice(0, 10);
-    const salida: RenglonComision[] = [];
-    const renglon = (vendedorId: string, tipo: 'ESCALA' | 'OBJETIVO', neto: Dec, porcentaje: Dec, comision: Dec): RenglonComision => ({
-      vendedorId, tipo, aplicacionId: null, comprobanteId: null, chequeId: null, periodo, fecha, cliente: '', comprobante: '', cobro: tipo === 'ESCALA' ? 'Escala' : 'Objetivo',
-      cobrado: new D(0), neto, porcentaje, comision,
-    });
     for (const v of vendedores) {
       const total = ventas.get(v.id) ?? new D(0);
       const tramo = total.gt(0) ? tramoEscala(v.escalas as unknown as TramoEscala[], total) : null;

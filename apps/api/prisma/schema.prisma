@@ -3305,6 +3305,8 @@ model LiquidacionComisionesRenglon {
   chequeId      String?               @db.Uuid
   /// E109: período (anio*100+mes) de los premios ESCALA y OBJETIVO
   periodo       Int?
+  /// E109: premio de un vendedor que quedó para el mes siguiente (total ≤ 0): se guarda acá y se paga en la liquidación posterior
+  pendiente     Boolean               @default(false)
   cobrado       Decimal               @db.Decimal(18, 2)
   neto          Decimal               @db.Decimal(18, 2)
   porcentaje    Decimal               @db.Decimal(5, 2)

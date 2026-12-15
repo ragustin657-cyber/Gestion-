@@ -72,11 +72,13 @@ export class LiquidacionesComisionesService {
 
       const numero = await this.numeracion.siguiente(tx, 'LIQUIDACION_COMISIONES', 0);
       const ids = new Set(liquidables.map((v) => v.id));
-      const renglones = pendientes.filter((r) => ids.has(r.vendedorId));
+      // Premios del mes de los vendedores que quedan para el mes siguiente: se guardan pendientes para pagarlos después (E109)
+      const periodo = anio * 100 + mes;
+      const renglones = pendientes.filter((r) => ids.has(r.vendedorId) || ((r.tipo === 'ESCALA' || r.tipo === 'OBJETIVO') && r.periodo === periodo));
       const liq = await tx.liquidacionComisiones.create({
         data: {
           empresaId: this.tenant.empresaId, numero, anio, mes, fecha: finDeMes(anio, mes), creadoPor: this.cls.get<ContextoRequest>(CLAVE_CONTEXTO).usuarioId,
-          renglones: { create: renglones.map((r) => ({ empresaId: this.tenant.empresaId, vendedorId: r.vendedorId, tipo: r.tipo, aplicacionId: r.aplicacionId, comprobanteId: r.comprobanteId, chequeId: r.chequeId, periodo: r.periodo ?? null, cobrado: r.cobrado, neto: r.neto, porcentaje: r.porcentaje, comision: r.comision })) },
+          renglones: { create: renglones.map((r) => ({ empresaId: this.tenant.empresaId, vendedorId: r.vendedorId, tipo: r.tipo, aplicacionId: r.aplicacionId, comprobanteId: r.comprobanteId, chequeId: r.chequeId, periodo: r.periodo ?? null, pendiente: !ids.has(r.vendedorId), cobrado: r.cobrado, neto: r.neto, porcentaje: r.porcentaje, comision: r.comision })) },
         },
       });
       for (const v of empleados) {
@@ -124,7 +126,7 @@ export class LiquidacionesComisionesService {
   }
 
   async listar() {
-    const ls = await this.tenant.db.liquidacionComisiones.findMany({ include: { renglones: { select: { comision: true, vendedorId: true } } }, orderBy: [{ numero: 'desc' }] });
+    const ls = await this.tenant.db.liquidacionComisiones.findMany({ include: { renglones: { where: { pendiente: false }, select: { comision: true, vendedorId: true } } }, orderBy: [{ numero: 'desc' }] });
     const externos = await this.tenant.db.vendedor.findMany({ where: { tipo: 'EXTERNO', id: { in: [...new Set(ls.flatMap((l) => l.renglones.map((r) => r.vendedorId)))] } }, orderBy: { nombre: 'asc' } });
     return ls.map((l) => ({
       externos: externos.filter((v) => l.renglones.some((r) => r.vendedorId === v.id)).map((v) => ({ vendedorId: v.id, nombre: v.nombre })),
@@ -138,7 +140,7 @@ export class LiquidacionesComisionesService {
     if (!l) throw new NotFoundException('Liquidación de comisiones inexistente');
     const v = vendedorId ? await this.tenant.db.vendedor.findUnique({ where: { id: vendedorId } }) : null;
     if (!v) throw new BadRequestException('Vendedor inexistente');
-    const rs = await this.tenant.db.liquidacionComisionesRenglon.findMany({ where: { liquidacionId: id, vendedorId } });
+    const rs = await this.tenant.db.liquidacionComisionesRenglon.findMany({ where: { liquidacionId: id, vendedorId, pendiente: false } });
     if (!rs.length) throw new BadRequestException('El vendedor no tiene comisiones en esta liquidación');
     const empresa = await this.tenant.db.empresa.findUniqueOrThrow({ where: { id: this.tenant.empresaId } });
     const detalle = await this.detalle(rs.flatMap((r) => (r.comprobanteId ? [r.comprobanteId] : [])));
