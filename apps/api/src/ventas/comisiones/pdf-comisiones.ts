@@ -10,7 +10,7 @@ export interface DatosPdfComisiones {
   total: string;
 }
 
-const ETIQUETAS: Record<string, string> = { COBRO: 'Cobro', ANULACION: 'Cobro anulado', RECHAZO: 'Cheque rechazado', FACTURA: 'Factura', NOTA_CREDITO: 'Nota de crédito' };
+const ETIQUETAS: Record<string, string> = { COBRO: 'Cobro', ANULACION: 'Cobro anulado', RECHAZO: 'Cheque rechazado', FACTURA: 'Factura', NOTA_CREDITO: 'Nota de crédito', ESCALA: 'Escala', OBJETIVO: 'Objetivo' };
 /** Texto de la columna "Cobro" según el tipo de renglón (E108: facturas y NC). */
 export function etiquetaRenglon(tipo: string): string {
   return ETIQUETAS[tipo] ?? tipo;

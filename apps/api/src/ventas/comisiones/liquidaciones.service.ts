@@ -76,7 +76,7 @@ export class LiquidacionesComisionesService {
       const liq = await tx.liquidacionComisiones.create({
         data: {
           empresaId: this.tenant.empresaId, numero, anio, mes, fecha: finDeMes(anio, mes), creadoPor: this.cls.get<ContextoRequest>(CLAVE_CONTEXTO).usuarioId,
-          renglones: { create: renglones.map((r) => ({ empresaId: this.tenant.empresaId, vendedorId: r.vendedorId, tipo: r.tipo, aplicacionId: r.aplicacionId, comprobanteId: r.comprobanteId, chequeId: r.chequeId, cobrado: r.cobrado, neto: r.neto, porcentaje: r.porcentaje, comision: r.comision })) },
+          renglones: { create: renglones.map((r) => ({ empresaId: this.tenant.empresaId, vendedorId: r.vendedorId, tipo: r.tipo, aplicacionId: r.aplicacionId, comprobanteId: r.comprobanteId, chequeId: r.chequeId, periodo: r.periodo ?? null, cobrado: r.cobrado, neto: r.neto, porcentaje: r.porcentaje, comision: r.comision })) },
         },
       });
       for (const v of empleados) {
@@ -141,7 +141,7 @@ export class LiquidacionesComisionesService {
     const rs = await this.tenant.db.liquidacionComisionesRenglon.findMany({ where: { liquidacionId: id, vendedorId } });
     if (!rs.length) throw new BadRequestException('El vendedor no tiene comisiones en esta liquidación');
     const empresa = await this.tenant.db.empresa.findUniqueOrThrow({ where: { id: this.tenant.empresaId } });
-    const detalle = await this.detalle(rs.map((r) => r.comprobanteId));
+    const detalle = await this.detalle(rs.flatMap((r) => (r.comprobanteId ? [r.comprobanteId] : [])));
     const f = (x: Prisma.Decimal) => x.toFixed(2);
     const contenido = await pdfComisiones({
       empresa: { razonSocial: empresa.razonSocial, cuit: empresa.cuit }, vendedor: v.nombre, periodo: mm(l.anio, l.mes), numero: l.numero,
@@ -154,7 +154,7 @@ export class LiquidacionesComisionesService {
   private async detalle(comprobanteIds: string[]) {
     const cs = await this.tenant.db.comprobanteVenta.findMany({ where: { id: { in: comprobanteIds } } });
     const ts = new Map((await this.tenant.db.tercero.findMany({ where: { id: { in: cs.map((c) => c.terceroId) } } })).map((t) => [t.id, t.razonSocial]));
-    return (id: string) => {
+    return (id: string | null) => {
       const c = cs.find((x) => x.id === id);
       return { fecha: c ? c.fecha.toISOString().slice(0, 10).split('-').reverse().join('/') : '', cliente: c ? ts.get(c.terceroId) ?? '' : '', comprobante: c ? nombreComprobante(c) : '' };
     };
