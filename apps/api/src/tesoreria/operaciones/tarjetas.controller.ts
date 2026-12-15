@@ -5,11 +5,16 @@ import { z } from 'zod';
 import { RequierePermiso } from '../../auth/requiere-permiso.decorator';
 import { ZodValidationPipe } from '../../comun/zod.pipe';
 import { DatosLiquidacion, DatosTarjeta, TarjetasService } from './tarjetas.service';
+import { ContracargosService } from './contracargos.service';
 
 const esquemaTarjeta = z.object({
   nombre: z.string().trim().min(1).max(60), tipo: z.enum(['CREDITO', 'DEBITO', 'QR']), cuentaBancariaId: z.string().uuid(),
   cuentaContableId: z.string().uuid().nullish(), activa: z.boolean().optional(),
+  planesCuotas: z.array(z.object({ cuotas: z.number().int().min(2).max(60), tasa: z.number().refine((n) => Number.isFinite(n) && n > 0 && n <= 100 && Number(n.toFixed(2)) === n, 'Tasa inválida') }))
+    .max(30).refine((ps) => new Set(ps.map((p) => p.cuotas)).size === ps.length, 'Planes de cuotas repetidos').optional(),
+  alicuotaIvaCostoFinanciero: z.union([z.literal(0), z.literal(10.5), z.literal(21)]).optional(),
 });
+const esquemaContracargo = z.object({ fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida'), motivo: z.string().trim().min(1, 'Indique el motivo').max(200) });
 
 const zImporte = z.number().finite();
 const esquemaLiquidacion = z.object({
@@ -21,7 +26,17 @@ const esquemaLiquidacion = z.object({
 
 @Controller('tesoreria')
 export class TarjetasController {
-  constructor(private readonly t: TarjetasService) {}
+  constructor(private readonly t: TarjetasService, private readonly contracargos: ContracargosService) {}
+
+  @Post('cupones/:id/contracargo') @RequierePermiso('tesoreria.tarjetas')
+  contracargo(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(esquemaContracargo)) d: z.infer<typeof esquemaContracargo>) { return this.contracargos.registrar(id, d); }
+
+  @Get('liquidaciones-tarjeta/propuesta') @RequierePermiso('tesoreria.tarjetas')
+  propuesta(@Query('cuponIds') ids?: string) {
+    const lista = (ids ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+    if (lista.some((x) => !z.string().uuid().safeParse(x).success)) throw new BadRequestException('Cupón inválido');
+    return this.contracargos.propuesta(lista);
+  }
 
   @Get('tarjetas') @RequierePermiso()
   listar() { return this.t.listar(); }

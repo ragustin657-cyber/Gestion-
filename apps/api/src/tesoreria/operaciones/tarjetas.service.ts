@@ -25,7 +25,16 @@ const CONCEPTO_IMPUESTO: Record<string, 'RETENCION_SUFRIDA_IVA' | 'RETENCION_SUF
   'RETENCION.IVA': 'RETENCION_SUFRIDA_IVA', 'RETENCION.GANANCIAS': 'RETENCION_SUFRIDA_GANANCIAS', 'RETENCION.IIBB': 'RETENCION_SUFRIDA_IIBB', 'PERCEPCION.IVA': 'PERCEPCION_IVA', 'PERCEPCION.IIBB': 'PERCEPCION_IIBB',
 };
 
-export interface DatosTarjeta { nombre: string; tipo: 'CREDITO' | 'DEBITO' | 'QR'; cuentaBancariaId: string; cuentaContableId?: string | null; activa?: boolean }
+export interface DatosTarjeta {
+  nombre: string; tipo: 'CREDITO' | 'DEBITO' | 'QR'; cuentaBancariaId: string; cuentaContableId?: string | null; activa?: boolean;
+  planesCuotas?: { cuotas: number; tasa: number }[]; alicuotaIvaCostoFinanciero?: number;
+}
+
+/** Campos de cuotas (E115): los que no vienen no cambian. */
+const cuotas = (d: DatosTarjeta) => ({
+  ...(d.planesCuotas !== undefined ? { planesCuotas: [...d.planesCuotas].sort((a, b) => a.cuotas - b.cuotas) } : {}),
+  ...(d.alicuotaIvaCostoFinanciero !== undefined ? { alicuotaIvaCostoFinanciero: d.alicuotaIvaCostoFinanciero } : {}),
+});
 
 /** Tarjetas, cupones y liquidaciones (spec E23). */
 @Injectable()
@@ -59,7 +68,7 @@ export class TarjetasService {
   crear(d: DatosTarjeta) {
     return this.unico(d.nombre, this.tenant.transaccion(async (tx) => {
       const cuentaContableId = await this.validar(tx, d);
-      return tx.tarjeta.create({ data: { empresaId: this.tenant.empresaId, nombre: d.nombre, tipo: d.tipo, cuentaBancariaId: d.cuentaBancariaId, cuentaContableId, activa: d.activa ?? true } });
+      return tx.tarjeta.create({ data: { empresaId: this.tenant.empresaId, nombre: d.nombre, tipo: d.tipo, cuentaBancariaId: d.cuentaBancariaId, cuentaContableId, activa: d.activa ?? true, ...cuotas(d) } });
     }));
   }
 
@@ -69,7 +78,7 @@ export class TarjetasService {
       if (!actual) throw new NotFoundException('Tarjeta inexistente');
       // Sin cuenta en el pedido se conserva la que tenía (no se vuelve a la de la configuración)
       const cuentaContableId = await this.validar(tx, d, id, actual.cuentaContableId);
-      return tx.tarjeta.update({ where: { id }, data: { nombre: d.nombre, tipo: d.tipo, cuentaBancariaId: d.cuentaBancariaId, cuentaContableId, activa: d.activa ?? true } });
+      return tx.tarjeta.update({ where: { id }, data: { nombre: d.nombre, tipo: d.tipo, cuentaBancariaId: d.cuentaBancariaId, cuentaContableId, activa: d.activa ?? true, ...cuotas(d) } });
     }));
   }
 
@@ -179,6 +188,7 @@ export class TarjetasService {
       const l = await tx.liquidacionTarjeta.findUnique({ where: { id } });
       if (!l || !(await this.visible(tx, [id])).has(id)) throw new NotFoundException('Liquidación inexistente');
       if (l.estado === 'ANULADO') throw new BadRequestException('La liquidación ya está anulada');
+      if (await tx.cuponTarjeta.count({ where: { liquidacionId: id, estado: 'CONTRACARGO' } })) throw new BadRequestException('Tiene cupones con contracargo');
       await this.verificarMeses(tx, l.fecha, await tx.liquidacionTarjetaImpuesto.findMany({ where: { liquidacionId: id } }));
       if (await tx.movimientoTesoreria.count({ where: { origenTipo: ORIGEN_LIQUIDACION_TARJETA, origenId: id, vinculoId: { not: null } } }))
         throw new BadRequestException('El movimiento bancario está conciliado: deshaga la conciliación antes de anular');

@@ -22,6 +22,7 @@ import { TarjetasController } from './operaciones/tarjetas.controller';
 import { TarjetasService } from './operaciones/tarjetas.service';
 import { ImportacionTarjetasController } from './operaciones/importacion-tarjetas.controller';
 import { ImportacionTarjetasService } from './operaciones/importacion-tarjetas.service';
+import { ContracargosService } from './operaciones/contracargos.service';
 import { FondosFijosController } from './operaciones/fondos-fijos.controller';
 import { FondosFijosService } from './operaciones/fondos-fijos.service';
 import { DiferenciaCambioController } from './operaciones/diferencia-cambio.controller';
@@ -30,7 +31,7 @@ import { DiferenciaCambioService } from './operaciones/diferencia-cambio.service
 @Global()
 @Module({
   controllers: [ImportacionTarjetasController, FondosFijosController, DiferenciaCambioController, TarjetasController, IngresosController, BancosCajasController, ChequesController, DepositosController, TrasladosController, ConsultasTesoreriaController, EscenariosFlujoController],
-  providers: [ImportacionTarjetasService, FondosFijosService, DiferenciaCambioService, TarjetasService, CarteraService, IngresosService, BancosService, CajasService, ChequesPropiosService, RechazosService, DepositosService, AcreditacionesService, TrasladosService, ConsultasTesoreriaService, FlujoService, EscenariosFlujoService],
+  providers: [ContracargosService, ImportacionTarjetasService, FondosFijosService, DiferenciaCambioService, TarjetasService, CarteraService, IngresosService, BancosService, CajasService, ChequesPropiosService, RechazosService, DepositosService, AcreditacionesService, TrasladosService, ConsultasTesoreriaService, FlujoService, EscenariosFlujoService],
   exports: [TarjetasService, CarteraService, ConsultasTesoreriaService, BancosService, IngresosService],
 })
 export class TesoreriaOperacionesModule {}

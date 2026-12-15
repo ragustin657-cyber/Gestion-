@@ -15,7 +15,7 @@ export function estadoPromesa(
   const enRango = movimientos.filter((m) => m.fecha >= p.desde && (!p.hasta || m.fecha < p.hasta));
   const cobrado = enRango.reduce((s, m) => {
     if (m.origenTipo === 'RECIBO' || m.origenTipo === 'COBRO') return s.minus(m.importePesos);
-    if (m.origenTipo === 'CHEQUE_RECHAZADO_CLIENTE') return s.minus(m.importePesos);
+    if (m.origenTipo === 'CHEQUE_RECHAZADO_CLIENTE' || m.origenTipo === 'CONTRACARGO_TARJETA_CLIENTE') return s.minus(m.importePesos);
     return s;
   }, new Prisma.Decimal(0));
   if (cobrado.gte(p.importe)) return 'CUMPLIDA';

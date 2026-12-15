@@ -185,6 +185,9 @@ export class AplicacionesService implements OnModuleInit {
     const recibos = await db.recibo.findMany({ where: { id: { in: movs.filter((m) => m.origenTipo === 'RECIBO').map((m) => m.origenId) } } });
     const ingresos = await db.ingresoValores.findMany({ where: { id: { in: movs.filter((m) => m.origenTipo === 'COBRO').map((m) => m.origenId) } } });
     const cheques = await db.chequeTercero.findMany({ where: { id: { in: movs.filter((m) => m.origenTipo === 'CHEQUE_RECHAZADO_CLIENTE').map((m) => m.origenId) } } });
+    // E115: contracargos de cupones (origenId = cupón)
+    const cupones = await db.cuponTarjeta.findMany({ where: { id: { in: movs.filter((m) => m.origenTipo === 'CONTRACARGO_TARJETA_CLIENTE').map((m) => m.origenId) } } });
+    const tarjetas = new Map((cupones.length ? await db.tarjeta.findMany({ where: { id: { in: cupones.map((c) => c.tarjetaId) } } }) : []).map((t) => [t.id, t.nombre]));
     const nombres = { FACTURA: 'Factura', NOTA_DEBITO: 'Nota de débito', NOTA_CREDITO: 'Nota de crédito' } as const;
     const descripcion = (m: MovimientoCuentaCorriente) => {
       const v = ventas.find((x) => x.id === m.origenId);
@@ -195,6 +198,8 @@ export class AplicacionesService implements OnModuleInit {
       if (i) return `Cobro de Tesorería ${i.numero} del ${fechaAR(i.fecha)}`;
       const ch = cheques.find((x) => x.id === m.origenId);
       if (ch) return `Cheque rechazado ${ch.banco} ${ch.numero}`;
+      const cu = cupones.find((x) => x.id === m.origenId);
+      if (cu) return `Contracargo ${tarjetas.get(cu.tarjetaId) ?? ''} cupón ${cu.numero ?? cu.id.slice(0, 8)}`;
       return m.origenTipo;
     };
     const vista = (m: MovimientoCuentaCorriente) => ({

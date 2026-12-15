@@ -3135,6 +3135,7 @@ enum EstadoCupon {
   PENDIENTE
   LIQUIDADO
   ANULADO
+  CONTRACARGO
 }
 
 enum ClaseImpuestoTarjeta {
@@ -3156,8 +3157,26 @@ model Tarjeta {
   cuentaBancariaId String      @db.Uuid
   cuentaContableId String      @db.Uuid
   activa           Boolean     @default(true)
+  /// Entrega 115: planes de cuotas con tasa a cargo del comercio [{cuotas, tasa % sobre el bruto}]
+  planesCuotas               Json    @default("[]")
+  alicuotaIvaCostoFinanciero Decimal @default(10.5) @db.Decimal(5, 2)
 
   @@unique([empresaId, nombre])
+}
+
+/// Contracargo de un cupón (Entrega 115): el cliente vuelve a deber el importe.
+model ContracargoTarjeta {
+  id               String   @id @default(uuid()) @db.Uuid
+  empresaId        String   @db.Uuid
+  cuponId          String   @unique @db.Uuid
+  fecha            DateTime @db.Date
+  motivo           String
+  importe          Decimal  @db.Decimal(18, 2)
+  /// Cuenta bancaria debitada (cupón liquidado); null si el cupón estaba pendiente
+  cuentaBancariaId String?  @db.Uuid
+  asientoId        String?  @db.Uuid
+  creadoPor        String
+  creadoEn         DateTime @default(now())
 }
 
 model CuponTarjeta {
