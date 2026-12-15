@@ -66,6 +66,9 @@ export const CONCEPTOS_CUENTA = {
   RESERVAS_FACULTATIVAS: '3.3.02',
   DIVIDENDOS_A_PAGAR: '2.1.04.001',
   HONORARIOS_DIRECTORES: '2.1.04.002',
+  // E111: devengamiento de las comisiones de vendedores externos
+  COMISIONES_VENDEDORES: '5.2.16',
+  COMISIONES_A_PAGAR: '2.1.04.003',
 } as const;
 
 export type ConceptoCuenta = keyof typeof CONCEPTOS_CUENTA;

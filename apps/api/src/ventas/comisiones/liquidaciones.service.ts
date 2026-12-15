@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
 import { NumeracionService } from '../../numeracion/numeracion.service';
+import { AsientosService } from '../../contabilidad/asientos/asientos.service';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { LiquidacionesService } from '../../sueldos/liquidaciones.service';
 import { ComisionesCalculoService, finDeMes } from './calculo.service';
@@ -11,6 +12,7 @@ import { etiquetaRenglon, nombreComprobante, pdfComisiones } from './pdf-comisio
 const D = Prisma.Decimal;
 const mm = (anio: number, mes: number) => `${String(mes).padStart(2, '0')}/${anio}`;
 const clave = (anio: number, mes: number) => anio * 12 + mes;
+export const ORIGEN_LIQUIDACION_COMISIONES = 'LIQUIDACION_COMISIONES';
 
 /** Liquidación mensual de comisiones: confirmar (con la novedad en sueldos), anular, historial y PDF (spec E24 §6). */
 @Injectable()
@@ -21,6 +23,7 @@ export class LiquidacionesComisionesService {
     private readonly numeracion: NumeracionService,
     private readonly sueldos: LiquidacionesService,
     private readonly cls: ClsService,
+    private readonly asientos: AsientosService,
   ) {}
 
   /** Serializa confirmaciones y anulaciones de la empresa. */
@@ -95,7 +98,22 @@ export class LiquidacionesComisionesService {
           throw new BadRequestException(`La comisión de ${e.apellido}, ${e.nombre} no se puede cargar en la liquidación de ${mm(anio, mes)}: el empleado no tiene recibo o el concepto de comisiones no se le aplica`);
         }
       }
-      return { id: liq.id, numero, anio, mes, vendedores: liquidables.map((v) => ({ vendedorId: v.id, nombre: v.nombre, tipo: v.tipo, comision: total(v.id).toFixed(2) })) };
+      // E111: devengamiento de las comisiones de externos (las de empleados las registra sueldos)
+      const avisos: string[] = [];
+      const externo = liquidables.filter((v) => v.tipo === 'EXTERNO').reduce((s, v) => s.plus(total(v.id)), new D(0));
+      if (externo.gt(0)) {
+        const cuentas = await tx.configCuenta.findMany({ where: { concepto: { in: ['COMISIONES_VENDEDORES', 'COMISIONES_A_PAGAR'] } } });
+        const gasto = cuentas.find((c) => c.concepto === 'COMISIONES_VENDEDORES')?.cuentaContableId;
+        const pasivo = cuentas.find((c) => c.concepto === 'COMISIONES_A_PAGAR')?.cuentaContableId;
+        if (gasto && pasivo) {
+          const a = await this.asientos.generar(tx, {
+            fecha: finDeMes(anio, mes), descripcion: `Liquidación de comisiones N° ${numero} - ${mm(anio, mes)}`, origenTipo: ORIGEN_LIQUIDACION_COMISIONES, origenId: liq.id,
+            renglones: [{ cuentaContableId: gasto, debe: externo.toFixed(2) }, { cuentaContableId: pasivo, haber: externo.toFixed(2) }],
+          });
+          await tx.liquidacionComisiones.update({ where: { id: liq.id }, data: { asientoId: a.id } });
+        } else avisos.push('Sin asiento contable: configure las cuentas de comisiones de vendedores y comisiones a pagar en la configuración de compras');
+      }
+      return { id: liq.id, numero, anio, mes, avisos, vendedores: liquidables.map((v) => ({ vendedorId: v.id, nombre: v.nombre, tipo: v.tipo, comision: total(v.id).toFixed(2) })) };
     }, { timeout: 60000 }).catch((e) => {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new BadRequestException(`Las comisiones de ${mm(anio, mes)} ya están liquidadas`);
       throw e;
@@ -121,17 +139,19 @@ export class LiquidacionesComisionesService {
       await tx.novedad.deleteMany({ where: { liquidacionComisionesId: id } });
       for (const lid of liquidaciones) await this.sueldos.recalcularEnTx(tx, lid);
       await tx.liquidacionComisionesRenglon.updateMany({ where: { liquidacionId: id }, data: { anulado: true } });
+      if (l.asientoId) await this.asientos.contraasiento(tx, l.asientoId, l.fecha, `Anulación de la liquidación de comisiones N° ${l.numero} - ${mm(l.anio, l.mes)}`);
       return tx.liquidacionComisiones.update({ where: { id }, data: { estado: 'ANULADA', motivoAnulacion: motivo } });
     });
   }
 
   async listar() {
     const ls = await this.tenant.db.liquidacionComisiones.findMany({ include: { renglones: { where: { pendiente: false }, select: { comision: true, vendedorId: true } } }, orderBy: [{ numero: 'desc' }] });
+    const asientos = new Map((await this.tenant.db.asiento.findMany({ where: { id: { in: ls.flatMap((l) => (l.asientoId ? [l.asientoId] : [])) } }, select: { id: true, numero: true } })).map((a) => [a.id, a.numero]));
     const externos = await this.tenant.db.vendedor.findMany({ where: { tipo: 'EXTERNO', id: { in: [...new Set(ls.flatMap((l) => l.renglones.map((r) => r.vendedorId)))] } }, orderBy: { nombre: 'asc' } });
     return ls.map((l) => ({
       externos: externos.filter((v) => l.renglones.some((r) => r.vendedorId === v.id)).map((v) => ({ vendedorId: v.id, nombre: v.nombre })),
       id: l.id, numero: l.numero, anio: l.anio, mes: l.mes, fecha: l.fecha.toISOString().slice(0, 10), estado: l.estado, motivoAnulacion: l.motivoAnulacion,
-      total: l.renglones.reduce((s, r) => s.plus(r.comision), new D(0)).toFixed(2),
+      total: l.renglones.reduce((s, r) => s.plus(r.comision), new D(0)).toFixed(2), asientoNumero: l.asientoId ? asientos.get(l.asientoId) ?? null : null,
     }));
   }
 
