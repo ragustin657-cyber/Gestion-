@@ -1720,6 +1720,8 @@ model ComprobanteVenta {
   comisionImporte       Decimal?                     @db.Decimal(18, 2)
   /// E108: momento de la comisión copiado al autorizar (null = comprobante anterior, al cobrar)
   comisionMomento       MomentoComision?
+  /// E110: vendedores adicionales [{ vendedorId, participacion }]; el principal se queda con 100 − la suma
+  vendedoresAdicionales Json @default("[]")
   asientoId             String?                      @db.Uuid
   creadoPor             String
   creadoEn              DateTime                     @default(now())

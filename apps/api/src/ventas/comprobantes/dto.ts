@@ -28,6 +28,8 @@ export const esquemaComprobanteVenta = z
     cotizacion: z.number().positive('Debe ser mayor a cero').nullish(),
     comprobanteAsociadoId: z.string().uuid('Valor inválido').nullish(),
     vendedorId: z.string().uuid('Valor inválido').nullish(),
+    /** E110: vendedores que comparten la comisión con el principal (solo facturas) */
+    vendedoresAdicionales: z.array(z.object({ vendedorId: z.string().uuid('Valor inválido'), participacion: z.number().min(0.01, 'La participación debe ser mayor que cero') })).max(5).optional(),
     aplicarAAsociado: z.boolean().default(true),
     depositoId: z.string().uuid('Valor inválido').nullish(),
     devuelveMercaderia: z.boolean().default(false),

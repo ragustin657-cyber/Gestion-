@@ -186,7 +186,7 @@ export class ComprobantesVentaService {
         cuentaContableId: opciones.cuentaContableId ?? (r.bienUsoId ? resultadoBienes! : (ventasExpo ?? articulos.find((a) => a.id === o.articuloId)?.cuentaVentaId ?? ventas)),
       };
     });
-    const vendedor = opciones.sinVendedor ? { vendedorId: null, comisionPct: null } : await this.vendedor(tx, d, tercero.vendedorId, origenes, id);
+    const vendedor = opciones.sinVendedor ? { vendedorId: null, comisionPct: null, vendedoresAdicionales: [] } : await this.vendedor(tx, d, tercero.vendedorId, origenes, id);
     const depositoId = d.depositoId ?? pv.depositoId ?? null;
     // Los renglones de remito ya salieron del stock: no se controlan ni se mueven
     const advertencias = await this.stock.controlar(tx, {
@@ -206,7 +206,7 @@ export class ComprobantesVentaService {
         descuentoPct: d.descuentoPct ?? 0,
         monedaCodigo: d.monedaCodigo, cotizacion: cot, netoGravado: calc.netoGravado, noGravado: calc.noGravado, exento: calc.exento, iva: calc.iva, total, percepciones: perc.total,
         totalPesos: new D(total).mul(cot).toDecimalPlaces(2), comprobanteAsociadoId: d.tipo === 'FACTURA' ? null : d.comprobanteAsociadoId, aplicarAAsociado: d.aplicarAAsociado,
-        vendedorId: vendedor.vendedorId, comisionPct: vendedor.comisionPct,
+        vendedorId: vendedor.vendedorId, comisionPct: vendedor.comisionPct, vendedoresAdicionales: vendedor.vendedoresAdicionales as Prisma.InputJsonValue,
         ...(letra === 'E'
           ? { exportacion: true, tipoExportacion: d.tipoExportacion!, paisDestino: d.paisDestino!, incoterm: d.incoterm ?? null, incotermDescripcion: d.incotermDescripcion ?? null, formaPago: d.formaPago ?? null, idioma: d.idioma ?? 1, permisoExistente: d.tipoExportacion === 'BIENES' ? d.permisoExistente! : null }
           : { exportacion: false, tipoExportacion: null, paisDestino: null, incoterm: null, incotermDescripcion: null, formaPago: null, idioma: 1, permisoExistente: null }),
@@ -226,7 +226,7 @@ export class ComprobantesVentaService {
   private async vendedor(tx: TxEmpresa, d: DatosComprobanteVenta, delCliente: string | null, origenes: { pedidoRenglonId?: string | null; remitoRenglonId?: string | null }[], editandoId?: string) {
     if (d.tipo !== 'FACTURA') {
       const asoc = await tx.comprobanteVenta.findUniqueOrThrow({ where: { id: d.comprobanteAsociadoId! } });
-      return { vendedorId: asoc.vendedorId, comisionPct: asoc.comisionPct };
+      return { vendedorId: asoc.vendedorId, comisionPct: asoc.comisionPct, vendedoresAdicionales: asoc.vendedoresAdicionales as { vendedorId: string; participacion: string }[] };
     }
     let id: string | null | undefined = d.vendedorId;
     if (id === undefined) {
@@ -244,9 +244,25 @@ export class ComprobantesVentaService {
       const previo = editandoId ? await tx.comprobanteVenta.findUnique({ where: { id: editandoId }, select: { vendedorId: true } }) : null;
       if (previo?.vendedorId !== id) await vendedorActivo(tx, id);
     }
-    if (!id) return { vendedorId: null, comisionPct: null };
+    const adicionales = d.vendedoresAdicionales ?? [];
+    if (!id) {
+      if (adicionales.length) throw new BadRequestException('Indique el vendedor principal para repartir la comisión');
+      return { vendedorId: null, comisionPct: null, vendedoresAdicionales: [] };
+    }
+    // E110: adicionales distintos, activos (salvo los que ya tenía el borrador) y con participación total menor a 100
+    const previos = editandoId ? ((await tx.comprobanteVenta.findUnique({ where: { id: editandoId }, select: { vendedoresAdicionales: true } }))?.vendedoresAdicionales as { vendedorId: string }[] | undefined) ?? [] : [];
+    const vistos = new Set<string>();
+    let suma = new D(0);
+    for (const a of adicionales) {
+      if (a.vendedorId === id) throw new BadRequestException('El vendedor principal no puede ser también adicional');
+      if (vistos.has(a.vendedorId)) throw new BadRequestException('Vendedor adicional repetido');
+      vistos.add(a.vendedorId);
+      if (!previos.some((p) => p.vendedorId === a.vendedorId)) await vendedorActivo(tx, a.vendedorId);
+      suma = suma.plus(new D(a.participacion).toDecimalPlaces(2));
+    }
+    if (suma.gte(100)) throw new BadRequestException('La participación de los vendedores adicionales debe sumar menos de 100');
     const v = await tx.vendedor.findUniqueOrThrow({ where: { id } });
-    return { vendedorId: v.id, comisionPct: v.porcentaje };
+    return { vendedorId: v.id, comisionPct: v.porcentaje, vendedoresAdicionales: adicionales.map((a) => ({ vendedorId: a.vendedorId, participacion: new D(a.participacion).toFixed(2) })) };
   }
 
   crear(d: DatosComprobanteVenta) {
