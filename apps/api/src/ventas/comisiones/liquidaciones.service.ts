@@ -6,7 +6,7 @@ import { NumeracionService } from '../../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { LiquidacionesService } from '../../sueldos/liquidaciones.service';
 import { ComisionesCalculoService, finDeMes } from './calculo.service';
-import { pdfComisiones } from './pdf-comisiones';
+import { etiquetaRenglon, nombreComprobante, pdfComisiones } from './pdf-comisiones';
 
 const D = Prisma.Decimal;
 const mm = (anio: number, mes: number) => `${String(mes).padStart(2, '0')}/${anio}`;
@@ -145,7 +145,7 @@ export class LiquidacionesComisionesService {
     const f = (x: Prisma.Decimal) => x.toFixed(2);
     const contenido = await pdfComisiones({
       empresa: { razonSocial: empresa.razonSocial, cuit: empresa.cuit }, vendedor: v.nombre, periodo: mm(l.anio, l.mes), numero: l.numero,
-      renglones: rs.map((r) => ({ ...detalle(r.comprobanteId), neto: f(r.neto), porcentaje: f(r.porcentaje), comision: f(r.comision), cobro: r.tipo === 'COBRO' ? 'Cobro' : r.tipo === 'ANULACION' ? 'Cobro anulado' : 'Cheque rechazado' })),
+      renglones: rs.map((r) => ({ ...detalle(r.comprobanteId), neto: f(r.neto), porcentaje: f(r.porcentaje), comision: f(r.comision), cobro: etiquetaRenglon(r.tipo) })),
       total: f(rs.reduce((s, r) => s.plus(r.comision), new D(0))),
     });
     return { nombre: `comisiones-${l.anio}-${String(l.mes).padStart(2, '0')}-${v.nombre}.pdf`, contenido };
@@ -156,7 +156,7 @@ export class LiquidacionesComisionesService {
     const ts = new Map((await this.tenant.db.tercero.findMany({ where: { id: { in: cs.map((c) => c.terceroId) } } })).map((t) => [t.id, t.razonSocial]));
     return (id: string) => {
       const c = cs.find((x) => x.id === id);
-      return { fecha: c ? c.fecha.toISOString().slice(0, 10).split('-').reverse().join('/') : '', cliente: c ? ts.get(c.terceroId) ?? '' : '', comprobante: c ? `${c.letra} ${String(c.puntoVenta).padStart(4, '0')}-${String(c.numero ?? 0).padStart(8, '0')}` : '' };
+      return { fecha: c ? c.fecha.toISOString().slice(0, 10).split('-').reverse().join('/') : '', cliente: c ? ts.get(c.terceroId) ?? '' : '', comprobante: c ? nombreComprobante(c) : '' };
     };
   }
 }

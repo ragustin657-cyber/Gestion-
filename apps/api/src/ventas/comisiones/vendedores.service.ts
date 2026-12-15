@@ -38,7 +38,7 @@ export class VendedoresService {
   crear(d: DatosVendedor) {
     return this.tenant.transaccion(async (tx) => {
       const vinculo = await this.validar(tx, d);
-      return this.guardado(() => tx.vendedor.create({ data: { empresaId: this.tenant.empresaId, nombre: d.nombre, tipo: d.tipo, porcentaje: d.porcentaje, baseComision: d.baseComision ?? 'NETO', activo: d.activo ?? true, ...vinculo } }));
+      return this.guardado(() => tx.vendedor.create({ data: { empresaId: this.tenant.empresaId, nombre: d.nombre, tipo: d.tipo, porcentaje: d.porcentaje, baseComision: d.baseComision ?? 'NETO', momentoComision: d.momentoComision ?? 'COBRADO', activo: d.activo ?? true, ...vinculo } }));
     });
   }
 
@@ -46,7 +46,7 @@ export class VendedoresService {
     return this.tenant.transaccion(async (tx) => {
       if (!(await tx.vendedor.findUnique({ where: { id } }))) throw new NotFoundException('Vendedor inexistente');
       const vinculo = await this.validar(tx, d, id);
-      return this.guardado(() => tx.vendedor.update({ where: { id }, data: { nombre: d.nombre, tipo: d.tipo, porcentaje: d.porcentaje, baseComision: d.baseComision, activo: d.activo ?? true, ...vinculo } }));
+      return this.guardado(() => tx.vendedor.update({ where: { id }, data: { nombre: d.nombre, tipo: d.tipo, porcentaje: d.porcentaje, baseComision: d.baseComision, momentoComision: d.momentoComision, activo: d.activo ?? true, ...vinculo } }));
     });
   }
 

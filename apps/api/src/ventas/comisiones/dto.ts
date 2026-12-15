@@ -5,6 +5,7 @@ export const esquemaVendedor = z.object({
   tipo: z.enum(['EMPLEADO', 'EXTERNO']),
   porcentaje: z.number().min(0, 'El porcentaje debe estar entre 0 y 100').max(100, 'El porcentaje debe estar entre 0 y 100'),
   baseComision: z.enum(['NETO', 'MARGEN']).optional(),
+  momentoComision: z.enum(['COBRADO', 'FACTURADO']).optional(),
   empleadoId: z.string().uuid().nullish(),
   proveedorId: z.string().uuid().nullish(),
   activo: z.boolean().optional(),

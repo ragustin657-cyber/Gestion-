@@ -6,9 +6,9 @@ type Dec = Prisma.Decimal;
 const D = Prisma.Decimal;
 const r2 = (x: Dec) => x.toDecimalPlaces(2, D.ROUND_HALF_UP);
 
-export type TipoRenglon = 'COBRO' | 'ANULACION' | 'RECHAZO';
+export type TipoRenglon = 'COBRO' | 'ANULACION' | 'RECHAZO' | 'FACTURA' | 'NOTA_CREDITO';
 export interface RenglonComision {
-  vendedorId: string; tipo: TipoRenglon; aplicacionId: string; comprobanteId: string; chequeId: string | null;
+  vendedorId: string; tipo: TipoRenglon; aplicacionId: string | null; comprobanteId: string; chequeId: string | null;
   fecha: string; cliente: string; comprobante: string; cobro: string; cobrado: Dec; neto: Dec; porcentaje: Dec; comision: Dec;
 }
 
@@ -37,6 +37,7 @@ export class ComisionesCalculoService {
       SELECT a.id FROM "AplicacionCobro" a
       JOIN "MovimientoCuentaCorriente" d ON d.id = a."debitoMovId" AND d."origenTipo" = 'VENTA'
       JOIN "ComprobanteVenta" c ON c.id = d."origenId" AND c."vendedorId" IS NOT NULL AND c.estado = 'AUTORIZADO' AND c.tipo <> 'NOTA_CREDITO'
+        AND COALESCE(c."comisionMomento"::text, 'COBRADO') = 'COBRADO'
       JOIN "MovimientoCuentaCorriente" cr ON cr.id = a."creditoMovId" AND cr."origenTipo" IN ('RECIBO', 'COBRO')
       LEFT JOIN "Recibo" r ON cr."origenTipo" = 'RECIBO' AND r.id = cr."origenId"
       WHERE a."empresaId" = $1::uuid AND (
@@ -46,7 +47,8 @@ export class ComisionesCalculoService {
         OR (NOT a.anulada AND EXISTS (SELECT 1 FROM "ChequeTercero" ch WHERE ch."empresaId" = $1::uuid AND ch."fechaRechazo" IS NOT NULL AND ch."fechaRechazo" <= $2::date
           AND ch."ingresoId" = CASE WHEN cr."origenTipo" = 'COBRO' THEN cr."origenId" ELSE r."ingresoId" END))
       )`, empresaId, fin);
-    if (!candidatas.length) return [];
+    const facturados = await this.facturados(tx, fin, empresaId);
+    if (!candidatas.length) return facturados;
     const aplicaciones = await tx.aplicacionCobro.findMany({ where: { id: { in: candidatas.map((x) => x.id) } }, orderBy: [{ fecha: 'asc' }, { numero: 'asc' }, { id: 'asc' }] });
     const movs = new Map((await tx.movimientoCuentaCorriente.findMany({ where: { id: { in: [...new Set(aplicaciones.flatMap((a) => [a.debitoMovId, a.creditoMovId]))] } }, select: { id: true, origenTipo: true, origenId: true } })).map((m) => [m.id, m]));
     const comprobantes = new Map((await tx.comprobanteVenta.findMany({ where: { id: { in: [...new Set(aplicaciones.map((a) => movs.get(a.debitoMovId)!.origenId))] } } })).map((c) => [c.id, c]));
@@ -130,7 +132,41 @@ export class ComisionesCalculoService {
         }
       }
     }
-    return salida;
+    return [...facturados, ...salida];
+  }
+
+  /**
+   * Comisiones al facturar (E108): facturas y ND autorizadas hasta el fin de mes con momento FACTURADO y sin renglón vigente,
+   * y NC de esos comprobantes, que descuentan el neto por el porcentaje efectivo del asociado. En pesos, a la cotización del comprobante.
+   */
+  private async facturados(tx: TxEmpresa, fin: Date, empresaId: string): Promise<RenglonComision[]> {
+    // Solo los pendientes, filtrados en SQL: los ya liquidados se acumulan mes a mes y no hace falta traerlos
+    const ids = await tx.$queryRawUnsafe<{ id: string }[]>(`
+      SELECT c.id FROM "ComprobanteVenta" c
+      WHERE c."empresaId" = $1::uuid AND c."estado" = 'AUTORIZADO' AND c."comisionMomento" = 'FACTURADO' AND c."vendedorId" IS NOT NULL AND c."fecha" <= $2::date
+        AND NOT EXISTS (SELECT 1 FROM "LiquidacionComisionesRenglon" x WHERE x."comprobanteId" = c.id AND x."tipo" IN ('FACTURA', 'NOTA_CREDITO') AND NOT x."anulado")`, empresaId, fin);
+    if (!ids.length) return [];
+    const pendientes = await tx.comprobanteVenta.findMany({ where: { id: { in: ids.map((x) => x.id) } }, orderBy: [{ fecha: 'asc' }, { numero: 'asc' }] });
+    const asociados = new Map((await tx.comprobanteVenta.findMany({ where: { id: { in: pendientes.flatMap((c) => (c.tipo === 'NOTA_CREDITO' && c.comprobanteAsociadoId ? [c.comprobanteAsociadoId] : [])) } } })).map((c) => [c.id, c]));
+    const clientes = new Map((await tx.tercero.findMany({ where: { id: { in: [...new Set(pendientes.map((c) => c.terceroId))] } }, select: { id: true, razonSocial: true } })).map((t) => [t.id, t.razonSocial]));
+    const nombre = (c: { tipo: string; letra: string; puntoVenta: number; numero: number | null }) => `${c.tipo === 'FACTURA' ? 'FC' : c.tipo === 'NOTA_DEBITO' ? 'ND' : 'NC'} ${c.letra} ${String(c.puntoVenta).padStart(4, '0')}-${String(c.numero ?? 0).padStart(8, '0')}`;
+    const netoDe = (c: { netoGravado: Dec; noGravado: Dec; exento: Dec }) => c.netoGravado.plus(c.noGravado).plus(c.exento);
+    /** Porcentaje efectivo de un comprobante: su comisión sobre su neto (o el porcentaje copiado, si es anterior a E107). */
+    const pctDe = (c: { comisionImporte: Dec | null; comisionPct: Dec | null; netoGravado: Dec; noGravado: Dec; exento: Dec }) =>
+      c.comisionImporte !== null ? (netoDe(c).isZero() ? new D(0) : c.comisionImporte.times(100).div(netoDe(c))) : (c.comisionPct ?? new D(0));
+    return pendientes.map((c) => {
+      const esNc = c.tipo === 'NOTA_CREDITO';
+      const neto = r2(netoDe(c).times(c.cotizacion));
+      const base = esNc ? asociados.get(c.comprobanteAsociadoId ?? '') ?? c : c;
+      const pct = pctDe(base);
+      const comision = esNc ? r2(neto.times(pct).div(100)).neg() : r2((c.comisionImporte ?? r2(netoDe(c).times(pct).div(100))).times(c.cotizacion));
+      const total = r2(c.total.times(c.cotizacion));
+      return {
+        vendedorId: c.vendedorId!, tipo: esNc ? 'NOTA_CREDITO' : 'FACTURA', aplicacionId: null, comprobanteId: c.id, chequeId: null, fecha: c.fecha.toISOString().slice(0, 10),
+        cliente: clientes.get(c.terceroId) ?? '', comprobante: nombre(c), cobro: '', cobrado: esNc ? total.neg() : total, neto: esNc ? neto.neg() : neto,
+        porcentaje: pct.toDecimalPlaces(2, D.ROUND_HALF_UP), comision,
+      };
+    });
   }
 
   /** Consulta del mes (GET): pendientes agrupados por vendedor. */

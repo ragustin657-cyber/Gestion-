@@ -10,6 +10,17 @@ export interface DatosPdfComisiones {
   total: string;
 }
 
+const ETIQUETAS: Record<string, string> = { COBRO: 'Cobro', ANULACION: 'Cobro anulado', RECHAZO: 'Cheque rechazado', FACTURA: 'Factura', NOTA_CREDITO: 'Nota de crédito' };
+/** Texto de la columna "Cobro" según el tipo de renglón (E108: facturas y NC). */
+export function etiquetaRenglon(tipo: string): string {
+  return ETIQUETAS[tipo] ?? tipo;
+}
+const SIGLAS: Record<string, string> = { FACTURA: 'FC', NOTA_DEBITO: 'ND', NOTA_CREDITO: 'NC' };
+/** Nombre corto de un comprobante de venta: "FC A 0001-00000012". */
+export function nombreComprobante(c: { tipo: string; letra: string; puntoVenta: number; numero: number | null }): string {
+  return `${SIGLAS[c.tipo] ?? c.tipo} ${c.letra} ${String(c.puntoVenta).padStart(4, '0')}-${String(c.numero ?? 0).padStart(8, '0')}`;
+}
+
 /** Liquidación de comisiones de un vendedor externo, para que facture (spec E24 §6). */
 export function pdfComisiones(d: DatosPdfComisiones): Promise<Buffer> {
   return new Promise((resolve, reject) => {

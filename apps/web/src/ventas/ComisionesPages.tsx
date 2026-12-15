@@ -9,8 +9,8 @@ import { formatoFecha, formatoMoneda, hoy } from '../compras/formato';
 import { useEmpleados } from '../sueldos/comun';
 import { useOperacionVentas } from './comun';
 
-export interface Vendedor { id: string; nombre: string; tipo?: 'EMPLEADO' | 'EXTERNO'; porcentaje?: string; baseComision?: string; empleadoId?: string | null; proveedorId?: string | null; activo: boolean; empleado?: string | null; proveedor?: string | null }
-interface DetalleComision { tipo: 'COBRO' | 'ANULACION' | 'RECHAZO'; fecha: string; cliente: string; comprobante: string; cobro: string; cobrado: string; neto: string; porcentaje: string; comision: string }
+export interface Vendedor { id: string; nombre: string; tipo?: 'EMPLEADO' | 'EXTERNO'; porcentaje?: string; baseComision?: string; momentoComision?: string; empleadoId?: string | null; proveedorId?: string | null; activo: boolean; empleado?: string | null; proveedor?: string | null }
+interface DetalleComision { tipo: 'COBRO' | 'ANULACION' | 'RECHAZO' | 'FACTURA' | 'NOTA_CREDITO'; fecha: string; cliente: string; comprobante: string; cobro: string; cobrado: string; neto: string; porcentaje: string; comision: string }
 export interface FilaComision { vendedorId: string; nombre: string; tipo: string; renglones: number; neto: string; comision: string; liquidable: boolean; detalle: DetalleComision[] }
 interface LiquidacionComisiones { id: string; numero: number; anio: number; mes: number; fecha: string; estado: 'CONFIRMADA' | 'ANULADA'; total: string; motivoAnulacion: string | null; externos: { vendedorId: string; nombre: string }[] }
 
@@ -28,7 +28,7 @@ const porcentaje = (detalle: { porcentaje: string }[]) => {
   const distintos = [...new Set(detalle.map((d) => Number(d.porcentaje)))];
   return distintos.length === 1 ? distintos[0].toLocaleString('es-AR', { minimumFractionDigits: 2 }) : distintos.length ? 'varios' : '';
 };
-const TIPOS_RENGLON: Record<string, string> = { COBRO: 'Cobro', ANULACION: 'Cobro anulado', RECHAZO: 'Cheque rechazado' };
+const TIPOS_RENGLON: Record<string, string> = { COBRO: 'Cobro', ANULACION: 'Cobro anulado', RECHAZO: 'Cheque rechazado', FACTURA: 'Factura', NOTA_CREDITO: 'Nota de crédito' };
 
 /** Comisiones pendientes del mes por vendedor, con el detalle desplegable. */
 export function TablaComisiones({ vendedores, puedeLiquidar, onConfirmar, enviando }: { vendedores: FilaComision[]; puedeLiquidar: boolean; onConfirmar: () => void; enviando?: boolean }) {
@@ -139,26 +139,29 @@ export function ComisionesPage() {
 
 /** Maestro de vendedores. */
 /** E107: base de la comisión del vendedor. */
+/** E108: momento de la comisión del vendedor. */
+export const MOMENTOS_COMISION = [{ value: 'COBRADO', label: 'Sobre lo cobrado' }, { value: 'FACTURADO', label: 'Sobre lo facturado' }];
+
 export const BASES_COMISION = [{ value: 'NETO', label: 'Sobre el neto' }, { value: 'MARGEN', label: 'Sobre el margen (neto − costo)' }];
 
 export function VendedoresPage() {
   const op = useOperacionVentas();
   const vendedores = useVendedores();
   const empleados = useEmpleados().data ?? [];
-  const [form, setForm] = useState<{ id?: string; nombre: string; tipo: 'EMPLEADO' | 'EXTERNO'; porcentaje: number | string; baseComision: string; empleadoId: string | null; proveedorId: string | null; activo: boolean } | null>(null);
+  const [form, setForm] = useState<{ id?: string; nombre: string; tipo: 'EMPLEADO' | 'EXTERNO'; porcentaje: number | string; baseComision: string; momentoComision: string; empleadoId: string | null; proveedorId: string | null; activo: boolean } | null>(null);
   const guardar = async () => {
     if (!form) return;
-    const body = { nombre: form.nombre, tipo: form.tipo, porcentaje: Number(form.porcentaje), baseComision: form.baseComision, empleadoId: form.tipo === 'EMPLEADO' ? form.empleadoId : null, proveedorId: form.tipo === 'EXTERNO' ? form.proveedorId : null, activo: form.activo };
+    const body = { nombre: form.nombre, tipo: form.tipo, porcentaje: Number(form.porcentaje), baseComision: form.baseComision, momentoComision: form.momentoComision, empleadoId: form.tipo === 'EMPLEADO' ? form.empleadoId : null, proveedorId: form.tipo === 'EXTERNO' ? form.proveedorId : null, activo: form.activo };
     if (await op.ejecutar(() => api(form.id ? `/ventas/vendedores/${form.id}` : '/ventas/vendedores', { metodo: form.id ? 'PUT' : 'POST', body }), () => 'Vendedor guardado')) setForm(null);
   };
   return (
     <Paper withBorder p="md" radius="md">
-      <Group justify="space-between" mb="md"><Title order={3}>Vendedores</Title><Button size="xs" onClick={() => { op.setError(''); setForm({ nombre: '', tipo: 'EMPLEADO', porcentaje: '', baseComision: 'NETO', empleadoId: null, proveedorId: null, activo: true }); }}>Nuevo vendedor</Button></Group>
+      <Group justify="space-between" mb="md"><Title order={3}>Vendedores</Title><Button size="xs" onClick={() => { op.setError(''); setForm({ nombre: '', tipo: 'EMPLEADO', porcentaje: '', baseComision: 'NETO', momentoComision: 'COBRADO', empleadoId: null, proveedorId: null, activo: true }); }}>Nuevo vendedor</Button></Group>
       <Table withTableBorder striped highlightOnHover>
         <Table.Thead><Table.Tr><Table.Th>Nombre</Table.Th><Table.Th>Tipo</Table.Th><Table.Th>Empleado o proveedor</Table.Th><Table.Th ta="right">Comisión</Table.Th><Table.Th>Estado</Table.Th></Table.Tr></Table.Thead>
         <Table.Tbody>
           {vendedores.map((v) => (
-            <Table.Tr key={v.id} style={{ cursor: 'pointer' }} onClick={() => { op.setError(''); setForm({ id: v.id, nombre: v.nombre, tipo: v.tipo ?? 'EMPLEADO', porcentaje: Number(v.porcentaje), baseComision: v.baseComision ?? 'NETO', empleadoId: v.empleadoId ?? null, proveedorId: v.proveedorId ?? null, activo: v.activo }); }}>
+            <Table.Tr key={v.id} style={{ cursor: 'pointer' }} onClick={() => { op.setError(''); setForm({ id: v.id, nombre: v.nombre, tipo: v.tipo ?? 'EMPLEADO', porcentaje: Number(v.porcentaje), baseComision: v.baseComision ?? 'NETO', momentoComision: v.momentoComision ?? 'COBRADO', empleadoId: v.empleadoId ?? null, proveedorId: v.proveedorId ?? null, activo: v.activo }); }}>
               <Table.Td>{v.nombre}</Table.Td><Table.Td>{TIPOS[v.tipo ?? '']}</Table.Td><Table.Td>{v.empleado ?? v.proveedor}</Table.Td>
               <Table.Td ta="right">{Number(v.porcentaje).toLocaleString('es-AR', { minimumFractionDigits: 2 })} %</Table.Td>
               <Table.Td>{v.activo ? <Badge color="green" variant="light">Activo</Badge> : <Badge color="gray" variant="light">Inactivo</Badge>}</Table.Td>
@@ -176,6 +179,7 @@ export function VendedoresPage() {
               : <SelectorTercero tipo="proveedor" soloActivos label="Proveedor" value={form.proveedorId} onChange={(t) => setForm({ ...form, proveedorId: t?.id ?? null })} />}
             <NumberInput label="Comisión (%)" min={0} max={100} decimalScale={2} decimalSeparator="," value={form.porcentaje} onChange={(v) => setForm({ ...form, porcentaje: v })} />
             <Select label="Base de la comisión" data={BASES_COMISION} value={form.baseComision} onChange={(v) => setForm({ ...form, baseComision: v ?? 'NETO' })} allowDeselect={false} description="El porcentaje del artículo o de su rubro prevalece sobre el del vendedor" />
+            <Select label="Momento de la comisión" data={MOMENTOS_COMISION} value={form.momentoComision} onChange={(v) => setForm({ ...form, momentoComision: v ?? 'COBRADO' })} allowDeselect={false} description="Se fija en cada comprobante al emitirlo" />
             <Checkbox label="Activo" checked={form.activo} onChange={(e) => setForm({ ...form, activo: e.currentTarget.checked })} />
             {op.error && <Alert color="red">{op.error}</Alert>}
             <Button onClick={() => void guardar()} loading={op.enviando} disabled={!form.nombre || form.porcentaje === ''}>Guardar</Button>
