@@ -82,6 +82,16 @@ describe('Ganancias de cuarta: cálculo de la retención', () => {
     expect(r.hoja.deducciones.map((d) => [d.tipo, d.computado])).toEqual([['ANTARTIDA', '500000.00'], ['ACTORES', '70000.00']]);
   });
 
+  it('autorretenido (RG 5683/25): descuenta el calculado y nunca genera devolución del empleador (E106)', () => {
+    const r = retencionGanancias(base({ autorretenido: D(50000) }));
+    expect([r.hoja.autorretenido, r.hoja.calculado, r.importe.toFixed(2)]).toEqual(['50000.00', '109000.00', '109000.00']);
+    const de_mas = retencionGanancias(base({ autorretenido: D(200000), retenidoEmpresa: D(30000), retenidoAnterior: D(30000) }));
+    expect([de_mas.hoja.calculado, de_mas.importe.toFixed(2)]).toEqual(['-71000.00', '0.00']);
+    // Con retención de más del empleador, devuelve solo lo suyo
+    const dev = retencionGanancias(base({ autorretenido: D(10000), retenidoEmpresa: D(200000), retenidoAnterior: D(200000) }));
+    expect(dev.importe.toFixed(2)).toBe('-41000.00');
+  });
+
   it('jubilado: la deducción específica reemplaza a GNI y especial si es mayor (E103)', () => {
     const conEsp = (x: number) => tablaAcumulada({ ...TABLA, deduccionEspecifica: D(x) }, { ...TABLA, deduccionEspecifica: D(x) }, 1).tabla;
     const r = retencionGanancias({ ...base({ jubilado: true }), tabla: conEsp(8000000) });

@@ -37,7 +37,7 @@ export interface DatosF1359Empleado {
   };
   r06: { gni: string; conyuge: string; hijos50: number; hijos100: number; hijos: string; incapacitados50: number; incapacitados100: number; incapacitados: string; totalCargas: string; especial: string; especifica?: string; total: string };
   r07: Record<Exclude<TipoPagoACuenta, 'OTRO'>, string> & { total: string };
-  r08: { sujeta: string; alicuota: string; determinado: string; retenido: string; subtotal: string; saldo: string };
+  r08: { sujeta: string; alicuota: string; determinado: string; retenido: string; subtotal: string; autorretenido?: string; saldo: string };
   avisos: string[];
 }
 
@@ -47,7 +47,7 @@ export interface DatosF1359Empleado {
  */
 export function armarF1359Empleado(
   a: AcumuladoEmpleado, hoja: HojaGanancias, cargas: CargasDetalle,
-  o: { cuil: string; anio: number; actor?: boolean; ingreso: Date; egreso: Date | null; retenido: Dec; pagosACuenta: Dec },
+  o: { cuil: string; anio: number; actor?: boolean; ingreso: Date; egreso: Date | null; retenido: Dec; pagosACuenta: Dec; autorretenido?: Dec },
 ): DatosF1359Empleado {
   const avisos: string[] = [];
   const inicio = new Date(Date.UTC(o.anio, 0, 1));
@@ -101,7 +101,7 @@ export function armarF1359Empleado(
       especial: f(art30.especial), especifica: f(art30.especifica), total: f(totalArt30),
     },
     r07,
-    r08: { sujeta: f(sujeta), alicuota, determinado: f(determinado), retenido: f(o.retenido), subtotal: f(subtotal), saldo: f(subtotal.minus(o.pagosACuenta)) },
+    r08: { sujeta: f(sujeta), alicuota, determinado: f(determinado), retenido: f(o.retenido), subtotal: f(subtotal), autorretenido: f(o.autorretenido ?? 0), saldo: f(subtotal.minus(o.autorretenido ?? 0).minus(o.pagosACuenta)) },
     avisos,
   };
 }

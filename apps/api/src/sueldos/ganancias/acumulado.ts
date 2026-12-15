@@ -25,6 +25,8 @@ export interface AcumuladoEmpleado {
   f572: DatosF572;
   /** Pagos a cuenta del F.572 computables, meses 1..mes. */
   pagosACuenta: Dec;
+  /** Impuesto autorretenido por el trabajador hasta el mes (RG 5683/25, E106). */
+  autorretenido: Dec;
   pagosPorTipo: Record<string, Dec>;
   primeraFecha: Date | null; ultimaFecha: Date | null;
   /** Retribuciones no habituales de esta empresa (E102): fuera de `brutaSinSac`; por mes de pago con la bruta habitual del mes. */
@@ -97,7 +99,7 @@ export async function acumuladoEmpleado(
   const a: AcumuladoEmpleado = {
     brutaSinSac: cero(), sac1: cero(), sac2: cero(), exentos: Object.fromEntries(RUBROS.map((r) => [r, cero()])) as Record<RubroExentoGanancias, Dec>,
     aportesSS: cero(), aportesOS: cero(), aportesSindical: cero(), retenido: cero(), previo: { bruta: cero(), aportes: cero(), retenido: cero() },
-    otros: { bruta: cero(), aportes: cero(), retenido: cero() }, f572: { cargas: [], otrosEmpleadores: [], deducciones: [], pagosACuenta: [] }, pagosACuenta: cero(), pagosPorTipo: {},
+    otros: { bruta: cero(), aportes: cero(), retenido: cero() }, f572: { cargas: [], otrosEmpleadores: [], deducciones: [], pagosACuenta: [] }, pagosACuenta: cero(), autorretenido: cero(), pagosPorTipo: {},
     primeraFecha: null, ultimaFecha: null, noHabituales: cero(), porMes: {},
     ajustes: { gravado: cero(), exento: cero(), aportes: cero(), sgrDescontado: cero(), sgrExcedente: cero() },
   };
@@ -119,6 +121,7 @@ export async function acumuladoEmpleado(
   for (const r of a.f572.ajustes?.retroactivos ?? []) if (r.mes <= hasta.mes) {
     a.ajustes.gravado = a.ajustes.gravado.plus(r.gravado); a.ajustes.exento = a.ajustes.exento.plus(r.exento); a.ajustes.aportes = a.ajustes.aportes.plus(r.aportes);
   }
+  a.autorretenido = (a.f572.autorretenciones ?? []).filter((x) => x.mes <= hasta.mes).reduce((t, x) => t.plus(x.importe), cero());
   const reintegro = (a.f572.ajustes?.sgr ?? []).filter((x) => x.mes <= hasta.mes).reduce((t, x) => t.plus(x.importe), cero());
   const sgrInformado = a.f572.deducciones.filter((d) => d.tipo === 'SGR').reduce((t, d) => d.meses.filter((x) => x.mes <= hasta.mes).reduce((u, x) => u.plus(x.importe), t), cero());
   a.ajustes.sgrDescontado = D.min(reintegro, sgrInformado);

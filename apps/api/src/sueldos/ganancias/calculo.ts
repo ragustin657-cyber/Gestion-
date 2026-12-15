@@ -41,6 +41,8 @@ export interface DatosGanancias {
   brutaRecibo: Dec;
   /** Pagos a cuenta del F.572 acumulados al mes (E32 §4). */
   pagosACuenta?: Dec;
+  /** Impuesto autorretenido por el trabajador (RG 5683/25, E106): descuenta como un pago, nunca genera devolución del empleador. */
+  autorretenido?: Dec;
   /** Neto del recibo antes de la retención: la retención no lo deja negativo (revisión E31). */
   netoRecibo?: Dec;
   /** F.572 sección 5: jubilado, pensionado o retirado (deducción específica, E103). */
@@ -54,7 +56,7 @@ export interface HojaGanancias {
   deducciones: { tipo: TipoDeduccion; nombre: string; informado: string; computado: string }[];
   personales: { gni: string; especial: string; cargas: string; especifica?: string };
   sujeta: string; tramo: { desde: string; fijo: string; porcentaje: string }; impuesto: string;
-  retenidoAnterior: string; pagosACuenta: string; calculado: string; topeMes: string; importe: string; noRetenido: string;
+  retenidoAnterior: string; pagosACuenta: string; autorretenido?: string; calculado: string; topeMes: string; importe: string; noRetenido: string;
   avisos: string[];
 }
 
@@ -125,12 +127,14 @@ export function retencionGanancias(d: DatosGanancias): { importe: Dec; hoja: Hoj
   const tramo = [...tramos].reverse().find((x) => sujeta.gt(x.desde)) ?? tramos[0];
   const impuesto = sujeta.gt(0) ? r2(tramo.fijo.plus(sujeta.minus(tramo.desde).times(tramo.porcentaje).div(100))) : cero();
   const pagos = d.pagosACuenta ?? cero();
-  const calculado = r2(impuesto.minus(d.retenidoAnterior).minus(pagos));
+  const autorretenido = d.autorretenido ?? cero();
+  const sinAutorretencion = r2(impuesto.minus(d.retenidoAnterior).minus(pagos));
+  const calculado = r2(sinAutorretencion.minus(autorretenido));
   const tope35 = D.max(d.brutaRecibo, 0).times(0.35);
   const topeMes = r2(d.netoRecibo ? D.min(tope35, D.max(d.netoRecibo, 0)) : tope35);
   let importe: Dec;
   let noRetenido = cero();
-  if (calculado.lt(0)) importe = D.max(calculado, d.retenidoEmpresa.neg()); // devolución, hasta lo retenido por la empresa
+  if (calculado.lt(0)) importe = D.max(D.min(sinAutorretencion, 0), d.retenidoEmpresa.neg()); // devolución, hasta lo retenido por la empresa (lo autorretenido no se devuelve)
   else if (calculado.gt(topeMes)) { importe = topeMes; noRetenido = calculado.minus(topeMes); }
   else importe = calculado;
   importe = r2(importe);
@@ -141,7 +145,7 @@ export function retencionGanancias(d: DatosGanancias): { importe: Dec; hoja: Hoj
       deducciones: [...informado.entries()].map(([tipo, v]) => ({ tipo, nombre: NOMBRE_DEDUCCION[tipo], informado: f(v), computado: f(computado.get(tipo) ?? cero()) })),
       personales: { gni: f(gni), especial: f(especial), cargas: f(cargas), especifica: f(especifica) },
       sujeta: f(sujeta), tramo: { desde: f(tramo.desde), fijo: f(tramo.fijo), porcentaje: tramo.porcentaje.toFixed(2) }, impuesto: f(impuesto),
-      retenidoAnterior: f(d.retenidoAnterior), pagosACuenta: f(pagos), calculado: f(calculado), topeMes: f(topeMes), importe: f(importe), noRetenido: f(noRetenido), avisos,
+      retenidoAnterior: f(d.retenidoAnterior), pagosACuenta: f(pagos), autorretenido: f(autorretenido), calculado: f(calculado), topeMes: f(topeMes), importe: f(importe), noRetenido: f(noRetenido), avisos,
     },
   };
 }

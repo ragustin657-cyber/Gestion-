@@ -51,7 +51,7 @@ export class RetencionGananciasService {
     const retenidoEmpresa = a.retenido.plus(a.previo.retenido);
     const brutaRecibo = new D(r.totalRemunerativo).plus(r.totalNoRemunerativo);
     const res = retencionGanancias({
-      mes, deducciones, cargas, jubilado, zonaPatagonica, brutaRecibo, retenidoEmpresa, pagosACuenta: a.pagosACuenta, netoRecibo: new D(r.neto), tabla,
+      mes, deducciones, cargas, jubilado, zonaPatagonica, brutaRecibo, retenidoEmpresa, pagosACuenta: a.pagosACuenta, autorretenido: a.autorretenido, netoRecibo: new D(r.neto), tabla,
       bruta: brutaGravada(a).minus(diferido), aportes: aportesTotales(a), retenidoAnterior: retenidoEmpresa.plus(a.otros.retenido),
     });
     if (diferido.gt(0)) avisos.push(`Retribuciones no habituales: ${diferido.toFixed(2)} se imputan en los meses que restan del año (RG 4003)`);
