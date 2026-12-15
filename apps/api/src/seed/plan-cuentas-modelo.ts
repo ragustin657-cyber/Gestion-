@@ -27,7 +27,7 @@ export function funcionGastoPorDefecto(codigo: string, tipo: TipoCuenta): Funcio
   const en = (...rs: string[]) => rs.some((r) => codigo === r || codigo.startsWith(`${r}.`));
   if (en('5.1')) return 'COSTO';
   if (en('5.2.02', '5.2.03')) return 'FINANCIACION';
-  if (en('5.2.12', '5.2.13')) return 'COMERCIALIZACION';
+  if (en('5.2.12', '5.2.13', '5.2.16')) return 'COMERCIALIZACION';
   return 'ADMINISTRACION';
 }
 
@@ -100,6 +100,7 @@ export const PLAN_CUENTAS_MODELO: CuentaModelo[] = [
   c('2.1.04', 'Otras deudas', P),
   c('2.1.04.001', 'Dividendos a pagar', P, true),
   c('2.1.04.002', 'Honorarios de directores a pagar', P, true),
+  c('2.1.04.003', 'Comisiones a pagar', P, true),
   c('3', 'Patrimonio neto', PN),
   c('3.1', 'Capital', PN),
   c('3.1.01', 'Capital social', PN, true),
@@ -139,6 +140,7 @@ export const PLAN_CUENTAS_MODELO: CuentaModelo[] = [
   c('5.2.13', 'Impuesto sobre los ingresos brutos', RN, true),
   c('5.2.14', 'IVA crédito fiscal no computable', RN, true),
   c('5.2.15', 'Impuesto a las ganancias asumido (exterior)', RN, true),
+  c('5.2.16', 'Comisiones de vendedores', RN, true),
 ];
 
 /** Rubros de bienes de uso del plan modelo: nombre, cuenta de origen, de amortización acumulada y vida útil en meses. */

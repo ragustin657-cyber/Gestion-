@@ -12,7 +12,7 @@ import { useOperacionVentas } from './comun';
 export interface Vendedor { id: string; nombre: string; tipo?: 'EMPLEADO' | 'EXTERNO'; porcentaje?: string; baseComision?: string; momentoComision?: string; escalas?: { desde: string; porcentaje: string }[]; empleadoId?: string | null; proveedorId?: string | null; activo: boolean; empleado?: string | null; proveedor?: string | null }
 interface DetalleComision { tipo: 'COBRO' | 'ANULACION' | 'RECHAZO' | 'FACTURA' | 'NOTA_CREDITO' | 'ESCALA' | 'OBJETIVO'; fecha: string; cliente: string; comprobante: string; cobro: string; cobrado: string; neto: string; porcentaje: string; comision: string }
 export interface FilaComision { vendedorId: string; nombre: string; tipo: string; renglones: number; ventas?: string; neto: string; comision: string; liquidable: boolean; detalle: DetalleComision[] }
-interface LiquidacionComisiones { id: string; numero: number; anio: number; mes: number; fecha: string; estado: 'CONFIRMADA' | 'ANULADA'; total: string; motivoAnulacion: string | null; externos: { vendedorId: string; nombre: string }[] }
+interface LiquidacionComisiones { id: string; numero: number; anio: number; mes: number; fecha: string; estado: 'CONFIRMADA' | 'ANULADA'; total: string; motivoAnulacion: string | null; asientoNumero?: number | null; externos: { vendedorId: string; nombre: string }[] }
 
 export const useVendedores = () => useQuery({ queryKey: ['/ventas/vendedores'], queryFn: () => api<Vendedor[]>('/ventas/vendedores') }).data ?? [];
 
@@ -155,6 +155,9 @@ export function TablaObjetivos({ objetivos, vendedores, puedeEditar, onGuardar, 
   );
 }
 
+/** E111: confirmación de la liquidación, con los avisos (p. ej. sin asiento por falta de cuentas). */
+export const mensajeConfirmacion = (r: { numero: number; avisos?: string[] }) => [`Liquidación de comisiones N° ${r.numero} confirmada`, ...(r.avisos ?? [])].join('. ');
+
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
 export function ComisionesPage() {
@@ -180,7 +183,7 @@ export function ComisionesPage() {
         </Group>
         {op.error && <Alert color="red" mb="sm">{op.error}</Alert>}
         <TablaComisiones vendedores={consulta.data?.vendedores ?? []} puedeLiquidar={puede('comisiones.liquidar')} enviando={op.enviando}
-          onConfirmar={() => void op.ejecutar(() => api<{ numero: number }>('/ventas/comisiones', { metodo: 'POST', body: { anio, mes } }), (r) => `Liquidación de comisiones N° ${r.numero} confirmada`)} />
+          onConfirmar={() => void op.ejecutar(() => api<{ numero: number; avisos?: string[] }>('/ventas/comisiones', { metodo: 'POST', body: { anio, mes } }), mensajeConfirmacion)} />
       </Paper>
       <Paper withBorder p="md" radius="md">
         <Title order={4} mb="sm">Objetivos del mes</Title>
@@ -190,12 +193,13 @@ export function ComisionesPage() {
       </Paper>
       <Paper withBorder p="md" radius="md">
         <Title order={4} mb="sm">Liquidaciones</Title>
+        <Text size="xs" c="dimmed" mb="xs">Las comisiones de externos se devengan en Comisiones a pagar: impute ahí la factura del vendedor</Text>
         <Table withTableBorder striped>
-          <Table.Thead><Table.Tr><Table.Th>N°</Table.Th><Table.Th>Mes</Table.Th><Table.Th ta="right">Total</Table.Th><Table.Th>Estado</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+          <Table.Thead><Table.Tr><Table.Th>N°</Table.Th><Table.Th>Mes</Table.Th><Table.Th ta="right">Total</Table.Th><Table.Th>Asiento</Table.Th><Table.Th>Estado</Table.Th><Table.Th /></Table.Tr></Table.Thead>
           <Table.Tbody>
             {(historial.data ?? []).map((l) => (
               <Table.Tr key={l.id}>
-                <Table.Td>{l.numero}</Table.Td><Table.Td>{mm(l)}</Table.Td><Table.Td ta="right">{formatoMoneda(l.total)}</Table.Td>
+                <Table.Td>{l.numero}</Table.Td><Table.Td>{mm(l)}</Table.Td><Table.Td ta="right">{formatoMoneda(l.total)}</Table.Td><Table.Td>{l.asientoNumero ?? ''}</Table.Td>
                 <Table.Td>{l.estado === 'ANULADA' ? <Badge color="gray" variant="light">Anulada</Badge> : <Badge color="green" variant="light">Confirmada</Badge>}</Table.Td>
                 <Table.Td>
                   <Group gap="xs" justify="flex-end">

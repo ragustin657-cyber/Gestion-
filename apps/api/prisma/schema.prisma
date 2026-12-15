@@ -3285,6 +3285,8 @@ model LiquidacionComisiones {
   fecha           DateTime                       @db.Date
   estado          EstadoLiquidacionComisiones    @default(CONFIRMADA)
   motivoAnulacion String?
+  /// E111: asiento de devengamiento de las comisiones de externos (null: sin externos o sin cuentas)
+  asientoId       String?                        @db.Uuid
   creadoPor       String
   creadoEn        DateTime                       @default(now())
   renglones       LiquidacionComisionesRenglon[]
