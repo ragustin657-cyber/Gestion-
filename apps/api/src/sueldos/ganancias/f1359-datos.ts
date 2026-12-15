@@ -73,6 +73,8 @@ export function armarF1359Empleado(
     avisos.push('Las deducciones del art. 30 superan las remuneraciones: se informan hasta el total de remuneraciones, como pide el manual');
     for (const k of ['especial', 'gni', 'especifica', 'conyuge', 'hijos', 'incapacitados'] as const) { art30[k] = D.min(art30[k], D.max(resto, 0)); resto = resto.minus(art30[k]); }
   }
+  // El registro 02 no tiene marca de zona patagónica: ARCA controla el art. 30 contra los topes legales (revisión E105)
+  if (a.f572.beneficios?.zonaPatagonica) avisos.push('Zona patagónica: el art. 30 se informa con el 22 %; el registro 02 no tiene marca para eso, verifique que ARCA acepte los importes sobre los topes legales');
   const totalCargas = art30.conyuge.plus(art30.hijos).plus(art30.incapacitados);
   const totalArt30 = art30.gni.plus(art30.especial).plus(art30.especifica).plus(totalCargas);
   const sujeta = D.max(totalGravada.minus(totalGenerales).minus(totalArt30), 0);

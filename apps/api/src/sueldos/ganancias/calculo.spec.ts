@@ -73,6 +73,8 @@ describe('Ganancias de cuarta: cálculo de la retención', () => {
     // El tope del alquiler (GNI) no cambia
     const a = retencionGanancias(base({ deducciones: [{ tipo: 'ALQUILER', importe: D(3000000) }], zonaPatagonica: true }));
     expect(a.hoja.deducciones[0].computado).toBe('100000.00');
+    expect(con.hoja.avisos).toContain('Zona patagónica: ganancia no imponible, deducción especial y cargas de familia con el 22 % (art. 30)');
+    expect(sin.hoja.avisos.some((x) => x.startsWith('Zona patagónica'))).toBe(false);
   });
 
   it('Antártida y actores: sin tope (E105)', () => {

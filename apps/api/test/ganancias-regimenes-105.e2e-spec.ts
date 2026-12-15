@@ -63,10 +63,28 @@ describe('ganancias: regímenes especiales (105)', () => {
     const [r02, r04, r05] = ['02', '04', '05'].map((t) => ls.find((l) => l.startsWith(t))!);
     expect(r02.slice(32, 36)).toBe('1111');
     expect([imp(r04, 59, 73), imp(r04, 74, 88), imp(r04, 284, 298)]).toEqual([10000, 20000, 30000]);
-    expect(imp(r04, 254, 268)).toBeGreaterThanOrEqual(60000);
+    expect(imp(r04, 254, 268)).toBe(60000);
     expect([imp(r05, 434, 448), imp(r05, 449, 463)]).toEqual([400000, 50000]);
     const pdf = await x.bin('/api/sueldos/ganancias/anual/2025/certificados.pdf');
     expect(pdf.status).toBe(200);
+  });
+
+  it('zona patagónica en la mensual: hoja con el 22 % y aviso', async () => {
+    const x = await escenario();
+    const l1 = await x.crear('MENSUAL', 2025, 11);
+    await x.cerrar(l1.id);
+    const hoja = async (id: string) => (await prisma.reciboSueldo.findFirstOrThrow({ where: { liquidacionId: id, empleadoId: x.e.id } })).hojaGanancias as { personales: { gni: string; especial: string }; avisos: string[] };
+    const h1 = await hoja(l1.id);
+    expect((await x.http.post(`/api/sueldos/liquidaciones/${l1.id}/reabrir`)).status).toBe(201);
+    const datos = { cargas: [], otrosEmpleadores: [], deducciones: [], ajustes: { retroactivos: [], sgr: [] }, beneficios: { jubilado: false, zonaPatagonica: true } };
+    expect((await x.http.put(`/api/sueldos/ganancias/f572/${x.e.id}/2025`, { datos })).status).toBe(200);
+    expect((await x.http.delete(`/api/sueldos/liquidaciones/${l1.id}`)).status).toBe(200);
+    const l2 = await x.crear('MENSUAL', 2025, 11);
+    await x.cerrar(l2.id);
+    const h2 = await hoja(l2.id);
+    expect(Number(h2.personales.gni)).toBeCloseTo(Number(h1.personales.gni) * 1.22, 1);
+    expect(Number(h2.personales.especial)).toBeCloseTo(Number(h1.personales.especial) * 1.22, 1);
+    expect(h2.avisos).toContain('Zona patagónica: ganancia no imponible, deducción especial y cargas de familia con el 22 % (art. 30)');
   });
 
   it('sin marcas: registro 02 en 0', async () => {

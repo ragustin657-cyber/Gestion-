@@ -108,6 +108,7 @@ export function retencionGanancias(d: DatosGanancias): { importe: Dec; hoja: Hoj
   // Deducciones personales (art. 30) prorrateadas
   // Zona patagónica: incremento del 22 % de los incisos a), b) y c) del art. 30 (E105); los topes de las deducciones no cambian
   const zona = (x: Dec) => (d.zonaPatagonica ? r2(x.times(ZONA_PATAGONICA)) : x);
+  if (d.zonaPatagonica) avisos.push('Zona patagónica: ganancia no imponible, deducción especial y cargas de familia con el 22 % (art. 30)');
   let gni = zona(r2(p(t.gni)));
   let especial = zona(r2(p(t.deduccionEspecial)));
   // Jubilados, pensionados o retirados: la específica reemplaza a GNI y especial si es mayor (prevalece la mayor, E103)
