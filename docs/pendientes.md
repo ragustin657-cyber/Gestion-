@@ -103,8 +103,8 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 50. **Tarjetas:**
    - ~~importar liquidaciones (Prisma, Fiserv, Mercado Pago);~~ hecho (114): formato del archivo por tarjeta con modelos por procesadora (a verificar con un archivo real), vista previa y creación de las liquidaciones;
    - ~~conciliación automática;~~ hecho (114): cada cupón del archivo se busca entre los pendientes por número, lote e importe;
-   - contracargos;
-   - cuotas con tasa a cargo del comercio;
+   - ~~contracargos;~~ hecho (115): contracargo del cupón completo, el cliente vuelve a deberlo y, si estaba liquidado, débito en el banco; bloquea anular el cobro y la liquidación;
+   - ~~cuotas con tasa a cargo del comercio;~~ hecho (115): planes de cuotas por tarjeta con tasa e IVA del costo financiero, propuesta en la liquidación manual y aviso en la importación;
    - pagos con tarjeta corporativa.
 51. **Correo:** envíos programados, servicios de envío masivo, confirmación de lectura y mails con facturas o recibos.
 
