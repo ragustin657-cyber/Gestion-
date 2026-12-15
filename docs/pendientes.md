@@ -97,7 +97,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
    - ~~comisión sobre lo facturado o sobre el margen~~ hecho: margen en la 107 (neto − costo promedio, con aviso si el artículo no tiene costo); facturado en la 108 (momento por vendedor, fijado al autorizar; las NC descuentan con el porcentaje efectivo de la factura);
    - ~~varios vendedores por factura;~~ hecho (110): principal y hasta 5 adicionales con su participación; cada renglón de comisión se reparte y cada vendedor se liquida por separado;
    - ~~objetivos de venta;~~ hecho (109): objetivo mensual por vendedor con premio fijo; el premio de un vendedor diferido queda pendiente;
-   - asiento contable propio.
+   - ~~asiento contable propio.~~ hecho (111): devengamiento de las comisiones de externos (5.2.16 / 2.1.04.003) al confirmar, contraasiento al anular; las de empleados van por sueldos.
 48. **Cobranzas:** cobradores asignados por cliente, y bloqueo de ventas por deuda o por límite de crédito.
 49. **Intereses:** tasas por cliente o por tramo, interés compuesto e intereses sobre cheques rechazados.
 50. **Tarjetas:**
