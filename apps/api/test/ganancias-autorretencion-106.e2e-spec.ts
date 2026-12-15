@@ -58,6 +58,22 @@ describe('ganancias: autorretención (106)', () => {
     expect((await x.bin('/api/sueldos/ganancias/anual/2025/certificados.pdf')).status).toBe(200);
   });
 
+  it('revisión: autorretenido mayor que el impuesto no hace devolver al empleador lo que no retuvo (anual y su ajuste)', async () => {
+    const x = await escenario();
+    expect((await x.f572([{ mes: 12, importe: '90000000.00' }])).status).toBe(200);
+    await x.cerrar((await x.crear('MENSUAL', 2025, 11)).id);
+    expect((await x.http.post('/api/sueldos/ganancias/anual/2025/calcular')).status).toBe(201);
+    const v = (await x.http.get('/api/sueldos/ganancias/anual/2025')).body;
+    const fila = v.empleados[0] as { impuesto: string; retenido: string; pagosACuenta: string; autorretenido: string; saldo: string };
+    const sinAuto = Number(fila.impuesto) - Number(fila.retenido) - Number(fila.pagosACuenta);
+    expect(fila.autorretenido).toBe('90000000.00');
+    expect(Number(fila.saldo)).toBeCloseTo(Math.min(sinAuto, 0), 2);
+    expect((await x.http.post('/api/sueldos/ganancias/anual/2025/cerrar')).status).toBe(201);
+    // El F.1359 informa el saldo real (negativo, a favor del trabajador)
+    const r08 = x.lineas((await x.bin('/api/sueldos/ganancias/f1359/anual/2025')).body as Buffer).find((y) => y.startsWith('08'))!;
+    expect(r08.slice(90, 105)).toMatch(/^-/);
+  });
+
   it('un F.572 sin autorretenciones sigue andando', async () => {
     const x = await escenario();
     expect((await x.http.put(`/api/sueldos/ganancias/f572/${x.e.id}/2025`, { datos: { cargas: [], otrosEmpleadores: [], deducciones: [] } })).status).toBe(200);

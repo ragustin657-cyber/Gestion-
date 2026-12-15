@@ -56,8 +56,12 @@ export class AnualGananciasService {
     });
     const impuesto = new D(res.hoja.impuesto);
     const retenido = a.retenido.plus(a.previo.retenido).plus(a.otros.retenido);
-    const saldo = impuesto.minus(retenido).minus(a.pagosACuenta).minus(a.autorretenido);
-    const hoja: HojaGanancias = { ...res.hoja, retenidoAnterior: f(retenido), pagosACuenta: f(a.pagosACuenta), autorretenido: f(a.autorretenido), calculado: f(saldo), importe: f(saldo), topeMes: '0.00', noRetenido: '0.00' };
+    // Saldo de la DJ (F.1359): descuenta lo autorretenido. El ajuste del empleador (saldo guardado) nunca devuelve lo que el trabajador
+    // pagó con VEP: si queda a favor, devuelve como mucho lo que sobra sin contar la autorretención (revisión E106)
+    const sinAutorretencion = impuesto.minus(retenido).minus(a.pagosACuenta);
+    const saldoDj = sinAutorretencion.minus(a.autorretenido);
+    const saldo = saldoDj.gte(0) ? saldoDj : D.max(saldoDj, D.min(sinAutorretencion, 0));
+    const hoja: HojaGanancias = { ...res.hoja, retenidoAnterior: f(retenido), pagosACuenta: f(a.pagosACuenta), autorretenido: f(a.autorretenido), calculado: f(saldoDj), importe: f(saldo), topeMes: '0.00', noRetenido: '0.00' };
     const f1359 = armarF1359Empleado(a, hoja, detalle, { actor: deducciones.some((d) => d.tipo === 'ACTORES' && d.importe.gt(0)), cuil: e.cuil, anio, ingreso: e.fechaIngreso, egreso: o.hasta ?? e.fechaEgreso, retenido, pagosACuenta: a.pagosACuenta, autorretenido: a.autorretenido });
     return { hoja, impuesto, retenido, pagosACuenta: a.pagosACuenta, saldo, f1359 };
   }
@@ -90,7 +94,7 @@ export class AnualGananciasService {
       anio, estado: l.estado, cerradoEn: l.cerradoEn,
       empleados: filas.map((x) => {
         const e = emps.get(x.empleadoId)!;
-        return { empleadoId: x.empleadoId, legajo: e.legajo, apellido: e.apellido, nombre: e.nombre, distracto: x.distracto, hoja: x.hoja, impuesto: f(x.impuesto), retenido: f(x.retenido), pagosACuenta: f(x.pagosACuenta), saldo: f(x.saldo),
+        return { empleadoId: x.empleadoId, legajo: e.legajo, apellido: e.apellido, nombre: e.nombre, distracto: x.distracto, hoja: x.hoja, impuesto: f(x.impuesto), retenido: f(x.retenido), pagosACuenta: f(x.pagosACuenta), autorretenido: (x.hoja as unknown as HojaGanancias | null)?.autorretenido ?? '0.00', saldo: f(x.saldo),
           aviso: !x.distracto && sinAjuste.has(x.empleadoId) ? 'Su final ya está cerrada: el saldo se retiene o devuelve fuera del sistema' : null };
       }).sort((p, q) => p.legajo - q.legajo),
     };

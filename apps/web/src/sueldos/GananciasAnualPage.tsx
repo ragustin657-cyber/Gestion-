@@ -9,7 +9,7 @@ import { useEmpleados } from './comun';
 import { HojaGananciasVista, type HojaGanancias } from './GananciasPages';
 
 /** Fila de un empleado en la liquidación anual de Ganancias (spec E32 §5). */
-export interface FilaAnualGanancias { empleadoId: string; legajo: number; apellido: string; nombre: string; distracto: boolean; hoja: HojaGanancias; aviso?: string | null; impuesto: string; retenido: string; pagosACuenta: string; saldo: string }
+export interface FilaAnualGanancias { empleadoId: string; legajo: number; apellido: string; nombre: string; distracto: boolean; hoja: HojaGanancias; aviso?: string | null; impuesto: string; retenido: string; pagosACuenta: string; autorretenido?: string; saldo: string }
 interface AnualGanancias { anio: number; estado: 'BORRADOR' | 'CERRADA' | null; cerradoEn: string | null; empleados: FilaAnualGanancias[] }
 
 const saldo = (s: string) => (Number(s) < 0 ? `Devolución ${formatoMoneda(Math.abs(Number(s)))}` : formatoMoneda(s));
@@ -21,11 +21,11 @@ const deduccionesDe = (h: HojaGanancias) => Number(h.aportes) + h.deducciones.re
 export function TablaAnualGanancias({ filas }: { filas: FilaAnualGanancias[] }) {
   const [vista, setVista] = useState<FilaAnualGanancias | null>(null);
   const suma = (g: (x: FilaAnualGanancias) => number) => String(filas.reduce((t, x) => t + g(x), 0));
-  const num = (k: 'impuesto' | 'retenido' | 'pagosACuenta' | 'saldo') => (x: FilaAnualGanancias) => Number(x[k]);
+  const num = (k: 'impuesto' | 'retenido' | 'pagosACuenta' | 'autorretenido' | 'saldo') => (x: FilaAnualGanancias) => Number(x[k] ?? 0);
   return (
     <>
       <Table withTableBorder striped>
-        <Table.Thead><Table.Tr><Table.Th>Legajo</Table.Th><Table.Th>Empleado</Table.Th><Table.Th ta="right">Ganancia bruta</Table.Th><Table.Th ta="right">Deducciones</Table.Th><Table.Th ta="right">Impuesto determinado</Table.Th><Table.Th ta="right">Retenido</Table.Th><Table.Th ta="right">Pagos a cuenta</Table.Th><Table.Th ta="right">Saldo</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+        <Table.Thead><Table.Tr><Table.Th>Legajo</Table.Th><Table.Th>Empleado</Table.Th><Table.Th ta="right">Ganancia bruta</Table.Th><Table.Th ta="right">Deducciones</Table.Th><Table.Th ta="right">Impuesto determinado</Table.Th><Table.Th ta="right">Retenido</Table.Th><Table.Th ta="right">Pagos a cuenta</Table.Th><Table.Th ta="right">Autorretenido</Table.Th><Table.Th ta="right">Saldo</Table.Th><Table.Th /></Table.Tr></Table.Thead>
         <Table.Tbody>
           {filas.map((x) => (
             <Table.Tr key={x.empleadoId}>
@@ -33,14 +33,14 @@ export function TablaAnualGanancias({ filas }: { filas: FilaAnualGanancias[] }) 
               <Table.Td>{`${x.apellido}, ${x.nombre}`}{x.distracto && <Badge ml="xs" size="xs" variant="light">Distracto</Badge>}{x.aviso && <Text size="xs" c="orange">{x.aviso}</Text>}</Table.Td>
               <Table.Td ta="right">{formatoMoneda(x.hoja.bruta)}</Table.Td><Table.Td ta="right">{formatoMoneda(deduccionesDe(x.hoja))}</Table.Td>
               <Table.Td ta="right">{formatoMoneda(x.impuesto)}</Table.Td><Table.Td ta="right">{formatoMoneda(x.retenido)}</Table.Td>
-              <Table.Td ta="right">{formatoMoneda(x.pagosACuenta)}</Table.Td><Table.Td ta="right" c={Number(x.saldo) < 0 ? 'green' : undefined}>{saldo(x.saldo)}</Table.Td>
+              <Table.Td ta="right">{formatoMoneda(x.pagosACuenta)}</Table.Td><Table.Td ta="right">{formatoMoneda(x.autorretenido ?? '0')}</Table.Td><Table.Td ta="right" c={Number(x.saldo) < 0 ? 'green' : undefined}>{saldo(x.saldo)}</Table.Td>
               <Table.Td><Button size="compact-xs" variant="subtle" aria-label={`Ver hoja de ${x.apellido}, ${x.nombre}`} onClick={() => setVista(x)}>Ver hoja</Button></Table.Td>
             </Table.Tr>
           ))}
           <Table.Tr fw={700}>
             <Table.Td /><Table.Td>Total</Table.Td><Table.Td ta="right">{formatoMoneda(suma((x) => Number(x.hoja.bruta)))}</Table.Td><Table.Td ta="right">{formatoMoneda(suma((x) => deduccionesDe(x.hoja)))}</Table.Td>
             <Table.Td ta="right">{formatoMoneda(suma(num('impuesto')))}</Table.Td><Table.Td ta="right">{formatoMoneda(suma(num('retenido')))}</Table.Td>
-            <Table.Td ta="right">{formatoMoneda(suma(num('pagosACuenta')))}</Table.Td><Table.Td ta="right">{saldo(suma(num('saldo')))}</Table.Td><Table.Td />
+            <Table.Td ta="right">{formatoMoneda(suma(num('pagosACuenta')))}</Table.Td><Table.Td ta="right">{formatoMoneda(suma(num('autorretenido')))}</Table.Td><Table.Td ta="right">{saldo(suma(num('saldo')))}</Table.Td><Table.Td />
           </Table.Tr>
         </Table.Tbody>
       </Table>
