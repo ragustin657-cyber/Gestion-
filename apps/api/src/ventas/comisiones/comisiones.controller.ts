@@ -1,11 +1,12 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query, Res, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Query, Res, StreamableFile } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { LiquidacionesComisionesService } from './liquidaciones.service';
 import { ComisionesCalculoService } from './calculo.service';
 import { RequierePermiso } from '../../auth/requiere-permiso.decorator';
 import { ZodValidationPipe } from '../../comun/zod.pipe';
-import { DatosVendedor, esquemaVendedor } from './dto';
+import { DatosObjetivo, DatosVendedor, esquemaObjetivo, esquemaVendedor } from './dto';
+import { ObjetivosVendedorService } from './objetivos.service';
 import { VendedoresService } from './vendedores.service';
 
 @Controller('ventas')
@@ -14,7 +15,17 @@ export class ComisionesController {
     private readonly vendedores: VendedoresService,
     private readonly calculo: ComisionesCalculoService,
     private readonly liquidaciones: LiquidacionesComisionesService,
+    private readonly objetivos: ObjetivosVendedorService,
   ) {}
+
+  @Get('comisiones/objetivos') @RequierePermiso('venta.ver')
+  listarObjetivos(@Query('anio') anio: string, @Query('mes') mes: string) { return this.objetivos.listar(Number(anio), Number(mes)); }
+
+  @Put('comisiones/objetivos') @RequierePermiso('venta.maestros')
+  guardarObjetivo(@Body(new ZodValidationPipe(esquemaObjetivo)) d: DatosObjetivo) { return this.objetivos.guardar(d); }
+
+  @Delete('comisiones/objetivos/:id') @RequierePermiso('venta.maestros')
+  borrarObjetivo(@Param('id', ParseUUIDPipe) id: string) { return this.objetivos.borrar(id); }
 
   @Post('comisiones') @RequierePermiso('comisiones.liquidar')
   confirmar(@Body(new ZodValidationPipe(z.object({ anio: z.number().int(), mes: z.number().int().min(1).max(12) }))) d: { anio: number; mes: number }) { return this.liquidaciones.confirmar(d.anio, d.mes); }

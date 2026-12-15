@@ -92,11 +92,11 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 ### 1.7 Cobranzas, comisiones, tarjetas y correo
 
 47. **Comisiones:**
-   - escalas por monto;
+   - ~~escalas por monto;~~ hecho (109): tramos por vendedor sobre las ventas del mes, porcentaje adicional del mayor tramo alcanzado;
    - ~~porcentaje por artículo o rubro;~~ hecho (107): porcentaje del artículo, si no del rubro, si no del vendedor, calculado al autorizar;
    - ~~comisión sobre lo facturado o sobre el margen~~ hecho: margen en la 107 (neto − costo promedio, con aviso si el artículo no tiene costo); facturado en la 108 (momento por vendedor, fijado al autorizar; las NC descuentan con el porcentaje efectivo de la factura);
    - varios vendedores por factura;
-   - objetivos de venta;
+   - ~~objetivos de venta;~~ hecho (109): objetivo mensual por vendedor con premio fijo; el premio de un vendedor diferido queda pendiente;
    - asiento contable propio.
 48. **Cobranzas:** cobradores asignados por cliente, y bloqueo de ventas por deuda o por límite de crédito.
 49. **Intereses:** tasas por cliente o por tramo, interés compuesto e intereses sobre cheques rechazados.

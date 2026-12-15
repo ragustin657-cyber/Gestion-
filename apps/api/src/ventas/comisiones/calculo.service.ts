@@ -1,14 +1,15 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
+import { TramoEscala, tramoEscala } from './premios';
 
 type Dec = Prisma.Decimal;
 const D = Prisma.Decimal;
 const r2 = (x: Dec) => x.toDecimalPlaces(2, D.ROUND_HALF_UP);
 
-export type TipoRenglon = 'COBRO' | 'ANULACION' | 'RECHAZO' | 'FACTURA' | 'NOTA_CREDITO';
+export type TipoRenglon = 'COBRO' | 'ANULACION' | 'RECHAZO' | 'FACTURA' | 'NOTA_CREDITO' | 'ESCALA' | 'OBJETIVO';
 export interface RenglonComision {
-  vendedorId: string; tipo: TipoRenglon; aplicacionId: string | null; comprobanteId: string; chequeId: string | null;
+  vendedorId: string; tipo: TipoRenglon; aplicacionId: string | null; comprobanteId: string | null; chequeId: string | null; periodo?: number;
   fecha: string; cliente: string; comprobante: string; cobro: string; cobrado: Dec; neto: Dec; porcentaje: Dec; comision: Dec;
 }
 
@@ -47,7 +48,7 @@ export class ComisionesCalculoService {
         OR (NOT a.anulada AND EXISTS (SELECT 1 FROM "ChequeTercero" ch WHERE ch."empresaId" = $1::uuid AND ch."fechaRechazo" IS NOT NULL AND ch."fechaRechazo" <= $2::date
           AND ch."ingresoId" = CASE WHEN cr."origenTipo" = 'COBRO' THEN cr."origenId" ELSE r."ingresoId" END))
       )`, empresaId, fin);
-    const facturados = await this.facturados(tx, fin, empresaId);
+    const facturados = [...(await this.facturados(tx, fin, empresaId)), ...(await this.premios(tx, anio, mes))];
     if (!candidatas.length) return facturados;
     const aplicaciones = await tx.aplicacionCobro.findMany({ where: { id: { in: candidatas.map((x) => x.id) } }, orderBy: [{ fecha: 'asc' }, { numero: 'asc' }, { id: 'asc' }] });
     const movs = new Map((await tx.movimientoCuentaCorriente.findMany({ where: { id: { in: [...new Set(aplicaciones.flatMap((a) => [a.debitoMovId, a.creditoMovId]))] } }, select: { id: true, origenTipo: true, origenId: true } })).map((m) => [m.id, m]));
@@ -169,9 +170,60 @@ export class ComisionesCalculoService {
     });
   }
 
+  /** Ventas del mes por vendedor (E109): neto en pesos de facturas y ND autorizadas con fecha en el mes, menos las NC. */
+  async ventasDelMes(tx: TxEmpresa, anio: number, mes: number): Promise<Map<string, Dec>> {
+    const fin = finDeMes(anio, mes);
+    const ini = new Date(Date.UTC(anio, mes - 1, 1));
+    const filas = await tx.$queryRawUnsafe<{ vendedorId: string; ventas: Dec }[]>(`
+      SELECT c."vendedorId", SUM(CASE WHEN c.tipo = 'NOTA_CREDITO' THEN -1 ELSE 1 END * (c."netoGravado" + c."noGravado" + c.exento) * c.cotizacion) AS ventas
+      FROM "ComprobanteVenta" c
+      WHERE c."empresaId" = $1::uuid AND c.estado = 'AUTORIZADO' AND c."vendedorId" IS NOT NULL AND c.fecha >= $2::date AND c.fecha <= $3::date
+      GROUP BY c."vendedorId"`, this.tenant.empresaId, ini, fin);
+    return new Map(filas.map((f) => [f.vendedorId, r2(new D(f.ventas))]));
+  }
+
+  /**
+   * Premios del mes (E109): escala (porcentaje adicional del tramo alcanzado sobre las ventas del mes) y objetivo
+   * (premio fijo si las ventas lo alcanzan). Solo vendedores activos y sin premio vigente del mismo tipo y período.
+   */
+  private async premios(tx: TxEmpresa, anio: number, mes: number): Promise<RenglonComision[]> {
+    const periodo = anio * 100 + mes;
+    const renglon = (vendedorId: string, tipo: 'ESCALA' | 'OBJETIVO', neto: Dec, porcentaje: Dec, comision: Dec, p = periodo): RenglonComision => {
+      const a = Math.floor(p / 100);
+      const m = p % 100;
+      return {
+        vendedorId, tipo, aplicacionId: null, comprobanteId: null, chequeId: null, periodo: p, fecha: finDeMes(a, m).toISOString().slice(0, 10), cliente: '',
+        comprobante: `Período ${String(m).padStart(2, '0')}/${a}`, cobro: tipo === 'ESCALA' ? 'Escala' : 'Objetivo', cobrado: new D(0), neto, porcentaje, comision,
+      };
+    };
+    // Premios de meses anteriores que quedaron pendientes (vendedor con total ≤ 0 en su mes) y todavía no se pagaron
+    const vigentes = await tx.liquidacionComisionesRenglon.findMany({ where: { anulado: false, tipo: { in: ['ESCALA', 'OBJETIVO'] } } });
+    const pagado = new Set(vigentes.filter((r) => !r.pendiente).map((r) => `${r.vendedorId}|${r.tipo}|${r.periodo}`));
+    const salida: RenglonComision[] = vigentes
+      .filter((r) => r.pendiente && r.periodo !== null && r.periodo < periodo && !pagado.has(`${r.vendedorId}|${r.tipo}|${r.periodo}`))
+      .map((r) => renglon(r.vendedorId, r.tipo as 'ESCALA' | 'OBJETIVO', r.neto, r.porcentaje, r.comision, r.periodo!));
+    const objetivos = await tx.objetivoVendedor.findMany({ where: { anio, mes } });
+    const vendedores = (await tx.vendedor.findMany({ where: { activo: true } })).filter((v) => (v.escalas as unknown as TramoEscala[]).length || objetivos.some((o) => o.vendedorId === v.id));
+    if (!vendedores.length) return salida;
+    const ya = new Set(vigentes.filter((r) => r.periodo === periodo).map((r) => `${r.vendedorId}|${r.tipo}`));
+    const ventas = await this.ventasDelMes(tx, anio, mes);
+    for (const v of vendedores) {
+      const total = ventas.get(v.id) ?? new D(0);
+      const tramo = total.gt(0) ? tramoEscala(v.escalas as unknown as TramoEscala[], total) : null;
+      if (tramo && !ya.has(`${v.id}|ESCALA`)) {
+        const comision = r2(total.times(tramo.porcentaje).div(100));
+        if (comision.gt(0)) salida.push(renglon(v.id, 'ESCALA', total, new D(tramo.porcentaje), comision));
+      }
+      const o = objetivos.find((x) => x.vendedorId === v.id);
+      if (o && total.gte(o.monto) && !ya.has(`${v.id}|OBJETIVO`)) salida.push(renglon(v.id, 'OBJETIVO', total, new D(0), o.premio));
+    }
+    return salida;
+  }
+
   /** Consulta del mes (GET): pendientes agrupados por vendedor. */
   async consulta(anio: number, mes: number) {
     const rs = await this.pendientes(this.tenant.db, anio, mes);
+    const ventas = await this.ventasDelMes(this.tenant.db, anio, mes);
     const vendedores = await this.tenant.db.vendedor.findMany({ where: { id: { in: [...new Set(rs.map((r) => r.vendedorId))] } } });
     const f = (x: Dec) => x.toFixed(2);
     return {
@@ -180,7 +232,9 @@ export class ComisionesCalculoService {
         const propios = rs.filter((r) => r.vendedorId === v.id);
         const comision = propios.reduce((s, r) => s.plus(r.comision), new D(0));
         return {
-          vendedorId: v.id, nombre: v.nombre, tipo: v.tipo, renglones: propios.length, neto: f(propios.reduce((s, r) => s.plus(r.neto), new D(0))), comision: f(comision), liquidable: comision.gt(0),
+          vendedorId: v.id, nombre: v.nombre, tipo: v.tipo, renglones: propios.length, ventas: f(ventas.get(v.id) ?? new D(0)),
+          // los premios informan las ventas del mes en el neto: no suman al neto comisionado
+          neto: f(propios.filter((r) => r.tipo !== 'ESCALA' && r.tipo !== 'OBJETIVO').reduce((s, r) => s.plus(r.neto), new D(0))), comision: f(comision), liquidable: comision.gt(0),
           detalle: propios.map((r) => ({ ...r, cobrado: f(r.cobrado), neto: f(r.neto), porcentaje: f(r.porcentaje), comision: f(r.comision) })),
         };
       }).sort((a, b) => a.nombre.localeCompare(b.nombre)),
