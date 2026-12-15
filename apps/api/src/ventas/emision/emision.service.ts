@@ -274,10 +274,13 @@ export class EmisionService {
       const comisionPct = actual.vendedorId && !actual.comprobanteAsociadoId ? (await tx.vendedor.findUnique({ where: { id: actual.vendedorId } }))?.porcentaje ?? actual.comisionPct : actual.comisionPct;
       // E107: comisión del comprobante por artículo, rubro o vendedor, sobre el neto o el margen
       const comisionImporte = await comisionAlAutorizar(tx, actual, comisionPct, advertencias);
+      // E108: momento de la comisión (al cobrar o al facturar); NC y ND siguen al asociado
+      const asociado = actual.comprobanteAsociadoId ? await tx.comprobanteVenta.findUnique({ where: { id: actual.comprobanteAsociadoId }, select: { comisionMomento: true } }) : null;
+      const comisionMomento = !actual.vendedorId ? null : asociado ? asociado.comisionMomento : ((await tx.vendedor.findUnique({ where: { id: actual.vendedorId } }))?.momentoComision ?? 'COBRADO');
       const c = await tx.comprobanteVenta.update({
         where: { id },
         data: {
-          estado: 'AUTORIZADO', comisionPct, comisionImporte, numero, cae: r.cae, caeVencimiento: fechaDe(r.caeVencimiento), emisionEnCurso: null, numeroReservado: null,
+          estado: 'AUTORIZADO', comisionPct, comisionImporte, comisionMomento, numero, cae: r.cae, caeVencimiento: fechaDe(r.caeVencimiento), emisionEnCurso: null, numeroReservado: null,
           ultimoError: r.observaciones.length ? `Observaciones de ARCA: ${r.observaciones.join('; ')}` : null,
         },
         include: { tercero: true, renglones: true, percepcionesDetalle: true },

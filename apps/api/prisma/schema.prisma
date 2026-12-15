@@ -1718,6 +1718,8 @@ model ComprobanteVenta {
   comisionPct           Decimal?                     @db.Decimal(5, 2)
   /// E107: comisión del comprobante al autorizar, en su moneda (por artículo, rubro o vendedor; neto o margen). null = comprobante anterior
   comisionImporte       Decimal?                     @db.Decimal(18, 2)
+  /// E108: momento de la comisión copiado al autorizar (null = comprobante anterior, al cobrar)
+  comisionMomento       MomentoComision?
   asientoId             String?                      @db.Uuid
   creadoPor             String
   creadoEn              DateTime                     @default(now())
@@ -3223,6 +3225,14 @@ enum TipoRenglonComision {
   COBRO
   ANULACION
   RECHAZO
+  /// E108: comisión al facturar (factura o ND) y su descuento por NC
+  FACTURA
+  NOTA_CREDITO
+}
+
+enum MomentoComision {
+  COBRADO
+  FACTURADO
 }
 
 /// Vendedor que cobra comisión sobre lo cobrado (Entrega 24).
@@ -3234,6 +3244,8 @@ model Vendedor {
   porcentaje  Decimal      @db.Decimal(5, 2)
   /// E107: comisión sobre el neto o sobre el margen (neto − costo)
   baseComision BaseComision @default(NETO)
+  /// E108: comisiona al cobrar (E24) o al facturar
+  momentoComision MomentoComision @default(COBRADO)
   empleadoId  String?      @db.Uuid
   proveedorId String?      @db.Uuid
   activo      Boolean      @default(true)
@@ -3267,7 +3279,8 @@ model LiquidacionComisionesRenglon {
   liquidacion   LiquidacionComisiones @relation(fields: [liquidacionId], references: [id], onDelete: Cascade)
   vendedorId    String                @db.Uuid
   tipo          TipoRenglonComision
-  aplicacionId  String                @db.Uuid
+  /// null en los renglones al facturar (E108): se identifican por el comprobante
+  aplicacionId  String?               @db.Uuid
   comprobanteId String                @db.Uuid
   chequeId      String?               @db.Uuid
   cobrado       Decimal               @db.Decimal(18, 2)
