@@ -15,7 +15,7 @@ describe('intereses: configuración', () => {
 
   it('configurar la tasa', async () => {
     const v = await prepararVentas(app, prisma);
-    expect((await v.http.get('/api/ventas/intereses/configuracion')).body).toEqual({ tasaMensual: null, descripcion: 'Intereses por mora' });
+    expect((await v.http.get('/api/ventas/intereses/configuracion')).body).toEqual({ tasaMensual: null, descripcion: 'Intereses por mora', tramos: [], compuesto: false, chequesRechazados: false });
     expect((await v.http.put('/api/ventas/intereses/configuracion', { tasaMensual: 5 })).status).toBe(200);
     expect((await v.http.get('/api/ventas/intereses/configuracion')).body.tasaMensual).toBe('5.00');
     const r = await v.http.put('/api/ventas/intereses/configuracion', { tasaMensual: 0 });
