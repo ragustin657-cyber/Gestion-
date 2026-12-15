@@ -85,6 +85,9 @@ describe('intereses: tasas, compuesto y cheques (113)', () => {
     await x.http.put('/api/ventas/intereses/configuracion', { tasaMensual: 5, chequesRechazados: true });
     const [r] = await x.calcular();
     expect([r.comprobanteId, r.comprobante, r.dias, r.interes, r.alicuota, r.origenTipo]).toEqual([ch.id, 'Cheque rechazado N° 88001 Galicia', 16, '32.27', '21', 'CHEQUE_RECHAZADO_CLIENTE']);
+    // Revisión: una factura más nueva que es FCE no se usa como asociada de la nota de un cheque
+    const fce = await x.factura({ fecha: '2026-10-20', fechaVencimiento: '2026-11-30' });
+    await prisma.comprobanteVenta.update({ where: { id: fce.id }, data: { fce: true } });
     const l = await x.http.post('/api/ventas/intereses', { anio: 2026, mes: 10 });
     expect(l.status).toBe(201);
     expect(l.body.notas.map((n: { estado: string }) => n.estado)).toEqual(['AUTORIZADO']);

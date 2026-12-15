@@ -12,7 +12,7 @@ Pendiente 49. Amplía la liquidación mensual de intereses por mora (E27/E29).
 - Prioridad: tasa del cliente > tramo > tasa base. El cliente "sin intereses" sigue excluido.
 - El renglón guarda la tasa aplicada (`tasa`) y el origen (`origenTipo`: VENTA o CHEQUE_RECHAZADO_CLIENTE). `comprobanteId` guarda el id del cheque en ese caso.
 - Cheques: alícuota de IVA 21 % (tasa general; no hay operación gravada asociada). Descripción "Cheque rechazado N° X Banco".
-- La nota de débito se asocia a la factura vencida más vieja del grupo; si el grupo solo tiene cheques, a la última factura autorizada del cliente en esa moneda; sin factura, error con el nombre del cliente (se puede excluir).
+- La nota de débito se asocia a la factura vencida más vieja del grupo; si el grupo solo tiene cheques, a la última factura común (no FCE ni de exportación) autorizada del cliente en esa moneda; sin factura, error con el nombre del cliente (se puede excluir).
 - Interés compuesto: dentro del mes el cálculo sigue lineal (días/30); la capitalización es mensual vía las ND de intereses.
 - Tramos: `desdeDias` entero 1..3650, sin repetidos, tasa >0 ≤100 con 2 decimales, hasta 10 tramos.
 - Tasa del cliente: >0 ≤100, 2 decimales, vacío = sin tasa propia.

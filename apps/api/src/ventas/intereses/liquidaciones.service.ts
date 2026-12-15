@@ -52,11 +52,11 @@ export class LiquidacionesInteresesService {
       const fecha = iso(hoy());
       for (const rs of grupos.values()) {
         // Asociada a la factura vencida más vieja del grupo (ARCA exige un comprobante asociado); un grupo de solo cheques
-        // rechazados (E113), a la última factura autorizada del cliente en esa moneda
+        // rechazados (E113), a la última factura común (no FCE ni de exportación) autorizada del cliente en esa moneda
         const asociado = rs.filter((r) => r.origenTipo === 'VENTA').sort((a, b) => a.fechaComprobante.getTime() - b.fechaComprobante.getTime() || a.numeroComprobante - b.numeroComprobante)[0];
         const a = asociado
           ? await tx.comprobanteVenta.findUniqueOrThrow({ where: { id: asociado.comprobanteId }, include: { tercero: { select: { razonSocial: true } } } })
-          : await tx.comprobanteVenta.findFirst({ where: { terceroId: rs[0].terceroId, monedaCodigo: rs[0].monedaCodigo, tipo: 'FACTURA', estado: 'AUTORIZADO' }, orderBy: [{ fecha: 'desc' }, { numeroInterno: 'desc' }], include: { tercero: { select: { razonSocial: true } } } });
+          : await tx.comprobanteVenta.findFirst({ where: { terceroId: rs[0].terceroId, monedaCodigo: rs[0].monedaCodigo, tipo: 'FACTURA', estado: 'AUTORIZADO', fce: false, letra: { not: 'E' } }, orderBy: [{ fecha: 'desc' }, { numeroInterno: 'desc' }], include: { tercero: { select: { razonSocial: true } } } });
         if (!a) throw new BadRequestException(`${rs[0].cliente}: No hay una factura para asociar la nota de débito`);
         // Mismo esquema que la API (fechas, importes); la cotización de una nota en dólares es la del día, como en un alta manual.
         // Un error de un grupo nombra al cliente, así el usuario sabe qué destildar
