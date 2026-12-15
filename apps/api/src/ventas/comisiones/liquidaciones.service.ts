@@ -111,7 +111,7 @@ export class LiquidacionesComisionesService {
             renglones: [{ cuentaContableId: gasto, debe: externo.toFixed(2) }, { cuentaContableId: pasivo, haber: externo.toFixed(2) }],
           });
           await tx.liquidacionComisiones.update({ where: { id: liq.id }, data: { asientoId: a.id } });
-        } else avisos.push('Sin asiento contable: configure las cuentas de comisiones de vendedores y comisiones a pagar');
+        } else avisos.push('Sin asiento contable: configure las cuentas de comisiones de vendedores y comisiones a pagar en la configuración de compras');
       }
       return { id: liq.id, numero, anio, mes, avisos, vendedores: liquidables.map((v) => ({ vendedorId: v.id, nombre: v.nombre, tipo: v.tipo, comision: total(v.id).toFixed(2) })) };
     }, { timeout: 60000 }).catch((e) => {

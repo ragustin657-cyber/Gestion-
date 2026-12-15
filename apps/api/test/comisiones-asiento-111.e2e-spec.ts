@@ -47,7 +47,7 @@ describe('comisiones: asiento contable (111)', () => {
     await prisma.configCuenta.deleteMany({ where: { empresaId: x.empresaId, concepto: 'COMISIONES_A_PAGAR' } });
     await x.factura();
     const l = await x.http.post('/api/ventas/comisiones', { anio: 2026, mes: 11 });
-    expect([l.status, l.body.avisos]).toEqual([201, ['Sin asiento contable: configure las cuentas de comisiones de vendedores y comisiones a pagar']]);
+    expect([l.status, l.body.avisos]).toEqual([201, ['Sin asiento contable: configure las cuentas de comisiones de vendedores y comisiones a pagar en la configuración de compras']]);
     expect(await x.asientos()).toEqual([]);
     expect((await x.http.post(`/api/ventas/comisiones/liquidaciones/${l.body.id}/anular`, { motivo: 'Error' })).status).toBe(201);
   });
