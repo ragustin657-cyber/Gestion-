@@ -134,6 +134,10 @@ model Tercero {
   esProveedor             Boolean             @default(false)
   esCliente               Boolean             @default(false)
   vendedorId              String?             @db.Uuid
+  /// E112: cobrador asignado, límite de crédito (pesos) y días de mora que bloquean la emisión
+  cobradorId              String?             @db.Uuid
+  limiteCredito           Decimal?            @db.Decimal(18, 2)
+  diasMoraBloqueo         Int?
   /// Exceptuado de los intereses por mora (Entrega 27).
   sinIntereses            Boolean             @default(false)
   /// Datos para transferencias (E65)
@@ -3274,6 +3278,16 @@ model ObjetivoVendedor {
 
   @@unique([empresaId, vendedorId, anio, mes])
   @@index([empresaId, anio, mes])
+}
+
+/// Cobrador de la cartera de clientes (E112).
+model Cobrador {
+  id        String  @id @default(uuid()) @db.Uuid
+  empresaId String  @db.Uuid
+  nombre    String
+  activo    Boolean @default(true)
+
+  @@unique([empresaId, nombre])
 }
 
 model LiquidacionComisiones {

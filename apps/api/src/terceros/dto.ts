@@ -51,6 +51,10 @@ const base = z.object({
   activo: z.boolean().optional(),
   listaPreciosId: z.string().uuid('Valor inválido').nullish(),
   vendedorId: z.string().uuid('Valor inválido').nullish(),
+  // E112: cobranzas y control de crédito
+  cobradorId: z.string().uuid('Valor inválido').nullish(),
+  limiteCredito: z.number().min(0, 'El límite de crédito no puede ser negativo').nullish(),
+  diasMoraBloqueo: z.number().int().min(0).max(3650).nullish(),
   sinIntereses: z.boolean().optional(),
   // E65: datos para transferencias (pagos masivos)
   cbu: z

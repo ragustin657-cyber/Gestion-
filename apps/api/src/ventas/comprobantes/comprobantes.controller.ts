@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Query, Res, StreamableFile } from '@nestjs/common';
+import { z } from 'zod';
 import { TenantPrisma } from '../../prisma/tenant-prisma.service';
 import { devolvibles } from '../../stock/lotes/lotes';
 import type { Response } from 'express';
@@ -20,12 +21,12 @@ export class ComprobantesVentaController {
   @Post() @RequierePermiso('venta.emitir')
   async crear(@Body(new ZodValidationPipe(esquemaComprobanteVenta)) d: DatosComprobanteVenta) {
     const c = await this.comprobantes.crear(d);
-    return d.emitir ? this.emision.emitir(c.id) : c;
+    return d.emitir ? this.emision.emitir(c.id, { excederCredito: d.excederCredito }) : c;
   }
 
   @Post(':id/emitir') @RequierePermiso('venta.emitir')
-  emitir(@Param('id', ParseUUIDPipe) id: string) {
-    return this.emision.emitir(id);
+  emitir(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(z.object({ excederCredito: z.boolean().optional() }).default({}))) d: { excederCredito?: boolean }) {
+    return this.emision.emitir(id, d);
   }
 
   @Put(':id') @RequierePermiso('venta.emitir')

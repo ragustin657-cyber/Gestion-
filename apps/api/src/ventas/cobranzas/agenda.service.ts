@@ -45,7 +45,7 @@ function promesas(gestiones: GestionCobranza[], movs: { origenTipo: string; fech
 export class AgendaCobranzasService {
   constructor(private readonly tenant: TenantPrisma, private readonly gestiones: GestionesService, private readonly consultas: ConsultasVentasService) {}
 
-  async agenda(q: { soloHoy?: string; incumplidas?: string; minDias?: string; q?: string }) {
+  async agenda(q: { soloHoy?: string; incumplidas?: string; minDias?: string; q?: string; cobradorId?: string }) {
     const db = this.tenant.db;
     const corte = hoy();
     // Solo los movimientos con saldo clasifican la deuda (los saldados no pesan en la consulta)
@@ -57,7 +57,11 @@ export class AgendaCobranzasService {
     }
     const vencidos = [...porCliente.entries()].map(([id, ms]) => ({ id, s: saldos(ms, corte) })).filter((x) => x.s.vencido.gt(0));
     const ids = vencidos.map((x) => x.id);
-    const terceros = new Map((await db.tercero.findMany({ where: { id: { in: ids } }, select: { id: true, razonSocial: true } })).map((t) => [t.id, t.razonSocial]));
+    const tercerosLista = await db.tercero.findMany({ where: { id: { in: ids } }, select: { id: true, razonSocial: true, cobradorId: true } });
+    const terceros = new Map(tercerosLista.map((t) => [t.id, t.razonSocial]));
+    // E112: cobrador de cada cliente
+    const cobradorDe = new Map(tercerosLista.map((t) => [t.id, t.cobradorId]));
+    const cobradores = new Map((await db.cobrador.findMany()).map((c) => [c.id, c.nombre]));
     const todas = ids.length ? await db.gestionCobranza.findMany({ where: { terceroId: { in: ids } }, orderBy: [{ fecha: 'desc' }, { creadoEn: 'desc' }] }) : [];
     const gestionesDe = new Map<string, GestionCobranza[]>();
     for (const g of todas) {
@@ -86,13 +90,14 @@ export class AgendaCobranzasService {
       const ultima = gs[0] ?? null;
       const proxima = ultima?.proximaAccion ?? null;
       return {
-        terceroId: id, cliente: terceros.get(id) ?? '', vencido: f2(s.vencido), porVencer: f2(s.porVencer), aFavor: f2(s.aFavor), dias: s.dias,
+        terceroId: id, cliente: terceros.get(id) ?? '', cobradorId: cobradorDe.get(id) ?? null, cobrador: cobradores.get(cobradorDe.get(id) ?? '') ?? null, vencido: f2(s.vencido), porVencer: f2(s.porVencer), aFavor: f2(s.aFavor), dias: s.dias,
         ultimaGestion: ultima ? { fecha: iso(ultima.fecha), medio: ultima.medio, nota: ultima.nota } : null,
         proximaAccion: proxima ? iso(proxima) : null, accionAtrasada: !!proxima && proxima <= corte,
         promesa: vigente ? { fecha: iso(vigente.promesaFecha!), importe: f2(vigente.promesaImporte!), estado: estados.get(vigente.id)! } : null,
         _vencido: s.vencido,
       };
     });
+    if (q.cobradorId) filas = filas.filter((f) => (q.cobradorId === 'ninguno' ? !f.cobradorId : f.cobradorId === q.cobradorId));
     if (q.soloHoy === 'true') filas = filas.filter((f) => f.accionAtrasada);
     if (q.incumplidas === 'true') filas = filas.filter((f) => f.promesa?.estado === 'INCUMPLIDA');
     if (q.minDias && Number(q.minDias) > 0) filas = filas.filter((f) => f.dias >= Number(q.minDias));

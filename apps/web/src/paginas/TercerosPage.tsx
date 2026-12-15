@@ -1,5 +1,6 @@
 import { PROVINCIAS } from '../ventas/cot';
 import { useVendedores } from '../ventas/ComisionesPages';
+import { useCobradores } from '../ventas/CobradoresPage';
 import { ActionIcon, Badge, Button, Group, Modal, NumberInput, Paper, SegmentedControl, Stack, Table, Tabs, Text, TextInput, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
@@ -27,6 +28,13 @@ export const CAMPOS_PAGO: CampoAbm[] = [
   { nombre: 'alias', etiqueta: 'Alias CBU', tipo: 'texto' },
 ];
 
+/** Cuerpo del alta/edición de un tercero: los selects y números opcionales vacíos van como null. */
+export function cuerpoTercero(v: Record<string, unknown>): Record<string, unknown> {
+  const b: Record<string, unknown> = { ...v };
+  for (const k of ['listaPreciosId', 'vendedorId', 'cobradorId', 'limiteCredito', 'diasMoraBloqueo']) b[k] = b[k] === '' || b[k] === undefined ? null : b[k];
+  return b;
+}
+
 const CAMPOS_GENERALES: CampoAbm[] = [
   { nombre: 'razonSocial', etiqueta: 'Razón social', tipo: 'texto', requerido: true, ancho: true },
   { nombre: 'nombreFantasia', etiqueta: 'Nombre de fantasía', tipo: 'texto' },
@@ -37,6 +45,9 @@ const CAMPOS_GENERALES: CampoAbm[] = [
   ...CAMPOS_PAGO,
   { nombre: 'listaPreciosId', etiqueta: 'Lista de precios', tipo: 'select', ayuda: 'Para clientes: sin lista se usa la lista por defecto' },
   { nombre: 'vendedorId', etiqueta: 'Vendedor', tipo: 'select', ayuda: 'Para clientes: se propone en pedidos y facturas' },
+  { nombre: 'cobradorId', etiqueta: 'Cobrador', tipo: 'select', ayuda: 'Para clientes: filtra la agenda de cobranzas' },
+  { nombre: 'limiteCredito', etiqueta: 'Límite de crédito', tipo: 'numero', ayuda: 'Para clientes: vacío = sin límite. Se controla al emitir facturas y notas de débito' },
+  { nombre: 'diasMoraBloqueo', etiqueta: 'Días de mora para bloquear', tipo: 'numero', ayuda: 'Para clientes: vacío = sin control. Bloquea la emisión si tiene deuda vencida hace más días' },
   { nombre: 'sinIntereses', etiqueta: 'Sin intereses por mora', tipo: 'booleano', ayuda: 'Para clientes: no se le liquidan intereses' },
   { nombre: 'esProveedor', etiqueta: 'Es proveedor', tipo: 'booleano' },
   { nombre: 'esCliente', etiqueta: 'Es cliente', tipo: 'booleano' },
@@ -153,6 +164,7 @@ function FichaTercero({ id, alCerrar }: { id: string | null; alCerrar: () => voi
   const CAMPOS_IMPUESTOS = camposImpuestos(regimenes.data ?? [], regIva.data ?? [], regSuss.data ?? [], regExterior.data ?? []);
   const listas = (useQuery({ queryKey: ['/ventas/listas', 'tercero'], queryFn: () => api<{ id: string; nombre: string }[]>('/ventas/listas').catch(() => []) }).data ?? []).map((l) => ({ value: l.id, label: l.nombre }));
   const vendedores = useVendedores().filter((v) => v.activo || v.id === detalle.data?.vendedorId).map((v) => ({ value: v.id, label: v.nombre }));
+  const cobradores = useCobradores().filter((c) => c.activo || c.id === detalle.data?.cobradorId).map((c) => ({ value: c.id, label: c.nombre }));
   const refrescar = () => qc.invalidateQueries({ queryKey: ['/terceros'] });
   const t = detalle.data ?? null;
   if (id && !t) return null;
@@ -164,9 +176,9 @@ function FichaTercero({ id, alCerrar }: { id: string | null; alCerrar: () => voi
       </Tabs.List>
       <Tabs.Panel value="general">
         <FormAbm
-          campos={CAMPOS_GENERALES.map((c) => (c.nombre === 'listaPreciosId' ? { ...c, opciones: listas } : c.nombre === 'vendedorId' ? { ...c, opciones: vendedores } : c))}
+          campos={CAMPOS_GENERALES.map((c) => (c.nombre === 'listaPreciosId' ? { ...c, opciones: listas } : c.nombre === 'vendedorId' ? { ...c, opciones: vendedores } : c.nombre === 'cobradorId' ? { ...c, opciones: cobradores } : c))}
           valoresIniciales={t ? { ...valores(t, CAMPOS_GENERALES), cuit: t.tipoDocumento === 'CUIT' ? formatearCuit(t.cuit) : t.cuit } : { esProveedor: true, activo: true, condicionIva: 'RESPONSABLE_INSCRIPTO', tipoDocumento: 'CUIT', diasPago: 30 }}
-          onEnviar={(v) => { const b = { ...v, listaPreciosId: v.listaPreciosId || null, vendedorId: v.vendedorId || null }; return t ? api(`/terceros/${t.id}`, { metodo: 'PATCH', body: b }) : api('/terceros', { metodo: 'POST', body: b }); }}
+          onEnviar={(v) => { const b = cuerpoTercero(v); return t ? api(`/terceros/${t.id}`, { metodo: 'PATCH', body: b }) : api('/terceros', { metodo: 'POST', body: b }); }}
           onExito={() => {
             notifications.show({ color: 'green', message: 'Guardado correctamente' });
             void refrescar();

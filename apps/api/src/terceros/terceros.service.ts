@@ -68,11 +68,19 @@ export class TercerosService {
     if (id) await vendedorActivo(tx, id);
   }
 
+  /** E112: cobrador existente y activo. */
+  private async verificarCobrador(tx: TxEmpresa, id: string | null | undefined) {
+    if (!id) return;
+    const c = await tx.cobrador.findUnique({ where: { id } });
+    if (!c || !c.activo) throw new BadRequestException('Cobrador inválido');
+  }
+
   crear(d: AltaTercero) {
     return conUnicidad(CUIT_DUPLICADO, () =>
       this.tenant.transaccion(async (tx) => {
         await this.verificarLista(tx, d.listaPreciosId);
         await this.verificarVendedor(tx, d.vendedorId);
+        await this.verificarCobrador(tx, d.cobradorId);
         await this.verificarRegimenes(tx, d);
         const codigo = await this.numeracion.siguiente(tx, 'TERCERO', 0);
         const t = await tx.tercero.create({
@@ -90,8 +98,9 @@ export class TercerosService {
         await this.verificarLista(tx, d.listaPreciosId);
         await this.verificarRegimenes(tx, d);
         // Solo se valida un vendedor nuevo: uno que quedó inactivo no traba la edición del resto de los datos
-        const actual = await tx.tercero.findUnique({ where: { id }, select: { vendedorId: true } });
+        const actual = await tx.tercero.findUnique({ where: { id }, select: { vendedorId: true, cobradorId: true } });
         if (d.vendedorId !== actual?.vendedorId) await this.verificarVendedor(tx, d.vendedorId);
+        if (d.cobradorId !== actual?.cobradorId) await this.verificarCobrador(tx, d.cobradorId);
         const t = await tx.tercero.update({
           where: { id },
           data: { ...d, email: d.email === '' ? null : d.email, diasPago: 'diasPago' in d ? (d.diasPago ?? 0) : undefined },

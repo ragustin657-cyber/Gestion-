@@ -10,6 +10,7 @@ export interface TerceroElegido {
   tipoDocumento: string;
   diasPago: number;
   vendedorId?: string | null;
+  cobradorId?: string | null;
   residenteExterior?: boolean;
   activo: boolean;
 }
