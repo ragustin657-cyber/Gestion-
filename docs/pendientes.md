@@ -84,7 +84,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
    - ~~rectificativas del F.1359~~ hecho (101): secuencia en anual, final, distracto e informativa; falta el envío por webservice;
    - ~~regímenes especiales~~ hecho (105): rubros exentos de Tierra del Fuego, petroleros de pozo y poder judicial; deducciones de Antártida y actores; marcas del registro 02; zona patagónica (+22 % del art. 30); jubilados en la 103;
    - ~~deducción del 10 % del alquiler;~~ hecho (100): tipo de deducción del F.572 con el alquiler pagado, 10 % sin tope en el cálculo, el F.1359 (05, campo 30) y el certificado;
-   - autorretención;
+   - ~~autorretención~~ hecho (106): impuesto autorretenido con VEP (RG 5683/25) cargado en el F.572, descontado en la mensual, la final y la anual (sin devolverlo el empleador) e informado en el F.1359 (08 campo 8) y el certificado;
    - ~~retribuciones no habituales separadas;~~ hecho (102): marca de concepto, prorrateo RG 4003 en la mensual sobre el 20 % y campo propio en el F.1359;
    - ~~beneficios del F.572 (sección 5)~~ hecho (103): deducción específica de jubilados, pensionados y retirados en el cálculo, la hoja y el F.1359;
    - ~~ajustes del F.572 (sección 6)~~ hecho (104): retroactivos de otros empleadores (gravado, exento y aportes) y reintegro de SGR en el cálculo, el F.1359 y el certificado.
