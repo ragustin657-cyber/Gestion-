@@ -6,7 +6,7 @@ import { ZodValidationPipe } from '../comun/zod.pipe';
 import { esquemaEscalas, type DatosEscalas } from '../ventas/precios/escalas';
 import { RubrosArticulosService } from './rubros.service';
 
-const esquema = z.object({ nombre: zTexto, activo: z.boolean().optional() });
+const esquema = z.object({ nombre: zTexto, activo: z.boolean().optional(), comisionPct: z.number().min(0, 'El porcentaje debe estar entre 0 y 100').max(100, 'El porcentaje debe estar entre 0 y 100').nullish() });
 
 @Controller('rubros-articulos')
 export class RubrosArticulosController {

@@ -73,6 +73,12 @@ export class ComisionesCalculoService {
       const c = compDe(a);
       const netoComp = c.netoGravado.plus(c.noGravado).plus(c.exento);
       const neto = c.total.isZero() ? new D(0) : r2(a.importePesosDebito.times(netoComp).div(c.total));
+      // E107: con comisión guardada al autorizar, proporcional a lo cobrado; el porcentaje es el efectivo sobre el neto
+      if (c.comisionImporte !== null && !c.total.isZero()) {
+        const comision = r2(a.importePesosDebito.times(c.comisionImporte).div(c.total));
+        const pctEf = netoComp.isZero() ? new D(0) : c.comisionImporte.times(100).div(netoComp).toDecimalPlaces(2, D.ROUND_HALF_UP);
+        return { c, cobrado: a.importePesosDebito, neto, pct: pctEf, comision };
+      }
       const pct = c.comisionPct ?? new D(0);
       return { c, cobrado: a.importePesosDebito, neto, pct, comision: r2(neto.times(pct).div(100)) };
     };
