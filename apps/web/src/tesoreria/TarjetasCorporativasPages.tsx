@@ -10,7 +10,7 @@ import { errorConsulta, opcionesCuentas, useCuentasBancarias, useOperacion } fro
 export interface TarjetaCorporativa { id: string; nombre: string; ultimosDigitos: string | null; cuentaBancariaId: string; cuentaContableId: string; activa: boolean }
 export interface ConsumoCorporativo { id: string; fecha: string; importe: string; descripcion: string }
 interface ResumenLista { id: string; tarjeta: string; fechaCierre: string; fechaPago: string; totalConsumos: string; cargos: string; ivaCargos: string; total: string; estado: string; motivoAnulacion: string | null }
-export interface DatosResumenWeb { fechaCierre: string; fechaPago: string; consumoIds: string[]; cargos: number; ivaCargos: number }
+export interface DatosResumenWeb { fechaCierre: string; fechaPago: string; consumoIds: string[]; cargos: number; ivaCargos: number; cuentaBancariaId: string | null }
 
 export const etiquetaTarjetaCorporativa = (t: Pick<TarjetaCorporativa, 'nombre' | 'ultimosDigitos'>) => `${t.nombre}${t.ultimosDigitos ? ` ···${t.ultimosDigitos}` : ''}`;
 export const useTarjetasCorporativas = () =>
@@ -27,7 +27,10 @@ export function totalResumen(consumos: Pick<ConsumoCorporativo, 'id' | 'importe'
 }
 
 /** Resumen: fechas, consumos incluidos (por defecto los hasta el cierre), cargos e IVA. */
-export function FormResumen({ consumos, fechaInicial, onPagar, enviando }: { consumos: ConsumoCorporativo[]; fechaInicial: string; onPagar: (d: DatosResumenWeb) => void; enviando?: boolean }) {
+export function FormResumen({ consumos, fechaInicial, onPagar, enviando, cuentas, cuentaInicial }: {
+  consumos: ConsumoCorporativo[]; fechaInicial: string; onPagar: (d: DatosResumenWeb) => void; enviando?: boolean; cuentas: { value: string; label: string }[]; cuentaInicial: string | null;
+}) {
+  const [cuentaBancariaId, setCuenta] = useState<string | null>(cuentaInicial);
   const [fechaCierre, setFechaCierre] = useState(fechaInicial);
   const [fechaPago, setFechaPago] = useState(fechaInicial);
   const [elegidos, setElegidos] = useState(() => consumos.filter((c) => c.fecha <= fechaInicial).map((c) => c.id));
@@ -44,6 +47,7 @@ export function FormResumen({ consumos, fechaInicial, onPagar, enviando }: { con
         <TextInput type="date" label="Fecha de cierre" value={fechaCierre} onChange={(e) => cambiarCierre(e.currentTarget.value)} />
         <TextInput type="date" label="Fecha de pago" value={fechaPago} onChange={(e) => setFechaPago(e.currentTarget.value)} />
       </SimpleGrid>
+      <Select label="Se debita de" data={cuentas} value={cuentaBancariaId} onChange={setCuenta} allowDeselect={false} />
       <Table withTableBorder>
         <Table.Thead><Table.Tr><Table.Th w={36} /><Table.Th>Fecha</Table.Th><Table.Th>Consumo</Table.Th><Table.Th ta="right">Importe</Table.Th></Table.Tr></Table.Thead>
         <Table.Tbody>
@@ -62,8 +66,8 @@ export function FormResumen({ consumos, fechaInicial, onPagar, enviando }: { con
       </SimpleGrid>
       <Group justify="space-between">
         <Text fw={700} data-testid="total-resumen">Total a debitar {formatoMoneda(total)}</Text>
-        <Button disabled={!elegidos.length || !fechaCierre || !fechaPago} loading={enviando}
-          onClick={() => onPagar({ fechaCierre, fechaPago, consumoIds: consumos.filter((c) => elegidos.includes(c.id)).map((c) => c.id), cargos: importe(cargos), ivaCargos: importe(iva) })}>Pagar resumen</Button>
+        <Button disabled={!elegidos.length || !fechaCierre || !fechaPago || !cuentaBancariaId} loading={enviando}
+          onClick={() => onPagar({ fechaCierre, fechaPago, consumoIds: consumos.filter((c) => elegidos.includes(c.id)).map((c) => c.id), cargos: importe(cargos), ivaCargos: importe(iva), cuentaBancariaId })}>Pagar resumen</Button>
       </Group>
     </Stack>
   );
@@ -121,6 +125,7 @@ export function ResumenesTarjetaCorporativaPage() {
   const qc = useQueryClient();
   const op = useOperacion();
   const tarjetas = useTarjetasCorporativas();
+  const cuentas = useCuentasBancarias().filter((c) => c.monedaCodigo === 'ARS');
   const [tarjetaId, setTarjetaId] = useState<string | null>(null);
   const [nuevo, setNuevo] = useState(false);
   const [anular, setAnular] = useState<ResumenLista | null>(null);
@@ -167,7 +172,8 @@ export function ResumenesTarjetaCorporativaPage() {
         </Table.Tbody>
       </Table>
       <Modal opened={nuevo} onClose={() => setNuevo(false)} title="Pago del resumen" size="lg">
-        {nuevo && consumos.data && <Stack>{op.alerta}<FormResumen key={tarjetaId} consumos={consumos.data} fechaInicial={hoy()} onPagar={(d) => void pagar(d)} enviando={op.enviando} /></Stack>}
+        {nuevo && consumos.data && <Stack>{op.alerta}<FormResumen key={tarjetaId} consumos={consumos.data} fechaInicial={hoy()} onPagar={(d) => void pagar(d)} enviando={op.enviando}
+          cuentas={opcionesCuentas(cuentas)} cuentaInicial={tarjetas.find((t) => t.id === tarjetaId)?.cuentaBancariaId ?? null} /></Stack>}
       </Modal>
       <Modal opened={!!anular} onClose={() => setAnular(null)} title="Anular resumen">
         <Stack>

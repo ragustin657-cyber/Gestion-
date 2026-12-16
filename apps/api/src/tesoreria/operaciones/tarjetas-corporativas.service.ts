@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
 import { AsientosService, RenglonAsiento } from '../../contabilidad/asientos/asientos.service';
@@ -6,6 +6,7 @@ import { bloquear } from '../../compras/comun';
 import { ConfigComprasService } from '../../compras/config/config-compras.service';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
+import { AlcanceSucursalService } from '../sucursales/alcance.service';
 import { anularMovimientos, hoy, registrarMovimiento } from './tesoreria-comun';
 
 export const ORIGEN_RESUMEN_TARJETA_CORPORATIVA = 'RESUMEN_TARJETA_CORPORATIVA';
@@ -33,13 +34,20 @@ export async function anularConsumos(tx: TxEmpresa, empresaId: string, origenTip
 /** Tarjetas corporativas, sus consumos y el pago de los resúmenes (spec E116). */
 @Injectable()
 export class TarjetasCorporativasService {
-  constructor(private readonly tenant: TenantPrisma, private readonly cuentas: ConfigComprasService, private readonly asientos: AsientosService, private readonly cls: ClsService) {}
+  constructor(private readonly tenant: TenantPrisma, private readonly cuentas: ConfigComprasService, private readonly asientos: AsientosService, private readonly cls: ClsService,
+    private readonly alcance: AlcanceSucursalService) {}
+
+  /** Como las cuentas bancarias, las tarjetas corporativas son de la administración central. */
+  private central() {
+    if (this.alcance.sucursalUsuario()) throw new ForbiddenException('Los usuarios de sucursal no operan tarjetas corporativas');
+  }
 
   listar() {
     return this.tenant.db.tarjetaCorporativa.findMany({ orderBy: { nombre: 'asc' } });
   }
 
   private async validar(tx: TxEmpresa, d: DatosTarjetaCorporativa, id?: string, cuentaActual?: string) {
+    this.central();
     const cb = await tx.cuentaBancaria.findUnique({ where: { id: d.cuentaBancariaId } });
     if (!cb) throw new BadRequestException('Cuenta bancaria inexistente');
     if (cb.monedaCodigo !== 'ARS') throw new BadRequestException('La cuenta bancaria debe ser en pesos');
@@ -47,6 +55,9 @@ export class TarjetasCorporativasService {
     const cuentaContableId = d.cuentaContableId ?? cuentaActual ?? (await this.cuentas.cuenta(tx, 'TARJETAS_CORPORATIVAS_A_PAGAR'));
     const c = await tx.cuentaContable.findUnique({ where: { id: cuentaContableId } });
     if (!c || !c.imputable || !c.activa) throw new BadRequestException('Cuenta contable inválida: debe ser imputable y activa');
+    // El pasivo de los consumos pendientes quedó en la cuenta actual: el resumen debe cancelarlo ahí
+    if (id && cuentaActual && cuentaContableId !== cuentaActual && (await tx.consumoTarjetaCorporativa.count({ where: { tarjetaId: id, anulado: false, resumenId: null } })))
+      throw new BadRequestException('La tarjeta tiene consumos pendientes: pague su resumen antes de cambiar la cuenta contable');
     return cuentaContableId;
   }
 
@@ -101,6 +112,7 @@ export class TarjetasCorporativasService {
 
   /** Pago del resumen: débito del banco contra el pasivo de la tarjeta, cargos a gastos bancarios con su IVA. */
   pagarResumen(d: DatosResumen) {
+    this.central();
     return this.tenant.transaccion(async (tx) => {
       const empresaId = this.tenant.empresaId;
       const tarjeta = await tx.tarjetaCorporativa.findUnique({ where: { id: d.tarjetaId } });
@@ -118,6 +130,7 @@ export class TarjetasCorporativasService {
       const cb = await tx.cuentaBancaria.findUnique({ where: { id: d.cuentaBancariaId ?? tarjeta.cuentaBancariaId } });
       if (!cb) throw new BadRequestException('Cuenta bancaria inexistente');
       if (cb.monedaCodigo !== 'ARS') throw new BadRequestException('La cuenta bancaria debe ser en pesos');
+      if (!cb.activa) throw new BadRequestException('La cuenta bancaria está inactiva');
       const consumos = cs.reduce((s, c) => s.plus(c.importe), new D(0));
       const cargos = new D(d.cargos).toDecimalPlaces(2);
       const iva = new D(d.ivaCargos).toDecimalPlaces(2);
@@ -142,6 +155,7 @@ export class TarjetasCorporativasService {
   }
 
   anularResumen(id: string, motivo: string) {
+    this.central();
     return this.tenant.transaccion(async (tx) => {
       const empresaId = this.tenant.empresaId;
       await bloquear(tx, 'ResumenTarjetaCorporativa', empresaId, [id]);

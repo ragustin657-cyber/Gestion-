@@ -2,6 +2,7 @@ import { MantineProvider } from '@mantine/core';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { vi } from 'vitest';
 import { MedioEditable, MediosPago } from '../pagos/MediosPago';
+import { CONCEPTOS } from '../compras/ConfigComprasPage';
 import { FormResumen, totalResumen } from './TarjetasCorporativasPages';
 
 const props = { cuentas: [], cajas: [], chequeras: [], cotizacion: '1', totalACubrir: '18150', onChange: () => {} };
@@ -18,6 +19,10 @@ describe('tarjeta corporativa (116)', () => {
     expect(screen.queryByTestId('falta-cubrir')).toBeNull();
   });
 
+  it('la cuenta del pasivo se configura en compras', () => {
+    expect(CONCEPTOS.TARJETAS_CORPORATIVAS_A_PAGAR).toBe('Tarjetas corporativas a pagar');
+  });
+
   it('total del resumen: consumos elegidos más cargos e IVA', () => {
     expect(totalResumen(consumos, ['a'], '1000', '210')).toBe(19360);
     expect(totalResumen(consumos, ['a', 'b'], '', '')).toBe(23150);
@@ -26,14 +31,15 @@ describe('tarjeta corporativa (116)', () => {
 
   it('formulario del resumen: elige los consumos hasta el cierre y paga', () => {
     const onPagar = vi.fn();
-    render(<MantineProvider><FormResumen consumos={consumos} fechaInicial="2026-11-20" onPagar={onPagar} /></MantineProvider>);
+    render(<MantineProvider><FormResumen consumos={consumos} fechaInicial="2026-11-20" onPagar={onPagar} cuentas={[{ value: 'c1', label: 'Nación 1' }, { value: 'c2', label: 'Galicia 2' }]} cuentaInicial="c1" /></MantineProvider>);
     // Solo se preseleccionan los consumos hasta la fecha de cierre
     expect(screen.getByLabelText('Incluir OP 0001-00000001 - Proveedor SA')).toBeChecked();
     expect(screen.getByLabelText('Incluir OP 0001-00000002 - Otro SA')).not.toBeChecked();
     fireEvent.change(screen.getByLabelText('Cargos del resumen'), { target: { value: '1000' } });
     fireEvent.change(screen.getByLabelText('IVA de los cargos'), { target: { value: '210' } });
     expect(screen.getByTestId('total-resumen')).toHaveTextContent('$ 19.360,00');
+    expect(screen.getByDisplayValue('Nación 1')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Pagar resumen' }));
-    expect(onPagar).toHaveBeenCalledWith({ fechaCierre: '2026-11-20', fechaPago: '2026-11-20', consumoIds: ['a'], cargos: 1000, ivaCargos: 210 });
+    expect(onPagar).toHaveBeenCalledWith({ fechaCierre: '2026-11-20', fechaPago: '2026-11-20', consumoIds: ['a'], cargos: 1000, ivaCargos: 210, cuentaBancariaId: 'c1' });
   });
 });

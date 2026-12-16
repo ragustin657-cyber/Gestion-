@@ -96,6 +96,24 @@ describe('tarjeta corporativa (116)', () => {
     expect((await x.http.get(`/api/tesoreria/tarjetas-corporativas/${x.amex.id}/consumos`).query({ pendientes: 'true' })).body.map((c: { id: string }) => c.id)).toEqual([uno]);
   });
 
+  it('revisión: no cambia la cuenta del pasivo con consumos pendientes; los usuarios de sucursal no operan tarjetas corporativas', async () => {
+    const t = await prepararTesoreria(app, prisma, ['tesoreria.ver', 'tesoreria.tarjetas']);
+    const amex = (await t.http.post('/api/tesoreria/tarjetas-corporativas', { nombre: 'Amex', cuentaBancariaId: t.ars.id })).body as { id: string };
+    const fc = await facturaPendiente(t.http, prisma, { proveedorId: t.proveedorId, neto: 15000 });
+    const b = await t.http.post('/api/pagos/ordenes', { terceroId: t.proveedorId, fecha: '2026-11-10', imputaciones: [{ movimientoId: fc.movimientoId, importe: 18150 }] });
+    const o = (await t.http.post(`/api/pagos/ordenes/${b.body.id}/confirmar`, { version: b.body.version })).body;
+    expect((await t.http.post(`/api/pagos/ordenes/${o.id}/pagar`, { version: o.version, fechaPago: '2026-11-15', medios: [{ tipo: 'TARJETA_CORPORATIVA', monedaCodigo: 'ARS', importe: 18150, tarjetaCorporativaId: amex.id }] })).status).toBe(200);
+    const otra = await t.cuenta('2.1.04.001');
+    const cambio = await t.http.put(`/api/tesoreria/tarjetas-corporativas/${amex.id}`, { nombre: 'Amex', cuentaBancariaId: t.ars.id, cuentaContableId: otra });
+    expect([cambio.status, cambio.body.message]).toEqual([400, 'La tarjeta tiene consumos pendientes: pague su resumen antes de cambiar la cuenta contable']);
+    expect((await t.http.put(`/api/tesoreria/tarjetas-corporativas/${amex.id}`, { nombre: 'Amex Corp', cuentaBancariaId: t.ars.id })).status).toBe(200);
+    const suc = await t.rosario.post('/api/tesoreria/tarjetas-corporativas', { nombre: 'Visa', cuentaBancariaId: t.ars.id });
+    expect([suc.status, suc.body.message]).toEqual([403, 'Los usuarios de sucursal no operan tarjetas corporativas']);
+    const [c] = (await t.http.get(`/api/tesoreria/tarjetas-corporativas/${amex.id}/consumos`).query({ pendientes: 'true' })).body as { id: string }[];
+    const r = await t.rosario.post('/api/tesoreria/resumenes-tarjeta-corporativa', { tarjetaId: amex.id, fechaCierre: '2026-11-20', fechaPago: '2026-11-25', consumoIds: [c.id] });
+    expect([r.status, r.body.message]).toEqual([403, 'Los usuarios de sucursal no operan tarjetas corporativas']);
+  });
+
   it('dos resúmenes en paralelo con el mismo consumo: solo uno lo toma', async () => {
     const x = await escenario();
     const o = await x.op();

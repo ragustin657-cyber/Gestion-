@@ -18,6 +18,8 @@ export const CONCEPTOS: Record<string, string> = {
   CHEQUES_DIFERIDOS: 'Cheques diferidos a pagar', DIFERENCIA_CAMBIO_POSITIVA: 'Diferencias de cambio positivas', DIFERENCIA_CAMBIO_NEGATIVA: 'Diferencias de cambio negativas',
   // E111: devengamiento de las comisiones de vendedores externos
   COMISIONES_VENDEDORES: 'Comisiones de vendedores (gasto)', COMISIONES_A_PAGAR: 'Comisiones a pagar',
+  // E116: pasivo por defecto de las tarjetas corporativas
+  TARJETAS_CORPORATIVAS_A_PAGAR: 'Tarjetas corporativas a pagar',
 };
 
 export function ConfigComprasPage() {
