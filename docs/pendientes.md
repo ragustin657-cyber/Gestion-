@@ -100,12 +100,12 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
    - ~~asiento contable propio.~~ hecho (111): devengamiento de las comisiones de externos (5.2.16 / 2.1.04.003) al confirmar, contraasiento al anular; las de empleados van por sueldos.
 48. ~~**Cobranzas:** cobradores asignados por cliente, y bloqueo de ventas por deuda o por límite de crédito.~~ — hecho (112): maestro de cobradores, cobrador por cliente y filtro en la agenda; límite de crédito y días de mora por cliente controlados al emitir facturas y ND (incluye comprobantes en emisión), con permiso `venta.excederCredito` para excederlo (auditado).
 49. ~~**Intereses:** tasas por cliente o por tramo, interés compuesto e intereses sobre cheques rechazados.~~ — hecho (113): tasa propia por cliente, tramos por días de mora, interés compuesto opcional (las ND de intereses impagas generan intereses) e intereses sobre cheques rechazados desde la fecha del rechazo (IVA 21 %, nota asociada a una factura común del cliente).
-50. **Tarjetas:**
+50. ~~**Tarjetas:**~~ — hecho (114 a 116):
    - ~~importar liquidaciones (Prisma, Fiserv, Mercado Pago);~~ hecho (114): formato del archivo por tarjeta con modelos por procesadora (a verificar con un archivo real), vista previa y creación de las liquidaciones;
    - ~~conciliación automática;~~ hecho (114): cada cupón del archivo se busca entre los pendientes por número, lote e importe;
    - ~~contracargos;~~ hecho (115): contracargo del cupón completo, el cliente vuelve a deberlo y, si estaba liquidado, débito en el banco; bloquea anular el cobro y la liquidación;
    - ~~cuotas con tasa a cargo del comercio;~~ hecho (115): planes de cuotas por tarjeta con tasa e IVA del costo financiero, propuesta en la liquidación manual y aviso en la importación;
-   - pagos con tarjeta corporativa.
+   - ~~pagos con tarjeta corporativa.~~ hecho (116): maestro de tarjetas corporativas, medio de pago en la orden de pago (pasivo de la tarjeta, sin movimiento de tesorería) y pago del resumen desde el banco con cargos e IVA; anulaciones de OP y resumen.
 51. **Correo:** envíos programados, servicios de envío masivo, confirmación de lectura y mails con facturas o recibos.
 
 ### 1.8 Plataforma
