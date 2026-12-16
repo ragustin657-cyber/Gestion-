@@ -83,6 +83,7 @@ export const PLAN_CUENTAS_MODELO: CuentaModelo[] = [
   c('2.1.01.001', 'Proveedores', P, true),
   c('2.1.01.002', 'Cheques diferidos a pagar', P, true),
   c('2.1.01.003', 'Mercadería recibida a facturar', P, true),
+  c('2.1.01.004', 'Tarjetas corporativas a pagar', P, true),
   c('2.1.02', 'Deudas fiscales', P),
   c('2.1.02.001', 'IVA Débito Fiscal', P, true),
   c('2.1.02.002', 'Retenciones Ganancias a depositar', P, true),

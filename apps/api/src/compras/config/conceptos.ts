@@ -69,6 +69,8 @@ export const CONCEPTOS_CUENTA = {
   // E111: devengamiento de las comisiones de vendedores externos
   COMISIONES_VENDEDORES: '5.2.16',
   COMISIONES_A_PAGAR: '2.1.04.003',
+  // E116: pasivo de las tarjetas corporativas
+  TARJETAS_CORPORATIVAS_A_PAGAR: '2.1.01.004',
 } as const;
 
 export type ConceptoCuenta = keyof typeof CONCEPTOS_CUENTA;

@@ -8,6 +8,7 @@ import { CarteraService } from '../../tesoreria/operaciones/cartera.service';
 import { liberarOVerificar } from '../../conciliacion/bloqueo';
 import { verificarCajasDeMovimientos } from '../../tesoreria/operaciones/tesoreria-comun';
 import { OrdenesPagoService } from './ordenes-pago.service';
+import { anularConsumos } from '../../tesoreria/operaciones/tarjetas-corporativas.service';
 
 /** Anulación de órdenes de pago: las no pagadas cambian de estado; las pagadas se revierten por completo. */
 @Injectable()
@@ -34,6 +35,8 @@ export class AnulacionPagoService {
       if (actual.estado === 'ANULADA') throw new ConflictException('La orden de pago ya está anulada');
       if (actual.version !== version) throw new ConflictException(MODIFICADO);
       if (await tx.chequePropio.count({ where: { ordenPagoId: id, estado: 'DEBITADO' } })) throw new BadRequestException('La orden tiene cheques ya debitados');
+      // E116: el consumo con tarjeta corporativa no puede estar en un resumen pagado
+      await anularConsumos(tx, empresaId, 'OP', id);
 
       // Bloqueo en un solo paso (ordenado) del anticipo generado y de los movimientos aplicados
       const anticipoId = (await tx.movimientoCuentaCorriente.findFirst({ where: { origenTipo: 'ANTICIPO', origenId: id, anulado: false }, select: { id: true } }))?.id;

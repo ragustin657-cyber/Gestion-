@@ -16,7 +16,7 @@ export const esquemaMotivo = zVersion.extend({ motivo: zMotivo });
 export const esquemaPagar = zVersion.extend({
   fechaPago: zFecha,
   medios: z.array(z.object({
-    tipo: z.enum(['TRANSFERENCIA', 'CHEQUE', 'EFECTIVO', 'CHEQUE_TERCERO']),
+    tipo: z.enum(['TRANSFERENCIA', 'CHEQUE', 'EFECTIVO', 'CHEQUE_TERCERO', 'TARJETA_CORPORATIVA']),
     monedaCodigo: z.enum(['ARS', 'USD']).optional(),
     importe: z.number().gt(0, 'Debe ser mayor a cero').optional(),
     chequeId: z.string().uuid().nullish(),
@@ -26,6 +26,7 @@ export const esquemaPagar = zVersion.extend({
     chequeNumero: z.string().trim().min(1).nullish(),
     chequeFechaPago: zFecha.nullish(),
     referencia: z.string().trim().nullish(),
+    tarjetaCorporativaId: z.string().uuid().nullish(),
   }).superRefine((m, ctx) => {
     if (m.tipo === 'CHEQUE_TERCERO') {
       if (!m.chequeId) ctx.addIssue({ code: 'custom', path: ['chequeId'], message: 'Indique el cheque de terceros' });
