@@ -1,3 +1,4 @@
+import { descripcionMedio } from '../ordenes/describir';
 import { JURISDICCIONES_CM } from '@gestion/shared';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -128,7 +129,7 @@ export class ConsultasPagosService {
         descripcion: descripcionRetencionOP(r),
         base: r.base.toString(), importe: r.importe.toString(), certificado: r.certificadoNumero ? numeroCertificado(r.impuesto, r.jurisdiccion, r.certificadoNumero) : '',
       })),
-      medios: op.medios.map((m) => ({ descripcion: `${m.tipo === 'TRANSFERENCIA' ? 'Transferencia' : m.tipo === 'CHEQUE' ? `Cheque ${m.chequeNumero}` : 'Efectivo'} ${m.monedaCodigo}${m.monedaCodigo === 'USD' ? ` ${m.importe.toString()}` : ''}`, importe: m.importePesos.toString() })),
+      medios: op.medios.map((m) => ({ descripcion: descripcionMedio(m), importe: m.importePesos.toString() })),
       totalCancelar: op.totalCancelarPesos.toString(), totalRetenciones: op.totalRetenciones.toString(), neto: op.netoPagar.toString(),
     });
     return { nombre: `orden-pago-${numeroOP(op.numero)}.pdf`, contenido };

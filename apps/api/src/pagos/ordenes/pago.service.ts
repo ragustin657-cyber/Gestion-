@@ -14,12 +14,13 @@ import { CarteraService, noDisponible } from '../../tesoreria/operaciones/carter
 import { SALDO_INSUFICIENTE, saldoCaja, verificarCajaAbierta } from '../../tesoreria/operaciones/tesoreria-comun';
 import { verificarFechaAbierta } from '../../conciliacion/bloqueo';
 import { formatoImporte, OrdenesPagoService } from './ordenes-pago.service';
+import { registrarConsumo } from '../../tesoreria/operaciones/tarjetas-corporativas.service';
 
 const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
 
 export interface MedioPago {
-  tipo: 'TRANSFERENCIA' | 'CHEQUE' | 'EFECTIVO' | 'CHEQUE_TERCERO';
+  tipo: 'TRANSFERENCIA' | 'CHEQUE' | 'EFECTIVO' | 'CHEQUE_TERCERO' | 'TARJETA_CORPORATIVA';
   /** Para CHEQUE_TERCERO se toman del cheque. */
   monedaCodigo?: 'ARS' | 'USD';
   importe?: number;
@@ -30,6 +31,8 @@ export interface MedioPago {
   chequeNumero?: string | null;
   chequeFechaPago?: Date | null;
   referencia?: string | null;
+  /** E116 */
+  tarjetaCorporativaId?: string | null;
 }
 
 const MONEDA_DISTINTA = 'La moneda del medio de pago no coincide con la de la cuenta';
@@ -73,6 +76,7 @@ export class PagoService {
     if (new Set(chequeIds).size !== chequeIds.length) throw new BadRequestException('Hay cheques de terceros repetidos');
     const medios: (MedioPago & { monedaCodigo: 'ARS' | 'USD'; importe: number })[] = [];
     for (const m of mediosPedidos) {
+      if (m.tipo === 'TARJETA_CORPORATIVA' && m.monedaCodigo !== 'ARS') throw new BadRequestException('La tarjeta corporativa solo admite pagos en pesos');
       if (m.tipo !== 'CHEQUE_TERCERO') {
         medios.push(m as MedioPago & { monedaCodigo: 'ARS' | 'USD'; importe: number });
         continue;
@@ -117,6 +121,11 @@ export class PagoService {
         cuentaBancariaId = c.id;
       } else if (m.tipo === 'CHEQUE_TERCERO') {
         cuentaContableId = await this.cuentas.cuenta(tx, 'VALORES_A_DEPOSITAR');
+      } else if (m.tipo === 'TARJETA_CORPORATIVA') {
+        // E116: el pago queda como deuda con la tarjeta hasta el resumen
+        const t = m.tarjetaCorporativaId ? await tx.tarjetaCorporativa.findUnique({ where: { id: m.tarjetaCorporativaId } }) : null;
+        if (!t || !t.activa) throw new BadRequestException('Indique una tarjeta corporativa válida');
+        cuentaContableId = t.cuentaContableId;
       } else if (m.tipo === 'EFECTIVO') {
         if (!m.cajaId) throw new BadRequestException('Indique una caja válida');
         const c = await this.alcance.verificarCaja(tx, m.cajaId);
@@ -196,11 +205,12 @@ export class PagoService {
           empresaId, ordenPagoId: id, tipo: m.tipo, monedaCodigo: m.monedaCodigo, importe: m.importe, importePesos: m.importePesos,
           cuentaBancariaId: m.cuentaBancariaId, cajaId: m.cajaId ?? null, chequeraId: m.chequera?.id ?? null, chequeNumero: numero,
           chequeFechaPago: m.chequeFechaPago ?? null, referencia: m.referencia ?? null, chequeTerceroId: m.chequeId ?? null,
+          tarjetaCorporativaId: m.tipo === 'TARJETA_CORPORATIVA' ? m.tarjetaCorporativaId! : null,
         },
       });
       if (!diferido && m.tipo !== 'CHEQUE_TERCERO' && m.cuentaBancariaId)
         await verificarFechaAbierta(tx, m.cuentaBancariaId, m.tipo === 'CHEQUE' ? m.chequeFechaPago! : fechaPago);
-      if (!diferido && m.tipo !== 'CHEQUE_TERCERO')
+      if (!diferido && m.tipo !== 'CHEQUE_TERCERO' && m.tipo !== 'TARJETA_CORPORATIVA')
         await tx.movimientoTesoreria.create({
           data: {
             empresaId, fecha: m.tipo === 'CHEQUE' ? m.chequeFechaPago! : fechaPago, tipo: 'EGRESO', cuentaBancariaId: m.cuentaBancariaId,
@@ -264,6 +274,11 @@ export class PagoService {
       fecha: fechaPago, descripcion: `Orden de pago 0001-${String(op.numero).padStart(8, '0')} - ${tercero.razonSocial}`,
       origenTipo: 'PAGO', origenId: id, renglones,
     });
+    for (const m of preparados.filter((x) => x.tipo === 'TARJETA_CORPORATIVA'))
+      await registrarConsumo(tx, empresaId, {
+        tarjetaId: m.tarjetaCorporativaId!, fecha: fechaPago, importe: m.importePesos, origenTipo: 'OP', origenId: id,
+        descripcion: `OP 0001-${String(op.numero).padStart(8, '0')} - ${tercero.razonSocial}`,
+      });
     await tx.ordenPago.update({
       where: { id },
       data: { estado: 'PAGADA', fechaPago, pagadoPor: usuario, asientoId: asiento.id, totalRetenciones, netoPagar, version: { increment: 1 } },

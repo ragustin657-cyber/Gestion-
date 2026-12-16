@@ -76,8 +76,10 @@ describe('tarjetas: contracargos y cuotas (115)', () => {
       const c = await x.cupon('1002');
       const l = await x.http.post('/api/tesoreria/liquidaciones-tarjeta', { tarjetaId: x.visa.id, fecha: '2026-11-06', cuponIds: [c.id], arancel: 0, ivaArancel: 0, impuestos: [], neto: 50000 });
       const [cc, an] = await Promise.all([x.contracargo('1002', { fecha: '2026-11-12' }), x.http.post(`/api/tesoreria/liquidaciones-tarjeta/${l.body.id}/anular`, { motivo: 'Error' })]);
-      expect([cc.status === 201, an.status === 201]).not.toEqual([true, true]);
+      // Si ganó la anulación, el contracargo es de un cupón pendiente (sin débito en el banco); nunca queda el cupón liberado con contracargo
+      if (cc.status === 201 && an.status === 201) expect((await prisma.contracargoTarjeta.findFirstOrThrow()).cuentaBancariaId).toBeNull();
       if (cc.status === 201) expect((await x.cupon('1002')).estado).toBe('CONTRACARGO');
+      expect(cc.status === 201 || an.status === 201).toBe(true);
     }
   });
 

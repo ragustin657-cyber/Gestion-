@@ -12,7 +12,7 @@ import { ESTADOS_OP, numeroOP, OrdenPago } from './tipos';
 
 type Accion = 'aprobar' | 'rechazar' | 'anular';
 const ETIQUETAS: Record<Accion, string> = { aprobar: 'Aprobar', rechazar: 'Rechazar', anular: 'Anular' };
-const MEDIO: Record<string, string> = { TRANSFERENCIA: 'Transferencia', CHEQUE: 'Cheque', EFECTIVO: 'Efectivo' };
+const MEDIO: Record<string, string> = { TRANSFERENCIA: 'Transferencia', CHEQUE: 'Cheque', EFECTIVO: 'Efectivo', CHEQUE_TERCERO: 'Cheque de terceros', TARJETA_CORPORATIVA: 'Tarjeta corporativa' };
 
 export function DetalleOrdenPago({ id, alCerrar }: { id: string; alCerrar: () => void }) {
   const { puede } = useAuth();

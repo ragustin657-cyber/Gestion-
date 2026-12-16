@@ -25,3 +25,10 @@ export async function describirMovimientos(tx: TxEmpresa, movs: Pick<MovimientoC
 export async function comprobantesDe(tx: TxEmpresa, movs: Pick<MovimientoCuentaCorriente, 'origenTipo' | 'origenId'>[]) {
   return tx.comprobanteCompra.findMany({ where: { id: { in: movs.filter((m) => m.origenTipo === 'COMPRA').map((m) => m.origenId) } } });
 }
+
+const MEDIO: Record<string, string> = { TRANSFERENCIA: 'Transferencia', CHEQUE: 'Cheque', EFECTIVO: 'Efectivo', CHEQUE_TERCERO: 'Cheque de terceros', TARJETA_CORPORATIVA: 'Tarjeta corporativa' };
+/** Texto de un medio de pago en el PDF de la OP. */
+export function descripcionMedio(m: { tipo: string; monedaCodigo: string; importe: { toString(): string }; chequeNumero: string | null }) {
+  const nombre = m.tipo === 'CHEQUE' ? `Cheque ${m.chequeNumero}` : MEDIO[m.tipo] ?? m.tipo;
+  return `${nombre} ${m.monedaCodigo}${m.monedaCodigo === 'USD' ? ` ${m.importe.toString()}` : ''}`;
+}

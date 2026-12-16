@@ -3,7 +3,7 @@ import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { formatoMoneda } from '../compras/formato';
 
 export interface MedioEditable {
-  tipo: 'TRANSFERENCIA' | 'CHEQUE' | 'EFECTIVO' | 'CHEQUE_TERCERO';
+  tipo: 'TRANSFERENCIA' | 'CHEQUE' | 'EFECTIVO' | 'CHEQUE_TERCERO' | 'TARJETA_CORPORATIVA';
   monedaCodigo: 'ARS' | 'USD';
   importe: string;
   cuentaBancariaId?: string | null;
@@ -14,6 +14,8 @@ export interface MedioEditable {
   referencia?: string;
   /** Cheque de terceros a endosar. */
   chequeId?: string | null;
+  /** E116 */
+  tarjetaCorporativaId?: string | null;
 }
 export interface OpcionCuenta { id: string; etiqueta: string; monedaCodigo: string }
 export interface OpcionCheque extends OpcionCuenta { importe: string }
@@ -30,9 +32,9 @@ export const pesosMedio = (medio: MedioEditable, cotizacion: string, cheques: Op
   return Math.round(num(m.importe) * (m.monedaCodigo === 'USD' ? num(cotizacion) : 1) * 100) / 100;
 };
 
-export function MediosPago({ medios, onChange, cuentas, cajas, chequeras, cotizacion, totalACubrir, chequesCartera = [] }: {
+export function MediosPago({ medios, onChange, cuentas, cajas, chequeras, cotizacion, totalACubrir, chequesCartera = [], tarjetasCorporativas = [] }: {
   medios: MedioEditable[]; onChange: (m: MedioEditable[]) => void; cuentas: OpcionCuenta[]; cajas: OpcionCuenta[]; chequeras: OpcionCuenta[];
-  cotizacion: string; totalACubrir: string; chequesCartera?: OpcionCheque[];
+  cotizacion: string; totalACubrir: string; chequesCartera?: OpcionCheque[]; tarjetasCorporativas?: OpcionCuenta[];
 }) {
   const cambiar = (i: number, c: Partial<MedioEditable>) => onChange(medios.map((m, j) => (j === i ? { ...m, ...c } : m)));
   const cubierto = medios.reduce((s, m) => s + pesosMedio(m, cotizacion, chequesCartera), 0);
@@ -49,16 +51,17 @@ export function MediosPago({ medios, onChange, cuentas, cajas, chequeras, cotiza
           {medios.map((m, i) => (
             <Table.Tr key={i}>
               <Table.Td>
-                <Select size="xs" aria-label="Medio" allowDeselect={false} value={m.tipo} data={[{ value: 'TRANSFERENCIA', label: 'Transferencia' }, { value: 'CHEQUE', label: 'Cheque' }, { value: 'EFECTIVO', label: 'Efectivo' }, { value: 'CHEQUE_TERCERO', label: 'Cheque de terceros' }]}
-                  onChange={(v) => cambiar(i, { tipo: (v ?? 'TRANSFERENCIA') as MedioEditable['tipo'], cuentaBancariaId: null, cajaId: null, chequeraId: null, chequeId: null })} />
+                <Select size="xs" aria-label="Medio" allowDeselect={false} value={m.tipo} data={[{ value: 'TRANSFERENCIA', label: 'Transferencia' }, { value: 'CHEQUE', label: 'Cheque' }, { value: 'EFECTIVO', label: 'Efectivo' }, { value: 'CHEQUE_TERCERO', label: 'Cheque de terceros' }, ...(tarjetasCorporativas.length || m.tipo === 'TARJETA_CORPORATIVA' ? [{ value: 'TARJETA_CORPORATIVA', label: 'Tarjeta corporativa' }] : [])]}
+                  onChange={(v) => cambiar(i, { tipo: (v ?? 'TRANSFERENCIA') as MedioEditable['tipo'], cuentaBancariaId: null, cajaId: null, chequeraId: null, chequeId: null, tarjetaCorporativaId: null, ...(v === 'TARJETA_CORPORATIVA' ? { monedaCodigo: 'ARS' as const } : {}) })} />
               </Table.Td>
               <Table.Td>
-                <Select size="xs" aria-label="Moneda" allowDeselect={false} value={efectivoMedio(m, chequesCartera).monedaCodigo} data={['ARS', 'USD']} disabled={m.tipo === 'CHEQUE_TERCERO'}
+                <Select size="xs" aria-label="Moneda" allowDeselect={false} value={efectivoMedio(m, chequesCartera).monedaCodigo} data={['ARS', 'USD']} disabled={m.tipo === 'CHEQUE_TERCERO' || m.tipo === 'TARJETA_CORPORATIVA'}
                   onChange={(v) => cambiar(i, { monedaCodigo: (v ?? 'ARS') as 'ARS' | 'USD', cuentaBancariaId: null, cajaId: null, chequeraId: null })} />
               </Table.Td>
               <Table.Td>
                 {m.tipo === 'TRANSFERENCIA' && <Select size="xs" aria-label="Cuenta bancaria" data={opciones(cuentas, m.monedaCodigo)} value={m.cuentaBancariaId ?? null} onChange={(v) => cambiar(i, { cuentaBancariaId: v })} />}
                 {m.tipo === 'EFECTIVO' && <Select size="xs" aria-label="Caja" data={opciones(cajas, m.monedaCodigo)} value={m.cajaId ?? null} onChange={(v) => cambiar(i, { cajaId: v })} />}
+                {m.tipo === 'TARJETA_CORPORATIVA' && <Select size="xs" aria-label="Tarjeta" data={tarjetasCorporativas.map((x) => ({ value: x.id, label: x.etiqueta }))} value={m.tarjetaCorporativaId ?? null} onChange={(v) => cambiar(i, { tarjetaCorporativaId: v })} />}
                 {m.tipo === 'CHEQUE' && <Select size="xs" aria-label="Chequera" data={opciones(chequeras, m.monedaCodigo)} value={m.chequeraId ?? null} onChange={(v) => cambiar(i, { chequeraId: v })} />}
                 {m.tipo === 'CHEQUE_TERCERO' && (
                   <Select size="xs" aria-label="Cheque de terceros" searchable value={m.chequeId ?? null}

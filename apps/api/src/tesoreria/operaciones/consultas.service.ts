@@ -10,6 +10,9 @@ const ESTADOS = Object.values(EstadoCheque) as string[];
 
 export const DESCRIPCIONES: Record<string, string> = {
   INGRESO: 'Ingreso de valores',
+  RESUMEN_TARJETA_CORPORATIVA: 'Pago de resumen de tarjeta corporativa',
+  LIQUIDACION_TARJETA: 'Liquidación de tarjeta',
+  CONTRACARGO_TARJETA: 'Contracargo de tarjeta',
   TRASLADO: 'Traslado enviado',
   RECEPCION_TRASLADO: 'Recepción de traslado',
   DEPOSITO: 'Depósito',

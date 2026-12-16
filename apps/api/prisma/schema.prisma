@@ -926,6 +926,8 @@ enum TipoMedioPago {
   CHEQUE
   EFECTIVO
   CHEQUE_TERCERO
+  /// Entrega 116
+  TARJETA_CORPORATIVA
 }
 
 enum EstadoChequePropio {
@@ -949,6 +951,8 @@ model OrdenPagoMedio {
   chequeFechaPago  DateTime?     @db.Date
   chequeTerceroId  String?       @db.Uuid
   referencia       String?
+  /// Entrega 116
+  tarjetaCorporativaId String?   @db.Uuid
   ordenPago        OrdenPago     @relation(fields: [ordenPagoId], references: [id], onDelete: Cascade)
 }
 
@@ -4340,4 +4344,59 @@ model EscenarioFlujo {
   creadoEn        DateTime @default(now())
 
   @@index([empresaId])
+}
+
+/// Tarjeta de crédito de la empresa (Entrega 116): paga órdenes de pago; el resumen se paga desde una cuenta bancaria.
+model TarjetaCorporativa {
+  id               String   @id @default(uuid()) @db.Uuid
+  empresaId        String   @db.Uuid
+  nombre           String
+  ultimosDigitos   String?
+  cuentaBancariaId String   @db.Uuid
+  /// Pasivo de la tarjeta (Tarjetas corporativas a pagar)
+  cuentaContableId String   @db.Uuid
+  activa           Boolean  @default(true)
+  creadoEn         DateTime @default(now())
+
+  @@unique([empresaId, nombre])
+}
+
+/// Consumo con tarjeta corporativa (Entrega 116): lo genera el pago de una OP; queda pendiente hasta su resumen.
+model ConsumoTarjetaCorporativa {
+  id          String   @id @default(uuid()) @db.Uuid
+  empresaId   String   @db.Uuid
+  tarjetaId   String   @db.Uuid
+  fecha       DateTime @db.Date
+  importe     Decimal  @db.Decimal(18, 2)
+  descripcion String
+  origenTipo  String
+  origenId    String   @db.Uuid
+  resumenId   String?  @db.Uuid
+  anulado     Boolean  @default(false)
+  creadoEn    DateTime @default(now())
+
+  @@index([empresaId, tarjetaId, resumenId])
+  @@index([empresaId, origenTipo, origenId])
+}
+
+/// Pago del resumen de una tarjeta corporativa (Entrega 116).
+model ResumenTarjetaCorporativa {
+  id                 String   @id @default(uuid()) @db.Uuid
+  empresaId          String   @db.Uuid
+  tarjetaId          String   @db.Uuid
+  fechaCierre        DateTime @db.Date
+  fechaPago          DateTime @db.Date
+  cuentaBancariaId   String   @db.Uuid
+  totalConsumos      Decimal  @db.Decimal(18, 2)
+  cargos             Decimal  @default(0) @db.Decimal(18, 2)
+  ivaCargos          Decimal  @default(0) @db.Decimal(18, 2)
+  total              Decimal  @db.Decimal(18, 2)
+  estado             String   @default("PAGADO")
+  asientoId          String?  @db.Uuid
+  asientoAnulacionId String?  @db.Uuid
+  motivoAnulacion    String?
+  creadoPor          String
+  creadoEn           DateTime @default(now())
+
+  @@index([empresaId, tarjetaId])
 }
