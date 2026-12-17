@@ -1,3 +1,4 @@
+import { zFechaIso } from '../comun/esquemas';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Res, StreamableFile } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -7,7 +8,7 @@ import { Columna, Fila, tablaPdf, tablaXlsx } from '../contabilidad/consultas/ex
 import { TenantPrisma } from '../prisma/tenant-prisma.service';
 import { PagosSueldosService } from './pagos.service';
 
-const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida');
+const fecha = zFechaIso;
 const origen = { cuentaBancariaId: z.string().uuid().nullish(), cajaId: z.string().uuid().nullish() };
 const esquemaPago = z.object({ fecha, ...origen, reciboIds: z.array(z.string().uuid()).min(1).optional() });
 const esquemaPagoCargas = z.object({ anio: z.number().int().min(2000).max(2100), mes: z.number().int().min(1).max(12), cuentaContableDeudaId: z.string().uuid(), importe: z.number().positive(), fecha, ...origen, detalle: z.string().max(200).nullish() });

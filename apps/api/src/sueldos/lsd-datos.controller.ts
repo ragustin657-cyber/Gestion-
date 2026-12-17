@@ -1,10 +1,11 @@
+import { zFechaIso } from '../comun/esquemas';
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { RequierePermiso } from '../auth/requiere-permiso.decorator';
 import { ZodValidationPipe } from '../comun/zod.pipe';
 import { LsdDatosService } from './lsd-datos.service';
 
-const dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida');
+const dia = zFechaIso;
 const asignacion = z.object({
   cuitUsuaria: z.string().trim().min(1, 'Indique el CUIT de la empresa usuaria'),
   categoria: z.string().trim().min(1, 'Indique la categoría').max(6, 'La categoría tiene hasta 6 caracteres'),

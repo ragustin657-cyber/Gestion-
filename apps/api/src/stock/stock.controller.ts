@@ -1,3 +1,4 @@
+import { esFechaIso } from '../comun/esquemas';
 import { BadRequestException, Body, Controller, Get, ParseUUIDPipe, Put, Query } from '@nestjs/common';
 import { hoyEn, ZONA_ARGENTINA } from '@gestion/shared';
 import { TenantPrisma } from '../prisma/tenant-prisma.service';
@@ -19,7 +20,8 @@ export class StockController {
   @RequiereAlguno('stock.ver', 'stock.operar', 'venta.emitir', 'pedido.gestionar', 'fc.crear')
   async propuesta(@Query('articuloId', ParseUUIDPipe) articuloId: string, @Query('depositoId', ParseUUIDPipe) depositoId: string, @Query('cantidad') cantidad: string, @Query('fecha') fecha?: string) {
     const db = this.tenant.db;
-    const f = fecha && /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? new Date(`${fecha}T00:00:00Z`) : new Date(`${hoyEn(ZONA_ARGENTINA)}T00:00:00Z`);
+    if (fecha && !esFechaIso(fecha)) throw new BadRequestException('Fecha inválida');
+    const f = fecha ? new Date(`${fecha}T00:00:00Z`) : new Date(`${hoyEn(ZONA_ARGENTINA)}T00:00:00Z`);
     const n = Number(cantidad);
     if (!(n > 0)) throw new BadRequestException('Indique la cantidad');
     const { hay: _hay, ...p } = await propuesta(db, { articuloId, depositoId, cantidad: n, fecha: f, incluirVencidos: (await this.config.modoVencidos(db)) === 'AVISAR' });

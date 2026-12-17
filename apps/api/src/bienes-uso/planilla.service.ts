@@ -1,3 +1,4 @@
+import { esFechaIso } from '../comun/esquemas';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ORIGEN_AJUSTE } from '../contabilidad/ajuste-inflacion/ajuste-inflacion.service';
@@ -21,6 +22,7 @@ export class PlanillaService {
   async planilla(q: { ejercicioId?: string; fecha?: string; reexpresar?: string }) {
     const db = this.tenant.db;
     if (!q.ejercicioId) throw new BadRequestException('Indique el ejercicio');
+    if (q.fecha && !esFechaIso(q.fecha)) throw new BadRequestException('Fecha inválida');
     const ej = await db.ejercicio.findUnique({ where: { id: q.ejercicioId } });
     if (!ej) throw new NotFoundException('Ejercicio no encontrado');
     const fecha = q.fecha ? new Date(`${q.fecha}T00:00:00Z`) : ej.hasta;

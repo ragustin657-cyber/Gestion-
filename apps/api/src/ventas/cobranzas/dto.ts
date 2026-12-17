@@ -1,7 +1,8 @@
+import { zFechaIso } from '../../comun/esquemas';
 import { z } from 'zod';
 
 // La fecha tiene que existir (el 30/02 no se corre al mes siguiente): debe volver igual al formatearla
-const zFecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida')
+const zFecha = zFechaIso
   .refine((s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; }, 'Fecha inválida');
 // Importe con dos decimales como máximo y dentro de DECIMAL(18,2)
 const zImporte = z.number().refine((n) => Number.isFinite(n) && Math.abs(n) <= 999999999999.99 && Number(n.toFixed(2)) === n, 'Importe inválido');

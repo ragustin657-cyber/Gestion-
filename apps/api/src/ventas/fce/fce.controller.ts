@@ -1,3 +1,4 @@
+import { esFechaIso } from '../../comun/esquemas';
 import { BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { ZodValidationPipe } from '../../comun/zod.pipe';
@@ -31,7 +32,7 @@ export class FceVentasController {
   @RequierePermiso('venta.emitir')
   consultar(@Query() q: { terceroId?: string; fecha?: string; total?: string }) {
     if (!q.terceroId || !esUuid(q.terceroId)) throw new BadRequestException('Indique el cliente');
-    if (!q.fecha || !/^\d{4}-\d{2}-\d{2}$/.test(q.fecha)) throw new BadRequestException('Fecha inválida');
+    if (!esFechaIso(q.fecha)) throw new BadRequestException('Fecha inválida');
     if (q.total !== undefined && q.total !== '' && Number.isNaN(Number(q.total))) throw new BadRequestException('Total inválido');
     return this.obligacion.consultar(q.terceroId, q.fecha, q.total);
   }

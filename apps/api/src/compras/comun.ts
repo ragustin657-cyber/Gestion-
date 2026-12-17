@@ -2,15 +2,7 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { z } from 'zod';
 import { esAlicuotaIva } from '@gestion/shared';
 
-/** Fecha 'YYYY-MM-DD' → Date a medianoche UTC. */
-export const zFecha = z
-  .string({ required_error: 'Campo obligatorio' })
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida')
-  .refine((s) => {
-    const d = new Date(`${s}T00:00:00Z`);
-    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-  }, 'Fecha inválida')
-  .transform((s) => new Date(`${s}T00:00:00Z`));
+export { zFecha } from '../comun/esquemas';
 
 export const zRenglonBase = z.object({
   articuloId: z.string().uuid().nullish(),

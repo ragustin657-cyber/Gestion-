@@ -1,3 +1,4 @@
+import { zFecha } from '../comun/esquemas';
 import { BadRequestException, Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
 import { zMonedaCodigo } from './habilitadas';
 import { z } from 'zod';
@@ -5,7 +6,6 @@ import { RequierePermiso } from '../auth/requiere-permiso.decorator';
 import { ZodValidationPipe } from '../comun/zod.pipe';
 import { MonedasService } from './monedas.service';
 
-const zFecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida').transform((s) => new Date(`${s}T00:00:00Z`));
 const esquemaCotizacion = z.object({
   monedaCodigo: zMonedaCodigo.refine((c) => c !== 'ARS', 'Moneda inválida'),
   fecha: zFecha,

@@ -1,3 +1,4 @@
+import { zFechaIso } from '../comun/esquemas';
 import { z } from 'zod';
 import { columnaValida } from './interprete';
 
@@ -31,7 +32,7 @@ export const esquemaFormato = z
   });
 export type DatosFormato = z.infer<typeof esquemaFormato>;
 
-const zFechaTexto = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida').refine((s) => {
+const zFechaTexto = zFechaIso.refine((s) => {
   const d = new Date(`${s}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }, 'Fecha inválida').transform((s) => new Date(`${s}T00:00:00Z`));

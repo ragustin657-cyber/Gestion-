@@ -1,3 +1,4 @@
+import { esFechaIso } from '../../comun/esquemas';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, TipoDocumentoStock } from '@prisma/client';
 import { hoyEn, ZONA_ARGENTINA } from '@gestion/shared';
@@ -58,6 +59,7 @@ export class DocumentosStockService {
   }
 
   async listar(q: { tipo?: string; desde?: string; hasta?: string }) {
+    if ((q.desde && !esFechaIso(q.desde)) || (q.hasta && !esFechaIso(q.hasta))) throw new BadRequestException('Fecha inválida');
     const tipo = q.tipo && q.tipo in NOMBRE ? (q.tipo as TipoDocumentoStock) : undefined;
     return this.tenant.db.documentoStock.findMany({
       where: { tipo, fecha: { gte: q.desde ? new Date(`${q.desde}T00:00:00Z`) : undefined, lte: q.hasta ? new Date(`${q.hasta}T00:00:00Z`) : undefined } },

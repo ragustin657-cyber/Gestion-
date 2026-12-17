@@ -1,3 +1,4 @@
+import { zFecha } from '../comun/esquemas';
 import { z } from 'zod';
 
 const uuid = z.string().uuid('Valor inválido');
@@ -14,7 +15,6 @@ export const esquemaRubro = z.object({
 });
 export type DatosRubro = z.infer<typeof esquemaRubro>;
 
-const zFecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida').transform((s) => new Date(`${s}T00:00:00Z`));
 const zImporte = z.number().min(0, 'No puede ser negativo');
 const zVida = z.number().int('Debe ser un número entero').min(1, 'Debe ser al menos 1').max(1200, 'No puede superar 1200');
 

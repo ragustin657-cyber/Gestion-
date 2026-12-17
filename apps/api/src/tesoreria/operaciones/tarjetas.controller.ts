@@ -1,3 +1,4 @@
+import { zFechaIso } from '../../comun/esquemas';
 import { BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query, Res, StreamableFile } from '@nestjs/common';
 import type { Response } from 'express';
 import { tablaPdf, tablaXlsx } from '../../contabilidad/consultas/exportar';
@@ -14,11 +15,11 @@ const esquemaTarjeta = z.object({
     .max(30).refine((ps) => new Set(ps.map((p) => p.cuotas)).size === ps.length, 'Planes de cuotas repetidos').optional(),
   alicuotaIvaCostoFinanciero: z.union([z.literal(0), z.literal(10.5), z.literal(21)]).optional(),
 });
-const esquemaContracargo = z.object({ fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida'), motivo: z.string().trim().min(1, 'Indique el motivo').max(200) });
+const esquemaContracargo = z.object({ fecha: zFechaIso, motivo: z.string().trim().min(1, 'Indique el motivo').max(200) });
 
 const zImporte = z.number().finite();
 const esquemaLiquidacion = z.object({
-  tarjetaId: z.string().uuid(), fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida'), referencia: z.string().trim().max(60).nullish(), cuponIds: z.array(z.string().uuid()).min(1, 'Elija al menos un cupón'),
+  tarjetaId: z.string().uuid(), fecha: zFechaIso, referencia: z.string().trim().max(60).nullish(), cuponIds: z.array(z.string().uuid()).min(1, 'Elija al menos un cupón'),
   arancel: zImporte, ivaArancel: zImporte, costoFinanciero: zImporte.optional(), ivaCostoFinanciero: zImporte.optional(),
   impuestos: z.array(z.object({ clase: z.enum(['RETENCION', 'PERCEPCION']), tipo: z.enum(['IVA', 'GANANCIAS', 'IIBB']), jurisdiccion: z.string().regex(/^9\d\d$/, 'Jurisdicción inválida').nullish(), importe: zImporte })).default([]),
   neto: zImporte, cuentaBancariaId: z.string().uuid().nullish(),

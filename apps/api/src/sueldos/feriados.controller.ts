@@ -1,10 +1,11 @@
+import { zFechaIso } from '../comun/esquemas';
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { RequierePermiso } from '../auth/requiere-permiso.decorator';
 import { ZodValidationPipe } from '../comun/zod.pipe';
 import { FeriadosService } from './feriados.service';
 
-const esquema = z.object({ fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida'), descripcion: z.string().max(100) });
+const esquema = z.object({ fecha: zFechaIso, descripcion: z.string().max(100) });
 
 @Controller('sueldos/feriados')
 export class FeriadosController {

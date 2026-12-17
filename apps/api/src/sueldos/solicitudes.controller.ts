@@ -1,10 +1,11 @@
+import { zFechaIso } from '../comun/esquemas';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { RequiereAlguno, RequierePermiso } from '../auth/requiere-permiso.decorator';
 import { ZodValidationPipe } from '../comun/zod.pipe';
 import { SolicitudesService } from './solicitudes.service';
 
-const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida');
+const fecha = zFechaIso;
 const esquema = z.object({
   empleadoId: z.string().uuid(), clase: z.enum(['VACACIONES', 'LICENCIA'], { errorMap: () => ({ message: 'Clase de solicitud inválida' }) }),
   tipoLicencia: z.enum(['NACIMIENTO', 'MATRIMONIO', 'FALLECIMIENTO', 'FALLECIMIENTO_HERMANO', 'EXAMEN', 'SIN_GOCE'], { errorMap: () => ({ message: 'Tipo de licencia inválido' }) }).nullish(),
