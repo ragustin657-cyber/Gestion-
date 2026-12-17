@@ -129,7 +129,7 @@ export class OrdenesPagoService {
     const extranjera = extranjeras[0] ?? null;
     const usaExtranjera = movs.some((m) => m.monedaCodigo !== 'ARS') || (!!d.anticipo && d.anticipo.monedaCodigo !== 'ARS');
     const cotizacion = d.cotizacion ? new D(d.cotizacion) : usaExtranjera ? await this.monedas.cotizacion(extranjera!, d.fecha) : new D(1);
-    if (usaExtranjera && cotizacion.lte(1)) throw new BadRequestException(extranjera === 'USD' ? 'La cotización del dólar no es válida' : `La cotización de ${extranjera} no es válida`);
+    if (usaExtranjera && (cotizacion.lte(0) || (extranjera === 'USD' && cotizacion.lte(1)))) throw new BadRequestException(extranjera === 'USD' ? 'La cotización del dólar no es válida' : `La cotización de ${extranjera} no es válida`);
     const monedaCotizacion = extranjera ?? (d.cotizacion ? 'USD' : null);
     const aPesos = (importe: Dec, moneda: string) => (moneda !== 'ARS' ? importe.mul(cotizacion) : importe).toDecimalPlaces(2);
     const imputaciones = [];

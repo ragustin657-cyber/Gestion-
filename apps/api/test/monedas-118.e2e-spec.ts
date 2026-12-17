@@ -20,8 +20,6 @@ describe('monedas (118)', () => {
     const todas = (await http.get('/api/monedas?todas=true')).body as { codigo: string; codigoArca: string; habilitada: boolean }[];
     expect(todas.find((m) => m.codigo === 'EUR')).toMatchObject({ codigoArca: '060', habilitada: false });
     expect(todas.find((m) => m.codigo === 'USD')).toMatchObject({ codigoArca: 'DOL', habilitada: true });
-    const sin = await http.post('/api/cotizaciones', { monedaCodigo: 'EUR', fecha: '2026-11-01', valor: 1500 });
-    expect([sin.status, sin.body.message]).toEqual([400, 'La moneda EUR no está habilitada']);
     expect((await http.put('/api/monedas/EUR', { habilitada: true })).status).toBe(200);
     expect((await http.get('/api/monedas')).body.map((m: { codigo: string }) => m.codigo)).toEqual(['ARS', 'EUR', 'USD']);
     expect((await http.post('/api/cotizaciones', { monedaCodigo: 'EUR', fecha: '2026-11-01', valor: 1500 })).status).toBe(201);
@@ -32,9 +30,9 @@ describe('monedas (118)', () => {
     // Otra empresa no la tiene habilitada
     const otra = await sesion(app, prisma, { permisos: ['moneda.editar'] });
     expect((await otra.http.get('/api/monedas')).body.map((m: { codigo: string }) => m.codigo)).toEqual(['ARS', 'USD']);
-    // Deshabilitada: no se cargan cotizaciones nuevas, las viejas siguen
+    // Deshabilitada: siguen las cotizaciones (revisión E118: lo pendiente en esa moneda se aplica a la cotización del día)
     expect((await http.put('/api/monedas/EUR', { habilitada: false })).status).toBe(200);
-    expect((await http.post('/api/cotizaciones', { monedaCodigo: 'EUR', fecha: '2026-11-03', valor: 1510 })).status).toBe(400);
+    expect((await http.post('/api/cotizaciones', { monedaCodigo: 'EUR', fecha: '2026-11-03', valor: 1510 })).status).toBe(201);
     expect((await http.get('/api/cotizaciones/vigente?moneda=EUR&fecha=2026-11-02')).body.valor).toBe('1500');
   });
 

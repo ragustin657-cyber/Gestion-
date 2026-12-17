@@ -98,7 +98,8 @@ export class PagoService {
     // E118: los medios en moneda extranjera usan la de la cotización de la orden (una sola)
     const extranjeras = [...new Set(medios.map((m) => m.monedaCodigo).filter((c) => c !== 'ARS'))];
     if (extranjeras.length > 1) throw new BadRequestException(UNA_EXTRANJERA);
-    if (extranjeras.length && op.cotizacion.lte(1))
+    // Una OP sin moneda extranjera guarda cotización 1; el guaraní y otras valen menos de un peso
+    if (extranjeras.length && (op.cotizacion.lte(0) || (op.monedaCotizacion === null && op.cotizacion.eq(1)) || (extranjeras[0] === 'USD' && op.cotizacion.lte(1))))
       throw new BadRequestException(extranjeras[0] === 'USD' ? 'Para pagar en dólares, indique la cotización del dólar en la orden de pago' : `Para pagar en ${extranjeras[0]}, indique su cotización en la orden de pago`);
     if (extranjeras.length && extranjeras[0] !== (op.monedaCotizacion ?? 'USD')) throw new BadRequestException(UNA_EXTRANJERA);
     // Orden de bloqueo: OP → proveedor → movimientos → chequeras. El proveedor serializa los pagos del mes (acumulado de Ganancias).

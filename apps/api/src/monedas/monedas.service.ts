@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { exigirMoneda, SIEMPRE_HABILITADAS } from './habilitadas';
+import { SIEMPRE_HABILITADAS } from './habilitadas';
 import { Prisma } from '@prisma/client';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { conUnicidad } from '../comun/errores';
@@ -58,7 +58,8 @@ export class MonedasService {
   crearCotizacion(d: { monedaCodigo: string; fecha: Date; valor: number }) {
     return conUnicidad('Ya hay una cotización cargada para esa moneda y fecha', () =>
       this.tenant.transaccion(async (tx) => {
-        await exigirMoneda(tx, d.monedaCodigo);
+        // Revisión E118: también de monedas deshabilitadas, para aplicar lo pendiente a la cotización del día
+        if (!(await tx.moneda.findUnique({ where: { codigo: d.monedaCodigo } }))) throw new BadRequestException('Moneda inexistente');
         const c = await tx.cotizacion.create({ data: { ...d, empresaId: this.tenant.empresaId } });
         await this.auditoria.registrar(tx, { entidad: 'Cotizacion', entidadId: c.id, accion: 'CREAR', datos: d });
         return c;

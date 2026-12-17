@@ -33,5 +33,11 @@ export const monedaArca = (codigo: string): string => {
   if (!c) throw new Error(`La moneda ${codigo} no tiene código de ARCA`);
   return c;
 };
+const NOMBRES_DOCUMENTO: Record<string, string> = {
+  ARS: 'Pesos', USD: 'Dólares', EUR: 'Euros', BRL: 'Reales', UYU: 'Pesos uruguayos', CLP: 'Pesos chilenos', PYG: 'Guaraníes', BOB: 'Bolivianos', MXN: 'Pesos mexicanos',
+  CAD: 'Dólares canadienses', GBP: 'Libras esterlinas', CHF: 'Francos suizos', JPY: 'Yenes', CNY: 'Yuanes',
+};
+/** Revisión E118: nombre de la moneda en los PDF ("Pesos", "Dólares", "Euros"…); sin nombre, el código. */
+export const nombreMonedaDocumento = (codigo: string): string => NOMBRES_DOCUMENTO[codigo] ?? codigo;
 /** E118: símbolo para mostrar importes ($, US$ o el código de la moneda). */
 export const simboloMoneda = (codigo: string | null | undefined): string => (!codigo || codigo === 'ARS' ? '$' : codigo === 'USD' ? 'US$' : codigo);

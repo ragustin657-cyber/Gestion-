@@ -63,4 +63,31 @@ describe('multimoneda (118)', () => {
     const r = await x.pagar(op, [{ tipo: 'EFECTIVO', monedaCodigo: 'USD', importe: 121, cajaId: x.cajaUsd.id }]);
     expect([r.status, r.body.message]).toEqual([400, 'Una orden de pago admite una sola moneda extranjera']);
   });
+
+  it('revisión E118: monedas de menos de un peso, OP con deudas en pesos pagada en euros y moneda deshabilitada', async () => {
+    const x = await prepararPagos(app, prisma);
+    // Guaraní (vale menos de un peso): la OP toma su cotización
+    await x.http.put('/api/monedas/PYG', { habilitada: true });
+    await x.http.post('/api/cotizaciones', { monedaCodigo: 'PYG', fecha: '2026-11-01', valor: 0.19 });
+    const pyg = await facturaPendiente(x.http, prisma, { proveedorId: x.proveedorId, neto: 100, moneda: 'PYG' as 'USD', cotizacion: 0.19 });
+    const opPyg = await x.http.post('/api/pagos/ordenes', { terceroId: x.proveedorId, fecha: '2026-11-10', imputaciones: [{ movimientoId: pyg.movimientoId, importe: 121 }] });
+    expect([opPyg.status, opPyg.body.totalCancelarPesos]).toEqual([201, '22.99']);
+    // Deuda en pesos pagada con una caja en euros: la cotización indicada es del euro
+    await conEuro(x.http);
+    const cajaEur = (await x.http.post('/api/tesoreria/cajas', { nombre: 'Caja EUR', monedaCodigo: 'EUR', cuentaContableId: await x.cuenta('1.1.01.001') })).body as { id: string };
+    await prisma.movimientoTesoreria.create({ data: { empresaId: x.empresaId, fecha: new Date('2026-11-01T00:00:00Z'), tipo: 'INGRESO', cajaId: cajaEur.id, monedaCodigo: 'EUR', importe: 100, origenTipo: 'SALDO_INICIAL', origenId: cajaEur.id } });
+    const ars = await facturaPendiente(x.http, prisma, { proveedorId: x.proveedorId, neto: 1000 });
+    const op = await x.opAprobada([{ movimientoId: ars.movimientoId, importe: 1210 }], { cotizacion: 1210, monedaCotizacion: 'EUR' });
+    const pago = await x.pagar(op, [{ tipo: 'EFECTIVO', monedaCodigo: 'EUR', importe: 1, cajaId: cajaEur.id }]);
+    expect(pago.status).toBeLessThan(300);
+    // Deshabilitada: la caja se sigue editando y se cargan cotizaciones (para aplicar lo pendiente)
+    await x.http.put('/api/monedas/EUR', { habilitada: false });
+    const ed = await x.http.patch(`/api/tesoreria/cajas/${cajaEur.id}`, { nombre: 'Caja euros', monedaCodigo: 'EUR' });
+    expect(ed.status).toBe(200);
+    expect((await x.http.post('/api/cotizaciones', { monedaCodigo: 'EUR', fecha: '2026-11-20', valor: 1600 })).status).toBe(201);
+    const raro = await x.http.post('/api/cotizaciones', { monedaCodigo: 'XYZ', fecha: '2026-11-20', valor: 1 });
+    expect([raro.status, raro.body.message]).toEqual([400, 'Moneda inexistente']);
+    // Pero no se crean cajas nuevas en euros
+    expect((await x.http.post('/api/tesoreria/cajas', { nombre: 'Otra', monedaCodigo: 'EUR', cuentaContableId: await x.cuenta('1.1.01.001') })).status).toBe(400);
+  });
 });

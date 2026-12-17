@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CondicionIva as C } from '../condicion-iva';
-import { alicuotaArca, cbteTipo, condicionIvaReceptorArca, docTipoArca, monedaArca } from './codigos-arca';
+import { alicuotaArca, cbteTipo, condicionIvaReceptorArca, docTipoArca, monedaArca, nombreMonedaDocumento } from './codigos-arca';
 
 describe('códigos ARCA', () => {
   it('tipo de comprobante', () => {
@@ -17,5 +17,6 @@ describe('códigos ARCA', () => {
     expect([monedaArca('ARS'), monedaArca('USD')]).toEqual(['PES', 'DOL']);
     expect([monedaArca('EUR'), monedaArca('BRL')]).toEqual(['060', '012']);
     expect(() => monedaArca('XYZ')).toThrow('La moneda XYZ no tiene código de ARCA');
+    expect([nombreMonedaDocumento('ARS'), nombreMonedaDocumento('USD'), nombreMonedaDocumento('EUR'), nombreMonedaDocumento('XYZ')]).toEqual(['Pesos', 'Dólares', 'Euros', 'XYZ']);
   });
 });

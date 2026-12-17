@@ -45,6 +45,8 @@ export function convertirPrecio(precio: string, de: string, a: string, cotizacio
   const cf = Number(String(cotizacionFactura).replace(',', '.')) || 0;
   const cp = Number(cotizacionPedido) || 0;
   const cotDe = de === 'ARS' ? 1 : (a === 'ARS' ? cf || cp : cp || cf) || 1;
+  // Revisión E118: entre dos monedas extranjeras hace falta la cotización de la factura (no se supone 1)
+  if (a !== 'ARS' && de !== 'ARS' && !cf) return '';
   const cotA = a === 'ARS' ? 1 : cf || (de === 'ARS' ? cp : 0) || 1;
   const r = (p * cotDe) / cotA;
   return String(Number(r.toFixed(2)));

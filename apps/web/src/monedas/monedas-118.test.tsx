@@ -9,6 +9,8 @@ import { MonedasPage } from '../paginas/MonedasPage';
 import { pesosMedio } from '../pagos/MediosPago';
 import { totalSeleccion } from '../pagos/SelectorComprobantes';
 import { convertirPrecio } from '../ventas/precios';
+import { monedaExtranjeraOp } from '../pagos/OrdenPagoPage';
+import { totalEnPesos } from '../ventas/ComprobanteVentaPage';
 
 const CATALOGO = [
   { codigo: 'ARS', nombre: 'Peso argentino', simbolo: '$', codigoArca: 'PES', habilitada: true },
@@ -50,5 +52,15 @@ describe('monedas (web, E118)', () => {
     expect((screen.getByLabelText('Habilitar USD') as HTMLInputElement).disabled).toBe(true);
     fireEvent.click(screen.getByLabelText('Habilitar EUR'));
     await waitFor(() => expect(llamadas.find((l) => l.metodo === 'PUT')).toMatchObject({ url: '/api/monedas/EUR', body: { habilitada: true } }));
+  });
+
+  it('revisión: sin cotización de destino no se convierte a 1; OP y FCE con cualquier moneda', () => {
+    expect(convertirPrecio('10', 'EUR', 'USD', '', '1500')).toBe('');
+    expect(convertirPrecio('10', 'EUR', 'USD', '1000', '1500')).toBe('15');
+    expect(monedaExtranjeraOp([{ movimientoId: 'a', monedaCodigo: 'ARS' }, { movimientoId: 'b', monedaCodigo: 'EUR' }], { b: '1' }, null)).toBe('EUR');
+    expect(monedaExtranjeraOp([{ movimientoId: 'a', monedaCodigo: 'ARS' }], { a: '1' }, { monedaCodigo: 'BRL' })).toBe('BRL');
+    expect(monedaExtranjeraOp([{ movimientoId: 'a', monedaCodigo: 'ARS' }], { a: '1' }, null)).toBeNull();
+    expect(totalEnPesos(100, 'EUR', '1500')).toBe(150000);
+    expect(totalEnPesos(100, 'ARS', '1500')).toBe(100);
   });
 });

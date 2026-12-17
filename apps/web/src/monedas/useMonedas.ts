@@ -11,5 +11,11 @@ export function useMonedas(): Opcion[] {
   return data ? data.map((m) => ({ value: m.codigo, label: `${m.codigo} - ${m.nombre}` })) : MONEDAS;
 }
 
+/** Revisión E118: el catálogo completo (cajas y cuentas: una moneda deshabilitada sigue visible al editar). */
+export function useCatalogoMonedas(): Opcion[] {
+  const { data } = useQuery({ queryKey: ['/monedas', 'todas'], queryFn: () => api<MonedaWeb[]>('/monedas', { query: { todas: 'true' } }), staleTime: 60_000 });
+  return data ? data.map((m) => ({ value: m.codigo, label: `${m.codigo} - ${m.nombre}${m.habilitada ? '' : ' (deshabilitada)'}` })) : MONEDAS;
+}
+
 /** Solo los códigos (para selects angostos). */
 export const useCodigosMoneda = (): string[] => useMonedas().map((o) => o.value);

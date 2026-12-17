@@ -84,7 +84,8 @@ export class TesoreriaMaestrosController {
   modificarCuenta(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(esquemaCuentaBancaria.partial())) d: Partial<CuentaB>) {
     return this.escribir('CuentaBancaria', 'MODIFICAR', d, async (tx) => {
       await this.validarCuentaBancaria(tx, d);
-      await exigirMoneda(tx, d.monedaCodigo);
+      // Revisión E118: con la moneda deshabilitada, la cuenta se sigue editando si no cambia de moneda
+      if (d.monedaCodigo && d.monedaCodigo !== (await tx.cuentaBancaria.findUniqueOrThrow({ where: { id } })).monedaCodigo) await exigirMoneda(tx, d.monedaCodigo);
       return tx.cuentaBancaria.update({ where: { id }, data: { ...d, cbu: d.cbu === '' ? null : d.cbu } });
     });
   }
@@ -146,7 +147,7 @@ export class TesoreriaMaestrosController {
         if (pendientes) throw new BadRequestException('La caja tiene rendiciones de fondo fijo pendientes');
       }
       const { sucursalId, ...resto } = d;
-      await exigirMoneda(tx, resto.monedaCodigo);
+      if (resto.monedaCodigo && resto.monedaCodigo !== (await tx.caja.findUniqueOrThrow({ where: { id } })).monedaCodigo) await exigirMoneda(tx, resto.monedaCodigo);
       return tx.caja.update({ where: { id }, data: { ...resto, ...(sucursalId ? { sucursalId } : {}) } });
     });
   }

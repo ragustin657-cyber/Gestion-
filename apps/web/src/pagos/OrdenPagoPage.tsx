@@ -11,6 +11,12 @@ import { TablaRetenciones } from './TablaRetenciones';
 import { ESTADOS_OP, numeroOP, OrdenPago } from './tipos';
 import { useCodigosMoneda } from '../monedas/useMonedas';
 
+/** Revisión E118: la moneda extranjera de la OP sale de los comprobantes elegidos o del anticipo (una sola). */
+export function monedaExtranjeraOp(pendientes: { movimientoId: string; monedaCodigo: string }[], seleccion: SeleccionImputaciones, anticipo: { monedaCodigo: string } | null): string | null {
+  const elegidas = pendientes.filter((p) => p.movimientoId in seleccion).map((p) => p.monedaCodigo);
+  return [...elegidas, anticipo?.monedaCodigo].find((m): m is string => !!m && m !== 'ARS') ?? null;
+}
+
 export function OrdenPagoPage() {
   const monedas = useCodigosMoneda();
   const { id } = useParams();
@@ -21,6 +27,8 @@ export function OrdenPagoPage() {
   const [seleccion, setSeleccion] = useState<SeleccionImputaciones>({});
   const [conAnticipo, setConAnticipo] = useState(false);
   const [anticipo, setAnticipo] = useState({ monedaCodigo: 'ARS', importe: '' });
+  // Moneda de la cotización cuando ningún comprobante ni el anticipo la definen (pago en moneda extranjera de deudas en pesos)
+  const [monedaCot, setMonedaCot] = useState('USD');
   const [error, setError] = useState<ErrorApi | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -38,12 +46,15 @@ export function OrdenPagoPage() {
     if (!pendientes.some((p) => p.movimientoId === i.movimientoId))
       pendientes.push({ movimientoId: i.movimientoId, comprobante: i.comprobante, fecha: '', fechaVencimiento: i.fechaVencimiento, monedaCodigo: i.monedaCodigo, saldo: i.importe, comprometido: '0', disponible: i.importe });
 
+  const extranjera = monedaExtranjeraOp(pendientes, seleccion, conAnticipo && anticipo.importe ? anticipo : null);
+
   const cargar = async (opId: string) => {
     const o = await api<OrdenPago>(`/pagos/ordenes/${opId}`);
     setOp(o);
-    setCab({ terceroId: o.terceroId, fecha: o.fecha.slice(0, 10), cotizacion: Number(o.cotizacion) > 1 ? String(Number(o.cotizacion)) : '', observaciones: o.observaciones ?? '' });
+    setCab({ terceroId: o.terceroId, fecha: o.fecha.slice(0, 10), cotizacion: o.monedaCotizacion || Number(o.cotizacion) > 1 ? String(Number(o.cotizacion)) : '', observaciones: o.observaciones ?? '' });
     setSeleccion(Object.fromEntries(o.imputaciones.map((i) => [i.movimientoId, String(Number(i.importe))])));
     setConAnticipo(!!o.anticipo);
+    setMonedaCot(o.monedaCotizacion ?? 'USD');
     if (o.anticipo) setAnticipo({ monedaCodigo: o.anticipo.monedaCodigo, importe: String(Number(o.anticipo.importe)) });
   };
   useEffect(() => {
@@ -52,7 +63,7 @@ export function OrdenPagoPage() {
 
   const editable = !op || op.estado === 'BORRADOR';
   const cuerpo = () => ({
-    terceroId: cab.terceroId, fecha: cab.fecha, cotizacion: Number(cab.cotizacion) > 1 ? Number(cab.cotizacion) : null, observaciones: cab.observaciones || null,
+    terceroId: cab.terceroId, fecha: cab.fecha, cotizacion: Number(cab.cotizacion) > 0 ? Number(cab.cotizacion) : null, monedaCotizacion: extranjera ?? (Number(cab.cotizacion) > 0 ? monedaCot : null), observaciones: cab.observaciones || null,
     imputaciones: Object.entries(seleccion).map(([movimientoId, importe]) => ({ movimientoId, importe: Number(importe) })),
     anticipo: conAnticipo && anticipo.importe ? { monedaCodigo: anticipo.monedaCodigo, importe: Number(anticipo.importe) } : null,
   });
@@ -87,8 +98,11 @@ export function OrdenPagoPage() {
           <SelectorTercero tipo="proveedor" soloActivos label="Proveedor" withAsterisk value={cab.terceroId || null} disabled={!editable}
             onChange={(t) => { setCab({ ...cab, terceroId: t?.id ?? '' }); setSeleccion({}); }} />
           <TextInput label="Fecha" type="date" value={cab.fecha} disabled={!editable} onChange={(e) => setCab({ ...cab, fecha: e.currentTarget.value })} />
-          <TextInput label="Cotización del dólar" placeholder="La del día" inputMode="decimal" value={cab.cotizacion} disabled={!editable}
-            onChange={(e) => setCab({ ...cab, cotizacion: e.currentTarget.value.replace(',', '.') })} />
+          <Group gap="xs" align="flex-end" wrap="nowrap">
+            {!extranjera && <Select label="Moneda" w={90} data={monedas.filter((m) => m !== 'ARS')} value={monedaCot} disabled={!editable} allowDeselect={false} onChange={(v) => setMonedaCot(v ?? 'USD')} />}
+            <TextInput label={`Cotización ${extranjera ?? monedaCot}`} placeholder="La del día" inputMode="decimal" value={cab.cotizacion} disabled={!editable} style={{ flex: 1 }}
+              onChange={(e) => setCab({ ...cab, cotizacion: e.currentTarget.value.replace(',', '.') })} />
+          </Group>
         </SimpleGrid>
         {cab.terceroId && <SelectorComprobantes pendientes={pendientes} seleccion={seleccion} onChange={setSeleccion} cotizacion={cab.cotizacion || '0'} soloLectura={!editable} />}
         <Group align="flex-end">

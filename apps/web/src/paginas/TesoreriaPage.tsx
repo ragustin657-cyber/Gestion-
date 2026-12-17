@@ -3,7 +3,7 @@ import { estado, Maestro, siNo } from '../abm/Maestro';
 import { useCuentasImputables, useOpciones } from '../abm/opciones';
 import { FormatosExtracto } from '../conciliacion/FormatosExtracto';
 import { FormatosPago } from '../tesoreria/FormatosPago';
-import { useMonedas } from '../monedas/useMonedas';
+import { useCatalogoMonedas } from '../monedas/useMonedas';
 
 interface Banco { id: string; nombre: string; codigoBcra: string | null }
 interface CuentaBancaria { id: string; numero: string; cbu: string | null; alias: string | null; monedaCodigo: string; activa: boolean; banco: Banco; bancoId: string; cuentaContableId: string }
@@ -12,7 +12,7 @@ interface Caja { id: string; nombre: string; monedaCodigo: string; activa: boole
 interface Sucursal { id: string; codigo: string; nombre: string; domicilio: string | null; esCentral: boolean; activa: boolean }
 
 export function TesoreriaPage() {
-  const monedas = useMonedas();
+  const monedas = useCatalogoMonedas();
   const cuentasContables = useCuentasImputables();
   const bancos = useOpciones<Banco>('/tesoreria/bancos', (b) => ({ value: b.id, label: b.nombre }));
   const cuentasBancarias = useOpciones<CuentaBancaria>('/tesoreria/cuentas-bancarias', (c) => ({ value: c.id, label: `${c.banco.nombre} - ${c.numero}` }));
