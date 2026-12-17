@@ -30,6 +30,7 @@ import { detectarDiferencias, LineaTresVias } from './tres-vias';
 
 import { correspondeVerificar, VerificacionArcaService } from './verificacion-arca.service';
 import type { VerificacionArca } from '@prisma/client';
+import { exigirMoneda } from '../../monedas/habilitadas';
 
 const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
@@ -332,7 +333,8 @@ export class ComprobantesService {
     }
 
     // 6. Cotización
-    const cotizacion = d.monedaCodigo === 'ARS' ? new D(1) : d.cotizacion ? new D(d.cotizacion) : await this.monedas.cotizacion('USD', d.fechaEmision);
+    await exigirMoneda(this.tenant.db, d.monedaCodigo);
+    const cotizacion = d.monedaCodigo === 'ARS' ? new D(1) : d.cotizacion ? new D(d.cotizacion) : await this.monedas.cotizacion(d.monedaCodigo, d.fechaEmision);
     const totalPesos = total.mul(cotizacion).toDecimalPlaces(2);
 
     // 7. Comprobante

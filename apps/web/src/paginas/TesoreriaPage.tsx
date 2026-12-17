@@ -1,8 +1,9 @@
 import { Paper, Tabs, Title } from '@mantine/core';
 import { estado, Maestro, siNo } from '../abm/Maestro';
-import { MONEDAS, useCuentasImputables, useOpciones } from '../abm/opciones';
+import { useCuentasImputables, useOpciones } from '../abm/opciones';
 import { FormatosExtracto } from '../conciliacion/FormatosExtracto';
 import { FormatosPago } from '../tesoreria/FormatosPago';
+import { useCatalogoMonedas } from '../monedas/useMonedas';
 
 interface Banco { id: string; nombre: string; codigoBcra: string | null }
 interface CuentaBancaria { id: string; numero: string; cbu: string | null; alias: string | null; monedaCodigo: string; activa: boolean; banco: Banco; bancoId: string; cuentaContableId: string }
@@ -11,6 +12,7 @@ interface Caja { id: string; nombre: string; monedaCodigo: string; activa: boole
 interface Sucursal { id: string; codigo: string; nombre: string; domicilio: string | null; esCentral: boolean; activa: boolean }
 
 export function TesoreriaPage() {
+  const monedas = useCatalogoMonedas();
   const cuentasContables = useCuentasImputables();
   const bancos = useOpciones<Banco>('/tesoreria/bancos', (b) => ({ value: b.id, label: b.nombre }));
   const cuentasBancarias = useOpciones<CuentaBancaria>('/tesoreria/cuentas-bancarias', (c) => ({ value: c.id, label: `${c.banco.nombre} - ${c.numero}` }));
@@ -49,7 +51,7 @@ export function TesoreriaPage() {
               { nombre: 'numero', etiqueta: 'Número de cuenta', tipo: 'texto', requerido: true },
               { nombre: 'cbu', etiqueta: 'CBU', tipo: 'texto' },
               { nombre: 'alias', etiqueta: 'Alias', tipo: 'texto' },
-              { nombre: 'monedaCodigo', etiqueta: 'Moneda', tipo: 'select', requerido: true, opciones: MONEDAS },
+              { nombre: 'monedaCodigo', etiqueta: 'Moneda', tipo: 'select', requerido: true, opciones: monedas },
               { nombre: 'cuentaContableId', etiqueta: 'Cuenta contable', tipo: 'select', requerido: true, opciones: cuentasContables },
               { nombre: 'activa', etiqueta: 'Activa', tipo: 'booleano' },
             ],
@@ -89,7 +91,7 @@ export function TesoreriaPage() {
             campos: [
               { nombre: 'nombre', etiqueta: 'Nombre', tipo: 'texto', requerido: true },
               { nombre: 'sucursalId', etiqueta: 'Sucursal', tipo: 'select', opciones: sucursales, ayuda: 'Vacío: casa central.' },
-              { nombre: 'monedaCodigo', etiqueta: 'Moneda', tipo: 'select', requerido: true, opciones: MONEDAS },
+              { nombre: 'monedaCodigo', etiqueta: 'Moneda', tipo: 'select', requerido: true, opciones: monedas },
               { nombre: 'cuentaContableId', etiqueta: 'Cuenta contable', tipo: 'select', requerido: true, opciones: cuentasContables },
               { nombre: 'activa', etiqueta: 'Activa', tipo: 'booleano' },
               { nombre: 'fondoFijo', etiqueta: 'Fondo fijo (caja chica con rendición)', tipo: 'booleano' },

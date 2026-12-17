@@ -10,6 +10,7 @@ import { SucursalesService } from '../sucursales/sucursales.service';
 import {
   esquemaBanco, esquemaCaja, esquemaChequera, esquemaChequeraMod, esquemaCuentaBancaria,
 } from './dto';
+import { exigirMoneda } from '../../monedas/habilitadas';
 
 type Banco = z.infer<typeof esquemaBanco>;
 type CuentaB = z.infer<typeof esquemaCuentaBancaria>;
@@ -74,6 +75,7 @@ export class TesoreriaMaestrosController {
   crearCuenta(@Body(new ZodValidationPipe(esquemaCuentaBancaria)) d: CuentaB) {
     return this.escribir('CuentaBancaria', 'CREAR', d, async (tx) => {
       await this.validarCuentaBancaria(tx, d);
+      await exigirMoneda(tx, d.monedaCodigo);
       return tx.cuentaBancaria.create({ data: { ...d, cbu: d.cbu || null, empresaId: this.tenant.empresaId } });
     });
   }
@@ -82,6 +84,8 @@ export class TesoreriaMaestrosController {
   modificarCuenta(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(esquemaCuentaBancaria.partial())) d: Partial<CuentaB>) {
     return this.escribir('CuentaBancaria', 'MODIFICAR', d, async (tx) => {
       await this.validarCuentaBancaria(tx, d);
+      // Revisión E118: con la moneda deshabilitada, la cuenta se sigue editando si no cambia de moneda
+      if (d.monedaCodigo && d.monedaCodigo !== (await tx.cuentaBancaria.findUniqueOrThrow({ where: { id } })).monedaCodigo) await exigirMoneda(tx, d.monedaCodigo);
       return tx.cuentaBancaria.update({ where: { id }, data: { ...d, cbu: d.cbu === '' ? null : d.cbu } });
     });
   }
@@ -127,6 +131,7 @@ export class TesoreriaMaestrosController {
       await this.plan.verificarImputable(tx, d.cuentaContableId, 'cuentaContableId');
       verificarFondoFijo(d);
       const sucursalId = d.sucursalId ? (await this.sucursales.verificar(tx, d.sucursalId)).id : (await this.sucursales.central(tx)).id;
+      await exigirMoneda(tx, d.monedaCodigo);
       return tx.caja.create({ data: { ...d, sucursalId, empresaId: this.tenant.empresaId } });
     });
   }
@@ -142,6 +147,7 @@ export class TesoreriaMaestrosController {
         if (pendientes) throw new BadRequestException('La caja tiene rendiciones de fondo fijo pendientes');
       }
       const { sucursalId, ...resto } = d;
+      if (resto.monedaCodigo && resto.monedaCodigo !== (await tx.caja.findUniqueOrThrow({ where: { id } })).monedaCodigo) await exigirMoneda(tx, resto.monedaCodigo);
       return tx.caja.update({ where: { id }, data: { ...resto, ...(sucursalId ? { sucursalId } : {}) } });
     });
   }

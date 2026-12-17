@@ -9,7 +9,7 @@ export interface DatosFex {
   id: number; fecha: string; cbteTipo: 19 | 20 | 21; ptoVta: number; numero: number; tipoExpo: 1 | 2 | 4;
   permisoExistente: 'S' | 'N' | ''; permisos: { id: string; dstMerc: number }[]; dstCmp: number;
   cliente: string; cuitPaisCliente: string; domicilioCliente: string; idImpositivo: string;
-  monedaId: 'DOL' | 'PES'; monedaCtz: string; impTotal: string; formaPago: string; incoterms: string; incotermsDs: string; idioma: 1 | 2 | 3;
+  monedaId: string; monedaCtz: string; impTotal: string; formaPago: string; incoterms: string; incotermsDs: string; idioma: 1 | 2 | 3;
   asociados: { tipo: number; ptoVta: number; nro: number; cuit: string }[];
   items: { codigo: string; descripcion: string; cantidad: string; umed: number; precio: string; bonificacion: string; total: string }[];
 }

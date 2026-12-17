@@ -16,6 +16,7 @@ import { TablaPendientes, type Pendiente } from './PedidosRemitosPages';
 import { convertirPrecio, precioSugerido, bonificacionSugerida } from './precios';
 import { CamposFce } from './fce';
 import { cuerpoRenglonVenta, GrillaVenta, renglonVacio, totalesVenta, TituloComprobante, type RenglonVentaEditable } from './GrillaVenta';
+import { useCodigosMoneda } from '../monedas/useMonedas';
 
 const sumarDias = (f: string, d: number) => {
   const x = new Date(`${f}T00:00:00Z`);
@@ -102,7 +103,11 @@ export function useExcederCredito(terceroId: string | null, tipo: string): [bool
   return [valor, (v: boolean) => setEstado({ clave, valor: v })];
 }
 
+/** Revisión E118: total en pesos para el mínimo de FCE, con cualquier moneda extranjera. */
+export const totalEnPesos = (total: number, moneda: string, cotizacion: string) => (moneda !== 'ARS' && cotizacion ? total * Number(String(cotizacion).replace(',', '.')) : total);
+
 export function ComprobanteVentaPage() {
+  const monedas = useCodigosMoneda();
   const empresa = useEmpresa();
   const qc = useQueryClient();
   const puntos = usePuntosVenta().filter((p) => p.electronico);
@@ -119,6 +124,12 @@ export function ComprobanteVentaPage() {
   const [vencePago, setVencePago] = useState('');
   const [moneda, setMoneda] = useState('ARS');
   const [cotizacion, setCotizacion] = useState('');
+  // Revisión E118: sin cotización escrita, la vigente de la moneda a la fecha (para convertir precios); en pesos, ninguna
+  const vigente = useQuery({
+    queryKey: ['/cotizaciones/vigente', moneda, fecha], enabled: moneda !== 'ARS' && !cotizacion,
+    queryFn: () => api<{ valor: string }>('/cotizaciones/vigente', { query: { moneda, fecha } }).catch(() => ({ valor: '' })),
+  });
+  const cotEfectiva = moneda === 'ARS' ? '' : cotizacion ? String(numero(cotizacion)) : vigente.data?.valor ?? '';
   const [asociadoId, setAsociadoId] = useState<string | null>(null);
   // E51: descuento general (%)
   const [descuentoPct, setDescuentoPct] = useState('');
@@ -179,15 +190,15 @@ export function ComprobanteVentaPage() {
         const art = rem.articuloId ? arts[rem.articuloId] : undefined;
         // Precio y alícuota acordados en el pedido (convertidos a la moneda de la factura); sin pedido, el de la lista
         const precio = rem.precioPedido
-          ? convertirPrecio(rem.precioPedido, rem.monedaPedido!, moneda, cotizacion ? String(numero(cotizacion)) : '', rem.cotizacionPedido!)
-          : rem.articuloId ? await precioSugerido({ terceroId, articuloId: rem.articuloId, monedaCodigo: moneda, cotizacion: cotizacion ? String(numero(cotizacion)) : '' }) : null;
+          ? convertirPrecio(rem.precioPedido, rem.monedaPedido!, moneda, cotEfectiva, rem.cotizacionPedido!)
+          : rem.articuloId ? await precioSugerido({ terceroId, articuloId: rem.articuloId, monedaCodigo: moneda, cotizacion: cotEfectiva }) : null;
         // E56 (revisión): sin pedido, la bonificación de la escala, igual que la facturación por lotes
         const escala = !rem.precioPedido && rem.articuloId && tipo === 'FACTURA' ? await bonificacionSugerida(rem.articuloId, String(numero(cant))) : null;
         nuevos.push(renglonDeRemito(rem, cant, precio, escala, art ? String(Number(art.alicuotaIva)) : undefined));
         continue;
       }
       const ped = pendientesQ?.pedidos.find((x) => x.pedidoRenglonId === id);
-      if (ped) nuevos.push(renglonDePedido(ped, cant, moneda, cotizacion));
+      if (ped) nuevos.push(renglonDePedido(ped, cant, moneda, cotEfectiva));
     }
     setRenglones(conExpo([...renglones.filter((r) => r.descripcion), ...nuevos]));
     setSeleccionPend({});
@@ -217,7 +228,7 @@ export function ComprobanteVentaPage() {
       const f = (x: string | null) => (x ? x.slice(0, 10) : '');
       setActual(c); setTipo(c.tipo); setTerceroId(c.terceroId); setPuntoVentaId(c.puntoVentaId); setFecha(f(c.fecha)); setFechaVencimiento(f(c.fechaVencimiento));
       setConcepto(c.concepto); setServDesde(f(c.fechaServicioDesde)); setServHasta(f(c.fechaServicioHasta)); setVencePago(f(c.fechaVencimientoPago));
-      setMoneda(c.monedaCodigo); setCotizacion(c.monedaCodigo === 'USD' ? String(Number(c.cotizacion)) : ''); setAsociadoId(c.comprobanteAsociadoId); setDescuentoPct(c.descuentoPct && Number(c.descuentoPct) ? String(Number(c.descuentoPct)) : ''); setFce(!!c.fce); setTransferenciaFce(c.transferenciaFce ?? null); setAnulacionFce(!!c.anulacionFce); setVendedor(c.vendedorId ?? null); setAdicionales((c.vendedoresAdicionales ?? []).map((a) => ({ vendedorId: a.vendedorId, participacion: Number(a.participacion) }))); setAplicarAAsociado(c.aplicarAAsociado); setDepositoId(depositoParaEditar(c.depositoId, puntos.find((x) => x.id === c.puntoVentaId)?.depositoId)); setDevuelveMercaderia(!!c.devuelveMercaderia);
+      setMoneda(c.monedaCodigo); setCotizacion(c.monedaCodigo !== 'ARS' ? String(Number(c.cotizacion)) : ''); setAsociadoId(c.comprobanteAsociadoId); setDescuentoPct(c.descuentoPct && Number(c.descuentoPct) ? String(Number(c.descuentoPct)) : ''); setFce(!!c.fce); setTransferenciaFce(c.transferenciaFce ?? null); setAnulacionFce(!!c.anulacionFce); setVendedor(c.vendedorId ?? null); setAdicionales((c.vendedoresAdicionales ?? []).map((a) => ({ vendedorId: a.vendedorId, participacion: Number(a.participacion) }))); setAplicarAAsociado(c.aplicarAAsociado); setDepositoId(depositoParaEditar(c.depositoId, puntos.find((x) => x.id === c.puntoVentaId)?.depositoId)); setDevuelveMercaderia(!!c.devuelveMercaderia);
       setRenglones((c.renglones ?? []).map(renglonDesdeComprobante));
       setExportacion(!!c.exportacion);
       setDatosExpo(c.exportacion ? { tipoExportacion: c.tipoExportacion ?? 'SERVICIOS', paisDestino: c.paisDestino ?? null, incoterm: c.incoterm ?? null, incotermDescripcion: c.incotermDescripcion ?? '', formaPago: c.formaPago ?? '', idioma: (c.idioma ?? 1) as 1 | 2 | 3, permisoExistente: c.permisoExistente ?? null, permisos: c.permisos ?? [] } : exportacionVacia());
@@ -231,7 +242,7 @@ export function ComprobanteVentaPage() {
     if (!anularFce) return;
     void api<ComprobanteVenta>(`/ventas/comprobantes/${anularFce}`).then((c) => {
       setTipo('NOTA_CREDITO'); setTerceroId(c.terceroId); setPuntoVentaId(c.puntoVentaId); setConcepto(c.concepto); setMoneda(c.monedaCodigo);
-      setCotizacion(c.monedaCodigo === 'USD' ? String(Number(c.cotizacion)) : ''); setAsociadoId(c.id); setFce(true); setAnulacionFce(true); setDescuentoPct(c.descuentoPct && Number(c.descuentoPct) ? String(Number(c.descuentoPct)) : '');
+      setCotizacion(c.monedaCodigo !== 'ARS' ? String(Number(c.cotizacion)) : ''); setAsociadoId(c.id); setFce(true); setAnulacionFce(true); setDescuentoPct(c.descuentoPct && Number(c.descuentoPct) ? String(Number(c.descuentoPct)) : '');
       setServDesde(c.fechaServicioDesde?.slice(0, 10) ?? ''); setServHasta(c.fechaServicioHasta?.slice(0, 10) ?? '');
       setRenglones((c.renglones ?? []).map((r) => ({ ...renglonDesdeComprobante(r), origen: 'DIRECTO', remitoRenglonId: null, pedidoRenglonId: null, etiqueta: undefined })));
     }).catch(() => op.setError('No se pudo cargar la factura de crédito'));
@@ -257,7 +268,7 @@ export function ComprobanteVentaPage() {
     fechaServicioDesde: concepto === 'PRODUCTOS' ? null : servDesde || null, fechaServicioHasta: concepto === 'PRODUCTOS' ? null : servHasta || null,
     fechaVencimientoPago: concepto === 'PRODUCTOS' || fce ? null : vencePago || null,
     fce, transferenciaFce: tipo === 'FACTURA' && fce ? transferenciaFce : null, anulacionFce: tipo !== 'FACTURA' && fce ? anulacionFce : null,
-    monedaCodigo: moneda, cotizacion: moneda === 'USD' && cotizacion ? numero(cotizacion) : null,
+    monedaCodigo: moneda, cotizacion: moneda !== 'ARS' && cotizacion ? numero(cotizacion) : null,
     comprobanteAsociadoId: tipo === 'FACTURA' ? null : asociadoId, aplicarAAsociado, vendedorId: tipo === 'FACTURA' ? vendedor : undefined,
     vendedoresAdicionales: tipo === 'FACTURA' && (vendedor === undefined ? cliente?.vendedorId : vendedor) ? adicionales.filter((a) => a.vendedorId).map((a) => ({ vendedorId: a.vendedorId!, participacion: Number(a.participacion) })) : undefined,
     depositoId, devuelveMercaderia: tipo === 'NOTA_CREDITO' && devuelveMercaderia,
@@ -324,9 +335,9 @@ export function ComprobanteVentaPage() {
           <Select label="Concepto" w={200} allowDeselect={false} value={concepto} onChange={(v) => setConcepto(v ?? 'PRODUCTOS')} disabled={!editable}
             data={[{ value: 'PRODUCTOS', label: 'Productos' }, { value: 'SERVICIOS', label: 'Servicios' }, { value: 'PRODUCTOS_Y_SERVICIOS', label: 'Productos y servicios' }]} />
           <Select label="Depósito" w={180} clearable placeholder="El del punto de venta" data={depositos} value={depositoId} onChange={setDepositoId} disabled={!editable} />
-          <Select label="Moneda" w={110} allowDeselect={false} value={moneda} onChange={(v) => setMoneda(v ?? 'ARS')} data={['ARS', 'USD']} disabled={!editable} />
+          <Select label="Moneda" w={110} allowDeselect={false} value={moneda} onChange={(v) => setMoneda(v ?? 'ARS')} data={monedas} disabled={!editable} />
           {tipo === 'FACTURA' && <SelectorVendedor vendedores={vendedores} value={vendedor === undefined ? (cliente?.vendedorId ?? null) : vendedor} onChange={setVendedor} disabled={!editable} />}
-          {moneda === 'USD' && <TextInput label="Cotización" w={120} inputMode="decimal" placeholder="Del día" value={cotizacion} onChange={(e) => setCotizacion(e.currentTarget.value)} disabled={!editable} />}
+          {moneda !== 'ARS' && <TextInput label="Cotización" w={120} inputMode="decimal" placeholder="Del día" value={cotizacion} onChange={(e) => setCotizacion(e.currentTarget.value)} disabled={!editable} />}
         </Group>
         {tipo === 'FACTURA' && <EditorVendedoresAdicionales vendedores={vendedores} principalId={vendedor === undefined ? (cliente?.vendedorId ?? null) : vendedor} value={adicionales} onChange={setAdicionales} disabled={!editable} />}
         {concepto !== 'PRODUCTOS' && (
@@ -336,7 +347,7 @@ export function ComprobanteVentaPage() {
             {!fce && <TextInput label="Vencimiento del pago" type="date" value={vencePago} onChange={(e) => setVencePago(e.currentTarget.value)} disabled={!editable} />}
           </Group>
         )}
-        <CamposFce tipo={tipo} terceroId={terceroId} fecha={fecha} totalPesos={Number(totalesVenta(renglones, letra, descuentoPct || '0').total) * (moneda === 'USD' && cotizacion ? numero(cotizacion) : 1)}
+        <CamposFce tipo={tipo} terceroId={terceroId} fecha={fecha} totalPesos={totalEnPesos(Number(totalesVenta(renglones, letra, descuentoPct || '0').total), moneda, cotEfectiva)}
           fce={fce} onFce={setFce} transferencia={transferenciaFce} onTransferencia={setTransferenciaFce} anulacion={anulacionFce} onAnulacion={setAnulacionFce} disabled={!editable} fijo />
         {tipo !== 'FACTURA' && (
           <Group mt="sm" align="flex-end">
@@ -357,7 +368,7 @@ export function ComprobanteVentaPage() {
         {cliente?.residenteExterior && tipo === 'FACTURA' && <Checkbox label="Exportación (factura E)" checked={exportacion} disabled={!editable} onChange={(e) => cambiarExportacion(e.currentTarget.checked, false)} />}
         {exportacion && <Paper withBorder p="sm"><SeccionExportacion valor={datosExpo} onChange={setDatosExpo} disabled={!editable || tipo !== 'FACTURA'} /></Paper>}
         <GrillaVenta lotes={tipo === 'FACTURA' ? { fecha, depositoId: depositoId ?? puntos.find((x) => x.id === puntoVentaId)?.depositoId ?? null } : tipo === 'NOTA_CREDITO' && devuelveMercaderia && asociadoId ? { ...({ fecha, depositoId: depositoId ?? puntos.find((x) => x.id === puntoVentaId)?.depositoId ?? null }), fuente: (a: string) => `/ventas/comprobantes/${asociadoId}/devolvibles-lotes?articuloId=${a}` } : undefined} renglones={renglones} onChange={(r) => setRenglones(exportacion ? exentoParaExportacion(r) : r)} letra={letra} moneda={moneda} descuentoPct={descuentoPct} onDescuento={setDescuentoPct} disabled={!editable} percepciones={actual?.percepcionesDetalle} percepcionesDesactualizadas={!!actual && renglonesCambiaron(renglones, actual, descuentoPct)}
-          sugerirPrecio={(articuloId) => precioSugerido({ terceroId, articuloId, monedaCodigo: moneda, cotizacion: cotizacion ? String(numero(cotizacion)) : '' })}
+          sugerirPrecio={(articuloId) => precioSugerido({ terceroId, articuloId, monedaCodigo: moneda, cotizacion: cotEfectiva })}
           sugerirBonificacion={tipo === 'FACTURA' ? bonificacionSugerida : undefined} />
         <Modal opened={selectorDevoluciones} onClose={() => setSelectorDevoluciones(false)} title="Devoluciones pendientes de acreditar" size="xl">
           {devoluciones.length ? devoluciones.map((d) => (

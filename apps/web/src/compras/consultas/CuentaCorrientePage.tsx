@@ -8,7 +8,7 @@ import { DetalleComprobante } from './DetalleComprobante';
 import { DetalleOrdenPago } from '../../pagos/DetalleOrdenPago';
 
 interface Movimiento { id: string; origenId: string; fecha: string; fechaVencimiento: string | null; comprobante: string; monedaCodigo: string; importe: string; importePesos: string; saldo: string | null; acumuladoPesos: string }
-interface CuentaCorriente { tercero: { razonSocial: string }; movimientos: Movimiento[]; saldos: { ARS: string; USD: string; pesos: string } }
+interface CuentaCorriente { tercero: { razonSocial: string }; movimientos: Movimiento[]; saldos: { ARS: string; USD: string; pesos: string } & Record<string, string> }
 
 export function CuentaCorrientePage({ terceroIdInicial }: { terceroIdInicial?: string }) {
   const [terceroId, setTerceroId] = useState<string | null>(terceroIdInicial ?? null);
@@ -33,6 +33,10 @@ export function CuentaCorrientePage({ terceroIdInicial }: { terceroIdInicial?: s
             <Paper withBorder p="sm"><Text size="xs" c="dimmed">Saldo en pesos (equivalente)</Text><Text fw={700} data-testid="saldo-pesos">{formatoMoneda(q.data.saldos.pesos)}</Text></Paper>
             <Paper withBorder p="sm"><Text size="xs" c="dimmed">Saldo en comprobantes en pesos</Text><Text fw={600}>{formatoMoneda(q.data.saldos.ARS)}</Text></Paper>
             <Paper withBorder p="sm"><Text size="xs" c="dimmed">Saldo en comprobantes en dólares</Text><Text fw={600}>{formatoMoneda(q.data.saldos.USD, 'USD')}</Text></Paper>
+            {/* E118: otras monedas con movimientos */}
+            {Object.entries(q.data.saldos).filter(([m]) => !['ARS', 'USD', 'pesos'].includes(m)).map(([m, v]) => (
+              <Paper key={m} withBorder p="sm"><Text size="xs" c="dimmed">{`Saldo en comprobantes en ${m}`}</Text><Text fw={600}>{formatoMoneda(v, m)}</Text></Paper>
+            ))}
           </SimpleGrid>
           <ScrollArea>
             <Table withTableBorder striped miw={700}>

@@ -30,5 +30,5 @@ const MEDIO: Record<string, string> = { TRANSFERENCIA: 'Transferencia', CHEQUE: 
 /** Texto de un medio de pago en el PDF de la OP. */
 export function descripcionMedio(m: { tipo: string; monedaCodigo: string; importe: { toString(): string }; chequeNumero: string | null }) {
   const nombre = m.tipo === 'CHEQUE' ? `Cheque ${m.chequeNumero}` : MEDIO[m.tipo] ?? m.tipo;
-  return `${nombre} ${m.monedaCodigo}${m.monedaCodigo === 'USD' ? ` ${m.importe.toString()}` : ''}`;
+  return `${nombre} ${m.monedaCodigo}${m.monedaCodigo !== 'ARS' ? ` ${m.importe.toString()}` : ''}`;
 }

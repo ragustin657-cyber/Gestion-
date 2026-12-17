@@ -88,10 +88,10 @@ export class ConsultasComprasService {
     }
     filas.sort((a, b) => a.fecha.getTime() - b.fecha.getTime() || a.orden - b.orden);
     let acumulado = new D(0);
-    const saldos = { ARS: new D(0), USD: new D(0), pesos: new D(0) };
+    // E118: saldo por moneda (ARS y USD siempre, más las que tengan movimientos)
+    const saldos: Record<string, Dec> = { ARS: new D(0), USD: new D(0), pesos: new D(0) };
     for (const m of movs) {
-      if (m.monedaCodigo === 'USD') saldos.USD = saldos.USD.plus(m.saldo);
-      else saldos.ARS = saldos.ARS.plus(m.saldo);
+      saldos[m.monedaCodigo] = (saldos[m.monedaCodigo] ?? new D(0)).plus(m.saldo);
       saldos.pesos = saldos.pesos.plus(m.saldoPesos);
     }
     const movimientos = filas.map((m) => {
@@ -102,7 +102,7 @@ export class ConsultasComprasService {
         acumuladoPesos: f2(acumulado),
       };
     });
-    return { tercero, movimientos, saldos: { ARS: f2(saldos.ARS), USD: f2(saldos.USD), pesos: f2(saldos.pesos) } };
+    return { tercero, movimientos, saldos: Object.fromEntries(Object.entries(saldos).map(([k, v]) => [k, f2(v)])) };
   }
 
   async antiguedadDeuda(fecha?: string) {

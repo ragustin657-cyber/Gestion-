@@ -6,7 +6,7 @@ import { BajasService } from '../../bienes-uso/bajas.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { ComprobanteVenta } from '@prisma/client';
-import { calcularVenta, cbteTipo, JURISDICCIONES_CM, docTipoArca, ETIQUETAS_CONDICION_IVA, formatearCuit, letraVenta, monedaArca, normalizarCuit, urlQrArca, type AlicuotaVenta, type LetraVenta, PAISES_FEX, TIPOS_EXPORTACION } from '@gestion/shared';
+import { nombreMonedaDocumento, calcularVenta, cbteTipo, JURISDICCIONES_CM, docTipoArca, ETIQUETAS_CONDICION_IVA, formatearCuit, letraVenta, monedaArca, normalizarCuit, urlQrArca, type AlicuotaVenta, type LetraVenta, PAISES_FEX, TIPOS_EXPORTACION } from '@gestion/shared';
 import { fechaAR } from '../../compras/comun';
 import { importeAR, pdfVenta, type DatosPdfVenta } from '../pdf/pdf-venta';
 import { importesConIva } from '../pdf/importes-b';
@@ -22,6 +22,7 @@ import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { cotizacion, D, Dec } from '../../tesoreria/operaciones/tesoreria-comun';
 import { DatosComprobanteVenta } from './dto';
 import { PercepcionesVentaService } from '../percepciones/percepciones.service';
+import { exigirMoneda } from '../../monedas/habilitadas';
 
 export const AUTORIZADO_NO_SE_ANULA = 'Un comprobante autorizado no se anula: emita una nota de crédito';
 export const EMISION_SIN_CONFIRMAR = 'El comprobante tiene una emisión sin confirmar: reintente para resolverla';
@@ -159,7 +160,8 @@ export class ComprobantesVentaService {
     if (letra === 'A' && tercero.tipoDocumento !== 'CUIT') throw new BadRequestException('El cliente no tiene CUIT válido para una factura A');
     const calc = calcularVenta(d.renglones.map((r) => ({ cantidad: String(r.cantidad), precioUnitario: String(r.precioUnitario), alicuota: r.alicuota as AlicuotaVenta, bonificacionPct: String(r.bonificacionPct ?? 0) })), letra, String(d.descuentoPct ?? 0));
     if (!new D(calc.total).gt(0)) throw new BadRequestException('El total del comprobante debe ser mayor a cero');
-    const cot = d.monedaCodigo === 'ARS' ? new D(1) : d.cotizacion ? new D(d.cotizacion) : await cotizacion(tx, 'USD', d.fecha);
+    await exigirMoneda(tx, d.monedaCodigo);
+    const cot = d.monedaCodigo === 'ARS' ? new D(1) : d.cotizacion ? new D(d.cotizacion) : await cotizacion(tx, d.monedaCodigo, d.fecha);
     // Percepciones practicadas (E39): el total las incluye (la exportación no lleva)
     const perc = letra === 'E' ? { total: '0', renglones: [] } : await this.percepciones.calcular(tx, {
       tipo: d.tipo, letra, fecha: d.fecha, terceroId: d.terceroId, cotizacion: cot, netoGravado: calc.netoGravado, noGravado: calc.noGravado, exento: calc.exento,
@@ -390,7 +392,7 @@ export class ComprobantesVentaService {
       titulo: c.fce ? TITULOS_FCE[c.tipo] : letra === 'E' ? `${titulos[c.tipo]} E` : titulos[c.tipo], fce, letra,
       exportacion: letra === 'E' ? lineasExportacion(c) : null, codigo: String(codigo).padStart(2, '0'), numero: numeroVenta(c.puntoVenta, c.numero), fecha: fechaAR(c.fecha), vencimiento: fechaAR(c.fechaVencimiento),
       servicio: c.concepto === 'PRODUCTOS' ? null : { desde: fechaAR(c.fechaServicioDesde!), hasta: fechaAR(c.fechaServicioHasta!), vencePago: fechaAR(c.fechaVencimientoPago ?? c.fechaVencimiento) },
-      moneda: c.monedaCodigo === 'ARS' ? 'Pesos' : 'Dólares', cotizacion: c.monedaCodigo === 'ARS' ? null : importeAR(c.cotizacion.toString()),
+      moneda: nombreMonedaDocumento(c.monedaCodigo), cotizacion: c.monedaCodigo === 'ARS' ? null : importeAR(c.cotizacion.toString()),
       asociado: asoc ? `${asoc.letra} ${numeroVenta(asoc.puntoVenta, asoc.numero)}` : null,
       discriminaIva: a,
       renglones: c.renglones.map((r, i) => {
@@ -407,7 +409,7 @@ export class ComprobantesVentaService {
       totales, total: importeAR(c.total.toString()), cae: c.cae, caeVencimiento: fechaAR(c.caeVencimiento!),
       urlQr: urlQrArca({
         fecha: c.fecha.toISOString().slice(0, 10), cuit: normalizarCuit(empresa.cuit), ptoVta: c.puntoVenta, tipoCmp: codigo, nroCmp: c.numero, importe: c.total.toFixed(2),
-        moneda: monedaArca(c.monedaCodigo as 'ARS' | 'USD'), ctz: c.cotizacion.toString(), tipoDocRec: docTipoArca(t.tipoDocumento), nroDocRec: t.tipoDocumento === 'OTRO' ? '0' : t.cuit, cae: c.cae,
+        moneda: monedaArca(c.monedaCodigo), ctz: c.cotizacion.toString(), tipoDocRec: docTipoArca(t.tipoDocumento), nroDocRec: t.tipoDocumento === 'OTRO' ? '0' : t.cuit, cae: c.cae,
       }),
       sinValidez: (config?.ambiente ?? 'SIMULADO') !== 'PRODUCCION',
     };

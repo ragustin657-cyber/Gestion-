@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { esquemaBienRenglon } from '../../bienes-uso/dto';
 import { zFecha, zMotivo, zRenglonBase } from '../comun';
 import { zSeries } from '../../stock/documentos/dto';
+import { zMonedaCodigo } from '../../monedas/habilitadas';
 
 const zImporte = z.number().min(0, 'No puede ser negativo').default(0);
 
@@ -17,7 +18,7 @@ export const esquemaComprobante = z
     fechaEmision: zFecha,
     fechaContable: zFecha,
     fechaVencimiento: zFecha.nullish(),
-    monedaCodigo: z.enum(['ARS', 'USD'], { message: 'Moneda inválida' }),
+    monedaCodigo: zMonedaCodigo,
     cotizacion: z.number().positive().nullish(),
     totalDeclarado: z.number({ required_error: 'Ingrese el total del comprobante' }).min(0),
     comprobanteAsociadoId: z.string().uuid().nullish(),

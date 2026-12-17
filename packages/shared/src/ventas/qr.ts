@@ -1,6 +1,6 @@
 export interface DatosQr {
   fecha: string; cuit: string; ptoVta: number; tipoCmp: number; nroCmp: number; importe: string;
-  moneda: 'PES' | 'DOL'; ctz: string; tipoDocRec: number; nroDocRec: string; cae: string;
+  moneda: string; ctz: string; tipoDocRec: number; nroDocRec: string; cae: string;
 }
 
 /** URL del código QR de ARCA: el JSON del comprobante en base64. */

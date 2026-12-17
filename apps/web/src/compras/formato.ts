@@ -1,10 +1,10 @@
-import { hoyEn, ZONA_ARGENTINA } from '@gestion/shared';
+import { hoyEn, simboloMoneda, ZONA_ARGENTINA } from '@gestion/shared';
 
-/** "$ 1.234,56" o "US$ 1.234,56" a partir de un importe en texto o número. */
+/** "$ 1.234,56", "US$ 1.234,56" o "EUR 1.234,56" (E118) a partir de un importe en texto o número. */
 export function formatoMoneda(importe: string | number | null | undefined, moneda = 'ARS'): string {
   const n = Number(importe ?? 0);
   const s = Math.abs(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return `${n < 0 ? '-' : ''}${moneda === 'USD' ? 'US$' : '$'} ${s}`;
+  return `${n < 0 ? '-' : ''}${simboloMoneda(moneda)} ${s}`;
 }
 
 /** '2026-11-05' (o ISO completo) → '05/11/2026'. */

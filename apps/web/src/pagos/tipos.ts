@@ -5,7 +5,7 @@ export interface RetencionOP {
   importe: string; detalle: Record<string, string>; certificadoNumero: number | null; anulada: boolean;
 }
 export interface OrdenPago {
-  id: string; numero: number | null; estado: string; version: number; terceroId: string; fecha: string; cotizacion: string; observaciones: string | null;
+  id: string; numero: number | null; estado: string; version: number; terceroId: string; fecha: string; cotizacion: string; monedaCotizacion?: string | null; observaciones: string | null;
   totalCancelarPesos: string; totalRetenciones: string; netoPagar: string; fechaPago: string | null; creadoPor: string; aprobadoPor: string | null;
   motivoRechazo: string | null; motivoAnulacion: string | null; asientoId: string | null;
   tercero: { id: string; razonSocial: string; cuit: string };

@@ -12,6 +12,7 @@ import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { cotizacion, D } from '../../tesoreria/operaciones/tesoreria-comun';
 import type { DatosPedido } from './dto';
 import { pdfDocumento, renglonesPdf } from './pdf-pedido';
+import { exigirMoneda } from '../../monedas/habilitadas';
 
 const MODIFICADO = 'El pedido fue modificado por otro usuario: actualice la pantalla';
 const fAR = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10).split('-').reverse().join('/') : null);
@@ -68,7 +69,8 @@ export class PedidosService {
     if (ids.length && (await tx.articulo.count({ where: { id: { in: ids } } })) !== new Set(ids).size) throw new BadRequestException('Artículo inexistente');
     const calc = calcularVenta(d.renglones.map((r) => ({ cantidad: String(r.cantidad), precioUnitario: String(r.precioUnitario), alicuota: r.alicuota as AlicuotaVenta, bonificacionPct: String(r.bonificacionPct ?? 0) })), letra);
     if (!new D(calc.total).gt(0)) throw new BadRequestException('El total del comprobante debe ser mayor a cero');
-    const cot = d.monedaCodigo === 'ARS' ? new D(1) : d.cotizacion ? new D(d.cotizacion) : await cotizacion(tx, 'USD', d.fecha);
+    await exigirMoneda(tx, d.monedaCodigo);
+    const cot = d.monedaCodigo === 'ARS' ? new D(1) : d.cotizacion ? new D(d.cotizacion) : await cotizacion(tx, d.monedaCodigo, d.fecha);
     return {
       datos: {
         terceroId: d.terceroId, fecha: d.fecha, validoHasta: d.validoHasta ?? null, monedaCodigo: d.monedaCodigo, cotizacion: cot, listaPreciosId: d.listaPreciosId ?? tercero.listaPreciosId ?? null,

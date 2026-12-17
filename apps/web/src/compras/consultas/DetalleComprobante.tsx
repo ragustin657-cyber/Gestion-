@@ -88,7 +88,7 @@ export function DetalleComprobante({ id }: { id: string }) {
         <Text size="sm">Emisión: {formatoFecha(c.fechaEmision)}</Text>
         <Text size="sm">Contable: {formatoFecha(c.fechaContable)}</Text>
         <Text size="sm">Vencimiento: {formatoFecha(c.fechaVencimiento)}</Text>
-        <Text size="sm">{m === 'USD' ? `Cotización: ${Number(c.cotizacion).toLocaleString('es-AR')}` : 'Pesos'}</Text>
+        <Text size="sm">{m !== 'ARS' ? `Cotización: ${Number(c.cotizacion).toLocaleString('es-AR')}` : 'Pesos'}</Text>
       </SimpleGrid>
       <PanelVerificacionArca c={c} />
       <Table withTableBorder striped>
@@ -116,7 +116,7 @@ export function DetalleComprobante({ id }: { id: string }) {
         {Number(c.impuestosInternos) > 0 && <Text size="sm">Impuestos internos: {formatoMoneda(c.impuestosInternos, m)}</Text>}
         {Number(c.noGravado) > 0 && <Text size="sm">No gravado: {formatoMoneda(c.noGravado, m)}</Text>}
         {Number(c.exento) > 0 && <Text size="sm">Exento: {formatoMoneda(c.exento, m)}</Text>}
-        <Text fw={700}>Total: {formatoMoneda(c.total, m)}{m === 'USD' ? ` (${formatoMoneda(c.totalPesos)})` : ''}</Text>
+        <Text fw={700}>Total: {formatoMoneda(c.total, m)}{m !== 'ARS' ? ` (${formatoMoneda(c.totalPesos)})` : ''}</Text>
       </Stack>
       {(c.recepciones.length > 0 || c.ordenes.length > 0) && (
         <Text size="sm">
