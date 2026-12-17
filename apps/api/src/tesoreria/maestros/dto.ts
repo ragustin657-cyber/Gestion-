@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { validarCbu } from '@gestion/shared';
 import { zTexto, zTextoOpcional } from '../../comun/esquemas';
+import { zMonedaCodigo } from '../../monedas/habilitadas';
 
-const zMoneda = z.enum(['ARS', 'USD'], { message: 'Moneda inválida' });
+const zMoneda = zMonedaCodigo;
 
 export const esquemaBanco = z.object({ nombre: zTexto, codigoBcra: zTextoOpcional });
 

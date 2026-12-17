@@ -16,6 +16,7 @@ import { errorTransicion } from '../comun';
 import { ConfigComprasService } from '../config/config-compras.service';
 import { DatosOC } from './dto';
 import { pdfOrdenCompra } from './oc-pdf';
+import { exigirMoneda } from '../../monedas/habilitadas';
 
 const D = Prisma.Decimal;
 const INCLUIR = {
@@ -103,6 +104,7 @@ export class OrdenesService {
 
   /** Valida el proveedor y arma renglones y totales calculados en el servidor. */
   private async preparar(tx: TxEmpresa, d: DatosOC) {
+    await exigirMoneda(tx, d.monedaCodigo);
     const t = await tx.tercero.findUnique({ where: { id: d.terceroId } });
     if (!t || !t.esProveedor || !t.activo) throw new BadRequestException('El tercero no es un proveedor activo');
     // E36 (revisión): depósito, artículos y centros de costo de la empresa activa

@@ -16,6 +16,9 @@ import { ConfigPagosService } from '../config/config-pagos.service';
 import { ImputacionComprobante, RetencionCalculada, RetencionesService } from '../retenciones/retenciones.service';
 import { comprobantesDe, describirMovimientos } from './describir';
 import { DatosOP } from './dto';
+import { exigirMoneda } from '../../monedas/habilitadas';
+
+export const UNA_EXTRANJERA = 'Una orden de pago admite una sola moneda extranjera';
 
 const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
@@ -118,10 +121,17 @@ export class OrdenesPagoService {
       throw new BadRequestException('El comprobante figura más de una vez en la orden de pago');
     const movs = await tx.movimientoCuentaCorriente.findMany({ where: { id: { in: d.imputaciones.map((i) => i.movimientoId) } } });
     if (movs.some((m) => ORIGENES_CLIENTE.includes(m.origenTipo))) throw new BadRequestException('Solo se imputan comprobantes de proveedores');
-    const usaUsd = movs.some((m) => m.monedaCodigo === 'USD') || d.anticipo?.monedaCodigo === 'USD';
-    const cotizacion = d.cotizacion ? new D(d.cotizacion) : usaUsd ? await this.monedas.cotizacion('USD', d.fecha) : new D(1);
-    if (usaUsd && cotizacion.lte(1)) throw new BadRequestException('La cotización del dólar no es válida');
-    const aPesos = (importe: Dec, moneda: string) => (moneda === 'USD' ? importe.mul(cotizacion) : importe).toDecimalPlaces(2);
+    // E118: una sola moneda extranjera por orden (tiene una única cotización)
+    if (d.anticipo) await exigirMoneda(tx, d.anticipo.monedaCodigo);
+    if (d.monedaCotizacion) await exigirMoneda(tx, d.monedaCotizacion);
+    const extranjeras = [...new Set([...movs.map((m) => m.monedaCodigo), d.anticipo?.monedaCodigo, d.monedaCotizacion].filter((c): c is string => !!c && c !== 'ARS'))];
+    if (extranjeras.length > 1) throw new BadRequestException(UNA_EXTRANJERA);
+    const extranjera = extranjeras[0] ?? null;
+    const usaExtranjera = movs.some((m) => m.monedaCodigo !== 'ARS') || (!!d.anticipo && d.anticipo.monedaCodigo !== 'ARS');
+    const cotizacion = d.cotizacion ? new D(d.cotizacion) : usaExtranjera ? await this.monedas.cotizacion(extranjera!, d.fecha) : new D(1);
+    if (usaExtranjera && cotizacion.lte(1)) throw new BadRequestException(extranjera === 'USD' ? 'La cotización del dólar no es válida' : `La cotización de ${extranjera} no es válida`);
+    const monedaCotizacion = extranjera ?? (d.cotizacion ? 'USD' : null);
+    const aPesos = (importe: Dec, moneda: string) => (moneda !== 'ARS' ? importe.mul(cotizacion) : importe).toDecimalPlaces(2);
     const imputaciones = [];
     for (const [i, imp] of d.imputaciones.entries()) {
       const m = movs.find((x) => x.id === imp.movimientoId);
@@ -138,7 +148,7 @@ export class OrdenesPagoService {
     const anticipoPesos = d.anticipo ? aPesos(new D(d.anticipo.importe), d.anticipo.monedaCodigo) : new D(0);
     const total = imputaciones.reduce((s, x) => s.plus(x.importePesos), new D(0)).plus(anticipoPesos);
     if (total.lte(0)) throw new BadRequestException('La orden de pago no tiene importe a pagar');
-    return { cotizacion, imputaciones, total };
+    return { cotizacion, monedaCotizacion, imputaciones, total };
   }
 
   crear(d: DatosOP) {
@@ -146,7 +156,7 @@ export class OrdenesPagoService {
       const p = await this.preparar(tx, d);
       const op = await tx.ordenPago.create({
         data: {
-          empresaId: this.tenant.empresaId, terceroId: d.terceroId, fecha: d.fecha, cotizacion: p.cotizacion, observaciones: d.observaciones ?? null,
+          empresaId: this.tenant.empresaId, terceroId: d.terceroId, fecha: d.fecha, cotizacion: p.cotizacion, monedaCotizacion: p.monedaCotizacion, observaciones: d.observaciones ?? null,
           totalCancelarPesos: p.total, netoPagar: p.total, creadoPor: this.ctx.usuarioId,
           imputaciones: { create: p.imputaciones.map((x) => ({ ...x, empresaId: this.tenant.empresaId })) },
           anticipo: d.anticipo ? { create: { ...d.anticipo, empresaId: this.tenant.empresaId } } : undefined,
@@ -164,7 +174,7 @@ export class OrdenesPagoService {
       const p = await this.preparar(tx, d, id);
       const r = await tx.ordenPago.updateMany({
         where: { id, estado: 'BORRADOR' },
-        data: { terceroId: d.terceroId, fecha: d.fecha, cotizacion: p.cotizacion, observaciones: d.observaciones ?? null, totalCancelarPesos: p.total, netoPagar: p.total, totalRetenciones: 0, version: { increment: 1 } },
+        data: { terceroId: d.terceroId, fecha: d.fecha, cotizacion: p.cotizacion, monedaCotizacion: p.monedaCotizacion, observaciones: d.observaciones ?? null, totalCancelarPesos: p.total, netoPagar: p.total, totalRetenciones: 0, version: { increment: 1 } },
       });
       if (!r.count) throw new BadRequestException('Solo se pueden modificar órdenes en borrador');
       await tx.ordenPagoImputacion.deleteMany({ where: { ordenPagoId: id } });
@@ -196,7 +206,7 @@ export class OrdenesPagoService {
       const c = m.origenTipo === 'COMPRA' ? comps.find((x) => x.id === m.origenId) : null;
       return baseSujeta(i.importePesos.toString(), c ? { netoGravado: c.netoGravado.toString(), noGravado: c.noGravado.toString(), exento: c.exento.toString(), total: c.total.toString() } : null);
     });
-    if (op.anticipo) bases.push((op.anticipo.monedaCodigo === 'USD' ? op.anticipo.importe.mul(op.cotizacion) : op.anticipo.importe).toFixed(2));
+    if (op.anticipo) bases.push((op.anticipo.monedaCodigo !== 'ARS' ? op.anticipo.importe.mul(op.cotizacion) : op.anticipo.importe).toFixed(2));
     return bases;
   }
 

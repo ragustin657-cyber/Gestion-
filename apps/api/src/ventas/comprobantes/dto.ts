@@ -2,6 +2,7 @@ import { zLotesSalida, zSeries } from '../../stock/documentos/dto';
 import { z } from 'zod';
 import { esAlicuotaIva } from '@gestion/shared';
 import { zFecha } from '../../compras/comun';
+import { zMonedaCodigo } from '../../monedas/habilitadas';
 
 export const zAlicuota = z.union([
   z.number().refine(esAlicuotaIva, 'Alícuota de IVA inválida'),
@@ -24,7 +25,7 @@ export const esquemaComprobanteVenta = z
     fechaServicioDesde: zFecha.nullish(),
     fechaServicioHasta: zFecha.nullish(),
     fechaVencimientoPago: zFecha.nullish(),
-    monedaCodigo: z.enum(['ARS', 'USD'], { message: 'Moneda inválida' }),
+    monedaCodigo: zMonedaCodigo,
     cotizacion: z.number().positive('Debe ser mayor a cero').nullish(),
     comprobanteAsociadoId: z.string().uuid('Valor inválido').nullish(),
     vendedorId: z.string().uuid('Valor inválido').nullish(),

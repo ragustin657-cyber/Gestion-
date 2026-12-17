@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { exigirMoneda, SIEMPRE_HABILITADAS } from './habilitadas';
 import { Prisma } from '@prisma/client';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { conUnicidad } from '../comun/errores';
@@ -14,8 +15,25 @@ export class MonedasService {
     private readonly auditoria: AuditoriaService,
   ) {}
 
-  monedas() {
-    return this.tenant.db.moneda.findMany({ orderBy: { codigo: 'asc' } });
+  /** Las habilitadas de la empresa; con `todas`, el catálogo completo con la marca de habilitada (E118). */
+  async monedas(todas = false) {
+    const catalogo = await this.tenant.db.moneda.findMany({ orderBy: { codigo: 'asc' } });
+    const propias = new Set((await this.tenant.db.monedaEmpresa.findMany()).map((m) => m.monedaCodigo));
+    const conMarca = catalogo.map((m) => ({ ...m, habilitada: SIEMPRE_HABILITADAS.includes(m.codigo) || propias.has(m.codigo) }));
+    return todas ? conMarca : conMarca.filter((m) => m.habilitada);
+  }
+
+  /** Habilita o deshabilita una moneda en la empresa; lo ya cargado en esa moneda no cambia. */
+  async habilitar(codigo: string, habilitada: boolean) {
+    const m = await this.tenant.db.moneda.findUnique({ where: { codigo } });
+    if (!m) throw new NotFoundException('Moneda inexistente');
+    if (SIEMPRE_HABILITADAS.includes(codigo)) throw new BadRequestException('ARS y USD están siempre habilitadas');
+    return this.tenant.transaccion(async (tx) => {
+      if (habilitada) await tx.monedaEmpresa.upsert({ where: { empresaId_monedaCodigo: { empresaId: this.tenant.empresaId, monedaCodigo: codigo } }, create: { empresaId: this.tenant.empresaId, monedaCodigo: codigo }, update: {} });
+      else await tx.monedaEmpresa.deleteMany({ where: { monedaCodigo: codigo } });
+      await this.auditoria.registrar(tx, { entidad: 'Moneda', entidadId: codigo, accion: 'MODIFICAR', datos: { habilitada } });
+      return { ...m, habilitada };
+    });
   }
 
   /** Cotización de la moneda a una fecha: la de ese día o la última anterior. ARS = 1. */
@@ -40,6 +58,7 @@ export class MonedasService {
   crearCotizacion(d: { monedaCodigo: string; fecha: Date; valor: number }) {
     return conUnicidad('Ya hay una cotización cargada para esa moneda y fecha', () =>
       this.tenant.transaccion(async (tx) => {
+        await exigirMoneda(tx, d.monedaCodigo);
         const c = await tx.cotizacion.create({ data: { ...d, empresaId: this.tenant.empresaId } });
         await this.auditoria.registrar(tx, { entidad: 'Cotizacion', entidadId: c.id, accion: 'CREAR', datos: d });
         return c;

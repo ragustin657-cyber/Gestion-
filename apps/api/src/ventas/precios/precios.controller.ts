@@ -7,6 +7,7 @@ import { ZodValidationPipe } from '../../comun/zod.pipe';
 import { TenantPrisma } from '../../prisma/tenant-prisma.service';
 import { esquemaAumento, esquemaMarcas, esquemaRecalculo, esquemaLista, esquemaModLista, esquemaPrecio } from './dto';
 import { PreciosService } from './precios.service';
+import { zMonedaCodigo } from '../../monedas/habilitadas';
 
 @Controller('ventas')
 export class PreciosController {
@@ -96,7 +97,7 @@ export class PreciosController {
 
   @Get('precio') @RequierePermiso()
   sugerido(@Query(new ZodValidationPipe(z.object({
-    terceroId: z.string().uuid('Cliente inválido'), articuloId: z.string().uuid('Artículo inválido'), monedaCodigo: z.enum(['ARS', 'USD']), cotizacion: z.coerce.number().positive().optional(),
+    terceroId: z.string().uuid('Cliente inválido'), articuloId: z.string().uuid('Artículo inválido'), monedaCodigo: zMonedaCodigo, cotizacion: z.coerce.number().positive().optional(),
   }))) q: { terceroId: string; articuloId: string; monedaCodigo: string; cotizacion?: number }) {
     return this.precios.sugerido(this.tenant.db, { ...q, cotizacion: q.cotizacion ?? null });
   }

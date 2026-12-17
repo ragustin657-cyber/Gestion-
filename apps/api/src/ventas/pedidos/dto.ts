@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { zFecha } from '../../compras/comun';
 import { zAlicuota, zBonificacion } from '../comprobantes/dto';
+import { zMonedaCodigo } from '../../monedas/habilitadas';
 
 export const zRenglonPedido = z.object({
   articuloId: z.string().uuid('Valor inválido').nullish(),
@@ -14,7 +15,7 @@ export const esquemaPedido = z.object({
   terceroId: z.string().uuid('Valor inválido'),
   fecha: zFecha,
   validoHasta: zFecha.nullish(),
-  monedaCodigo: z.enum(['ARS', 'USD'], { message: 'Moneda inválida' }),
+  monedaCodigo: zMonedaCodigo,
   cotizacion: z.number().positive().nullish(),
   listaPreciosId: z.string().uuid().nullish(),
   depositoId: z.string().uuid().nullish(),

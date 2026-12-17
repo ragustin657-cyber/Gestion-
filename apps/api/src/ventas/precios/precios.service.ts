@@ -12,6 +12,7 @@ import { aumentar, Redondeo } from './aumento';
 import { leerPrecios } from './importacion';
 import { costosDeArticulos } from './costos';
 import { precioDerivado } from './derivadas';
+import { exigirMoneda } from '../../monedas/habilitadas';
 
 const LISTA_DUPLICADA = 'Ya existe una lista con ese nombre';
 const INACTIVA_DEFECTO = 'Una lista inactiva no puede ser la lista por defecto';
@@ -67,6 +68,7 @@ export class PreciosService {
       if (d.porDefecto && !d.activa) throw new BadRequestException(INACTIVA_DEFECTO);
       await this.bloquearListas(tx);
       await this.validarRegla(tx, null, { base: d.base ?? 'MANUAL', listaBaseId: d.listaBaseId ?? null, porcentaje: d.porcentaje ?? 0 });
+      await exigirMoneda(tx, d.monedaCodigo);
       if (d.porDefecto) await tx.listaPrecios.updateMany({ data: { porDefecto: false } });
       const l = await tx.listaPrecios.create({ data: { ...d, listaBaseId: d.base === 'LISTA' ? d.listaBaseId : null, empresaId: this.tenant.empresaId } });
       await this.auditoria.registrar(tx, { entidad: 'ListaPrecios', entidadId: l.id, accion: 'CREAR', datos: d });
@@ -84,6 +86,7 @@ export class PreciosService {
       const base = d.base ?? l.base;
       const listaBaseId = d.listaBaseId === undefined ? l.listaBaseId : d.listaBaseId;
       await this.validarRegla(tx, id, { base, listaBaseId, porcentaje: d.porcentaje ?? Number(l.porcentaje) });
+      await exigirMoneda(tx, d.monedaCodigo);
       if (d.porDefecto) await tx.listaPrecios.updateMany({ where: { id: { not: id } }, data: { porDefecto: false } });
       const r = await tx.listaPrecios.update({ where: { id }, data: { ...d, listaBaseId: base === 'LISTA' ? listaBaseId : null } });
       await this.auditoria.registrar(tx, { entidad: 'ListaPrecios', entidadId: id, accion: 'MODIFICAR', datos: d });

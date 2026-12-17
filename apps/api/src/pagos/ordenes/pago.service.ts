@@ -13,7 +13,7 @@ import { AlcanceSucursalService } from '../../tesoreria/sucursales/alcance.servi
 import { CarteraService, noDisponible } from '../../tesoreria/operaciones/cartera.service';
 import { SALDO_INSUFICIENTE, saldoCaja, verificarCajaAbierta } from '../../tesoreria/operaciones/tesoreria-comun';
 import { verificarFechaAbierta } from '../../conciliacion/bloqueo';
-import { formatoImporte, OrdenesPagoService } from './ordenes-pago.service';
+import { formatoImporte, OrdenesPagoService, UNA_EXTRANJERA } from './ordenes-pago.service';
 import { registrarConsumo } from '../../tesoreria/operaciones/tarjetas-corporativas.service';
 
 const D = Prisma.Decimal;
@@ -22,7 +22,7 @@ type Dec = Prisma.Decimal;
 export interface MedioPago {
   tipo: 'TRANSFERENCIA' | 'CHEQUE' | 'EFECTIVO' | 'CHEQUE_TERCERO' | 'TARJETA_CORPORATIVA';
   /** Para CHEQUE_TERCERO se toman del cheque. */
-  monedaCodigo?: 'ARS' | 'USD';
+  monedaCodigo?: string;
   importe?: number;
   chequeId?: string | null;
   cuentaBancariaId?: string | null;
@@ -74,11 +74,11 @@ export class PagoService {
     // Cheques de terceros: importe y moneda salen del cheque, que debe estar en cartera en una caja del usuario
     const chequeIds = mediosPedidos.filter((m) => m.tipo === 'CHEQUE_TERCERO').map((m) => m.chequeId!);
     if (new Set(chequeIds).size !== chequeIds.length) throw new BadRequestException('Hay cheques de terceros repetidos');
-    const medios: (MedioPago & { monedaCodigo: 'ARS' | 'USD'; importe: number })[] = [];
+    const medios: (MedioPago & { monedaCodigo: string; importe: number })[] = [];
     for (const m of mediosPedidos) {
       if (m.tipo === 'TARJETA_CORPORATIVA' && m.monedaCodigo !== 'ARS') throw new BadRequestException('La tarjeta corporativa solo admite pagos en pesos');
       if (m.tipo !== 'CHEQUE_TERCERO') {
-        medios.push(m as MedioPago & { monedaCodigo: 'ARS' | 'USD'; importe: number });
+        medios.push(m as MedioPago & { monedaCodigo: string; importe: number });
         continue;
       }
       const ch = await tx.chequeTercero.findUnique({ where: { id: m.chequeId! } });
@@ -87,7 +87,7 @@ export class PagoService {
       await this.alcance.verificarCaja(tx, ch.cajaId).catch(() => {
         throw new NotFoundException('Cheque no encontrado');
       });
-      medios.push({ ...m, monedaCodigo: ch.monedaCodigo as 'ARS' | 'USD', importe: Number(ch.importe), cajaId: ch.cajaId });
+      medios.push({ ...m, monedaCodigo: ch.monedaCodigo, importe: Number(ch.importe), cajaId: ch.cajaId });
     }
     await bloquear(tx, 'OrdenPago', empresaId, [id]);
     const op = await tx.ordenPago.findUnique({ where: { id }, include: { imputaciones: true, anticipo: true } });
@@ -95,8 +95,12 @@ export class PagoService {
     if (op.version !== version) throw new ConflictException(MODIFICADO);
     if (opciones.lote ? op.estado !== 'ENVIADA_BANCO' : op.estado !== 'APROBADA')
       throw new BadRequestException(opciones.lote ? 'La orden no está enviada al banco' : 'Solo se pueden pagar órdenes aprobadas');
-    if (medios.some((m) => m.monedaCodigo === 'USD') && op.cotizacion.lte(1))
-      throw new BadRequestException('Para pagar en dólares, indique la cotización del dólar en la orden de pago');
+    // E118: los medios en moneda extranjera usan la de la cotización de la orden (una sola)
+    const extranjeras = [...new Set(medios.map((m) => m.monedaCodigo).filter((c) => c !== 'ARS'))];
+    if (extranjeras.length > 1) throw new BadRequestException(UNA_EXTRANJERA);
+    if (extranjeras.length && op.cotizacion.lte(1))
+      throw new BadRequestException(extranjeras[0] === 'USD' ? 'Para pagar en dólares, indique la cotización del dólar en la orden de pago' : `Para pagar en ${extranjeras[0]}, indique su cotización en la orden de pago`);
+    if (extranjeras.length && extranjeras[0] !== (op.monedaCotizacion ?? 'USD')) throw new BadRequestException(UNA_EXTRANJERA);
     // Orden de bloqueo: OP → proveedor → movimientos → chequeras. El proveedor serializa los pagos del mes (acumulado de Ganancias).
     await bloquear(tx, 'Tercero', empresaId, [op.terceroId]);
 
@@ -109,7 +113,7 @@ export class PagoService {
     const preparados = [];
     for (const m of medios) {
       const importe = new D(m.importe);
-      const importePesos = (m.monedaCodigo === 'USD' ? importe.mul(op.cotizacion) : importe).toDecimalPlaces(2);
+      const importePesos = (m.monedaCodigo !== 'ARS' ? importe.mul(op.cotizacion) : importe).toDecimalPlaces(2);
       let cuentaContableId: string;
       let cuentaBancariaId: string | null = null;
       let chequera = null;
@@ -247,7 +251,7 @@ export class PagoService {
 
     // 6. Anticipo nuevo
     if (op.anticipo) {
-      const pesos = (op.anticipo.monedaCodigo === 'USD' ? op.anticipo.importe.mul(op.cotizacion) : op.anticipo.importe).toDecimalPlaces(2);
+      const pesos = (op.anticipo.monedaCodigo !== 'ARS' ? op.anticipo.importe.mul(op.cotizacion) : op.anticipo.importe).toDecimalPlaces(2);
       await tx.movimientoCuentaCorriente.create({
         data: {
           empresaId, terceroId: op.terceroId, origenTipo: 'ANTICIPO', origenId: id, fecha: fechaPago, fechaVencimiento: fechaPago,
