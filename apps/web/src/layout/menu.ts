@@ -48,6 +48,7 @@ export const MENU: NodoMenu[] = [
           { titulo: 'Cobranzas', ruta: '/ventas/cobranzas', permisoAlguno: ['venta.ver', 'cobranzas.gestionar'] },
           { titulo: 'Intereses por mora', ruta: '/ventas/intereses', permiso: 'intereses.liquidar' },
           { titulo: 'Configuración de correo', ruta: '/ventas/correo', permiso: 'correo.configurar' },
+          { titulo: 'Correos enviados', ruta: '/ventas/correos-enviados', permisoAlguno: ['venta.ver', 'correo.configurar'] },
         ],
       },
       {

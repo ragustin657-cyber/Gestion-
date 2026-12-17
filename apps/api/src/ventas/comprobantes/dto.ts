@@ -86,3 +86,11 @@ export const esquemaComprobanteVenta = z
 export type DatosComprobanteVenta = z.infer<typeof esquemaComprobanteVenta>;
 
 export const esquemaModificacionVenta = esquemaComprobanteVenta.and(z.object({ version: z.number().int().min(0) }));
+
+/** E117: comprobante o recibo por mail (destinatario, asunto y cuerpo opcionales: si faltan, los del cliente y la plantilla). */
+export const esquemaMail = z.object({
+  destinatario: z.string().trim().email('Email inválido').nullish(),
+  asunto: z.string().trim().max(200).nullish(),
+  cuerpo: z.string().max(10000).nullish(),
+});
+export const esquemaMailMasivo = z.object({ ids: z.array(z.string().uuid()).min(1, 'Elija al menos un comprobante') });

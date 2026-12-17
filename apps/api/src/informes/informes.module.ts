@@ -1,3 +1,4 @@
+import { VentasModule } from '../ventas/ventas.module';
 import { Module } from '@nestjs/common';
 import { ContabilidadModule } from '../contabilidad/contabilidad.module';
 import { CorreoModule } from '../correo/correo.module';
@@ -10,7 +11,7 @@ import { TablerosController } from './tableros/tableros.controller';
 import { TablerosService } from './tableros/tableros.service';
 
 @Module({
-  imports: [ContabilidadModule, CorreoModule],
+  imports: [ContabilidadModule, CorreoModule, VentasModule],
   controllers: [EnviosProgramadosController, TablerosController, InformesController],
   providers: [InformesService, ExportarInformesService, EnviosProgramadosService, TablerosService],
 })

@@ -1,7 +1,7 @@
 import { BadRequestException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { ConfigCorreo, Empresa } from '@prisma/client';
-import { ConfigCorreoService, ErrorConexionCorreo } from '../../correo/config-correo.service';
+import { ConfigCorreoService, controlarPausa, ErrorConexionCorreo } from '../../correo/config-correo.service';
 import { SIN_CONEXION } from '../../correo/transporte';
 import { reemplazar } from '../../correo/plantilla';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
@@ -49,7 +49,7 @@ export class MailCobranzasService {
     if (!para) throw new BadRequestException('El cliente no tiene email');
     const v = this.valores(ficha, ya.empresa);
     // Las variables se reemplazan siempre, también en un texto retocado
-    await this.correo.enviar(cfg, { para, asunto: reemplazar(d.asunto || cfg.asunto, v), texto: reemplazar(d.cuerpo || cfg.cuerpo, v), adjuntos: [{ nombre, contenido }] });
+    await this.correo.enviar(cfg, { para, asunto: reemplazar(d.asunto || cfg.asunto, v), texto: reemplazar(d.cuerpo || cfg.cuerpo, v), adjuntos: [{ nombre, contenido }] }, { tipo: 'RESUMEN_CUENTA', origenTipo: 'TERCERO', origenId: terceroId });
     // El mail ya salió: si el registro falla, se informa como enviado con un aviso (no se reintenta y duplica)
     let aviso: string | undefined;
     try {
@@ -69,14 +69,17 @@ export class MailCobranzasService {
     return { destinatario: r.destinatario, ...(r.aviso ? { aviso: r.aviso } : {}) };
   }
 
-  async masivo(terceroIds: string[]) {
+  /** `segundoPlano`: el envío programado no corre en un pedido HTTP, así que la pausa no tiene tope. */
+  async masivo(terceroIds: string[], segundoPlano = false) {
     const ids = [...new Set(terceroIds)];
     if (ids.length > MAX_MASIVO) throw new BadRequestException(`Se envían hasta ${MAX_MASIVO} clientes por vez`);
     const cfg = await this.correo.requerida();
+    if (!segundoPlano) controlarPausa(cfg.pausaMasivoSeg, ids.length);
     const empresa = await this.empresa();
     const enviados: { terceroId: string; cliente: string; destinatario: string; aviso?: string }[] = [];
     const omitidos: { terceroId: string; cliente: string; motivo: string }[] = [];
     let sinConexion = false;
+    let primero = true;
     for (const terceroId of ids) {
       let cliente = '';
       // Con el servidor caído, el resto fallaría igual: no se sigue intentando
@@ -86,6 +89,9 @@ export class MailCobranzasService {
         cliente = f.cliente.razonSocial;
         if (!f.cliente.email?.trim()) { omitidos.push({ terceroId, cliente, motivo: 'Sin email' }); continue; }
         if (Number(f.vencido) <= 0 && Number(f.porVencer) <= 0) { omitidos.push({ terceroId, cliente, motivo: 'Sin saldo pendiente' }); continue; }
+        // E117: pausa entre mails para respetar el límite del proveedor
+        if (!primero && cfg.pausaMasivoSeg > 0) await new Promise((ok) => setTimeout(ok, cfg.pausaMasivoSeg * 1000));
+        primero = false;
         const r = await this.enviarA(cfg, terceroId, {}, { ficha: f, empresa });
         enviados.push({ terceroId, cliente: r.cliente, destinatario: r.destinatario, ...(r.aviso ? { aviso: r.aviso } : {}) });
       } catch (e) {

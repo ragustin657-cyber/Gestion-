@@ -1,4 +1,4 @@
-import { BadRequestException, HttpException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { esPermiso, hoyEn, ZONA_ARGENTINA } from '@gestion/shared';
 import { EnvioProgramado } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
@@ -6,12 +6,15 @@ import { z } from 'zod';
 import { AuditoriaService } from '../../auditoria/auditoria.service';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
 import { ConfigCorreoService } from '../../correo/config-correo.service';
+import { SIN_CONEXION } from '../../correo/transporte';
+import { AgendaCobranzasService } from '../../ventas/cobranzas/agenda.service';
+import { MailCobranzasService } from '../../ventas/cobranzas/mail.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TenantPrisma } from '../../prisma/tenant-prisma.service';
 import { ExportarInformesService, InformeExportable } from '../exportar-informes.service';
 import { periodoDe, PeriodoEnvio, primerEnvio, proximoEnvio } from './calendario';
 
-const INFORMES = ['VENTAS', 'MARGENES', 'ANTIGUEDAD_CLIENTES', 'ANTIGUEDAD_PROVEEDORES', 'ROTACION'] as const;
+const INFORMES = ['VENTAS', 'MARGENES', 'ANTIGUEDAD_CLIENTES', 'ANTIGUEDAD_PROVEEDORES', 'ROTACION', 'RESUMENES_CUENTA'] as const;
 export const esquemaEnvio = z.object({
   nombre: z.string().trim().min(1, 'Indique un nombre').max(80),
   informe: z.enum(INFORMES),
@@ -32,6 +35,9 @@ export const esquemaEnvio = z.object({
 export type DatosEnvio = z.infer<typeof esquemaEnvio>;
 
 export const SIN_PERMISO_CREADOR = 'El usuario que programó el envío ya no puede ver informes';
+export const SIN_PERMISO_COBRANZAS = 'El usuario que programó el envío ya no puede gestionar cobranzas';
+const PROGRAMAR_RESUMENES = 'Programar resúmenes de cuenta requiere el permiso de gestionar cobranzas';
+const LOTE = 50;
 const fecha = (s: string) => new Date(`${s}T00:00:00Z`);
 const fAR = (s: string) => s.split('-').reverse().join('/');
 const MINUTOS = 5;
@@ -41,6 +47,8 @@ const MINUTOS = 5;
 export class EnviosProgramadosService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly log = new Logger(EnviosProgramadosService.name);
   private timer?: NodeJS.Timeout;
+  /** Revisión E117: envíos de resúmenes corriendo en segundo plano (uno por envío a la vez). */
+  private readonly enCurso = new Map<string, Promise<unknown>>();
   constructor(
     private readonly tenant: TenantPrisma,
     private readonly prisma: PrismaService,
@@ -48,6 +56,8 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
     private readonly exportar: ExportarInformesService,
     private readonly correo: ConfigCorreoService,
     private readonly auditoria: AuditoriaService,
+    private readonly agenda: AgendaCobranzasService,
+    private readonly mailCobranzas: MailCobranzasService,
   ) {}
 
   onApplicationBootstrap() {
@@ -71,6 +81,11 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
   }
 
   private datos(d: DatosEnvio) {
+    // E117: los resúmenes de cuenta salen con los permisos de cobranzas de quien los programa
+    if (d.informe === 'RESUMENES_CUENTA') {
+      const ctx = this.cls.get<ContextoRequest>(CLAVE_CONTEXTO);
+      if (!ctx.superadmin && !ctx.permisos.includes('cobranzas.gestionar')) throw new ForbiddenException(PROGRAMAR_RESUMENES);
+    }
     const agrupa = d.informe === 'VENTAS' || d.informe === 'MARGENES';
     return { ...d, agrupar: agrupa ? (d.agrupar ?? null) : null, dia: d.frecuencia === 'DIARIA' ? null : d.dia! };
   }
@@ -112,6 +127,12 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
   /** "Enviar ahora": no cambia el próximo envío; un error se guarda y se devuelve como 400. */
   async enviarAhora(id: string) {
     const e = await this.envio(id);
+    if (this.enCurso.has(id)) throw new BadRequestException('El envío ya está en curso');
+    // Los resúmenes pueden ser cientos de mails con pausa: salen en segundo plano y el resultado queda en el envío
+    if (e.informe === 'RESUMENES_CUENTA') {
+      this.enCurso.set(id, this.ejecutar(e, hoyEn(ZONA_ARGENTINA)).catch(() => undefined).finally(() => this.enCurso.delete(id)));
+      return { enviado: false, enCurso: true };
+    }
     const error = await this.ejecutar(e, hoyEn(ZONA_ARGENTINA));
     if (error) throw new BadRequestException(error);
     return { enviado: true };
@@ -124,6 +145,7 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
     for (const e of pendientes) {
       // Una fila dañada no frena a las demás
       try {
+        if (this.enCurso.has(e.id)) continue;
         const siguiente = proximoEnvio(hoy, e.frecuencia, e.dia);
         const tomado = await this.prisma.envioProgramado.updateMany({ where: { id: e.id, activo: true, proximoEnvio: e.proximoEnvio }, data: { proximoEnvio: fecha(siguiente) } });
         if (tomado.count !== 1) continue;
@@ -135,6 +157,11 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
     return { enviados };
   }
 
+  /** Espera a que termine un envío en segundo plano (pruebas y cierre ordenado). */
+  async esperar(id: string) {
+    await this.enCurso.get(id);
+  }
+
   /** Contexto con los permisos actuales de quien creó el envío; null si ya no puede ver informes. */
   private async contextoCreador(e: EnvioProgramado): Promise<ContextoRequest | null> {
     const u = await this.prisma.usuario.findUnique({ where: { id: e.creadoPor } });
@@ -143,6 +170,7 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
     if (!acceso || !acceso.activo || !acceso.empresa.activa) return null;
     const permisos = acceso.rol.permisos.filter(esPermiso);
     if (!u.superadmin && !permisos.includes('informes.ver')) return null;
+    if (e.informe === 'RESUMENES_CUENTA' && !u.superadmin && !permisos.includes('cobranzas.gestionar')) throw new BadRequestException(SIN_PERMISO_COBRANZAS);
     return { usuarioId: u.id, empresaId: e.empresaId, permisos, superadmin: u.superadmin, sucursalId: acceso.sucursalId };
   }
 
@@ -154,6 +182,28 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
     return { informe, q: { desde: p.desde, hasta: p.hasta, formato: e.formato, ...(e.agrupar ? { agrupar: e.agrupar } : {}), ...moneda } };
   }
 
+  /** E117: resumen de cuenta a cada cliente con saldo vencido, de a lotes; aviso a los destinatarios con lo enviado y omitido. */
+  private async resumenes(e: EnvioProgramado) {
+    const cfg = await this.correo.requerida();
+    const { clientes } = await this.agenda.agenda({});
+    const ids = clientes.map((c) => c.terceroId);
+    const enviados: { cliente: string }[] = [];
+    const omitidos: { cliente: string; motivo: string }[] = [];
+    for (let i = 0; i < ids.length; i += LOTE) {
+      const r = await this.mailCobranzas.masivo(ids.slice(i, i + LOTE), true);
+      enviados.push(...r.enviados);
+      omitidos.push(...r.omitidos);
+    }
+    // Con el servidor caído tampoco sale el aviso: el error queda en el envío
+    if (omitidos.some((o) => o.motivo === SIN_CONEXION) && !enviados.length) throw new BadRequestException(SIN_CONEXION);
+    const empresa = await this.tenant.db.empresa.findUniqueOrThrow({ where: { id: e.empresaId } });
+    const detalle = omitidos.map((o) => `- ${o.cliente || 'Cliente'}: ${o.motivo}`).join('\n');
+    await this.correo.enviar(cfg, {
+      para: e.destinatarios.join(', '), asunto: `${e.nombre} — ${empresa.razonSocial}`,
+      texto: `Resúmenes enviados: ${enviados.length}\nOmitidos: ${omitidos.length}${detalle ? `\n\n${detalle}` : ''}\n\n${empresa.razonSocial}`, adjuntos: [],
+    }, { tipo: 'INFORME', origenTipo: 'ENVIO_PROGRAMADO', origenId: e.id });
+  }
+
   /** Arma y manda un envío; guarda el resultado. Devuelve el error o null. */
   private async ejecutar(e: EnvioProgramado, hoy: string): Promise<string | null> {
     let error: string | null = null;
@@ -162,6 +212,7 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
       if (!ctx) throw new BadRequestException(SIN_PERMISO_CREADOR);
       await this.cls.run(async () => {
         this.cls.set(CLAVE_CONTEXTO, ctx);
+        if (e.informe === 'RESUMENES_CUENTA') return this.resumenes(e);
         const p = periodoDe(e.periodo as PeriodoEnvio, hoy);
         const { informe, q } = this.consulta(e, p);
         const cfg = await this.correo.requerida();
@@ -171,7 +222,7 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
         await this.correo.enviar(cfg, {
           para: e.destinatarios.join(', '), asunto: `${e.nombre} — ${empresa.razonSocial}`,
           texto: `Adjuntamos el informe "${e.nombre}" ${cuando}.\n\n${empresa.razonSocial}`, adjuntos: [{ nombre: archivo!.nombre, contenido: archivo!.contenido }],
-        });
+        }, { tipo: 'INFORME', origenTipo: 'ENVIO_PROGRAMADO', origenId: e.id });
       });
     } catch (x) {
       error = x instanceof HttpException ? String((x.getResponse() as { message?: unknown }).message ?? x.message) : 'Error inesperado al armar el envío';

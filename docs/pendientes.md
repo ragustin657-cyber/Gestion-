@@ -106,7 +106,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
    - ~~contracargos;~~ hecho (115): contracargo del cupón completo, el cliente vuelve a deberlo y, si estaba liquidado, débito en el banco; bloquea anular el cobro y la liquidación;
    - ~~cuotas con tasa a cargo del comercio;~~ hecho (115): planes de cuotas por tarjeta con tasa e IVA del costo financiero, propuesta en la liquidación manual y aviso en la importación;
    - ~~pagos con tarjeta corporativa.~~ hecho (116): maestro de tarjetas corporativas, medio de pago en la orden de pago (pasivo de la tarjeta, sin movimiento de tesorería) y pago del resumen desde el banco con cargos e IVA; anulaciones de OP y resumen.
-51. **Correo:** envíos programados, servicios de envío masivo, confirmación de lectura y mails con facturas o recibos.
+51. ~~**Correo:** envíos programados, servicios de envío masivo, confirmación de lectura y mails con facturas o recibos.~~ hecho (117): facturas, notas y recibos por mail con PDF (individual y masivo hasta 50), PDF de recibo, plantillas por empresa, registro de correos enviados con error y lectura (acuse y píxel con URL pública), servicios SMTP predefinidos y pausa entre mails, envío programado de resúmenes de cuenta a clientes con saldo vencido.
 
 ### 1.8 Plataforma
 

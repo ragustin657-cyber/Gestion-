@@ -10,6 +10,18 @@ export const esquemaConfigCorreo = z.object({
   remitenteEmail: z.string().trim().email('Email inválido'),
   asunto: z.string().trim().min(1).max(200),
   cuerpo: z.string().trim().min(1).max(5000),
+  // E117
+  asuntoComprobante: z.string().trim().max(200).nullish(),
+  cuerpoComprobante: z.string().trim().max(5000).nullish(),
+  asuntoRecibo: z.string().trim().max(200).nullish(),
+  cuerpoRecibo: z.string().trim().max(5000).nullish(),
+  confirmacionLectura: z.boolean().default(false),
+  pausaMasivoSeg: z.number().int().min(0, 'La pausa va de 0 a 10 segundos').max(10, 'La pausa va de 0 a 10 segundos').default(0),
 });
 export type DatosConfigCorreo = z.infer<typeof esquemaConfigCorreo>;
 export const esquemaPrueba = z.object({ destinatario: z.string().trim().email('Email inválido') });
+export const esquemaEnviados = z.object({
+  tipo: z.enum(['PRUEBA', 'RESUMEN_CUENTA', 'COMPROBANTE', 'RECIBO', 'INFORME']).optional(),
+  desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), hasta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  pagina: z.coerce.number().int().min(1).default(1),
+});
