@@ -2,6 +2,10 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { TransporteCorreo, TransporteMemoria } from '../src/correo/transporte';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { EnviosProgramadosService } from '../src/informes/envios/envios.service';
+import { RecibosService } from '../src/ventas/recibos/recibos.service';
+import { ClsService } from 'nestjs-cls';
+import { CLAVE_CONTEXTO } from '../src/contexto/contexto';
 import { crearApp, limpiarBase, otroUsuario } from './helpers';
 import { prepararVentas } from './helpers-ventas';
 
@@ -136,8 +140,13 @@ describe('correo (117)', () => {
     const prog = { nombre: 'Resúmenes semanales', informe: 'RESUMENES_CUENTA', periodo: 'MES_ACTUAL', formato: 'pdf', frecuencia: 'SEMANAL', dia: 1, destinatarios: ['cobranzas@demo.com'] };
     const env = await x.http.post('/api/informes/envios', prog);
     expect(env.status).toBe(201);
+    const envios = app.get(EnviosProgramadosService);
     const r = await x.http.post(`/api/informes/envios/${env.body.id}/enviar`);
-    expect([r.status, r.body]).toEqual([201, { enviado: true }]);
+    // Revisión E117: los resúmenes salen en segundo plano; un segundo "enviar ahora" mientras corre se rechaza
+    expect([r.status, r.body]).toEqual([201, { enviado: false, enCurso: true }]);
+    const doble = await x.http.post(`/api/informes/envios/${env.body.id}/enviar`);
+    expect([doble.status, doble.body.message]).toEqual([400, 'El envío ya está en curso']);
+    await envios.esperar(env.body.id);
     const [resumen, aviso] = transporte.enviados;
     expect([resumen.para, resumen.adjuntos[0].contenido.subarray(0, 4).toString()]).toEqual(['compras@norte.com', '%PDF']);
     expect(aviso.para).toBe('cobranzas@demo.com');
@@ -150,6 +159,7 @@ describe('correo (117)', () => {
     await x.http.patch(`/api/terceros/${x.clienteRI.id}`, { email: '' });
     transporte.enviados.length = 0;
     await x.http.post(`/api/informes/envios/${env.body.id}/enviar`);
+    await envios.esperar(env.body.id);
     expect(transporte.enviados).toHaveLength(1);
     expect(transporte.enviados[0].texto).toContain('Omitidos: 1');
     expect(transporte.enviados[0].texto).toContain('Distribuidora Norte SA: Sin email');
@@ -162,7 +172,37 @@ describe('correo (117)', () => {
     const creador = await prisma.envioProgramado.findUniqueOrThrow({ where: { id: suyo.id } });
     const acceso = await prisma.usuarioEmpresa.findUniqueOrThrow({ where: { usuarioId_empresaId: { usuarioId: creador.creadoPor, empresaId: x.empresaId } } });
     await prisma.rol.update({ where: { id: acceso.rolId }, data: { permisos: ['informes.ver', 'informes.programar'] } });
-    const f = await x.http.post(`/api/informes/envios/${suyo.id}/enviar`);
-    expect([f.status, f.body.message]).toEqual([400, 'El usuario que programó el envío ya no puede gestionar cobranzas']);
+    await x.http.post(`/api/informes/envios/${suyo.id}/enviar`);
+    await envios.esperar(suyo.id);
+    expect((await prisma.envioProgramado.findUniqueOrThrow({ where: { id: suyo.id } })).ultimoError).toBe('El usuario que programó el envío ya no puede gestionar cobranzas');
+  });
+
+  it('revisión E117: permisos de envío, tope de la pausa y recibo anulado', async () => {
+    const x = await escenario();
+    const fc = await x.factura({ fecha: '2026-11-02', fechaVencimiento: '2026-12-01' });
+    const rec = await x.recibo(fc, 1210);
+    // Solo ver ventas no alcanza para mandar mails de la empresa
+    const lector = await otroUsuario(app, prisma, x.empresaId, ['venta.ver']);
+    expect((await lector.http.post(`/api/ventas/comprobantes/${fc.id}/mail`, {})).status).toBe(403);
+    expect((await lector.http.post('/api/ventas/comprobantes/mail-masivo', { ids: [fc.id] })).status).toBe(403);
+    expect((await lector.http.post(`/api/ventas/recibos/${rec.id}/mail`, {})).status).toBe(403);
+    // Más de 50 distintos se rechaza
+    const muchos = Array.from({ length: 51 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    const mas = await x.http.post('/api/ventas/comprobantes/mail-masivo', { ids: muchos });
+    expect([mas.status, mas.body.message]).toEqual([400, 'Se envían hasta 50 comprobantes por vez']);
+    // Con pausa, el total de espera de un envío masivo no pasa de 2 minutos
+    await x.http.put('/api/correo/configuracion', { ...config, pausaMasivoSeg: 10 });
+    const largo = await x.http.post('/api/ventas/comprobantes/mail-masivo', { ids: muchos.slice(0, 14) });
+    expect([largo.status, largo.body.message]).toEqual([400, 'Con una pausa de 10 segundos se envían hasta 13 por vez']);
+    const resumenes = await x.http.post('/api/ventas/cobranzas/mail', { terceroIds: muchos.slice(0, 14) });
+    expect([resumenes.status, resumenes.body.message]).toEqual([400, 'Con una pausa de 10 segundos se envían hasta 13 por vez']);
+    // El recibo anulado conserva los comprobantes que había cancelado en su PDF
+    expect((await x.http.post(`/api/ventas/recibos/${rec.id}/anular`, { motivo: 'Error' })).status).toBe(200);
+    const cls = app.get(ClsService);
+    const datos = await cls.run(async () => {
+      cls.set(CLAVE_CONTEXTO, { usuarioId: 'u', empresaId: x.empresaId, permisos: [], superadmin: true, sucursalId: null });
+      return app.get(RecibosService).datosPdf(rec.id);
+    });
+    expect([datos.anulado, datos.aplicaciones.map((a) => a.descripcion)]).toEqual([true, ['Factura A 0001-00000001']]);
   });
 });

@@ -1,7 +1,7 @@
 import { BadRequestException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { ConfigCorreo, Empresa } from '@prisma/client';
-import { ConfigCorreoService, ErrorConexionCorreo } from '../../correo/config-correo.service';
+import { ConfigCorreoService, controlarPausa, ErrorConexionCorreo } from '../../correo/config-correo.service';
 import { SIN_CONEXION } from '../../correo/transporte';
 import { reemplazar } from '../../correo/plantilla';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
@@ -69,10 +69,12 @@ export class MailCobranzasService {
     return { destinatario: r.destinatario, ...(r.aviso ? { aviso: r.aviso } : {}) };
   }
 
-  async masivo(terceroIds: string[]) {
+  /** `segundoPlano`: el envío programado no corre en un pedido HTTP, así que la pausa no tiene tope. */
+  async masivo(terceroIds: string[], segundoPlano = false) {
     const ids = [...new Set(terceroIds)];
     if (ids.length > MAX_MASIVO) throw new BadRequestException(`Se envían hasta ${MAX_MASIVO} clientes por vez`);
     const cfg = await this.correo.requerida();
+    if (!segundoPlano) controlarPausa(cfg.pausaMasivoSeg, ids.length);
     const empresa = await this.empresa();
     const enviados: { terceroId: string; cliente: string; destinatario: string; aviso?: string }[] = [];
     const omitidos: { terceroId: string; cliente: string; motivo: string }[] = [];

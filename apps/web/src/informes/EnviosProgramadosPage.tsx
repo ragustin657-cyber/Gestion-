@@ -54,7 +54,7 @@ export function EnviosProgramadosPage() {
     if (await op.ejecutar(() => api(`/informes/envios/${e.id}`, { metodo: 'PUT', body: cuerpo({ ...e, destinatarios: e.destinatarios.join(', '), activo: !e.activo }) }), () => (e.activo ? 'Envío pausado' : 'Envío activado'))) refrescar();
   };
   const enviar = async (e: EnvioProgramado) => {
-    await op.ejecutar(() => api(`/informes/envios/${e.id}/enviar`, { metodo: 'POST' }), () => 'Informe enviado');
+    await op.ejecutar(() => api<{ enviado: boolean; enCurso?: boolean }>(`/informes/envios/${e.id}/enviar`, { metodo: 'POST' }), (r) => (r.enCurso ? 'Envío en curso: los destinatarios reciben el aviso al terminar' : 'Informe enviado'));
     refrescar();
   };
   const eliminar = async (e: EnvioProgramado) => {

@@ -1,6 +1,6 @@
 import { BadRequestException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigCorreo } from '@prisma/client';
-import { ConfigCorreoService, ErrorConexionCorreo, plantillas } from '../../correo/config-correo.service';
+import { ConfigCorreoService, controlarPausa, ErrorConexionCorreo, plantillas } from '../../correo/config-correo.service';
 import { reemplazar } from '../../correo/plantilla';
 import { SIN_CONEXION } from '../../correo/transporte';
 import { TenantPrisma } from '../../prisma/tenant-prisma.service';
@@ -52,6 +52,7 @@ export class MailVentasService {
     const ids = [...new Set(idsPedidos)];
     if (ids.length > MAX_MASIVO) throw new BadRequestException(`Se envían hasta ${MAX_MASIVO} comprobantes por vez`);
     const cfg = await this.correo.requerida();
+    controlarPausa(cfg.pausaMasivoSeg, ids.length);
     const empresa = (await this.empresa()).razonSocial;
     const enviados: { id: string; comprobante: string; destinatario: string }[] = [];
     const omitidos: { id: string; motivo: string }[] = [];

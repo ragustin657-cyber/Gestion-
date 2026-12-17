@@ -21,7 +21,7 @@ let respuestas: Record<string, unknown> = {};
 beforeEach(() => {
   llamadas = [];
   respuestas = {};
-  localStorage.setItem('gestion.sesion', JSON.stringify({ token: 't', usuario: { id: 'u', nombre: 'U' }, empresa: { id: 'e', razonSocial: 'SA', condicionIva: 'RESPONSABLE_INSCRIPTO' }, permisos: ['venta.ver', 'correo.configurar', 'informes.ver', 'informes.programar', 'cobranzas.gestionar'] }));
+  localStorage.setItem('gestion.sesion', JSON.stringify({ token: 't', usuario: { id: 'u', nombre: 'U' }, empresa: { id: 'e', razonSocial: 'SA', condicionIva: 'RESPONSABLE_INSCRIPTO' }, permisos: ['venta.ver', 'venta.emitir', 'cobro.registrar', 'correo.configurar', 'informes.ver', 'informes.programar', 'cobranzas.gestionar'] }));
   vi.stubGlobal('fetch', vi.fn(async (u: string, o?: RequestInit) => {
     const url = String(u);
     llamadas.push({ url, metodo: o?.method ?? 'GET', body: o?.body ? JSON.parse(String(o.body)) : null });
@@ -108,5 +108,18 @@ describe('correo (web, E117)', () => {
   it('menú', () => {
     const titulos = (m: NodoMenu[]): string[] => m.flatMap((n) => [n.titulo, ...titulos(n.hijos ?? [])]);
     expect(titulos(filtrarMenu(MENU, ['venta.ver']))).toContain('Correos enviados');
+  });
+
+  it('revisión: sin emitir no hay mail masivo; resúmenes "enviar ahora" en segundo plano', async () => {
+    localStorage.setItem('gestion.sesion', JSON.stringify({ token: 't', usuario: { id: 'u', nombre: 'U' }, empresa: { id: 'e', razonSocial: 'SA', condicionIva: 'RESPONSABLE_INSCRIPTO' }, permisos: ['venta.ver', 'informes.ver', 'informes.programar'] }));
+    respuestas = { '/ventas/comprobantes': { items: [{ id: 'c1', tipo: 'FACTURA', letra: 'A', puntoVenta: 1, numero: 1, fecha: '2026-12-01', estado: 'AUTORIZADO', total: '100', monedaCodigo: 'ARS', tercero: { razonSocial: 'Norte' } }], total: 1 } };
+    const { unmount } = montar(<ComprobantesVentaPage />);
+    expect(await screen.findByText('Norte')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Seleccionar Factura A 0001-00000001')).toBeNull();
+    unmount();
+    respuestas = { '/enviar': { enviado: false, enCurso: true }, '/informes/envios': [{ id: 'e1', nombre: 'Resúmenes', informe: 'RESUMENES_CUENTA', agrupar: null, moneda: 'ARS', periodo: 'MES_ANTERIOR', formato: 'xlsx', frecuencia: 'SEMANAL', dia: 1, destinatarios: ['a@b.com'], activo: true, proximoEnvio: '2027-01-04T00:00:00.000Z', ultimoEnvio: null, ultimoError: null }] };
+    montar(<EnviosProgramadosPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Enviar ahora' }));
+    expect(await screen.findByText('Envío en curso: los destinatarios reciben el aviso al terminar')).toBeInTheDocument();
   });
 });

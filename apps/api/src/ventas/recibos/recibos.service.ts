@@ -16,7 +16,7 @@ import { numeroVenta } from '../comprobantes/comprobantes.service';
 import { importeAR } from '../pdf/pdf-venta';
 import { DatosRecibo } from './dto';
 import { formatearCuit } from '@gestion/shared';
-import { pdfRecibo } from './pdf-recibo';
+import { DatosPdfRecibo, pdfRecibo } from './pdf-recibo';
 
 const NOMBRE_VENTA = { FACTURA: 'Factura', NOTA_DEBITO: 'Nota de débito', NOTA_CREDITO: 'Nota de crédito' } as const;
 const fAR = (d: Date) => d.toISOString().slice(0, 10).split('-').reverse().join('/');
@@ -50,12 +50,20 @@ export class RecibosService {
 
   /** PDF del recibo (E117). */
   async pdf(id: string): Promise<{ nombre: string; contenido: Buffer }> {
+    const datos = await this.datosPdf(id);
+    return { nombre: `recibo-${datos.numero}.pdf`, contenido: await pdfRecibo(datos) };
+  }
+
+  /** Lo que muestra el PDF; el recibo anulado conserva los comprobantes que había cancelado (revisión E117). */
+  async datosPdf(id: string): Promise<DatosPdfRecibo> {
     const db = this.tenant.db;
     const r = await this.obtener(id);
     const empresa = await db.empresa.findUniqueOrThrow({ where: { id: this.tenant.empresaId } });
-    const movs = await db.movimientoCuentaCorriente.findMany({ where: { id: { in: r.aplicaciones.filter((a) => !a.anulada).map((a) => a.debitoMovId) } } });
+    const anulado = r.estado === 'ANULADO';
+    const aplicadas = r.aplicaciones.filter((a) => anulado || !a.anulada);
+    const movs = await db.movimientoCuentaCorriente.findMany({ where: { id: { in: aplicadas.map((a) => a.debitoMovId) } } });
     const ventas = await db.comprobanteVenta.findMany({ where: { id: { in: movs.map((m) => m.origenId) } } });
-    const aplicaciones = r.aplicaciones.filter((a) => !a.anulada).map((a) => {
+    const aplicaciones = aplicadas.map((a) => {
       const v = ventas.find((x) => x.id === movs.find((m) => m.id === a.debitoMovId)?.origenId);
       return { descripcion: v ? `${NOMBRE_VENTA[v.tipo]} ${v.letra} ${numeroVenta(v.puntoVenta, v.numero ?? 0)}` : 'Comprobante', importe: a.importe.toString() };
     });
@@ -68,11 +76,10 @@ export class RecibosService {
     ] : [];
     const retenciones = r.retenciones.map((x) => ({ descripcion: `${RETENCION[x.tipo] ?? x.tipo}${x.jurisdiccion ? ` (${x.jurisdiccion})` : ''} cert. ${x.numeroCertificado}`, importe: x.importe.toString() }));
     const numero = numeroVenta(r.puntoVenta, r.numero);
-    const contenido = await pdfRecibo({
+    return {
       numero, fecha: fAR(r.fecha), empresa: { razonSocial: empresa.razonSocial, cuit: formatearCuit(empresa.cuit), domicilio: empresa.domicilio },
-      cliente: { razonSocial: r.tercero.razonSocial, cuit: r.tercero.cuit ? formatearCuit(r.tercero.cuit) : '' }, aplicaciones, valores, retenciones, total: r.total.toString(), anulado: r.estado === 'ANULADO',
-    });
-    return { nombre: `recibo-${numero}.pdf`, contenido };
+      cliente: { razonSocial: r.tercero.razonSocial, cuit: r.tercero.cuit ? formatearCuit(r.tercero.cuit) : '' }, aplicaciones, valores, retenciones, total: r.total.toString(), anulado,
+    };
   }
 
   /**

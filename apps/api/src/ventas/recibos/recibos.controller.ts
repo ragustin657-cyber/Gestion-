@@ -20,7 +20,7 @@ export class RecibosController {
     return this.recibos.crear(d);
   }
 
-  @Post(':id/mail') @RequierePermiso('venta.ver')
+  @Post(':id/mail') @RequierePermiso('cobro.registrar')
   mail_(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(esquemaMail)) d: TextoMail) {
     return this.mail.recibo(id, d);
   }

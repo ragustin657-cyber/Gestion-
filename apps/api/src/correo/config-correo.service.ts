@@ -25,6 +25,13 @@ export const plantillas = (c: Partial<Record<keyof typeof PLANTILLAS, string | n
 const SIN_CLAVE_MAESTRA = 'El servidor no tiene configurada la clave de cifrado (ARCA_CLAVE_MAESTRA): no se puede guardar la clave del correo';
 
 /** Correo saliente de la empresa (spec E28 §3): la clave se guarda cifrada y nunca se devuelve. */
+/** Revisión E117: la espera total de un envío masivo en un pedido no pasa de 2 minutos (evita cortes y reintentos duplicados). */
+export const ESPERA_MAXIMA_SEG = 120;
+export function controlarPausa(pausaSeg: number, cantidad: number) {
+  if (pausaSeg > 0 && pausaSeg * (cantidad - 1) > ESPERA_MAXIMA_SEG)
+    throw new BadRequestException(`Con una pausa de ${pausaSeg} segundos se envían hasta ${Math.floor(ESPERA_MAXIMA_SEG / pausaSeg) + 1} por vez`);
+}
+
 @Injectable()
 export class ConfigCorreoService {
   private readonly log = new Logger(ConfigCorreoService.name);

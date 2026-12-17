@@ -45,10 +45,10 @@ export class ComprobantesVentaController {
   }
 
   /** E117: comprobantes por mail. */
-  @Post('mail-masivo') @RequierePermiso('venta.ver')
+  @Post('mail-masivo') @RequierePermiso('venta.emitir')
   mailMasivo(@Body(new ZodValidationPipe(esquemaMailMasivo)) d: { ids: string[] }) { return this.mail.masivo(d.ids); }
 
-  @Post(':id/mail') @RequierePermiso('venta.ver')
+  @Post(':id/mail') @RequierePermiso('venta.emitir')
   mail_(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(esquemaMail)) d: TextoMail) { return this.mail.comprobante(id, d); }
 
   @Get(':id/pdf') @RequierePermiso('venta.ver')

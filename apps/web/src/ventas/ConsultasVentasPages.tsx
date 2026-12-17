@@ -31,7 +31,7 @@ function DetalleComprobante({ id, onCerrar }: { id: string; onCerrar: () => void
             ))}</Table.Tbody>
           </Table>
           <Group justify="flex-end"><Text fw={700}>Total {formatoMoneda(c.total, c.monedaCodigo)}</Text>{c.saldo != null && <Text c="dimmed">Saldo {formatoMoneda(c.saldo, c.monedaCodigo)}</Text>}</Group>
-          {c.estado === 'AUTORIZADO' && <Group justify="flex-end"><BotonEnviarMail ruta={`/ventas/comprobantes/${id}/mail`} email={c.tercero?.email} /></Group>}
+          {c.estado === 'AUTORIZADO' && puede('venta.emitir') && <Group justify="flex-end"><BotonEnviarMail ruta={`/ventas/comprobantes/${id}/mail`} email={c.tercero?.email} /></Group>}
           <EstadoEmision comprobante={c} enviando={op.enviando} onReintentar={() => void (puede('venta.emitir') && op.ejecutar(() => api(`/ventas/comprobantes/${id}/emitir`, { metodo: 'POST' }), () => 'Comprobante autorizado').then(() => q.refetch()))} />
           {puede('venta.emitir') && acciones && (acciones.editar || acciones.eliminar) && (
             <Group justify="flex-end">
@@ -58,6 +58,7 @@ export function ComprobantesVentaPage() {
   const id = params.get('id');
   // E117: mail masivo de los comprobantes autorizados elegidos
   const op = useOperacionVentas();
+  const { puede } = useAuth();
   const [sel, setSel] = useState<string[]>([]);
   const [resultado, setResultado] = useState<ResultadoMasivo | null>(null);
   const nombre = (c: ComprobanteVenta) => `${NOMBRE_TIPO[c.tipo]} ${c.letra} ${c.numero ? numeroVenta(c.puntoVenta, c.numero) : ''}`;
@@ -92,7 +93,7 @@ export function ComprobantesVentaPage() {
         <Table.Tbody>{(q.data?.items ?? []).map((c) => (
           <Table.Tr key={c.id} style={{ cursor: 'pointer' }} onClick={() => setParams({ id: c.id })}>
             <Table.Td onClick={(e) => e.stopPropagation()}>
-              {c.estado === 'AUTORIZADO' && <Checkbox aria-label={`Seleccionar ${nombre(c)}`} checked={sel.includes(c.id)} onChange={(e) => { const on = e.currentTarget.checked; setSel((s) => (on ? [...s, c.id] : s.filter((x) => x !== c.id))); }} />}
+              {c.estado === 'AUTORIZADO' && puede('venta.emitir') && <Checkbox aria-label={`Seleccionar ${nombre(c)}`} checked={sel.includes(c.id)} onChange={(e) => { const on = e.currentTarget.checked; setSel((s) => (on ? [...s, c.id] : s.filter((x) => x !== c.id))); }} />}
             </Table.Td>
             <Table.Td>{formatoFecha(c.fecha)}</Table.Td><Table.Td>{nombre(c)}</Table.Td>
             <Table.Td>{c.tercero?.razonSocial}</Table.Td><Table.Td>{estado(c.estado)}</Table.Td><Table.Td>{c.cae ?? ''}</Table.Td>
@@ -121,7 +122,7 @@ function DetalleRecibo({ id, onCerrar }: { id: string; onCerrar: () => void }) {
           <Text size="sm">Valores {formatoMoneda(r.totalValores)} · Retenciones {formatoMoneda(r.totalRetenciones)} · Total {formatoMoneda(r.total)}</Text>
           <Group justify="flex-end">
             <Button size="xs" variant="default" onClick={() => void descargar(`/ventas/recibos/${id}/pdf`, {}).catch((e: Error) => op.setError(e.message))}>Descargar PDF</Button>
-            {r.estado !== 'ANULADO' && <BotonEnviarMail ruta={`/ventas/recibos/${id}/mail`} email={r.tercero?.email} />}
+            {puede('cobro.registrar') && <BotonEnviarMail ruta={`/ventas/recibos/${id}/mail`} email={r.tercero?.email} />}
           </Group>
           {r.retenciones?.map((x, i) => <Text key={i} size="xs" c="dimmed">{`Retención ${x.tipo}${x.jurisdiccion ? ` ${x.jurisdiccion}` : ''} cert. ${x.numeroCertificado}: ${formatoMoneda(x.importe)}`}</Text>)}
           {r.estado !== 'ANULADO' && puede('cobro.registrar') && (

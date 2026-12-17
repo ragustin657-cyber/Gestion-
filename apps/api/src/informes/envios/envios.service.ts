@@ -47,6 +47,8 @@ const MINUTOS = 5;
 export class EnviosProgramadosService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly log = new Logger(EnviosProgramadosService.name);
   private timer?: NodeJS.Timeout;
+  /** Revisión E117: envíos de resúmenes corriendo en segundo plano (uno por envío a la vez). */
+  private readonly enCurso = new Map<string, Promise<unknown>>();
   constructor(
     private readonly tenant: TenantPrisma,
     private readonly prisma: PrismaService,
@@ -125,6 +127,12 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
   /** "Enviar ahora": no cambia el próximo envío; un error se guarda y se devuelve como 400. */
   async enviarAhora(id: string) {
     const e = await this.envio(id);
+    if (this.enCurso.has(id)) throw new BadRequestException('El envío ya está en curso');
+    // Los resúmenes pueden ser cientos de mails con pausa: salen en segundo plano y el resultado queda en el envío
+    if (e.informe === 'RESUMENES_CUENTA') {
+      this.enCurso.set(id, this.ejecutar(e, hoyEn(ZONA_ARGENTINA)).catch(() => undefined).finally(() => this.enCurso.delete(id)));
+      return { enviado: false, enCurso: true };
+    }
     const error = await this.ejecutar(e, hoyEn(ZONA_ARGENTINA));
     if (error) throw new BadRequestException(error);
     return { enviado: true };
@@ -137,6 +145,7 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
     for (const e of pendientes) {
       // Una fila dañada no frena a las demás
       try {
+        if (this.enCurso.has(e.id)) continue;
         const siguiente = proximoEnvio(hoy, e.frecuencia, e.dia);
         const tomado = await this.prisma.envioProgramado.updateMany({ where: { id: e.id, activo: true, proximoEnvio: e.proximoEnvio }, data: { proximoEnvio: fecha(siguiente) } });
         if (tomado.count !== 1) continue;
@@ -146,6 +155,11 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
       }
     }
     return { enviados };
+  }
+
+  /** Espera a que termine un envío en segundo plano (pruebas y cierre ordenado). */
+  async esperar(id: string) {
+    await this.enCurso.get(id);
   }
 
   /** Contexto con los permisos actuales de quien creó el envío; null si ya no puede ver informes. */
@@ -176,7 +190,7 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
     const enviados: { cliente: string }[] = [];
     const omitidos: { cliente: string; motivo: string }[] = [];
     for (let i = 0; i < ids.length; i += LOTE) {
-      const r = await this.mailCobranzas.masivo(ids.slice(i, i + LOTE));
+      const r = await this.mailCobranzas.masivo(ids.slice(i, i + LOTE), true);
       enviados.push(...r.enviados);
       omitidos.push(...r.omitidos);
     }
