@@ -15,6 +15,12 @@ import { AplicacionesService } from '../aplicaciones/aplicaciones.service';
 import { numeroVenta } from '../comprobantes/comprobantes.service';
 import { importeAR } from '../pdf/pdf-venta';
 import { DatosRecibo } from './dto';
+import { formatearCuit } from '@gestion/shared';
+import { pdfRecibo } from './pdf-recibo';
+
+const NOMBRE_VENTA = { FACTURA: 'Factura', NOTA_DEBITO: 'Nota de débito', NOTA_CREDITO: 'Nota de crédito' } as const;
+const fAR = (d: Date) => d.toISOString().slice(0, 10).split('-').reverse().join('/');
+const RETENCION: Record<string, string> = { IVA: 'Retención de IVA', GANANCIAS: 'Retención de Ganancias', IIBB: 'Retención de IIBB', SUSS: 'Retención de SUSS' };
 
 const CUENTA_RETENCION = { IVA: 'RETENCION_SUFRIDA_IVA', GANANCIAS: 'RETENCION_SUFRIDA_GANANCIAS', IIBB: 'RETENCION_SUFRIDA_IIBB', SUSS: 'RETENCION_SUFRIDA_SUSS' } as const;
 const INCLUIR = { retenciones: true } satisfies Prisma.ReciboInclude;
@@ -40,6 +46,33 @@ export class RecibosService {
     const aplicaciones = await tx.aplicacionCobro.findMany({ where: { origenTipo: 'RECIBO', origenId: id } });
     const tercero = await tx.tercero.findUniqueOrThrow({ where: { id: r.terceroId } });
     return { ...r, tercero, ingreso, aplicaciones };
+  }
+
+  /** PDF del recibo (E117). */
+  async pdf(id: string): Promise<{ nombre: string; contenido: Buffer }> {
+    const db = this.tenant.db;
+    const r = await this.obtener(id);
+    const empresa = await db.empresa.findUniqueOrThrow({ where: { id: this.tenant.empresaId } });
+    const movs = await db.movimientoCuentaCorriente.findMany({ where: { id: { in: r.aplicaciones.filter((a) => !a.anulada).map((a) => a.debitoMovId) } } });
+    const ventas = await db.comprobanteVenta.findMany({ where: { id: { in: movs.map((m) => m.origenId) } } });
+    const aplicaciones = r.aplicaciones.filter((a) => !a.anulada).map((a) => {
+      const v = ventas.find((x) => x.id === movs.find((m) => m.id === a.debitoMovId)?.origenId);
+      return { descripcion: v ? `${NOMBRE_VENTA[v.tipo]} ${v.letra} ${numeroVenta(v.puntoVenta, v.numero ?? 0)}` : 'Comprobante', importe: a.importe.toString() };
+    });
+    const i = r.ingreso;
+    const valores = i ? [
+      ...i.efectivo.map((e) => ({ descripcion: `Efectivo ${e.monedaCodigo}`, importe: e.importe.toString() })),
+      ...i.cheques.map((c) => ({ descripcion: `Cheque ${c.banco} N° ${c.numero} (pago ${fAR(c.fechaPago)})`, importe: c.importe.toString() })),
+      ...i.transferencias.map((t) => ({ descripcion: `Transferencia${t.referencia ? ` ${t.referencia}` : ''} del ${fAR(t.fecha)}`, importe: t.importe.toString() })),
+      ...i.cupones.map((c) => ({ descripcion: `Tarjeta ${c.tarjeta}${c.numero ? ` cupón ${c.numero}` : ''}${c.cuotas > 1 ? ` en ${c.cuotas} cuotas` : ''}`, importe: c.importe.toString() })),
+    ] : [];
+    const retenciones = r.retenciones.map((x) => ({ descripcion: `${RETENCION[x.tipo] ?? x.tipo}${x.jurisdiccion ? ` (${x.jurisdiccion})` : ''} cert. ${x.numeroCertificado}`, importe: x.importe.toString() }));
+    const numero = numeroVenta(r.puntoVenta, r.numero);
+    const contenido = await pdfRecibo({
+      numero, fecha: fAR(r.fecha), empresa: { razonSocial: empresa.razonSocial, cuit: formatearCuit(empresa.cuit), domicilio: empresa.domicilio },
+      cliente: { razonSocial: r.tercero.razonSocial, cuit: r.tercero.cuit ? formatearCuit(r.tercero.cuit) : '' }, aplicaciones, valores, retenciones, total: r.total.toString(), anulado: r.estado === 'ANULADO',
+    });
+    return { nombre: `recibo-${numero}.pdf`, contenido };
   }
 
   /**

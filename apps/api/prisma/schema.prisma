@@ -3479,6 +3479,32 @@ model ConfigCorreo {
   remitenteEmail  String
   asunto          String
   cuerpo          String
+  /// Entrega 117: plantillas de comprobantes y recibos (null: la de fábrica), acuse de lectura y pausa del masivo
+  asuntoComprobante   String?
+  cuerpoComprobante   String?
+  asuntoRecibo        String?
+  cuerpoRecibo        String?
+  confirmacionLectura Boolean @default(false)
+  pausaMasivoSeg      Int     @default(0)
+}
+
+/// Mail enviado con el correo de la empresa (Entrega 117): registro y confirmación de lectura.
+model CorreoEnviado {
+  id           String    @id @default(uuid()) @db.Uuid
+  empresaId    String    @db.Uuid
+  tipo         String
+  destinatario String
+  asunto       String
+  origenTipo   String?
+  origenId     String?   @db.Uuid
+  estado       String
+  error        String?
+  token        String?   @unique
+  leidoEn      DateTime?
+  enviadoEn    DateTime  @default(now())
+  usuarioId    String?   @db.Uuid
+
+  @@index([empresaId, enviadoEn])
 }
 
 // Ganancias de cuarta categoría (E31): tablas de ARCA por semestre, importes anuales
@@ -4260,6 +4286,8 @@ enum InformeProgramado {
   ANTIGUEDAD_CLIENTES
   ANTIGUEDAD_PROVEEDORES
   ROTACION
+  /// Entrega 117: resumen de cuenta a cada cliente con saldo vencido
+  RESUMENES_CUENTA
 }
 
 enum FrecuenciaEnvio {

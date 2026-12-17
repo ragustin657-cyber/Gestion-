@@ -3,7 +3,11 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { createTransport } from 'nodemailer';
 
-export interface MailSaliente { de: { nombre: string; email: string } | string; para: string; asunto: string; texto: string; adjuntos: { nombre: string; contenido: Buffer }[] }
+export interface MailSaliente {
+  de: { nombre: string; email: string } | string; para: string; asunto: string; texto: string; adjuntos: { nombre: string; contenido: Buffer }[];
+  /** E117: versión HTML (con el píxel de lectura) y encabezados extra (acuse de lectura). */
+  html?: string; encabezados?: Record<string, string>;
+}
 export interface ServidorCorreo { servidor: string; puerto: number; seguro: boolean; usuario: string; clave: string }
 
 /** Puertos de correo permitidos (no se deja apuntar a otros servicios del servidor). */
@@ -63,7 +67,10 @@ export class TransporteSmtp extends TransporteCorreo {
     });
     try {
       const from = typeof m.de === 'string' ? m.de : { name: m.de.nombre, address: m.de.email };
-      await t.sendMail({ from, to: m.para, subject: m.asunto, text: m.texto, attachments: m.adjuntos.map((a) => ({ filename: a.nombre, content: a.contenido })) });
+      await t.sendMail({
+        from, to: m.para, subject: m.asunto, text: m.texto, ...(m.html ? { html: m.html } : {}), ...(m.encabezados ? { headers: m.encabezados } : {}),
+        attachments: m.adjuntos.map((a) => ({ filename: a.nombre, content: a.contenido })),
+      });
     } finally {
       t.close();
     }

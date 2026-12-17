@@ -7,7 +7,8 @@ import { EmisionService } from '../emision/emision.service';
 import { RequierePermiso } from '../../auth/requiere-permiso.decorator';
 import { ZodValidationPipe } from '../../comun/zod.pipe';
 import { ComprobantesVentaService } from './comprobantes.service';
-import { DatosComprobanteVenta, esquemaComprobanteVenta, esquemaModificacionVenta } from './dto';
+import { DatosComprobanteVenta, esquemaComprobanteVenta, esquemaMail, esquemaMailMasivo, esquemaModificacionVenta } from './dto';
+import { MailVentasService, TextoMail } from './mail-ventas.service';
 
 @Controller('ventas/comprobantes')
 export class ComprobantesVentaController {
@@ -15,6 +16,7 @@ export class ComprobantesVentaController {
     private readonly comprobantes: ComprobantesVentaService,
     private readonly emision: EmisionService,
     private readonly tenant: TenantPrisma,
+    private readonly mail: MailVentasService,
   ) {}
 
   /** Con `emitir: true` pide el CAE a continuación; si ARCA falla, el comprobante queda guardado y se informa el error. */
@@ -41,6 +43,13 @@ export class ComprobantesVentaController {
     const f = await devolvibles(this.tenant.db, { articuloId, facturaId: id });
     return f.lotes.filter((l) => l.cantidad.gt(0)).map((l) => ({ loteId: l.loteId, codigo: l.codigo, vencimiento: l.vencimiento?.toISOString().slice(0, 10) ?? null, cantidad: l.cantidad.toString() }));
   }
+
+  /** E117: comprobantes por mail. */
+  @Post('mail-masivo') @RequierePermiso('venta.ver')
+  mailMasivo(@Body(new ZodValidationPipe(esquemaMailMasivo)) d: { ids: string[] }) { return this.mail.masivo(d.ids); }
+
+  @Post(':id/mail') @RequierePermiso('venta.ver')
+  mail_(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(esquemaMail)) d: TextoMail) { return this.mail.comprobante(id, d); }
 
   @Get(':id/pdf') @RequierePermiso('venta.ver')
   async pdf(@Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) res: Response) {

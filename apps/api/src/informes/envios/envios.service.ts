@@ -171,7 +171,7 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
         await this.correo.enviar(cfg, {
           para: e.destinatarios.join(', '), asunto: `${e.nombre} — ${empresa.razonSocial}`,
           texto: `Adjuntamos el informe "${e.nombre}" ${cuando}.\n\n${empresa.razonSocial}`, adjuntos: [{ nombre: archivo!.nombre, contenido: archivo!.contenido }],
-        });
+        }, { tipo: 'INFORME', origenTipo: 'ENVIO_PROGRAMADO', origenId: e.id });
       });
     } catch (x) {
       error = x instanceof HttpException ? String((x.getResponse() as { message?: unknown }).message ?? x.message) : 'Error inesperado al armar el envío';
