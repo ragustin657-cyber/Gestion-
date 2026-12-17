@@ -1,10 +1,11 @@
 import { ActionIcon, Button, Group, Select, Stack, Table, Text, TextInput } from '@mantine/core';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { formatoMoneda } from '../compras/formato';
+import { useCodigosMoneda } from '../monedas/useMonedas';
 
 export interface MedioEditable {
   tipo: 'TRANSFERENCIA' | 'CHEQUE' | 'EFECTIVO' | 'CHEQUE_TERCERO' | 'TARJETA_CORPORATIVA';
-  monedaCodigo: 'ARS' | 'USD';
+  monedaCodigo: string;
   importe: string;
   cuentaBancariaId?: string | null;
   cajaId?: string | null;
@@ -25,17 +26,18 @@ const num = (s: string) => (s.trim() === '' || Number.isNaN(Number(s)) ? 0 : Num
 export function efectivoMedio(m: MedioEditable, cheques: OpcionCheque[] = []): MedioEditable {
   if (m.tipo !== 'CHEQUE_TERCERO') return m;
   const c = cheques.find((x) => x.id === m.chequeId);
-  return c ? { ...m, importe: c.importe, monedaCodigo: c.monedaCodigo as 'ARS' | 'USD' } : { ...m, importe: '0' };
+  return c ? { ...m, importe: c.importe, monedaCodigo: c.monedaCodigo } : { ...m, importe: '0' };
 }
 export const pesosMedio = (medio: MedioEditable, cotizacion: string, cheques: OpcionCheque[] = []) => {
   const m = efectivoMedio(medio, cheques);
-  return Math.round(num(m.importe) * (m.monedaCodigo === 'USD' ? num(cotizacion) : 1) * 100) / 100;
+  return Math.round(num(m.importe) * (m.monedaCodigo !== 'ARS' ? num(cotizacion) : 1) * 100) / 100;
 };
 
 export function MediosPago({ medios, onChange, cuentas, cajas, chequeras, cotizacion, totalACubrir, chequesCartera = [], tarjetasCorporativas = [] }: {
   medios: MedioEditable[]; onChange: (m: MedioEditable[]) => void; cuentas: OpcionCuenta[]; cajas: OpcionCuenta[]; chequeras: OpcionCuenta[];
   cotizacion: string; totalACubrir: string; chequesCartera?: OpcionCheque[]; tarjetasCorporativas?: OpcionCuenta[];
 }) {
+  const monedas = useCodigosMoneda();
   const cambiar = (i: number, c: Partial<MedioEditable>) => onChange(medios.map((m, j) => (j === i ? { ...m, ...c } : m)));
   const cubierto = medios.reduce((s, m) => s + pesosMedio(m, cotizacion, chequesCartera), 0);
   const usados = medios.map((m) => m.chequeId).filter(Boolean);
@@ -55,8 +57,8 @@ export function MediosPago({ medios, onChange, cuentas, cajas, chequeras, cotiza
                   onChange={(v) => cambiar(i, { tipo: (v ?? 'TRANSFERENCIA') as MedioEditable['tipo'], cuentaBancariaId: null, cajaId: null, chequeraId: null, chequeId: null, tarjetaCorporativaId: null, ...(v === 'TARJETA_CORPORATIVA' ? { monedaCodigo: 'ARS' as const } : {}) })} />
               </Table.Td>
               <Table.Td>
-                <Select size="xs" aria-label="Moneda" allowDeselect={false} value={efectivoMedio(m, chequesCartera).monedaCodigo} data={['ARS', 'USD']} disabled={m.tipo === 'CHEQUE_TERCERO' || m.tipo === 'TARJETA_CORPORATIVA'}
-                  onChange={(v) => cambiar(i, { monedaCodigo: (v ?? 'ARS') as 'ARS' | 'USD', cuentaBancariaId: null, cajaId: null, chequeraId: null })} />
+                <Select size="xs" aria-label="Moneda" allowDeselect={false} value={efectivoMedio(m, chequesCartera).monedaCodigo} data={monedas} disabled={m.tipo === 'CHEQUE_TERCERO' || m.tipo === 'TARJETA_CORPORATIVA'}
+                  onChange={(v) => cambiar(i, { monedaCodigo: v ?? 'ARS', cuentaBancariaId: null, cajaId: null, chequeraId: null })} />
               </Table.Td>
               <Table.Td>
                 {m.tipo === 'TRANSFERENCIA' && <Select size="xs" aria-label="Cuenta bancaria" data={opciones(cuentas, m.monedaCodigo)} value={m.cuentaBancariaId ?? null} onChange={(v) => cambiar(i, { cuentaBancariaId: v })} />}

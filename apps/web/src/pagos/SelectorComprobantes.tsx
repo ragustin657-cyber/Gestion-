@@ -10,12 +10,12 @@ export type SeleccionImputaciones = Record<string, string>;
 
 const aNumero = (s: string) => (s.trim() === '' || Number.isNaN(Number(s)) ? 0 : Number(s));
 
-/** Total a cancelar en pesos según la selección y la cotización del dólar. */
+/** Total a cancelar en pesos según la selección y la cotización de la moneda extranjera. */
 export function totalSeleccion(pendientes: Pendiente[], seleccion: SeleccionImputaciones, cotizacion: string): number {
   return pendientes.reduce((s, p) => {
     if (!(p.movimientoId in seleccion)) return s;
     const imp = aNumero(seleccion[p.movimientoId]);
-    return s + (p.monedaCodigo === 'USD' ? imp * aNumero(cotizacion) : imp);
+    return s + (p.monedaCodigo !== 'ARS' ? imp * aNumero(cotizacion) : imp);
   }, 0);
 }
 

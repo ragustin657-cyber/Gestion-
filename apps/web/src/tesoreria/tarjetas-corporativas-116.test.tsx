@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MantineProvider } from '@mantine/core';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { vi } from 'vitest';
@@ -14,7 +15,7 @@ const consumos = [
 describe('tarjeta corporativa (116)', () => {
   it('el medio tarjeta corporativa elige la tarjeta y cuenta por su importe', () => {
     const medio: MedioEditable = { tipo: 'TARJETA_CORPORATIVA', monedaCodigo: 'ARS', importe: '18150', tarjetaCorporativaId: 't1' };
-    render(<MantineProvider><MediosPago {...props} tarjetasCorporativas={[{ id: 't1', etiqueta: 'Amex ···1234', monedaCodigo: 'ARS' }]} medios={[medio]} /></MantineProvider>);
+    render(<MantineProvider><QueryClientProvider client={new QueryClient()}><MediosPago {...props} tarjetasCorporativas={[{ id: 't1', etiqueta: 'Amex ···1234', monedaCodigo: 'ARS' }]} medios={[medio]} /></QueryClientProvider></MantineProvider>);
     expect(screen.getByDisplayValue('Amex ···1234')).toHaveAttribute('aria-label', 'Tarjeta');
     expect(screen.queryByTestId('falta-cubrir')).toBeNull();
   });

@@ -41,8 +41,12 @@ export async function bonificacionSugerida(articuloId: string, cantidad: string)
 export function convertirPrecio(precio: string, de: string, a: string, cotizacionFactura: string, cotizacionPedido: string): string {
   const p = Number(precio);
   if (de === a) return String(p);
-  const cot = Number(String(cotizacionFactura).replace(',', '.')) || Number(cotizacionPedido) || 1;
-  const r = de === 'USD' ? p * cot : p / cot;
+  // E118: entre dos monedas cualesquiera, vía pesos
+  const cf = Number(String(cotizacionFactura).replace(',', '.')) || 0;
+  const cp = Number(cotizacionPedido) || 0;
+  const cotDe = de === 'ARS' ? 1 : (a === 'ARS' ? cf || cp : cp || cf) || 1;
+  const cotA = a === 'ARS' ? 1 : cf || (de === 'ARS' ? cp : 0) || 1;
+  const r = (p * cotDe) / cotA;
   return String(Number(r.toFixed(2)));
 }
 

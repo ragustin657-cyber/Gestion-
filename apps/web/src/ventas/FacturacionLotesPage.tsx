@@ -6,11 +6,12 @@ import { api, descargar, ErrorApi } from '../api/cliente';
 import { hoy } from '../compras/formato';
 import { useOperacion } from '../tesoreria/comun';
 import { usePuntosVenta } from './comun';
+import { simboloMoneda } from '@gestion/shared';
 
 /** Facturación por lotes (E55): una factura por cliente con sus remitos pendientes. */
 
 export interface GrupoLote {
-  terceroId: string; razonSocial: string; cuit: string; letra: string; monedaCodigo: 'ARS' | 'USD'; cotizacion: string | null; remitos: string[]; total: string; problemas: string[]; avisos: string[];
+  terceroId: string; razonSocial: string; cuit: string; letra: string; monedaCodigo: string; cotizacion: string | null; remitos: string[]; total: string; problemas: string[]; avisos: string[];
   renglones: { remitoRenglonId: string; pedidoRenglonId: string | null; numero: string; articuloId: string | null; descripcion: string; cantidad: string; precioUnitario: string | null; bonificacionPct: string; alicuota: string; importe: string | null }[];
 }
 export interface ItemLote { id: string; razonSocial: string; monedaCodigo: string; factura: string | null; resultado: 'PENDIENTE' | 'EMITIDA' | 'SIN_CAE' | 'ERROR' | 'OMITIDO'; fce: boolean; mensaje: string | null; total: string }
@@ -46,7 +47,7 @@ export function TablaVistaPrevia({ grupos, elegidos, onChange }: { grupos: Grupo
                 <Table.Td>{g.letra}</Table.Td>
                 <Table.Td>{g.monedaCodigo}</Table.Td>
                 <Table.Td>{g.remitos.join(', ')}</Table.Td>
-                <Table.Td ta="right">{g.monedaCodigo === 'USD' ? 'US$ ' : '$ '}{importe(g.total)}</Table.Td>
+                <Table.Td ta="right">{`${simboloMoneda(g.monedaCodigo)} `}{importe(g.total)}</Table.Td>
                 <Table.Td>{!!g.renglones.length && <Button size="compact-xs" variant="subtle" onClick={() => setAbiertos(abierto ? abiertos.filter((x) => x !== k) : [...abiertos, k])}>{abierto ? 'Ocultar' : 'Renglones'}</Button>}</Table.Td>
               </Table.Tr>
               {abierto && g.renglones.map((r) => (
@@ -86,7 +87,7 @@ export function ResultadoLote({ lote }: { lote: Lote }) {
               <Table.Td>{i.factura ?? '—'}{i.fce && <Badge ml={6} size="xs">FCE</Badge>}</Table.Td>
               <Table.Td><Badge color={RESULTADOS[i.resultado].color} variant="light">{RESULTADOS[i.resultado].etiqueta}</Badge></Table.Td>
               <Table.Td>{i.mensaje}</Table.Td>
-              <Table.Td ta="right">{i.monedaCodigo === 'USD' ? 'US$ ' : '$ '}{importe(i.total)}</Table.Td>
+              <Table.Td ta="right">{`${simboloMoneda(i.monedaCodigo)} `}{importe(i.total)}</Table.Td>
             </Table.Tr>
           ))}
         </Table.Tbody>

@@ -9,6 +9,7 @@ import { ESTADOS_OC, hoy, numeroInterno } from './formato';
 import { GrillaRenglones, RenglonEditable, renglonVacio } from './GrillaRenglones';
 import { useMaestrosCompras } from './datos';
 import { NivelFirma } from '../aprobaciones/Firmas';
+import { useMonedas } from '../monedas/useMonedas';
 
 export interface RenglonOC {
   id: string; articuloId: string | null; descripcion: string; cantidad: string; precioUnitario: string; bonificacionPct: string;
@@ -30,6 +31,7 @@ const aEditable = (r: RenglonOC): RenglonEditable => ({
 
 /** Alta y edición de órdenes de compra (borradores). */
 export function OrdenCompraPage() {
+  const monedasOc = useMonedas();
   const { id } = useParams();
   const navegar = useNavigate();
   const qc = useQueryClient();
@@ -127,7 +129,7 @@ export function OrdenCompraPage() {
           <SelectorTercero tipo="proveedor" soloActivos label="Proveedor" withAsterisk value={cab.terceroId || null} disabled={!editable} onChange={(t) => setCab({ ...cab, terceroId: t?.id ?? '' })} />
           <TextInput label="Fecha" type="date" value={cab.fecha} disabled={!editable} onChange={(e) => setCab({ ...cab, fecha: e.currentTarget.value })} />
           <TextInput label="Fecha de entrega" type="date" value={cab.fechaEntrega} disabled={!editable} onChange={(e) => setCab({ ...cab, fechaEntrega: e.currentTarget.value })} />
-          <Select label="Moneda" data={[{ value: 'ARS', label: 'Pesos' }, { value: 'USD', label: 'Dólares' }]} value={cab.monedaCodigo} disabled={!editable} allowDeselect={false} onChange={(v) => setCab({ ...cab, monedaCodigo: v ?? 'ARS' })} />
+          <Select label="Moneda" data={monedasOc} value={cab.monedaCodigo} disabled={!editable} allowDeselect={false} onChange={(v) => setCab({ ...cab, monedaCodigo: v ?? 'ARS' })} />
           <Select label="Lugar de entrega" clearable data={m.depositos} value={cab.depositoId || null} disabled={!editable} onChange={(v) => setCab({ ...cab, depositoId: v ?? '' })} />
         </SimpleGrid>
         <GrillaRenglones renglones={renglones} onChange={editable ? setRenglones : () => {}} discriminaIva centrosCosto={m.centros} moneda={cab.monedaCodigo} permitirAgregar={editable} />

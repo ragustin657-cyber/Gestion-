@@ -9,6 +9,7 @@ import { formatoFecha, formatoMoneda } from '../compras/formato';
 import { errorConsulta, useOperacion } from '../tesoreria/comun';
 import { cuerpoAumento, REDONDEOS, vistaPreviaAumento, type Redondeo } from './precios';
 import { CamposRegla, cuerpoRegla, ModalRecalculo, reglaVacia, type BaseLista, type ReglaForm, ModalMargenesRubro } from './listas-derivadas';
+import { useCodigosMoneda } from '../monedas/useMonedas';
 
 interface Lista { id: string; nombre: string; monedaCodigo: string; activa: boolean; porDefecto: boolean; base?: BaseLista; listaBaseId?: string | null; porcentaje?: string; redondeo?: string }
 interface Precio { articuloId: string; codigo: string; descripcion: string; precio: string; actualizadoEn: string; fijo?: boolean; margenPct?: string | null }
@@ -39,6 +40,7 @@ function FilaPrecio({ p, moneda, editable, guardar, borrar, historial, base, mar
 }
 
 export function ListasPreciosPage() {
+  const monedas = useCodigosMoneda();
   const { puede } = useAuth();
   const editable = puede('precios.editar');
   const qc = useQueryClient();
@@ -105,7 +107,7 @@ export function ListasPreciosPage() {
       <Modal opened={!!nueva} onClose={() => setNueva(null)} title="Nueva lista de precios">
         {nueva && <Stack>
           <TextInput label="Nombre" value={nueva.nombre} onChange={(e) => setNueva({ ...nueva, nombre: e.currentTarget.value })} />
-          <Select label="Moneda" data={['ARS', 'USD']} allowDeselect={false} value={nueva.monedaCodigo} onChange={(v) => setNueva({ ...nueva, monedaCodigo: v ?? 'ARS' })} />
+          <Select label="Moneda" data={monedas} allowDeselect={false} value={nueva.monedaCodigo} onChange={(v) => setNueva({ ...nueva, monedaCodigo: v ?? 'ARS' })} />
           <Switch label="Lista por defecto" checked={nueva.porDefecto} onChange={(e) => setNueva({ ...nueva, porDefecto: e.currentTarget.checked })} />
           <CamposRegla regla={nueva.regla} onChange={(r) => setNueva({ ...nueva, regla: r })} listas={listas.data ?? []} />
           <Button disabled={!nueva.nombre.trim()} onClick={async () => { const r = await op.ejecutar(() => api<Lista>('/ventas/listas', { metodo: 'POST', body: { nombre: nueva.nombre, monedaCodigo: nueva.monedaCodigo, porDefecto: nueva.porDefecto, ...cuerpoRegla(nueva.regla) } }), () => 'Lista creada'); if (r) { setNueva(null); setListaId(r.id); void qc.invalidateQueries({ queryKey: ['/ventas/listas'] }); } }}>Crear</Button>

@@ -9,8 +9,10 @@ import { formatoMoneda, hoy } from '../compras/formato';
 import { Pendiente, SelectorComprobantes, SeleccionImputaciones } from './SelectorComprobantes';
 import { TablaRetenciones } from './TablaRetenciones';
 import { ESTADOS_OP, numeroOP, OrdenPago } from './tipos';
+import { useCodigosMoneda } from '../monedas/useMonedas';
 
 export function OrdenPagoPage() {
+  const monedas = useCodigosMoneda();
   const { id } = useParams();
   const navegar = useNavigate();
   const qc = useQueryClient();
@@ -93,7 +95,7 @@ export function OrdenPagoPage() {
           <Checkbox label="Pago a cuenta (anticipo)" checked={conAnticipo} disabled={!editable} onChange={(e) => setConAnticipo(e.currentTarget.checked)} />
           {conAnticipo && (
             <>
-              <Select w={110} data={['ARS', 'USD']} value={anticipo.monedaCodigo} disabled={!editable} allowDeselect={false} onChange={(v) => setAnticipo({ ...anticipo, monedaCodigo: v ?? 'ARS' })} aria-label="Moneda del anticipo" />
+              <Select w={110} data={monedas} value={anticipo.monedaCodigo} disabled={!editable} allowDeselect={false} onChange={(v) => setAnticipo({ ...anticipo, monedaCodigo: v ?? 'ARS' })} aria-label="Moneda del anticipo" />
               <TextInput w={160} placeholder="Importe" aria-label="Importe del anticipo" inputMode="decimal" value={anticipo.importe} disabled={!editable}
                 onChange={(e) => setAnticipo({ ...anticipo, importe: e.currentTarget.value.replace(',', '.') })} />
             </>

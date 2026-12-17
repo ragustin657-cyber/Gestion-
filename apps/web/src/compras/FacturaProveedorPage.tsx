@@ -19,6 +19,7 @@ import { MODOS_AUTORIZACION } from './VerificacionArca';
 import { SelectorDestinoIva, useProrrateoActivo } from './destino-iva';
 import { Seleccion, SelectorPendientes } from './SelectorPendientes';
 import { avisosAltaComprobante, columnasPendienteDevolucion, renglonDeDevolucionProveedor, type PendienteDevolucion } from './devolucion-proveedor';
+import { useCodigosMoneda } from '../monedas/useMonedas';
 
 interface PendienteIR {
   informeRecepcionRenglonId: string; irNumero: number; remitoNumero: string; ocNumero: number; articuloId: string | null; descripcion: string;
@@ -53,6 +54,7 @@ export function autorizacionParaApi(tipo: string, codigo: string, modo: string) 
 export const alicuotaDeArticulo = (m: Record<string, Pick<ArticuloElegido, 'alicuotaIva'>>, articuloId: string | null) => String(Number((articuloId && m[articuloId]?.alicuotaIva) || 21));
 
 export function FacturaProveedorPage() {
+  const monedas = useCodigosMoneda();
   const { sesion } = useAuth();
   const qc = useQueryClient();
   const prorrateo = useProrrateoActivo();
@@ -132,7 +134,7 @@ export function FacturaProveedorPage() {
   const cuerpo = () => ({
     terceroId: cab.terceroId, tipo: cab.tipo, letra: esTicket ? null : cab.letra || null, fce: !esTicket && cab.letra !== 'M' && fce, puntoVenta: n(cab.puntoVenta), numero: n(cab.numero),
     fechaEmision: cab.fechaEmision, fechaContable: cab.fechaContable || cab.fechaEmision, fechaVencimiento: cab.fechaVencimiento || null,
-    monedaCodigo: cab.monedaCodigo, cotizacion: cab.monedaCodigo === 'USD' && cab.cotizacion ? n(cab.cotizacion) : null,
+    monedaCodigo: cab.monedaCodigo, cotizacion: cab.monedaCodigo !== 'ARS' && cab.cotizacion ? n(cab.cotizacion) : null,
     totalDeclarado: n(cab.totalDeclarado), percepcionIva: n(cab.percepcionIva), impuestosInternos: n(cab.impuestosInternos),
     noGravado: n(cab.noGravado), exento: n(cab.exento), depositoId: cab.depositoId || null, devuelveMercaderia: cab.tipo === 'NOTA_CREDITO' && devuelve, // Sin elegir: gravadas, o el de la factura asociada en una NC/ND (revisión E40)
     destinoCreditoIva: prorrateo && cab.destinoCreditoIva ? cab.destinoCreditoIva : undefined,
@@ -181,8 +183,8 @@ export function FacturaProveedorPage() {
           <TextInput label="Vencimiento" type="date" description="Vacío: según días de pago del proveedor" {...campo('fechaVencimiento')} />
           <Select label="Depósito" clearable description="Para artículos con stock comprados sin recepción" data={m.depositos} value={cab.depositoId || null} onChange={(v) => setCab({ ...cab, depositoId: v ?? '' })} />
           <Group grow gap="xs" align="flex-end">
-            <Select label="Moneda" data={['ARS', 'USD']} value={cab.monedaCodigo} allowDeselect={false} onChange={(v) => setCab({ ...cab, monedaCodigo: v ?? 'ARS' })} />
-            {cab.monedaCodigo === 'USD' && <TextInput label="Cotización" placeholder="Del día" inputMode="decimal" {...campo('cotizacion')} />}
+            <Select label="Moneda" data={monedas} value={cab.monedaCodigo} allowDeselect={false} onChange={(v) => setCab({ ...cab, monedaCodigo: v ?? 'ARS' })} />
+            {cab.monedaCodigo !== 'ARS' && <TextInput label="Cotización" placeholder="Del día" inputMode="decimal" {...campo('cotizacion')} />}
           </Group>
         </SimpleGrid>
 
