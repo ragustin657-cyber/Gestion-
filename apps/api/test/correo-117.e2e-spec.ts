@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { TransporteCorreo, TransporteMemoria } from '../src/correo/transporte';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { crearApp, limpiarBase } from './helpers';
+import { crearApp, limpiarBase, otroUsuario } from './helpers';
 import { prepararVentas } from './helpers-ventas';
 
 /** Entrega 117: facturas y recibos por mail, registro de envíos y confirmación de lectura. */
@@ -128,5 +128,41 @@ describe('correo (117)', () => {
     await x.http.put('/api/correo/configuracion', { ...config, confirmacionLectura: false });
     await x.http.post(`/api/ventas/comprobantes/${fc.id}/mail`, {});
     expect([transporte.enviados[1].encabezados, transporte.enviados[1].html]).toEqual([undefined, undefined]);
+  });
+
+  it('envío programado de resúmenes: a cada cliente con saldo vencido y email, con aviso a los destinatarios', async () => {
+    const x = await escenario();
+    await x.factura({ fecha: '2026-11-02', fechaVencimiento: '2026-11-05' });
+    const prog = { nombre: 'Resúmenes semanales', informe: 'RESUMENES_CUENTA', periodo: 'MES_ACTUAL', formato: 'pdf', frecuencia: 'SEMANAL', dia: 1, destinatarios: ['cobranzas@demo.com'] };
+    const env = await x.http.post('/api/informes/envios', prog);
+    expect(env.status).toBe(201);
+    const r = await x.http.post(`/api/informes/envios/${env.body.id}/enviar`);
+    expect([r.status, r.body]).toEqual([201, { enviado: true }]);
+    const [resumen, aviso] = transporte.enviados;
+    expect([resumen.para, resumen.adjuntos[0].contenido.subarray(0, 4).toString()]).toEqual(['compras@norte.com', '%PDF']);
+    expect(aviso.para).toBe('cobranzas@demo.com');
+    expect(aviso.asunto).toMatch(/^Resúmenes semanales — /);
+    expect(aviso.texto).toContain('Resúmenes enviados: 1');
+    expect(aviso.texto).toContain('Omitidos: 0');
+    const reg = (await x.http.get('/api/correo/enviados?tipo=RESUMEN_CUENTA')).body.items as { destinatario: string }[];
+    expect(reg.map((e) => e.destinatario)).toEqual(['compras@norte.com']);
+    // Sin email el cliente queda omitido con el motivo
+    await x.http.patch(`/api/terceros/${x.clienteRI.id}`, { email: '' });
+    transporte.enviados.length = 0;
+    await x.http.post(`/api/informes/envios/${env.body.id}/enviar`);
+    expect(transporte.enviados).toHaveLength(1);
+    expect(transporte.enviados[0].texto).toContain('Omitidos: 1');
+    expect(transporte.enviados[0].texto).toContain('Distribuidora Norte SA: Sin email');
+    // Programarlo requiere gestionar cobranzas; si quien lo programó lo pierde, el envío falla
+    const sin = await otroUsuario(app, prisma, x.empresaId, ['informes.ver', 'informes.programar']);
+    const no = await sin.http.post('/api/informes/envios', prog);
+    expect([no.status, no.body.message]).toEqual([403, 'Programar resúmenes de cuenta requiere el permiso de gestionar cobranzas']);
+    const con = await otroUsuario(app, prisma, x.empresaId, ['informes.ver', 'informes.programar', 'cobranzas.gestionar']);
+    const suyo = (await con.http.post('/api/informes/envios', prog)).body;
+    const creador = await prisma.envioProgramado.findUniqueOrThrow({ where: { id: suyo.id } });
+    const acceso = await prisma.usuarioEmpresa.findUniqueOrThrow({ where: { usuarioId_empresaId: { usuarioId: creador.creadoPor, empresaId: x.empresaId } } });
+    await prisma.rol.update({ where: { id: acceso.rolId }, data: { permisos: ['informes.ver', 'informes.programar'] } });
+    const f = await x.http.post(`/api/informes/envios/${suyo.id}/enviar`);
+    expect([f.status, f.body.message]).toEqual([400, 'El usuario que programó el envío ya no puede gestionar cobranzas']);
   });
 });

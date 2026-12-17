@@ -53,6 +53,6 @@ import { DevolucionesProveedorService } from '../compras/devoluciones/devolucion
   // E60: las devoluciones al proveedor reusan remitos, traslado y COT de ventas
   controllers: [CobradoresController, DevolucionesProveedorController, PreciosController, PedidosController, RemitosController, PendientesFacturarController, DatosVentasController, ConsultasVentasController, ComprobantesVentaController, AplicacionesController, RecibosController, ComisionesController, CobranzasController, InteresesController, FceVentasController, FceComprasController, LotesFacturacionController, CotController],
   providers: [PreciosService, PedidosService, RemitosService, OrigenesVenta, PercepcionesVentaService, ComprobantesVentaService, EmisionService, AplicacionesService, RecibosService, ConsultasVentasService, VendedoresService, ComisionesCalculoService, LiquidacionesComisionesService, ObjetivosVendedorService, CobradoresService, GestionesService, AgendaCobranzasService, ConfigInteresesService, InteresesCalculoService, LiquidacionesInteresesService, MailCobranzasService, MailVentasService, ObligacionFceService, FceRegistroService, LotesFacturacionService, ConfigCotService, CotService, DevolucionesProveedorService],
-  exports: [ComprobantesVentaService, EmisionService, AplicacionesService],
+  exports: [ComprobantesVentaService, EmisionService, AplicacionesService, AgendaCobranzasService, MailCobranzasService],
 })
 export class VentasModule {}
