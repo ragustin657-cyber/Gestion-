@@ -173,8 +173,9 @@ export class PreciosService {
       sinOrigen = 'Sin costo';
     }
     // Conversión de moneda con la cotización vigente (la del día o la última anterior)
+    // E118: entre dos monedas cualesquiera, vía pesos
     const factor = monedaOrigen === lista.monedaCodigo ? new D(1)
-      : lista.monedaCodigo === 'USD' ? new D(1).div(await cotizacion(tx, 'USD', hoy())) : await cotizacion(tx, 'USD', hoy());
+      : (await cotizacion(tx, monedaOrigen, hoy())).div(await cotizacion(tx, lista.monedaCodigo, hoy()));
     // Revisión E52: los que tienen origen (precio en la base o costo) y los que ya tienen precio en la lista (con su motivo si no se recalculan)
     const candidatos = [...new Set([...origen.keys(), ...actuales.keys()])];
     const arts = new Map((await tx.articulo.findMany({ where: { id: { in: candidatos } }, select: { id: true, codigo: true, descripcion: true, activo: true, rubroId: true } })).map((a) => [a.id, a]));
@@ -279,8 +280,10 @@ export class PreciosService {
     if (!p) return { precio: null, lista: resumen };
     let precio = new D(p.precio);
     if (lista.monedaCodigo !== q.monedaCodigo) {
-      const cot = q.cotizacion ? new D(q.cotizacion) : await cotizacion(tx, 'USD', hoy());
-      precio = lista.monedaCodigo === 'USD' ? precio.times(cot) : precio.div(cot);
+      // E118: vía pesos. La cotización indicada es la del comprobante; si el comprobante es en pesos, la de la lista.
+      const cotLista = q.monedaCodigo === 'ARS' && q.cotizacion ? new D(q.cotizacion) : await cotizacion(tx, lista.monedaCodigo, hoy());
+      const cotDestino = q.monedaCodigo === 'ARS' ? new D(1) : q.cotizacion ? new D(q.cotizacion) : await cotizacion(tx, q.monedaCodigo, hoy());
+      precio = precio.times(cotLista).div(cotDestino);
     }
     return { precio: precio.toFixed(2), lista: resumen };
   }

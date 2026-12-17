@@ -1,3 +1,4 @@
+import { simboloMoneda } from '@gestion/shared';
 import { BadRequestException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigCorreo } from '@prisma/client';
 import { ConfigCorreoService, controlarPausa, ErrorConexionCorreo, plantillas } from '../../correo/config-correo.service';
@@ -11,7 +12,7 @@ import { ComprobantesVentaService, numeroVenta } from './comprobantes.service';
 const MAX_MASIVO = 50;
 const NOMBRE = { FACTURA: 'Factura', NOTA_DEBITO: 'Nota de débito', NOTA_CREDITO: 'Nota de crédito' } as const;
 const fAR = (d: Date | null) => (d ? d.toISOString().slice(0, 10).split('-').reverse().join('/') : '');
-const dinero = (moneda: string, importe: { toString(): string }) => `${moneda === 'USD' ? 'US$' : '$'} ${importeAR(importe.toString())}`;
+const dinero = (moneda: string, importe: { toString(): string }) => `${simboloMoneda(moneda)} ${importeAR(importe.toString())}`;
 export interface TextoMail { destinatario?: string | null; asunto?: string | null; cuerpo?: string | null }
 type Config = ConfigCorreo & { clave: string };
 

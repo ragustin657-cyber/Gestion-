@@ -24,4 +24,14 @@ const ALICUOTA: Record<string, number> = { '0': 3, '2.5': 9, '5': 8, '10.5': 4, 
 export const alicuotaArca = (a: AlicuotaIva): number => ALICUOTA[String(a)];
 
 export const docTipoArca = (t: 'CUIT' | 'DNI' | 'OTRO'): number => ({ CUIT: 80, DNI: 96, OTRO: 99 })[t];
-export const monedaArca = (codigo: 'ARS' | 'USD'): 'PES' | 'DOL' => (codigo === 'ARS' ? 'PES' : 'DOL');
+/** E118: códigos de moneda de ARCA (FEParamGetTiposMonedas); los mismos del catálogo `Moneda`. */
+export const MONEDAS_ARCA: Record<string, string> = {
+  ARS: 'PES', USD: 'DOL', EUR: '060', BRL: '012', UYU: '011', CLP: '033', PYG: '029', BOB: '031', MXN: '010', CAD: '018', GBP: '021', CHF: '009', JPY: '019', CNY: '064',
+};
+export const monedaArca = (codigo: string): string => {
+  const c = MONEDAS_ARCA[codigo];
+  if (!c) throw new Error(`La moneda ${codigo} no tiene código de ARCA`);
+  return c;
+};
+/** E118: símbolo para mostrar importes ($, US$ o el código de la moneda). */
+export const simboloMoneda = (codigo: string | null | undefined): string => (!codigo || codigo === 'ARS' ? '$' : codigo === 'USD' ? 'US$' : codigo);

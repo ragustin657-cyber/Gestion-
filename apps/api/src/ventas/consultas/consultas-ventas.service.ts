@@ -120,8 +120,9 @@ export class ConsultasVentasService {
     });
     // Saldo pendiente en la moneda de cada comprobante
     const vivos = await db.movimientoCuentaCorriente.findMany({ where: base });
-    const saldos = { ARS: new D(0), USD: new D(0) };
-    for (const m of vivos) saldos[m.monedaCodigo === 'USD' ? 'USD' : 'ARS'] = saldos[m.monedaCodigo === 'USD' ? 'USD' : 'ARS'].plus(m.saldo);
+    // E118: saldo por moneda (ARS y USD siempre, más las que tengan movimientos)
+    const saldos: Record<string, Dec> = { ARS: new D(0), USD: new D(0) };
+    for (const m of vivos) saldos[m.monedaCodigo] = (saldos[m.monedaCodigo] ?? new D(0)).plus(m.saldo);
     const corte = new Date(`${hoyEn(ZONA_ARGENTINA)}T00:00:00Z`);
     const abiertos = await db.movimientoCuentaCorriente.findMany({ where: { ...base, saldo: { gt: 0 } }, orderBy: { fechaVencimiento: 'asc' } });
     const describirAbiertos = await this.describir(abiertos);
@@ -129,7 +130,7 @@ export class ConsultasVentasService {
       id: m.id, origenId: m.origenId, comprobante: describirAbiertos(m), fecha: m.fecha, vence: m.fechaVencimiento, monedaCodigo: m.monedaCodigo,
       diasVencido: Math.max(0, Math.round((corte.getTime() - m.fechaVencimiento.getTime()) / DIA)), saldo: f2(m.saldo), saldoPesos: f2(m.saldoPesos),
     }));
-    return { tercero, saldoAnterior, movimientos, saldoFinal: f2(saldo), saldos: { ARS: f2(saldos.ARS), USD: f2(saldos.USD) }, pendientes };
+    return { tercero, saldoAnterior, movimientos, saldoFinal: f2(saldo), saldos: Object.fromEntries(Object.entries(saldos).map(([k, v]) => [k, f2(v)])), pendientes };
   }
 
   /** Saldo de cada cliente (en pesos) por antigüedad de vencimiento al corte. Los saldos a favor van en "no vencido". */

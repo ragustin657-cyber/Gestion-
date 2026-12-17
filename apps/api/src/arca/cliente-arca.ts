@@ -21,7 +21,7 @@ export interface DatosCae {
   impNeto: string;
   impOpEx: string;
   impIva: string;
-  monId: 'PES' | 'DOL';
+  monId: string;
   monCotiz: string;
   fchServDesde?: string;
   fchServHasta?: string;

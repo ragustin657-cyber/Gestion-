@@ -15,5 +15,7 @@ describe('códigos ARCA', () => {
     expect(([0, 2.5, 5, 10.5, 21, 27] as const).map(alicuotaArca)).toEqual([3, 9, 8, 4, 5, 6]);
     expect([docTipoArca('CUIT'), docTipoArca('DNI'), docTipoArca('OTRO')]).toEqual([80, 96, 99]);
     expect([monedaArca('ARS'), monedaArca('USD')]).toEqual(['PES', 'DOL']);
+    expect([monedaArca('EUR'), monedaArca('BRL')]).toEqual(['060', '012']);
+    expect(() => monedaArca('XYZ')).toThrow('La moneda XYZ no tiene código de ARCA');
   });
 });

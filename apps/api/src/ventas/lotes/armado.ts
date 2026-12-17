@@ -25,7 +25,7 @@ export interface GrupoLote {
   razonSocial: string;
   cuit: string;
   letra: string;
-  monedaCodigo: 'ARS' | 'USD';
+  monedaCodigo: string;
   cotizacion: string | null;
   remitos: string[];
   renglones: RenglonLote[];
@@ -58,14 +58,15 @@ export async function armarLote(tx: TxEmpresa, precios: PreciosService, f: { emp
   const arts = new Map((await tx.articulo.findMany({ where: { id: { in: pendientes.map((r) => r.articuloId).filter((x): x is string => !!x) } } })).map((a) => [a.id, a]));
   const terceros = new Map((await tx.tercero.findMany({ where: { id: { in: [...new Set(pendientes.map((r) => r.remito.terceroId))] } } })).map((t) => [t.id, t]));
   const empresa = await tx.empresa.findUniqueOrThrow({ where: { id: f.empresaId } });
-  let cotUsd: Dec | null | undefined;
-  const usd = async () => {
-    if (cotUsd === undefined) cotUsd = await cotizacion(tx, 'USD', f.fecha).catch(() => null);
-    return cotUsd;
+  // E118: cotización de cada moneda del lote (una búsqueda por moneda)
+  const cots = new Map<string, Dec | null>();
+  const cotDe = async (m: string) => {
+    if (!cots.has(m)) cots.set(m, await cotizacion(tx, m, f.fecha).catch(() => null));
+    return cots.get(m)!;
   };
 
   const grupos = new Map<string, GrupoLote & { _total: Dec }>();
-  const grupo = (terceroId: string, monedaCodigo: 'ARS' | 'USD') => {
+  const grupo = (terceroId: string, monedaCodigo: string) => {
     const clave = `${terceroId}|${monedaCodigo}`;
     let g = grupos.get(clave);
     if (!g) {
@@ -78,7 +79,7 @@ export async function armarLote(tx: TxEmpresa, precios: PreciosService, f: { emp
 
   for (const r of pendientes) {
     const pr = r.pedidoRenglonId ? pedidoRs.get(r.pedidoRenglonId) : undefined;
-    const moneda = (pr?.pedido.monedaCodigo === 'USD' ? 'USD' : 'ARS') as 'ARS' | 'USD';
+    const moneda = pr?.pedido.monedaCodigo ?? 'ARS';
     const g = grupo(r.remito.terceroId, moneda);
     const numero = numeroRemito(r.remito.puntoVenta, r.remito.numero);
     const ocupado = enCurso.find((c) => c.remitoRenglonId === r.id);
@@ -103,9 +104,14 @@ export async function armarLote(tx: TxEmpresa, precios: PreciosService, f: { emp
         // E59: una lista en otra moneda se convierte con la cotización de la fecha de emisión
         const t = terceros.get(r.remito.terceroId);
         const lista = (t?.listaPreciosId ? await tx.listaPrecios.findFirst({ where: { id: t.listaPreciosId, activa: true } }) : null) ?? await tx.listaPrecios.findFirst({ where: { porDefecto: true, activa: true } });
-        const cot = lista && lista.monedaCodigo !== moneda ? await usd() : null;
-        if (lista && lista.monedaCodigo !== moneda && !cot) {
-          if (!g.problemas.includes('No hay cotización de USD para la fecha')) g.problemas.push('No hay cotización de USD para la fecha');
+        // E118: hacen falta las cotizaciones de las dos monedas que no sean ARS
+        const convertir = !!lista && lista.monedaCodigo !== moneda;
+        let faltante: string | null = null;
+        if (convertir) for (const m of [moneda, lista!.monedaCodigo]) if (m !== 'ARS' && !(await cotDe(m))) { faltante = m; break; }
+        const cot = convertir ? await cotDe(moneda !== 'ARS' ? moneda : lista!.monedaCodigo) : null;
+        if (faltante) {
+          const problema = `No hay cotización de ${faltante} para la fecha`;
+          if (!g.problemas.includes(problema)) g.problemas.push(problema);
           sinCotizacion = true;
         } else {
           const s = await precios.sugerido(tx, { terceroId: r.remito.terceroId, articuloId: art.id, monedaCodigo: moneda, cotizacion: cot ? Number(cot) : null }).catch(() => ({ precio: null }));
@@ -131,10 +137,10 @@ export async function armarLote(tx: TxEmpresa, precios: PreciosService, f: { emp
     if (!g.renglones.length && !g.avisos.length) continue;
     // E58: la exportación (letra E) lleva datos propios: se factura de a una
     if (terceros.get(g.terceroId)?.residenteExterior) g.problemas.unshift('El cliente es del exterior: facture la exportación de a una');
-    if (g.monedaCodigo === 'USD' && g.renglones.length) {
-      const c = await usd();
+    if (g.monedaCodigo !== 'ARS' && g.renglones.length) {
+      const c = await cotDe(g.monedaCodigo);
       if (c) g.cotizacion = c.toString();
-      else g.problemas.push('No hay cotización de USD para la fecha');
+      else g.problemas.push(`No hay cotización de ${g.monedaCodigo} para la fecha`);
     }
     salida.push({ ...g, total: _total.toFixed(2) });
   }

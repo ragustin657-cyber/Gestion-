@@ -238,7 +238,7 @@ export class EmisionService {
       ptoVta: c.puntoVenta, cbteTipo: tipoArca, concepto: CONCEPTO[c.concepto], docTipo: docTipoArca(c.tercero.tipoDocumento),
       docNro: c.tercero.tipoDocumento === 'OTRO' ? '0' : c.tercero.cuit, condicionIvaReceptor: condicionIvaReceptorArca(c.tercero.condicionIva), fecha: yyyymmdd(c.fecha),
       impTotal: c.total.toFixed(2), impTotConc: letraC ? '0.00' : c.noGravado.toFixed(2), impNeto: letraC ? c.total.toFixed(2) : c.netoGravado.toFixed(2),
-      impOpEx: letraC ? '0.00' : c.exento.toFixed(2), impIva: letraC ? '0.00' : c.iva.toFixed(2), monId: monedaArca(c.monedaCodigo as 'ARS' | 'USD'), monCotiz: c.cotizacion.toString(),
+      impOpEx: letraC ? '0.00' : c.exento.toFixed(2), impIva: letraC ? '0.00' : c.iva.toFixed(2), monId: monedaArca(c.monedaCodigo), monCotiz: c.cotizacion.toString(),
       ...(servicio ? { fchServDesde: yyyymmdd(c.fechaServicioDesde!), fchServHasta: yyyymmdd(c.fechaServicioHasta!) } : {}),
       ...(c.fechaVencimientoPago && (servicio || (c.fce && c.tipo === 'FACTURA')) ? { fchVtoPago: yyyymmdd(c.fechaVencimientoPago) } : {}),
       ...(c.fce ? { opcionales: await this.opcionalesFce(tx, c) } : {}),
@@ -266,7 +266,7 @@ export class EmisionService {
       fecha: yyyymmdd(c.fecha), cbteTipo: tipoArca, ptoVta: c.puntoVenta, tipoExpo: TIPO_EXPO_FEX[c.tipoExportacion ?? 'SERVICIOS'],
       permisoExistente: c.tipoExportacion === 'BIENES' ? ((c.permisoExistente as 'S' | 'N' | null) ?? 'N') : '', permisos: permisos.map((p) => ({ id: p.numero, dstMerc: p.paisDestino })),
       dstCmp: c.paisDestino ?? 0, cliente: c.tercero.razonSocial, cuitPaisCliente: c.tercero.cuitPais ?? '', domicilioCliente: c.tercero.domicilioExterior ?? c.tercero.domicilio ?? '',
-      idImpositivo: c.tercero.nif ?? '', monedaId: monedaArca(c.monedaCodigo as 'ARS' | 'USD'), monedaCtz: c.cotizacion.toString(), impTotal: c.total.toFixed(2),
+      idImpositivo: c.tercero.nif ?? '', monedaId: monedaArca(c.monedaCodigo), monedaCtz: c.cotizacion.toString(), impTotal: c.total.toFixed(2),
       formaPago: c.formaPago ?? '', incoterms: c.incoterm ?? '', incotermsDs: c.incotermDescripcion ?? '', idioma: (c.idioma as 1 | 2 | 3) ?? 1, asociados,
       items: renglones.map((r) => {
         const bruto = r.cantidad.mul(r.precioUnitario).toDecimalPlaces(2);
