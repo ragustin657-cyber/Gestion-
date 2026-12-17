@@ -29,7 +29,7 @@ export interface ComprobanteVenta {
   descuentoPct?: string;
   /** E58: exportación */
   exportacion?: boolean; tipoExportacion?: 'BIENES' | 'SERVICIOS' | 'OTROS' | null; paisDestino?: number | null; incoterm?: string | null; incotermDescripcion?: string | null; formaPago?: string | null; idioma?: number; permisoExistente?: 'S' | 'N' | null; permisos?: { numero: string; paisDestino: number }[];
-  tercero?: { razonSocial: string }; renglones?: { id: string; articuloId: string | null; descripcion: string; cantidad: string; precioUnitario: string; alicuota: string; neto: string; iva: string; remitoRenglonId?: string | null; pedidoRenglonId?: string | null }[];
+  tercero?: { razonSocial: string; email?: string | null }; renglones?: { id: string; articuloId: string | null; descripcion: string; cantidad: string; precioUnitario: string; alicuota: string; neto: string; iva: string; remitoRenglonId?: string | null; pedidoRenglonId?: string | null }[];
   ivas?: { alicuota: string; base: string; importe: string }[];
   /** Percepciones practicadas (E39) */
   percepciones?: string; percepcionesDetalle?: { tipo: string; jurisdiccion: string | null; alicuota: string; importe: string; origenAlicuota: string }[];

@@ -1,13 +1,14 @@
 import { SelectorTercero } from '../terceros/SelectorTercero';
-import { Alert, Badge, Button, Group, Modal, Paper, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Badge, Button, Checkbox, Group, Modal, Paper, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { api } from '../api/cliente';
+import { api, descargar } from '../api/cliente';
 import { formatoFecha, formatoMoneda, hoy } from '../compras/formato';
 import { useAuth } from '../auth/AuthContext';
 import { accionesComprobante, ESTADOS_VENTA, NOMBRE_TIPO, numeroVenta, TIPOS_VENTA, useOperacionVentas, type ComprobanteVenta } from './comun';
 import { EstadoEmision } from './EstadoEmision';
+import { BotonEnviarMail } from '../correo/EnviarMail';
 
 const estado = (e: string) => <Badge size="sm" variant="light" color={ESTADOS_VENTA[e]?.color ?? 'gray'}>{ESTADOS_VENTA[e]?.etiqueta ?? e}</Badge>;
 
@@ -30,6 +31,7 @@ function DetalleComprobante({ id, onCerrar }: { id: string; onCerrar: () => void
             ))}</Table.Tbody>
           </Table>
           <Group justify="flex-end"><Text fw={700}>Total {formatoMoneda(c.total, c.monedaCodigo)}</Text>{c.saldo != null && <Text c="dimmed">Saldo {formatoMoneda(c.saldo, c.monedaCodigo)}</Text>}</Group>
+          {c.estado === 'AUTORIZADO' && <Group justify="flex-end"><BotonEnviarMail ruta={`/ventas/comprobantes/${id}/mail`} email={c.tercero?.email} /></Group>}
           <EstadoEmision comprobante={c} enviando={op.enviando} onReintentar={() => void (puede('venta.emitir') && op.ejecutar(() => api(`/ventas/comprobantes/${id}/emitir`, { metodo: 'POST' }), () => 'Comprobante autorizado').then(() => q.refetch()))} />
           {puede('venta.emitir') && acciones && (acciones.editar || acciones.eliminar) && (
             <Group justify="flex-end">
@@ -44,14 +46,40 @@ function DetalleComprobante({ id, onCerrar }: { id: string; onCerrar: () => void
   );
 }
 
+interface ResultadoMasivo { enviados: { id: string; comprobante: string; destinatario: string }[]; omitidos: { id: string; motivo: string }[] }
+const plural = (n: number, s: string) => `${n} ${s}${n === 1 ? '' : 's'}`;
+/** "1 enviado, 1 omitido". */
+export const resumenMasivo = (r: ResultadoMasivo) => `${plural(r.enviados.length, 'enviado')}, ${plural(r.omitidos.length, 'omitido')}`;
+
 export function ComprobantesVentaPage() {
   const [params, setParams] = useSearchParams();
   const [f, setF] = useState<{ terceroId: string | null; desde: string; hasta: string; tipo: string | null; estado: string | null }>({ terceroId: null, desde: '', hasta: '', tipo: null, estado: null });
   const q = useQuery({ queryKey: ['/ventas/comprobantes', f], queryFn: () => api<{ items: ComprobanteVenta[]; total: number }>('/ventas/comprobantes', { query: { ...f, porPagina: 100 } }) });
   const id = params.get('id');
+  // E117: mail masivo de los comprobantes autorizados elegidos
+  const op = useOperacionVentas();
+  const [sel, setSel] = useState<string[]>([]);
+  const [resultado, setResultado] = useState<ResultadoMasivo | null>(null);
+  const nombre = (c: ComprobanteVenta) => `${NOMBRE_TIPO[c.tipo]} ${c.letra} ${c.numero ? numeroVenta(c.puntoVenta, c.numero) : ''}`;
+  const enviarMasivo = async () => {
+    const r = await op.ejecutar(() => api<ResultadoMasivo>('/ventas/comprobantes/mail-masivo', { metodo: 'POST', body: { ids: sel } }), () => 'Envío por mail terminado');
+    if (r) { setResultado(r); setSel([]); }
+  };
+  const etiquetaDe = (cid: string) => { const c = q.data?.items.find((x) => x.id === cid); return c ? nombre(c) : 'Comprobante'; };
   return (
     <Paper withBorder p="md" radius="md">
-      <Title order={3} mb="md">Comprobantes de venta</Title>
+      <Group justify="space-between" mb="md">
+        <Title order={3}>Comprobantes de venta</Title>
+        {sel.length > 0 && <Button size="xs" loading={op.enviando} disabled={sel.length > 50} onClick={() => void enviarMasivo()}>{`Enviar por mail (${sel.length})`}</Button>}
+      </Group>
+      {sel.length > 50 && <Text size="xs" c="red" mb="sm">Se envían hasta 50 comprobantes por vez</Text>}
+      {op.error && <Alert color="red" mb="sm">{op.error}</Alert>}
+      {resultado && (
+        <Alert color={resultado.omitidos.length ? 'yellow' : 'green'} mb="sm" withCloseButton onClose={() => setResultado(null)}>
+          <Text size="sm" fw={600}>{resumenMasivo(resultado)}</Text>
+          {resultado.omitidos.map((o) => <Text key={o.id} size="xs">{`${etiquetaDe(o.id)}: ${o.motivo}`}</Text>)}
+        </Alert>
+      )}
       <Group align="flex-end" mb="md">
         <SelectorTercero tipo="cliente" label="Cliente" w={260} clearable value={f.terceroId} onChange={(c) => setF({ ...f, terceroId: c?.id ?? null })} />
         <TextInput label="Desde" type="date" value={f.desde} onChange={(e) => setF({ ...f, desde: e.currentTarget.value })} />
@@ -60,10 +88,13 @@ export function ComprobantesVentaPage() {
         <Select label="Estado" w={180} clearable data={Object.entries(ESTADOS_VENTA).map(([value, e]) => ({ value, label: e.etiqueta }))} value={f.estado} onChange={(v) => setF({ ...f, estado: v })} />
       </Group>
       <Table withTableBorder striped highlightOnHover>
-        <Table.Thead><Table.Tr><Table.Th>Fecha</Table.Th><Table.Th>Comprobante</Table.Th><Table.Th>Cliente</Table.Th><Table.Th>Estado</Table.Th><Table.Th>CAE</Table.Th><Table.Th ta="right">Total</Table.Th><Table.Th ta="right">Saldo</Table.Th></Table.Tr></Table.Thead>
+        <Table.Thead><Table.Tr><Table.Th w={32} /><Table.Th>Fecha</Table.Th><Table.Th>Comprobante</Table.Th><Table.Th>Cliente</Table.Th><Table.Th>Estado</Table.Th><Table.Th>CAE</Table.Th><Table.Th ta="right">Total</Table.Th><Table.Th ta="right">Saldo</Table.Th></Table.Tr></Table.Thead>
         <Table.Tbody>{(q.data?.items ?? []).map((c) => (
           <Table.Tr key={c.id} style={{ cursor: 'pointer' }} onClick={() => setParams({ id: c.id })}>
-            <Table.Td>{formatoFecha(c.fecha)}</Table.Td><Table.Td>{`${NOMBRE_TIPO[c.tipo]} ${c.letra} ${c.numero ? numeroVenta(c.puntoVenta, c.numero) : ''}`}</Table.Td>
+            <Table.Td onClick={(e) => e.stopPropagation()}>
+              {c.estado === 'AUTORIZADO' && <Checkbox aria-label={`Seleccionar ${nombre(c)}`} checked={sel.includes(c.id)} onChange={(e) => { const on = e.currentTarget.checked; setSel((s) => (on ? [...s, c.id] : s.filter((x) => x !== c.id))); }} />}
+            </Table.Td>
+            <Table.Td>{formatoFecha(c.fecha)}</Table.Td><Table.Td>{nombre(c)}</Table.Td>
             <Table.Td>{c.tercero?.razonSocial}</Table.Td><Table.Td>{estado(c.estado)}</Table.Td><Table.Td>{c.cae ?? ''}</Table.Td>
             <Table.Td ta="right">{formatoMoneda(c.total, c.monedaCodigo)}</Table.Td><Table.Td ta="right">{c.saldo != null ? formatoMoneda(c.saldo, c.monedaCodigo) : ''}</Table.Td>
           </Table.Tr>
@@ -74,7 +105,7 @@ export function ComprobantesVentaPage() {
   );
 }
 
-interface Recibo { id: string; numero: number; puntoVenta: number; fecha: string; total: string; totalValores: string; totalRetenciones: string; estado: string; razonSocial?: string; tercero?: { razonSocial: string }; retenciones?: { tipo: string; jurisdiccion: string | null; numeroCertificado: string; importe: string }[] }
+interface Recibo { id: string; numero: number; puntoVenta: number; fecha: string; total: string; totalValores: string; totalRetenciones: string; estado: string; razonSocial?: string; tercero?: { razonSocial: string; email?: string | null }; retenciones?: { tipo: string; jurisdiccion: string | null; numeroCertificado: string; importe: string }[] }
 
 function DetalleRecibo({ id, onCerrar }: { id: string; onCerrar: () => void }) {
   const op = useOperacionVentas();
@@ -88,6 +119,10 @@ function DetalleRecibo({ id, onCerrar }: { id: string; onCerrar: () => void }) {
         <Stack>
           <Text size="sm">{r.tercero?.razonSocial} · {formatoFecha(r.fecha)} · {r.estado === 'ANULADO' ? 'Anulado' : 'Confirmado'}</Text>
           <Text size="sm">Valores {formatoMoneda(r.totalValores)} · Retenciones {formatoMoneda(r.totalRetenciones)} · Total {formatoMoneda(r.total)}</Text>
+          <Group justify="flex-end">
+            <Button size="xs" variant="default" onClick={() => void descargar(`/ventas/recibos/${id}/pdf`, {}).catch((e: Error) => op.setError(e.message))}>Descargar PDF</Button>
+            {r.estado !== 'ANULADO' && <BotonEnviarMail ruta={`/ventas/recibos/${id}/mail`} email={r.tercero?.email} />}
+          </Group>
           {r.retenciones?.map((x, i) => <Text key={i} size="xs" c="dimmed">{`Retención ${x.tipo}${x.jurisdiccion ? ` ${x.jurisdiccion}` : ''} cert. ${x.numeroCertificado}: ${formatoMoneda(x.importe)}`}</Text>)}
           {r.estado !== 'ANULADO' && puede('cobro.registrar') && (
             <Group align="flex-end">

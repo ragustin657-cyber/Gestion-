@@ -5,6 +5,7 @@ import { RemitoDevolucionPage } from '../ventas/RemitoDevolucionPage';
 import { FceEmitidasPage, FceRecibidasPage } from '../ventas/fce';
 import { DespachoImportacionPage } from '../compras/DespachoImportacionPage';
 import { ConfigCorreoPage } from '../correo/ConfigCorreoPage';
+import { CorreosEnviadosPage } from '../correo/CorreosEnviadosPage';
 import { InteresesPage } from '../ventas/InteresesPages';
 import { AgendaCobranzasPage, FichaCobranzaPage } from '../ventas/CobranzasPages';
 import { ComisionesPage, VendedoresPage } from '../ventas/ComisionesPages';
@@ -149,6 +150,7 @@ export const RUTAS_PAGINAS: { ruta: string; elemento: ReactNode }[] = [
   { ruta: '/ventas/cobranzas', elemento: <AgendaCobranzasPage /> },
   { ruta: '/ventas/intereses', elemento: <InteresesPage /> },
   { ruta: '/ventas/correo', elemento: <ConfigCorreoPage /> },
+  { ruta: '/ventas/correos-enviados', elemento: <CorreosEnviadosPage /> },
   { ruta: '/ventas/cobranzas/:terceroId', elemento: <FichaCobranzaPage /> },
   { ruta: '/tesoreria/tarjetas/cupones', elemento: <CuponesTarjetasPage /> },
   { ruta: '/tesoreria/tarjetas/liquidaciones', elemento: <LiquidacionesTarjetaPage /> },

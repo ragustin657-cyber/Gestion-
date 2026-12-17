@@ -5,7 +5,7 @@ import { api } from '../api/cliente';
 import { formatoFecha } from '../compras/formato';
 import { errorConsulta, useOperacion } from '../tesoreria/comun';
 
-type Informe = 'VENTAS' | 'MARGENES' | 'ANTIGUEDAD_CLIENTES' | 'ANTIGUEDAD_PROVEEDORES' | 'ROTACION';
+type Informe = 'VENTAS' | 'MARGENES' | 'ANTIGUEDAD_CLIENTES' | 'ANTIGUEDAD_PROVEEDORES' | 'ROTACION' | 'RESUMENES_CUENTA';
 type Frecuencia = 'DIARIA' | 'SEMANAL' | 'MENSUAL';
 export interface EnvioProgramado {
   id: string; nombre: string; informe: Informe; agrupar: string | null; moneda: 'ARS' | 'HOY' | 'USD'; periodo: string; formato: 'xlsx' | 'pdf';
@@ -15,6 +15,7 @@ export interface EnvioProgramado {
 export const INFORMES: { value: Informe; label: string }[] = [
   { value: 'VENTAS', label: 'Ventas' }, { value: 'MARGENES', label: 'Márgenes' }, { value: 'ANTIGUEDAD_CLIENTES', label: 'Antigüedad de clientes' },
   { value: 'ANTIGUEDAD_PROVEEDORES', label: 'Antigüedad de proveedores' }, { value: 'ROTACION', label: 'Rotación de stock' },
+  { value: 'RESUMENES_CUENTA', label: 'Resúmenes de cuenta a clientes' },
 ];
 const PERIODOS = [{ value: 'MES_ANTERIOR', label: 'Mes anterior' }, { value: 'MES_ACTUAL', label: 'Mes en curso hasta ayer' }, { value: 'ULTIMOS_7', label: 'Últimos 7 días completos' }, { value: 'ULTIMOS_30', label: 'Últimos 30 días completos' }];
 const DIAS_SEMANA = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
@@ -43,7 +44,7 @@ export function EnviosProgramadosPage() {
   };
   const cuerpo = (x: typeof f) => ({
     ...x, dia: x.frecuencia === 'DIARIA' ? null : Number(x.dia), destinatarios: x.destinatarios.split(/[,;\s]+/).map((s) => s.trim()).filter(Boolean),
-    agrupar: ['VENTAS', 'MARGENES'].includes(x.informe) ? x.agrupar : null, moneda: x.moneda === 'HOY' && !['VENTAS', 'MARGENES'].includes(x.informe) ? 'ARS' : x.moneda,
+    agrupar: ['VENTAS', 'MARGENES'].includes(x.informe) ? x.agrupar : null, moneda: (x.moneda === 'HOY' && !['VENTAS', 'MARGENES'].includes(x.informe)) || x.informe === 'RESUMENES_CUENTA' ? 'ARS' : x.moneda,
   });
   const guardar = async () => {
     const r = await op.ejecutar(() => api(editando ? `/informes/envios/${editando}` : '/informes/envios', { metodo: editando ? 'PUT' : 'POST', body: cuerpo(f) }), () => 'Envío guardado');
@@ -62,6 +63,8 @@ export function EnviosProgramadosPage() {
   };
   const agrupaciones = f.informe === 'VENTAS' ? [{ value: 'cliente', label: 'Cliente' }, { value: 'articulo', label: 'Artículo' }, { value: 'mes', label: 'Mes' }] : [{ value: 'articulo', label: 'Artículo' }, { value: 'cliente', label: 'Cliente' }];
   const conVentas = f.informe === 'VENTAS' || f.informe === 'MARGENES';
+  // E117: los resúmenes no tienen moneda, período ni formato (salen en PDF a cada cliente)
+  const resumenes = f.informe === 'RESUMENES_CUENTA';
   return (
     <Paper withBorder p="md" radius="md">
       <Group justify="space-between" mb="md">
@@ -101,10 +104,16 @@ export function EnviosProgramadosPage() {
           <TextInput label="Nombre" value={f.nombre} onChange={(e) => { const v = e.currentTarget.value; setF((x) => ({ ...x, nombre: v })); }} />
           <Select label="Informe" allowDeselect={false} data={INFORMES} value={f.informe} onChange={(v) => setF((x) => ({ ...x, informe: v as Informe, agrupar: v === 'VENTAS' ? 'cliente' : v === 'MARGENES' ? 'articulo' : null }))} />
           {conVentas && <Select label="Agrupar por" allowDeselect={false} data={agrupaciones} value={f.agrupar} onChange={(v) => setF((x) => ({ ...x, agrupar: v }))} />}
-          <Select label="Moneda" allowDeselect={false} value={f.moneda} onChange={(v) => setF((x) => ({ ...x, moneda: v! }))}
-            data={[{ value: 'ARS', label: 'Pesos' }, ...(conVentas ? [{ value: 'HOY', label: 'Pesos de hoy' }] : []), { value: 'USD', label: 'Dólares' }]} />
-          <Select label="Período" allowDeselect={false} data={PERIODOS} value={f.periodo} onChange={(v) => setF((x) => ({ ...x, periodo: v! }))} />
-          <Select label="Formato" allowDeselect={false} data={[{ value: 'xlsx', label: 'Excel' }, { value: 'pdf', label: 'PDF' }]} value={f.formato} onChange={(v) => setF((x) => ({ ...x, formato: v! }))} />
+          {resumenes ? (
+            <Text size="xs" c="dimmed">Manda el resumen de cuenta en PDF a cada cliente con saldo vencido y email (requiere gestionar cobranzas). Los destinatarios reciben un aviso con lo enviado y omitido.</Text>
+          ) : (
+            <>
+              <Select label="Moneda" allowDeselect={false} value={f.moneda} onChange={(v) => setF((x) => ({ ...x, moneda: v! }))}
+                data={[{ value: 'ARS', label: 'Pesos' }, ...(conVentas ? [{ value: 'HOY', label: 'Pesos de hoy' }] : []), { value: 'USD', label: 'Dólares' }]} />
+              <Select label="Período" allowDeselect={false} data={PERIODOS} value={f.periodo} onChange={(v) => setF((x) => ({ ...x, periodo: v! }))} />
+              <Select label="Formato" allowDeselect={false} data={[{ value: 'xlsx', label: 'Excel' }, { value: 'pdf', label: 'PDF' }]} value={f.formato} onChange={(v) => setF((x) => ({ ...x, formato: v! }))} />
+            </>
+          )}
           <Select label="Frecuencia" allowDeselect={false} data={[{ value: 'DIARIA', label: 'Diaria' }, { value: 'SEMANAL', label: 'Semanal' }, { value: 'MENSUAL', label: 'Mensual' }]} value={f.frecuencia}
             onChange={(v) => setF((x) => ({ ...x, frecuencia: v as Frecuencia, dia: v === 'DIARIA' ? null : 1 }))} />
           {f.frecuencia === 'SEMANAL' && <Select label="Día de la semana" allowDeselect={false} data={DIAS_SEMANA.map((d, i) => ({ value: String(i + 1), label: d }))} value={String(f.dia ?? 1)} onChange={(v) => setF((x) => ({ ...x, dia: Number(v) }))} />}
