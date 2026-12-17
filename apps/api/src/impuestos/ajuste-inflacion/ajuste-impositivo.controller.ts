@@ -1,3 +1,4 @@
+import { zFecha } from '../../comun/esquemas';
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Query, Res, StreamableFile } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -10,7 +11,7 @@ const esquemaPartida = z.object({
   ejercicioId: z.string().uuid('Valor inválido'),
   concepto: z.string().trim().min(1, 'Requerido').max(200),
   tipo: z.enum(['ACTIVO_INICIO', 'PASIVO_INICIO', 'DINAMICO'], { message: 'Tipo inválido' }),
-  fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida').transform((s) => new Date(`${s}T00:00:00Z`)).nullish(),
+  fecha: zFecha.nullish(),
   importe: z.number().refine((x) => x !== 0, 'El importe no puede ser cero'),
 }).refine((d) => d.tipo !== 'DINAMICO' || !!d.fecha, { message: 'Indique la fecha de la partida dinámica', path: ['fecha'] });
 

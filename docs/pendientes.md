@@ -214,7 +214,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ### 3.1 Sueldos
 - *Ver cálculo de Ganancias* no se cierra al cambiar de recibo.
-- `GET /sueldos/cargas-sociales/pagos` con un mes no numérico da error 500.
 - Recibo en PDF de altura fija: con más de unos 25 renglones pisa el duplicado.
 - Al crear un concepto todavía se acepta uno de descuento marcado como exento y con rubro. Solo la edición lo corrige.
 - Al volver a descargar una liquidación vieja, la fecha de inicio puede tomar la de un reingreso posterior.
@@ -306,7 +305,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Anular o cerrar una orden de compra puede cruzarse con una recepción simultánea.
 - La periodicidad de ARBA se guarda, pero no limita ni sugiere la quincena.
 - El arqueo ignora su propia fecha y admite cajas inactivas.
-- Parámetros de consulta inválidos dan 500 en vez de 400 en listados y pendientes, y también en los filtros de la lista de órdenes de pago.
 - Los usuarios de una sucursal pueden acreditar transferencias recibidas de su sucursal.
 - Crear una conciliación no toma bloqueo, y los períodos pueden quedar con huecos entre sí.
 - El 400 de validación interna no incluye la ruta del campo.
@@ -341,7 +339,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - el guardado del token no es atómico (posible 500).
 
 ### 3.5 Ventas, stock y precios
-- `GET /ventas/precio` no valida los identificadores (500).
 - La aplicación automática de una nota de crédito calcula el mínimo con saldos leídos antes del bloqueo: un recibo simultáneo la hace fallar y revierte la autorización (al reintentar se recupera).
 - Listas de precios:
   - carrera al marcar una como «por defecto»;
@@ -394,9 +391,8 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - La extensión multiempresa no cubre `updateManyAndReturn` ni las escrituras anidadas.
 - La web ignora la marca de superadmin, y los permisos quedan en caché hasta volver a elegir la empresa.
 - La aplicación de cobros no verifica que los dos movimientos sean de cliente: por API se podría aplicar un recibo a una compra de un tercero que es proveedor y cliente.
-- Los filtros de fecha de la auditoría dan 500 ante una fecha inválida, y no queda clara la zona horaria de «desde» y «hasta».
-- Los endpoints de libros sin «desde» y «hasta» devuelven toda la historia, o un 500 en Excel y PDF.
-- Fechas inexistentes como `2026-02-30` se aceptan y se corren al mes siguiente.
+- No queda clara la zona horaria de «desde» y «hasta» en los filtros de la auditoría.
+- Los endpoints de libros sin «desde» y «hasta» devuelven toda la historia (el 500 en Excel y PDF quedó resuelto en la entrega 119).
 - Los caracteres fuera de latin1 (’ – €) en nombres se escriben mal en los archivos.
 - Con el CUIT de la empresa vacío o inválido, el registro 01 da 500 en vez de 400.
 - La web toma la fecha por defecto de algunos formularios de la hora local del navegador.
@@ -410,6 +406,36 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - La sección de pendientes bancarios del informe muestra la suma con signo.
 - Un rechazo puede descontarse un mes antes que el cobro aplicado después: se compensa solo.
 
+### 3.8 Menores de las entregas 107 a 118 (comisiones, cobranzas, intereses, tarjetas, correo y monedas)
+- Comisiones y vendedores:
+  - al facturar desde un pedido, la web toma como principal al vendedor del cliente y el servidor el del pedido; con el vendedor habitual inactivo el error es confuso; las filas sin vendedor se descartan sin avisar;
+  - la nota de débito toma la base actual del vendedor y el porcentaje heredado; redondeo de `comisionImporte` en moneda extranjera (hasta ~0,005 × cotización);
+  - redondeo de tramos antes de validar; objetivo editable en meses ya liquidados y sin bloqueo contra confirmar; la consulta de meses anteriores lista premios no liquidables;
+  - la ayuda «Vacío = no cambia la comisión» es engañosa (vacío usa la del rubro o vendedor); `DatosArticulo` sin `comisionPct` tipado; tablas web sin columnas de comisión.
+- Cobradores y crédito: con saldo a favor el mensaje dice «deuda $-500,00»; `Tercero.cobradorId` sin clave foránea (como vendedores); faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
+- Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto; importes de menos de medio centavo quedan en el detalle.
+- Tarjetas:
+  - aviso de costo financiero ruidoso al importar tarjetas sin planes, y una consulta por grupo en la importación; se cargan todos los cupones de la tarjeta en cada análisis;
+  - la propuesta de costo financiero no respeta el alcance de sucursal; al destildar todos los cupones quedan los valores propuestos;
+  - `CONTRACARGO_TARJETA`, `LIQUIDACION_TARJETA` y `RENDICION_FONDO` sin descripción en los movimientos de tesorería; `FormatoLiquidacionTarjeta` sin clave foránea;
+  - `PUT` sin `activa` reactiva la tarjeta; un medio de tarjeta guarda `cajaId` si el cliente lo manda; la referencia de conciliación de una orden de pago mixta puede tomar la del medio tarjeta;
+  - anular un resumen verifica la conciliación sin bloquearla; import circular entre `TarjetasPages` e `ImportacionTarjetas`;
+  - faltan pruebas de mes cerrado, de aplicar un recibo al débito del contracargo y de anulación de orden de pago concurrente con un resumen.
+- Correo:
+  - el PDF del recibo mezcla monedas (dólares sin etiqueta);
+  - los resúmenes programados reintentan cada tanda con el SMTP caído; posible superposición de corridas del programador;
+  - el acuse de lectura se pide también en los correos de prueba e informes internos;
+  - un `PUT` de la configuración sin confirmación de lectura ni pausa los vuelve al valor por defecto; los textos de plantilla por defecto quedan fijos al guardar;
+  - la selección del envío masivo sobrevive a los cambios de filtro;
+  - `/correo/enviados` con `venta.ver` muestra los correos de prueba e informes y los errores SMTP crudos;
+  - faltan pruebas de la pausa y del aislamiento entre empresas.
+- Monedas:
+  - el pedido manda la cotización aunque sea en pesos;
+  - los lotes mezclan la cotización del documento a la fecha con la de la lista a hoy;
+  - los códigos de ARCA están en dos lugares, una moneda sin código da 500 y `MonedaEmpresa` no tiene clave foránea;
+  - `exigirMoneda` fuera de la transacción en los comprobantes de compra; la pantalla de aplicaciones habla de dólares;
+  - faltan pruebas del QR y del PDF en euros y de aplicaciones en una moneda deshabilitada.
+
 ---
 
 ## 4. Ya resueltos (89 de los 231 menores)
@@ -420,6 +446,7 @@ Las entregas de pulido resolvieron:
 - **E26:** tarjetas, comisiones y cobranzas.
 - **E29:** comisiones, cupones, intereses, correo y fechas.
 - **E33 y E34:** Ganancias.
+- **E119:** validación de entradas: parámetros mal formados (fechas, identificadores, números) responden 400 en vez de 500, y las fechas inexistentes como `2026-02-30` se rechazan en todos los formularios y filtros.
 
 El detalle de cada uno está en sus specs, en `docs/superpowers/specs/*pulido*`.
 

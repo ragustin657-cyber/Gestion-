@@ -1,10 +1,11 @@
+import { zFechaIso } from '../comun/esquemas';
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { RequierePermiso } from '../auth/requiere-permiso.decorator';
 import { ZodValidationPipe } from '../comun/zod.pipe';
 import { EmbargosService } from './embargos.service';
 
-const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida');
+const fecha = zFechaIso;
 const esquemaEmbargo = z.object({
   tipo: z.enum(['COMUN', 'ALIMENTOS']), juzgado: z.string().trim().min(1, 'Indique el juzgado').max(200), expediente: z.string().trim().min(1, 'Indique el expediente').max(100),
   fechaOficio: fecha, desde: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Mes inválido'),

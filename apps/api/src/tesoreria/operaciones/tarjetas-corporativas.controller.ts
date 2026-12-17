@@ -1,10 +1,10 @@
+import { zFechaIso as zFecha } from '../../comun/esquemas';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { RequierePermiso } from '../../auth/requiere-permiso.decorator';
 import { ZodValidationPipe } from '../../comun/zod.pipe';
 import { DatosResumen, DatosTarjetaCorporativa, TarjetasCorporativasService } from './tarjetas-corporativas.service';
 
-const zFecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida');
 const zNoNegativo = z.number().finite().min(0, 'No puede ser negativo');
 const esquemaTarjeta = z.object({
   nombre: z.string().trim().min(1).max(60), ultimosDigitos: z.string().trim().regex(/^\d{4}$/, 'Indique los últimos 4 dígitos').nullish().or(z.literal('')),

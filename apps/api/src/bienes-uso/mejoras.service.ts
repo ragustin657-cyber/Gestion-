@@ -1,3 +1,4 @@
+import { zFecha } from '../comun/esquemas';
 import { hoyEn, ZONA_ARGENTINA } from '@gestion/shared';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -16,7 +17,7 @@ const hoy = () => new Date(`${hoyEn(ZONA_ARGENTINA)}T00:00:00Z`);
 const mmaaaa = (m: string) => `${m.slice(5, 7)}/${m.slice(0, 4)}`;
 
 export const esquemaMejora = z.object({
-  fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida').transform((s) => new Date(`${s}T00:00:00Z`)),
+  fecha: zFecha,
   descripcion: z.string().trim().min(1, 'Requerido').max(200),
   importe: z.number().positive('Debe ser mayor que cero'),
   mesesAdicionales: z.number().int('Debe ser un número entero').min(0, 'No puede ser negativo').max(1200, 'No puede superar 1200').default(0),

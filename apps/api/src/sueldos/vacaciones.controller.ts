@@ -1,10 +1,11 @@
+import { zFechaIso } from '../comun/esquemas';
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { RequierePermiso } from '../auth/requiere-permiso.decorator';
 import { ZodValidationPipe } from '../comun/zod.pipe';
 import { VacacionesService } from './vacaciones.service';
 
-const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida');
+const fecha = zFechaIso;
 const esquemaPeriodo = z.object({ empleadoId: z.string().uuid(), anio: z.number().int().min(1950).max(2100), desde: fecha, hasta: fecha, liquidadoAfuera: z.boolean().optional(), observaciones: z.string().max(200).nullish() });
 const esquemaSaldo = z.object({ empleadoId: z.string().uuid(), anio: z.number().int().min(1950).max(2100), dias: z.number().int().min(0).max(365).nullable() });
 

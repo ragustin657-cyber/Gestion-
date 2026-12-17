@@ -1,10 +1,11 @@
+import { zFechaIso } from '../comun/esquemas';
 import { Body, Controller, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { RequierePermiso } from '../auth/requiere-permiso.decorator';
 import { ZodValidationPipe } from '../comun/zod.pipe';
 import { EgresosService } from './egresos.service';
 
-const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida');
+const fecha = zFechaIso;
 const datos = {
   causa: z.enum(['RENUNCIA', 'DESPIDO_SIN_CAUSA', 'DESPIDO_CON_CAUSA', 'MUTUO_ACUERDO', 'FALLECIMIENTO', 'JUBILACION']), fechaEgreso: fecha, preavisoOtorgado: z.boolean().default(false), descontarPreaviso: z.boolean().default(false),
   agravantes: z.array(z.discriminatedUnion('tipo', [
