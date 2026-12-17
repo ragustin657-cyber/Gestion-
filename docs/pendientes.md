@@ -110,7 +110,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 
 ### 1.8 Plataforma
 
-52. **Monedas además de ARS y USD.**
+52. ~~**Monedas además de ARS y USD.**~~ hecho (118): catálogo de monedas con código de ARCA, habilitación por empresa (ARS y USD siempre), cotización y conversión con la moneda de cada documento, listas de precios entre monedas vía pesos, saldos por moneda, orden de pago con una moneda extranjera, factura electrónica, QR y libro IVA con el código de cada moneda.
 53. **App móvil.**
 54. ~~**Selector de artículos con búsqueda.**~~ Hecho en la entrega 66: compras, ventas, remitos, listas de precios y producción buscan en el servidor y piden por id los artículos de los renglones. El de clientes y proveedores, en la entrega 67: todas las pantallas que eligen un tercero buscan en el servidor y piden por id los datos del elegido.
 
@@ -194,6 +194,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 25. **Devolución al proveedor (entrega 60):**
     - si el remito de devolución al proveedor debe compartir la serie R de los remitos de entrega (hoy tiene numeración propia por punto de venta, como la devolución de la entrega 54);
     - la cuenta *Mercadería a acreditar por proveedores* (1.1.04.002) se agrega al plan de ejemplo: las empresas existentes la crean y configuran a mano.
+26. **Monedas (entrega 118):** códigos de moneda de ARCA del catálogo (060 euro, 012 real, 011 peso uruguayo, 033 peso chileno, 029 guaraní, 031 boliviano, 010 peso mexicano, 018 dólar canadiense, 021 libra, 009 franco suizo, 019 yen, 064 yuan) a verificar con `FEParamGetTiposMonedas`.
 
 ---
 
