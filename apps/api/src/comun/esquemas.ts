@@ -25,5 +25,8 @@ export const zFechaIso = z
     return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
   }, 'Fecha inválida');
 
+/** E119: true si el texto es una fecha 'YYYY-MM-DD' que existe en el calendario. */
+export const esFechaIso = (s: string | undefined | null): s is string => zFechaIso.safeParse(s).success;
+
 /** Fecha 'YYYY-MM-DD' → Date a medianoche UTC. */
 export const zFecha = zFechaIso.transform((s) => new Date(`${s}T00:00:00Z`));

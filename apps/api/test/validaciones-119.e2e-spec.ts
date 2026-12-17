@@ -47,5 +47,18 @@ describe('validación de entradas (119)', () => {
       const r = await http.post(u, d);
       expect([u, r.status, r.body.message]).toEqual([u, 400, 'Fecha inválida']);
     }
+    // Revisión E119: consultas que validaban solo el formato
+    const u0 = '00000000-0000-4000-8000-000000000000';
+    for (const u of [
+      `/api/ventas/fce/obligacion?terceroId=${u0}&fecha=2026-02-30`,
+      '/api/tesoreria/tarjetas/costo?desde=2026-02-30&hasta=2026-03-31',
+      `/api/stock/lotes/propuesta?articuloId=${u0}&depositoId=${u0}&cantidad=1&fecha=2026-02-30`,
+      '/api/tesoreria/flujo?hasta=2026-02-30',
+      `/api/bienes-uso/planilla?ejercicioId=${u0}&fecha=2026-02-30`,
+      '/api/stock/documentos?desde=2026-02-30',
+    ]) {
+      const r = await http.get(u);
+      expect([u, r.status]).toEqual([u, 400]);
+    }
   });
 });

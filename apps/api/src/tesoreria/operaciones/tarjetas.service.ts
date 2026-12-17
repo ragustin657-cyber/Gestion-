@@ -1,3 +1,4 @@
+import { esFechaIso } from '../../comun/esquemas';
 import { bloquear } from '../../compras/comun';
 import { verificarMesIibbAbierto, verificarMesIvaAbierto } from '../../impuestos/posicion-iva/bloqueo';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
@@ -247,7 +248,7 @@ export class TarjetasService {
 
   /** Costo de cobrar con cada tarjeta en el período (spec §5). */
   async costo(desde: string, hasta: string) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(desde ?? '') || !/^\d{4}-\d{2}-\d{2}$/.test(hasta ?? '')) throw new BadRequestException('Indique el período (desde y hasta)');
+    if (!esFechaIso(desde) || !esFechaIso(hasta)) throw new BadRequestException('Indique el período (desde y hasta)');
     const ls = await this.tenant.db.liquidacionTarjeta.findMany({ where: { estado: 'CONFIRMADO', fecha: { gte: aFecha(desde), lte: aFecha(hasta) } }, include: { impuestos: true } });
     const tarjetas = new Map((await this.tenant.db.tarjeta.findMany()).map((t) => [t.id, t.nombre]));
     const ver = await this.visible(this.tenant.db, ls.map((l) => l.id));

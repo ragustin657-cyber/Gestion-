@@ -1,3 +1,4 @@
+import { esFechaIso } from '../comun/esquemas';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
@@ -25,7 +26,7 @@ const iso = (f: Date) => f.toISOString().slice(0, 10);
 const fechaQ = (s: string | undefined, campo: string) => {
   if (!s) return undefined;
   const f = new Date(`${s}T00:00:00Z`);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(f.getTime())) throw new BadRequestException(`Fecha inválida: ${campo}`);
+  if (!esFechaIso(s)) throw new BadRequestException(`Fecha inválida: ${campo}`);
   return f;
 };
 
