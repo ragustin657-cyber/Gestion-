@@ -418,6 +418,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - aviso de costo financiero ruidoso al importar tarjetas sin planes, y una consulta por grupo en la importación; se cargan todos los cupones de la tarjeta en cada análisis;
   - la propuesta de costo financiero no respeta el alcance de sucursal; al destildar todos los cupones quedan los valores propuestos;
   - `FormatoLiquidacionTarjeta` sin clave foránea;
+  - el medio de tarjeta corporativa todavía guarda número y fecha de cheque si el cliente los manda (el número alimenta la referencia de conciliación);
   - la referencia de conciliación de una orden de pago mixta puede tomar la del medio tarjeta;
   - anular un resumen verifica la conciliación sin bloquearla; import circular entre `TarjetasPages` e `ImportacionTarjetas`;
   - faltan pruebas de mes cerrado, de aplicar un recibo al débito del contracargo y de anulación de orden de pago concurrente con un resumen.
@@ -426,6 +427,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - los resúmenes programados reintentan cada tanda con el SMTP caído; posible superposición de corridas del programador;
   - la selección del envío masivo sobrevive a los cambios de filtro;
   - faltan pruebas de la pausa y del aislamiento entre empresas.
+  - el filtro de tipo de «Correos enviados» ofrece Prueba e Informe a quien solo tiene `venta.ver` (devuelve vacío); una plantilla con saltos CRLF igual a la de fábrica se guarda como copia.
 - Monedas:
   - el pedido manda la cotización aunque sea en pesos;
   - los lotes mezclan la cotización del documento a la fecha con la de la lista a hoy;
