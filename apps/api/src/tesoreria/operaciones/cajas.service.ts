@@ -98,6 +98,7 @@ export class CajasService {
     return this.tenant.transaccion(async (tx) => {
       const empresaId = this.tenant.empresaId;
       const caja = await this.alcance.verificarCaja(tx, d.cajaId);
+      if (!caja.activa) throw new BadRequestException('La caja está inactiva');
       await bloquear(tx, 'Caja', empresaId, [caja.id]);
       const contado = new D(d.contado).toDecimalPlaces(2);
       if (d.denominaciones?.length) {

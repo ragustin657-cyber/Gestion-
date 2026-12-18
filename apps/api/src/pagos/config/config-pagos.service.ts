@@ -60,7 +60,13 @@ export class ConfigPagosService {
   modificarRegimen(id: string, d: Partial<DatosRegimen>) {
     return conUnicidad('Ya existe un régimen con ese código', () =>
       this.tenant.transaccion(async (tx) => {
+        const antes = await tx.regimenGanancias.findUniqueOrThrow({ where: { id } });
+        // Revisión E121: el acumulado del mes y el SICORE buscan las retenciones por código
+        if (d.codigo !== undefined && d.codigo !== antes.codigo && await tx.ordenPagoRetencion.count({ where: { impuesto: 'GANANCIAS', regimen: antes.codigo, anulada: false } }))
+          throw new BadRequestException('El régimen ya tiene retenciones: no se puede cambiar el código (cree un régimen nuevo)');
         const r = await tx.regimenGanancias.update({ where: { id }, data: { ...d, editadoEn: new Date() } });
+        // E121: los proveedores siguen con el régimen aunque cambie su código
+        if (r.codigo !== antes.codigo) await tx.tercero.updateMany({ where: { regimenGanancias: antes.codigo }, data: { regimenGanancias: r.codigo } });
         await this.auditoria.registrar(tx, { entidad: 'RegimenGanancias', entidadId: id, accion: 'MODIFICAR', datos: d });
         return vistaRegimen(r);
       }),

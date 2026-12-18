@@ -98,7 +98,10 @@ export class TercerosService {
         await this.verificarLista(tx, d.listaPreciosId);
         await this.verificarRegimenes(tx, d);
         // Solo se valida un vendedor nuevo: uno que quedó inactivo no traba la edición del resto de los datos
-        const actual = await tx.tercero.findUnique({ where: { id }, select: { vendedorId: true, cobradorId: true } });
+        const actual = await tx.tercero.findUnique({ where: { id }, select: { vendedorId: true, cobradorId: true, esProveedor: true, esCliente: true } });
+        // E121: con el resto de lo guardado, sigue siendo proveedor, cliente o ambos
+        if (actual && !(d.esProveedor ?? actual.esProveedor) && !(d.esCliente ?? actual.esCliente))
+          throw new BadRequestException({ statusCode: 400, message: 'Debe ser proveedor, cliente o ambos', campos: { esProveedor: 'Debe ser proveedor, cliente o ambos' } });
         if (d.vendedorId !== actual?.vendedorId) await this.verificarVendedor(tx, d.vendedorId);
         if (d.cobradorId !== actual?.cobradorId) await this.verificarCobrador(tx, d.cobradorId);
         const t = await tx.tercero.update({
