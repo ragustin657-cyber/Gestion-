@@ -209,9 +209,10 @@ export class MaestrosSueldosService {
     await this.validarCuentaConcepto(d.cuentaContableId);
     const codigoArca = d.codigoArca || codigoArcaPorDefecto(d);
     this.validarArca(codigoArca, d.clase);
-    this.validarRubro(d);
-    // Un descuento no es una retribución no habitual (E102)
-    return this.tenant.db.concepto.create({ data: { ...d, noHabitualGanancias: d.clase !== 'DESCUENTO' && !!d.noHabitualGanancias, rubroExentoGanancias: d.exentoGanancias ? d.rubroExentoGanancias : null, codigoArca, parametros: d.parametros as Prisma.InputJsonValue, empresaId: this.tenant.empresaId } });
+    // Un descuento no es exento ni una retribución no habitual (E102; al crear, E122)
+    const exentoGanancias = d.clase !== 'DESCUENTO' && !!d.exentoGanancias;
+    this.validarRubro({ ...d, exentoGanancias });
+    return this.tenant.db.concepto.create({ data: { ...d, exentoGanancias, noHabitualGanancias: d.clase !== 'DESCUENTO' && !!d.noHabitualGanancias, rubroExentoGanancias: exentoGanancias ? d.rubroExentoGanancias : null, codigoArca, parametros: d.parametros as Prisma.InputJsonValue, empresaId: this.tenant.empresaId } });
   }
 
   async modificarConcepto(id: string, d: DatosConcepto) {

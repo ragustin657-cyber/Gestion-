@@ -128,7 +128,7 @@ export class ComprobantesService {
   }
 
   async crear(d: DatosComprobante) {
-    const c = await conUnicidad(DUPLICADO, () => this.tenant.transaccion((tx) => this.confirmar(tx, d), { isolationLevel: 'ReadCommitted' }));
+    const c = await conUnicidad(DUPLICADO, () => this.tenant.transaccion((tx) => this.confirmar(tx, d), { isolationLevel: 'ReadCommitted' }), ['terceroId', 'puntoVenta', 'numero']);
     // E69: la consulta a ARCA va después del commit (no retiene la numeración ni los saldos mientras espera la red)
     if (!correspondeVerificar(c)) return c;
     // Lo que falle después del commit no convierte en error un alta ya confirmada; se conservan las advertencias del alta

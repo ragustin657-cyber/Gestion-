@@ -71,14 +71,14 @@ export function TablaAbm<T extends { id?: string }>({
           <Table striped highlightOnHover={!!onSeleccionar} withTableBorder verticalSpacing={6} miw={500}>
             <Table.Thead>
               <Table.Tr>
-                {columnas.map((c) => <Table.Th key={c.campo}>{c.titulo}</Table.Th>)}
+                {columnas.map((c, i) => <Table.Th key={`${c.campo}-${i}`}>{c.titulo}</Table.Th>)}
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
               {filas.map((f, i) => (
                 <Table.Tr key={f.id ?? i} style={onSeleccionar ? { cursor: 'pointer' } : undefined} onClick={() => onSeleccionar?.(f)}>
-                  {columnas.map((c) => (
-                    <Table.Td key={c.campo}>{c.render ? c.render(f) : String(f[c.campo] ?? '')}</Table.Td>
+                  {columnas.map((c, j) => (
+                    <Table.Td key={`${c.campo}-${j}`}>{c.render ? c.render(f) : String(f[c.campo] ?? '')}</Table.Td>
                   ))}
                 </Table.Tr>
               ))}

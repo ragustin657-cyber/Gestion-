@@ -80,7 +80,7 @@ export function DialogoPeriodo({ empleado, anio, inicial, avisos, onGuardar, env
         <NumberInput label="Vacaciones del año" value={d.anio} onChange={(v) => setD({ ...d, anio: Number(v) || anio })} />
       </Group>
       <Text fw={600}>{dias} días</Text>
-      <TextInput label="Observaciones" value={d.observaciones ?? ''} onChange={(e) => setD({ ...d, observaciones: e.currentTarget.value })} />
+      <TextInput label="Observaciones" maxLength={200} value={d.observaciones ?? ''} onChange={(e) => setD({ ...d, observaciones: e.currentTarget.value })} />
       <Checkbox label="Liquidado fuera del sistema (no se paga en la mensual)" checked={d.liquidadoAfuera} onChange={(e) => setD({ ...d, liquidadoAfuera: e.currentTarget.checked })} />
       {avisos?.map((a) => <Alert key={a} color="yellow">{a}</Alert>)}
       <Group justify="flex-end"><Button onClick={() => onGuardar({ ...d, observaciones: d.observaciones?.trim() || undefined })} disabled={!dias} loading={enviando}>Guardar</Button></Group>

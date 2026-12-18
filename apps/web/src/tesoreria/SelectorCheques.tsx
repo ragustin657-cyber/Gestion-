@@ -21,8 +21,10 @@ export function SelectorCheques({ cheques, seleccion, onChange, multiple = true 
     onChange(seleccion.includes(id) ? seleccion.filter((x) => x !== id) : [...seleccion, id]);
   };
   const elegidos = cheques.filter((c) => seleccion.includes(c.id));
-  const total = elegidos.reduce((s, c) => s + Number(c.importe), 0);
-  const moneda = elegidos[0]?.monedaCodigo ?? cheques[0]?.monedaCodigo ?? 'ARS';
+  // E122: un total por moneda (no se suman pesos con dólares)
+  const totales = new Map<string, number>();
+  for (const c of elegidos) totales.set(c.monedaCodigo, (totales.get(c.monedaCodigo) ?? 0) + Number(c.importe));
+  if (!totales.size) totales.set(cheques[0]?.monedaCodigo ?? 'ARS', 0);
   return (
     <>
       <ScrollArea>
@@ -50,7 +52,7 @@ export function SelectorCheques({ cheques, seleccion, onChange, multiple = true 
           </Table.Tbody>
         </Table>
       </ScrollArea>
-      <Text size="sm" fw={600} ta="right" mt={4} data-testid="total-seleccionado">Total seleccionado: {formatoMoneda(total, moneda)}</Text>
+      <Text size="sm" fw={600} ta="right" mt={4} data-testid="total-seleccionado">Total seleccionado: {[...totales].map(([m, t]) => formatoMoneda(t, m)).join(' + ')}</Text>
     </>
   );
 }
