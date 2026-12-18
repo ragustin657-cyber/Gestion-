@@ -379,6 +379,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - La prueba de «cálculo acotado» de intereses verifica el resultado, no que la consulta esté acotada.
 - Falta la prueba de la clave de correo vacía como texto (la de clave omitida sí está).
 - La tabla de ABM no maneja respuestas que no son JSON.
+- Libro de Sueldos (entrega 122): el código del concepto aparece dos veces en el mensaje de un renglón sin código ARCA; el cálculo de Ganancias abierto no se cierra al pasar a otra liquidación con el mismo empleado.
 - La sección de pendientes bancarios del informe muestra la suma con signo.
 - Un rechazo puede descontarse un mes antes que el cobro aplicado después: se compensa solo.
 

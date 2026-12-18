@@ -24,7 +24,8 @@ const CANTIDAD_FIJOS: Record<string, [string, number]> = { 200: ['D', 1], 201: [
 
 const archivo = (lineas: string[]) => Buffer.from(lineas.map((l) => `${l}\r\n`).join(''), 'latin1');
 
-/** Archivos de importación del Libro de Sueldos Digital (spec E30). */
+const CUIT_EMPRESA = 'Cargue un CUIT válido de la empresa para generar el Libro de Sueldos';
+
 /** E122: un valor que no entra en el registro 03 nombra el concepto. */
 function conConcepto(codigo: string, f: () => string): string {
   try {
@@ -34,6 +35,7 @@ function conConcepto(codigo: string, f: () => string): string {
   }
 }
 
+/** Archivos de importación del Libro de Sueldos Digital (spec E30). */
 @Injectable()
 export class LsdService {
   constructor(private readonly tenant: TenantPrisma, private readonly contribuciones: ContribucionesService) {}
@@ -107,7 +109,7 @@ export class LsdService {
       const esSac = l.tipo === 'SAC';
       const esFinal = l.tipo === 'FINAL';
       // E122: sin un CUIT válido el registro 01 no se puede armar (antes, 500)
-      if (!validarCuit(empresa.cuit.replace(/\D/g, ''))) throw new BadRequestException('Cargue un CUIT válido de la empresa para generar el Libro de Sueldos');
+      if (!validarCuit(empresa.cuit.replace(/\D/g, ''))) throw new BadRequestException(CUIT_EMPRESA);
       const lineas: string[] = [linea(REG01, { cuit: empresa.cuit.replace(/\D/g, ''), periodo: `${l.anio}${String(l.mes).padStart(2, '0')}`, numero, cantidad04: recibos.length })];
       // Todos los empleados sin CBU en un solo error (revisión: no de a uno por intento)
       const sinCbu = recibos.filter((r) => { const e = empleados.get(r.empleadoId)!; return (r.formaPago ?? e.formaPago) === 'TRANSFERENCIA' && !/^\d{22}$/.test((e.cbu ?? '').trim()); });
@@ -223,6 +225,7 @@ export class LsdService {
       }
     }
     const cuit = empresa.cuit.replace(/\D/g, '');
+    if (!validarCuit(cuit)) throw new BadRequestException(CUIT_EMPRESA);
     const periodo = `${anio}${String(mes).padStart(2, '0')}`;
     const todas = [linea(REG01_RE, { cuit, periodo, cantidad04: lineas.length }), ...lineas];
     for (const x of todas) if (x.length !== LARGOS[x.slice(0, 2)]) throw new InternalServerErrorException(`Error interno: registro ${x.slice(0, 2)} de largo ${x.length}`);

@@ -20,13 +20,15 @@ describe('pulido (122)', () => {
   it('Libro de Sueldos: CUIT de la empresa inválido e importe fuera de rango dan 400 con el dato', async () => {
     const s = await prepararSueldos(app, prisma);
     await s.escala('Vendedor B', '2026-11', 1000000);
-    await s.empleado({ cbu: CBU });
+    const e = await s.empleado({ cbu: CBU });
     const l = (await s.http.post('/api/sueldos/liquidaciones', { tipo: 'MENSUAL', anio: 2026, mes: 11, fechaPago: '2026-11-28' })).body as { id: string };
     expect((await s.http.post(`/api/sueldos/liquidaciones/${l.id}/cerrar`)).status).toBe(201);
     const cuit = (await prisma.empresa.findUniqueOrThrow({ where: { id: s.empresaId } })).cuit;
     await prisma.empresa.update({ where: { id: s.empresaId }, data: { cuit: '' } });
     const r = await s.http.get(`/api/sueldos/liquidaciones/${l.id}/lsd`);
     expect([r.status, r.body.message]).toEqual([400, 'Cargue un CUIT válido de la empresa para generar el Libro de Sueldos']);
+    const re = await s.http.get(`/api/sueldos/lsd/rectificativa?anio=2026&mes=11&empleados=${e.id}`);
+    expect([re.status, re.body.message]).toEqual([400, 'Cargue un CUIT válido de la empresa para generar el Libro de Sueldos']);
     await prisma.empresa.update({ where: { id: s.empresaId }, data: { cuit } });
     const renglon = await prisma.reciboSueldoRenglon.findFirstOrThrow({ where: { recibo: { liquidacionId: l.id }, importe: { gt: 0 } }, orderBy: { codigo: 'asc' } });
     await prisma.reciboSueldoRenglon.update({ where: { id: renglon.id }, data: { importe: '99999999999999.00' } });

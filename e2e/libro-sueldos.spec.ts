@@ -29,7 +29,7 @@ test('libro de sueldos: el contador descarga el Libro de Sueldos Digital de la l
   const descarga = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Libro de Sueldos Digital' }).click();
   const archivo = await descarga;
-  expect(archivo.suggestedFilename()).toMatch(/^LSD-\d{6}\.txt$/);
+  expect(archivo.suggestedFilename()).toMatch(/^LSD-\d{6}-FINAL-[0-9a-f]{8}\.txt$/);
   const lineas = readFileSync((await archivo.path())!, 'latin1').split('\r\n').filter((x) => x);
   expect(lineas[0]).toMatch(/^01\d{11}SJ\d{6}M0000130\d{6}$/);
   for (const l of lineas) expect(l.length).toBe(LARGOS[l.slice(0, 2)]);

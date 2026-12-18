@@ -52,10 +52,10 @@ export function ObservacionLibro({ valor, onGuardar }: { valor: string; onGuarda
   );
 }
 
-/** Qué ofrece una liquidación cerrada: la primera quincena no se contabiliza ni se declara y se paga sin asiento (E98). */
 /** E122: nombre del Libro único por liquidación (dos del mismo mes no se pisan en Descargas). */
 export const nombreLibro = (l: { id: string; anio: number; mes: number; tipo: string }) => `LSD-${l.anio}${String(l.mes).padStart(2, '0')}-${l.tipo}-${l.id.slice(0, 8)}.txt`;
 
+/** Qué ofrece una liquidación cerrada: la primera quincena no se contabiliza ni se declara y se paga sin asiento (E98). */
 export const salidasCerrada = (l: { tipo: string; asiento?: { id: string } | null }) => {
   const quin = l.tipo === 'QUINCENA';
   return { contabilizar: !quin && !l.asiento, declaraciones: !quin, pagar: quin || !!l.asiento };
