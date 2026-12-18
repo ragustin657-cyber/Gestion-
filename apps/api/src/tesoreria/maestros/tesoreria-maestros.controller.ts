@@ -1,3 +1,4 @@
+import { saldoCaja } from '../operaciones/tesoreria-comun';
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditoriaService } from '../../auditoria/auditoria.service';
@@ -147,7 +148,16 @@ export class TesoreriaMaestrosController {
         if (pendientes) throw new BadRequestException('La caja tiene rendiciones de fondo fijo pendientes');
       }
       const { sucursalId, ...resto } = d;
-      if (resto.monedaCodigo && resto.monedaCodigo !== (await tx.caja.findUniqueOrThrow({ where: { id } })).monedaCodigo) await exigirMoneda(tx, resto.monedaCodigo);
+      const actual = await tx.caja.findUniqueOrThrow({ where: { id } });
+      // E121: los valores que tiene la caja quedan en su moneda y su sucursal
+      if (resto.monedaCodigo && resto.monedaCodigo !== actual.monedaCodigo) {
+        if (await tx.movimientoTesoreria.count({ where: { cajaId: id } }) || await tx.chequeTercero.count({ where: { cajaId: id } }))
+          throw new BadRequestException('La caja tiene movimientos: no se puede cambiar la moneda');
+        await exigirMoneda(tx, resto.monedaCodigo);
+      }
+      if (sucursalId && sucursalId !== actual.sucursalId
+        && (!(await saldoCaja(tx, id)).isZero() || await tx.chequeTercero.count({ where: { cajaId: id, estado: 'EN_CARTERA' } })))
+        throw new BadRequestException('La caja tiene efectivo o cheques: no se puede cambiar de sucursal');
       return tx.caja.update({ where: { id }, data: { ...resto, ...(sucursalId ? { sucursalId } : {}) } });
     });
   }

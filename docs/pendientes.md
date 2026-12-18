@@ -296,15 +296,11 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - El «disponible» se compara con valor absoluto: podría admitir importes si lo comprometido superara el saldo.
 - `CorreoModule` se importa dos veces. Es inofensivo.
 - La edición de una orden de pago no controla la versión: dos personas editando se pisan.
-- Por API se puede dejar un tercero sin marcar como proveedor ni como cliente.
 - El selector de cheques suma pesos y dólares bajo un mismo total.
 - Una factura en dólares puede tomar renglones de una orden de compra en pesos, y el selector muestra esos precios con «$».
-- Una caja con efectivo o cheques todavía puede cambiar de moneda o de sucursal desde maestros.
 - Una transferencia recibida no se puede anular sin anular el ingreso completo.
-- Un lote vacío de ARBA consume un número de lote sin avisar.
 - Anular o cerrar una orden de compra puede cruzarse con una recepción simultánea.
-- La periodicidad de ARBA se guarda, pero no limita ni sugiere la quincena.
-- El arqueo ignora su propia fecha y admite cajas inactivas.
+- El arqueo ignora su propia fecha (las cajas inactivas se rechazan desde la entrega 121).
 - Los usuarios de una sucursal pueden acreditar transferencias recibidas de su sucursal.
 - Crear una conciliación no toma bloqueo, y los períodos pueden quedar con huecos entre sí.
 - El 400 de validación interna no incluye la ruta del campo.
@@ -329,7 +325,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - El control de sobregiro compara contra el total de hoy, no contra el saldo a la fecha del movimiento.
 - El rechazo de un cheque endosado valida la fecha contra la emisión, no contra la fecha de pago de la orden.
 - Las coincidencias por referencia en las sugerencias de conciliación no tienen ventana de fechas.
-- Cambiar el código de un régimen de Ganancias desvincula sin aviso a los proveedores que lo usan.
 - Se pueden crear dos órdenes de pago a la vez sobre el mismo saldo. La revalidación al pagar evita el impacto en dinero.
 - Dos importaciones simultáneas del mismo archivo pueden insertar las dos.
 - Deshacer una importación puede cruzarse con una vinculación.
@@ -445,6 +440,7 @@ Las entregas de pulido resolvieron:
 - **E26:** tarjetas, comisiones y cobranzas.
 - **E29:** comisiones, cupones, intereses, correo y fechas.
 - **E33 y E34:** Ganancias.
+- **E121:** tercero sin tipo por API, caja con valores que cambia de moneda o sucursal, arqueo de cajas inactivas, cambio de código de un régimen de Ganancias (arrastra a los proveedores); el lote vacío y la periodicidad de ARBA ya estaban resueltos.
 - **E120:** correo (configuración parcial, plantillas de fábrica, acuse de lectura solo a clientes, enviados sin pruebas ni errores SMTP para ventas) y tarjetas (descripciones de movimientos, «activa» al modificar, medio de tarjeta corporativa sin caja ni banco).
 - **E119:** validación de entradas: parámetros mal formados (fechas, identificadores, números) responden 400 en vez de 500, y las fechas inexistentes como `2026-02-30` se rechazan en todos los formularios y filtros.
 
