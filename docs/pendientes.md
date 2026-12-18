@@ -301,6 +301,8 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Una transferencia recibida no se puede anular sin anular el ingreso completo.
 - Anular o cerrar una orden de compra puede cruzarse con una recepción simultánea.
 - El arqueo ignora su propia fecha (las cajas inactivas se rechazan desde la entrega 121).
+- Cajas (entrega 121): los controles de moneda y sucursal no toman bloqueo y no miran los traslados en tránsito; una caja desactivada con saldo hay que reactivarla para arquearla.
+- El arrastre de proveedores al cambiar el código de un régimen de Ganancias sin retenciones no se audita por tercero.
 - Los usuarios de una sucursal pueden acreditar transferencias recibidas de su sucursal.
 - Crear una conciliación no toma bloqueo, y los períodos pueden quedar con huecos entre sí.
 - El 400 de validación interna no incluye la ruta del campo.
@@ -440,7 +442,7 @@ Las entregas de pulido resolvieron:
 - **E26:** tarjetas, comisiones y cobranzas.
 - **E29:** comisiones, cupones, intereses, correo y fechas.
 - **E33 y E34:** Ganancias.
-- **E121:** tercero sin tipo por API, caja con valores que cambia de moneda o sucursal, arqueo de cajas inactivas, cambio de código de un régimen de Ganancias (arrastra a los proveedores); el lote vacío y la periodicidad de ARBA ya estaban resueltos.
+- **E121:** tercero sin tipo por API, caja con valores que cambia de moneda o sucursal, arqueo de cajas inactivas, cambio de código de un régimen de Ganancias (arrastra a los proveedores; con retenciones ya registradas no se permite); el lote vacío y la periodicidad de ARBA ya estaban resueltos.
 - **E120:** correo (configuración parcial, plantillas de fábrica, acuse de lectura solo a clientes, enviados sin pruebas ni errores SMTP para ventas) y tarjetas (descripciones de movimientos, «activa» al modificar, medio de tarjeta corporativa sin caja ni banco).
 - **E119:** validación de entradas: parámetros mal formados (fechas, identificadores, números) responden 400 en vez de 500, y las fechas inexistentes como `2026-02-30` se rechazan en todos los formularios y filtros.
 

@@ -46,4 +46,14 @@ describe('pulido tesorería (121)', () => {
     expect((await t.http.patch(`/api/pagos/config/regimenes/${reg.id}`, { codigo: '994' })).status).toBe(200);
     expect((await prisma.tercero.findUniqueOrThrow({ where: { id: t.proveedorId } })).regimenGanancias).toBe('994');
   });
+
+  it('revisión E121: un régimen con retenciones no cambia de código', async () => {
+    const t = await prepararTesoreria(app, prisma);
+    const reg = (await t.http.get('/api/pagos/config/regimenes')).body.find((r: { codigo: string }) => r.codigo === '94') as { id: string };
+    const op = await prisma.ordenPago.create({ data: { empresaId: t.empresaId, terceroId: t.proveedorId, fecha: new Date('2026-11-10'), creadoPor: 'x' } });
+    await prisma.ordenPagoRetencion.create({ data: { empresaId: t.empresaId, ordenPagoId: op.id, impuesto: 'GANANCIAS', regimen: '94', base: 1000, alicuota: '2', importe: 20, detalle: {} } });
+    const r = await t.http.patch(`/api/pagos/config/regimenes/${reg.id}`, { codigo: '994' });
+    expect([r.status, r.body.message]).toEqual([400, 'El régimen ya tiene retenciones: no se puede cambiar el código (cree un régimen nuevo)']);
+    expect((await t.http.patch(`/api/pagos/config/regimenes/${reg.id}`, { descripcion: 'Otra descripción' })).status).toBe(200);
+  });
 });
