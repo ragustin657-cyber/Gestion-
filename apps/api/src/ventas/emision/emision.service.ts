@@ -130,7 +130,8 @@ export class EmisionService {
       const deuda = movs.reduce((s, m) => s.plus(m.saldoPesos), new Prisma.Decimal(0)).plus(enCurso._sum.totalPesos ?? 0);
       const total = deuda.plus(c.totalPesos);
       if (total.gt(t.limiteCredito))
-        problemas.push(`Supera el límite de crédito de ${t.razonSocial}: deuda ${pesos(deuda)} + este comprobante ${pesos(c.totalPesos)} = ${pesos(total)} (límite ${pesos(t.limiteCredito)})`);
+        // E122: con saldo a favor no se muestra una deuda negativa
+        problemas.push(`Supera el límite de crédito de ${t.razonSocial}: ${deuda.isNeg() ? `saldo a favor ${pesos(deuda.neg())} − este comprobante ${pesos(c.totalPesos)} = deuda ${pesos(total)}` : `deuda ${pesos(deuda)} + este comprobante ${pesos(c.totalPesos)} = ${pesos(total)}`} (límite ${pesos(t.limiteCredito)})`);
     }
     if (t.diasMoraBloqueo !== null) {
       const corte = hoy();

@@ -1,3 +1,4 @@
+import { validarCuit } from '@gestion/shared';
 import { CODIGO_ANTICIPO } from './contabilizacion.service';
 import { BadRequestException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { AsignacionEventual, Empleado, Empresa, Prisma, ReciboSueldoRenglon } from '@prisma/client';
@@ -24,6 +25,15 @@ const CANTIDAD_FIJOS: Record<string, [string, number]> = { 200: ['D', 1], 201: [
 const archivo = (lineas: string[]) => Buffer.from(lineas.map((l) => `${l}\r\n`).join(''), 'latin1');
 
 /** Archivos de importación del Libro de Sueldos Digital (spec E30). */
+/** E122: un valor que no entra en el registro 03 nombra el concepto. */
+function conConcepto(codigo: string, f: () => string): string {
+  try {
+    return f();
+  } catch (e) {
+    throw new Error(`concepto ${codigo}: ${(e as Error).message}`);
+  }
+}
+
 @Injectable()
 export class LsdService {
   constructor(private readonly tenant: TenantPrisma, private readonly contribuciones: ContribucionesService) {}
@@ -96,6 +106,8 @@ export class LsdService {
       const ini = new Date(Date.UTC(l.anio, l.mes - 1, 1));
       const esSac = l.tipo === 'SAC';
       const esFinal = l.tipo === 'FINAL';
+      // E122: sin un CUIT válido el registro 01 no se puede armar (antes, 500)
+      if (!validarCuit(empresa.cuit.replace(/\D/g, ''))) throw new BadRequestException('Cargue un CUIT válido de la empresa para generar el Libro de Sueldos');
       const lineas: string[] = [linea(REG01, { cuit: empresa.cuit.replace(/\D/g, ''), periodo: `${l.anio}${String(l.mes).padStart(2, '0')}`, numero, cantidad04: recibos.length })];
       // Todos los empleados sin CBU en un solo error (revisión: no de a uno por intento)
       const sinCbu = recibos.filter((r) => { const e = empleados.get(r.empleadoId)!; return (r.formaPago ?? e.formaPago) === 'TRANSFERENCIA' && !/^\d{22}$/.test((e.cbu ?? '').trim()); });
@@ -111,7 +123,7 @@ export class LsdService {
             cuil: r.cuil.replace(/\D/g, ''), legajo: String(r.legajo), dependencia: e.sucursalId ? sucursales.get(e.sucursalId) ?? '' : '', cbu: forma === 'TRANSFERENCIA' ? cbu : '',
             diasTope: esFinal || (l.tipo === 'MENSUAL' && ingresoEnMes) ? r.diasTrabajados : 0, fechaPago: iso8(l.fechaPago), formaPago: forma === 'TRANSFERENCIA' ? '3' : '1',
           }));
-          for (const x of r.renglones.filter((y) => !new D(y.importe).isZero() && !(y.codigo === CODIGO_ANTICIPO && !y.conceptoId))) lineas.push(linea(REG03, this.renglon03(r.cuil, x, conceptos, fijos, esFinal)));
+          for (const x of r.renglones.filter((y) => !new D(y.importe).isZero() && !(y.codigo === CODIGO_ANTICIPO && !y.conceptoId))) lineas.push(conConcepto(x.codigo, () => linea(REG03, this.renglon03(r.cuil, x, conceptos, fijos, esFinal))));
           const im = importesRecibo(r, l, param, conceptos, { esSac, esFinal });
           lineas.push(linea(REG04, this.datos04(r.cuil, e, empresa, ini, scvo, reducciones.has(e.id), esSac ? diasMensual.get(e.id) ?? 0 : r.diasTrabajados, basesDe(im))));
           // Registros opcionales (spec E99): 05 por asignación eventual del mes (no en el SAC) y 06 con la observación

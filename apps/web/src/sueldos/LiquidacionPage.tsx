@@ -53,6 +53,9 @@ export function ObservacionLibro({ valor, onGuardar }: { valor: string; onGuarda
 }
 
 /** Qué ofrece una liquidación cerrada: la primera quincena no se contabiliza ni se declara y se paga sin asiento (E98). */
+/** E122: nombre del Libro único por liquidación (dos del mismo mes no se pisan en Descargas). */
+export const nombreLibro = (l: { id: string; anio: number; mes: number; tipo: string }) => `LSD-${l.anio}${String(l.mes).padStart(2, '0')}-${l.tipo}-${l.id.slice(0, 8)}.txt`;
+
 export const salidasCerrada = (l: { tipo: string; asiento?: { id: string } | null }) => {
   const quin = l.tipo === 'QUINCENA';
   return { contabilizar: !quin && !l.asiento, declaraciones: !quin, pagar: quin || !!l.asiento };
@@ -189,6 +192,8 @@ export function LiquidacionPage() {
   const origenes = [...opcionesCuentas(bancos).map((o) => ({ ...o, value: `b:${o.value}` })), ...opcionesCajas(cajas).map((o) => ({ ...o, value: `c:${o.value}` }))];
   const l = q.data;
   const recibo = l?.recibos.find((r) => r.empleadoId === elegido) ?? null;
+  // E122: el cálculo de Ganancias se cierra al cambiar de recibo
+  useEffect(() => { setVerGanancias(false); }, [elegido]);
   const observacionesQ = useQuery({ queryKey: ['/sueldos/liquidaciones/observaciones', id], queryFn: () => api<{ empleadoId: string; texto: string }[]>(`/sueldos/liquidaciones/${id}/observaciones`), enabled: !!elegido });
   // Remuneración de la categoría del empleado elegido (jornalizados, E97)
   const empleadosQ = useEmpleados(), conveniosQ = useConvenios();
@@ -250,7 +255,7 @@ export function LiquidacionPage() {
           {l.tipo === 'FINAL' && <Button size="xs" variant="light" onClick={() => bajar(`/sueldos/liquidaciones/${id}/ganancias-certificado.pdf`, {}, `certificado-ganancias-${nombre}.pdf`)}>Certificado de Ganancias</Button>}
           {salidasCerrada(l).declaraciones && <><Button size="xs" variant="light" onClick={() => bajar('/sueldos/f931', { anio: String(l.anio), mes: String(l.mes) }, `F931-${l.anio}${String(l.mes).padStart(2, '0')}.txt`)}>Descargar F.931</Button>
           <AccionesLibro estado={l.estado} numeroLsd={l.numeroLsd} onDescargar={async () => {
-            await bajar(`/sueldos/liquidaciones/${id}/lsd`, {}, `LSD-${l.anio}${String(l.mes).padStart(2, '0')}.txt`);
+            await bajar(`/sueldos/liquidaciones/${id}/lsd`, {}, nombreLibro(l));
             // La primera descarga asigna el número del Libro
             void qc.invalidateQueries({ queryKey: clave });
           }} {...(liquidar ? { onFijarNumero: async (n: number) => { if (await op.ejecutar(() => api(`/sueldos/liquidaciones/${id}/numero-lsd`, { metodo: 'PUT', body: { numero: n } }), () => 'Número del Libro fijado')) void qc.invalidateQueries({ queryKey: clave }); } } : {})} /></>}

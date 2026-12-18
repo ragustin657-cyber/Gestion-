@@ -213,18 +213,13 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
 ### 3.1 Sueldos
-- *Ver cálculo de Ganancias* no se cierra al cambiar de recibo.
 - Recibo en PDF de altura fija: con más de unos 25 renglones pisa el duplicado.
-- Al crear un concepto todavía se acepta uno de descuento marcado como exento y con rubro. Solo la edición lo corrige.
 - Al volver a descargar una liquidación vieja, la fecha de inicio puede tomar la de un reingreso posterior.
 - El aviso de final ya cerrada en la anual mira solo las finales pagadas en el año siguiente.
-- El error de cantidad fuera de rango no nombra el concepto.
 - La marca de exento de Ganancias de un concepto se aplica también a recibos ya cerrados.
 - El panel de novedades muestra conceptos fijos de todos los convenios: los de otro convenio se guardan pero no se liquidan.
 - Horas extra o vacaciones sin cantidad guardada salen con `00000` en el Libro, y ARCA exige la cantidad.
-- La web guarda el Libro como `LSD-AAAAMM.txt`, así que dos del mismo mes se pisan en Descargas.
 - Mover un período de vacaciones entre meses bloquea en dos tandas: hay un posible bloqueo mutuo con una edición inversa (un 500 y reintento).
-- Las observaciones de vacaciones no tienen el límite de 200 caracteres en la web.
 - Si el concepto 560 no tiene cuenta, el asiento usa la de cargas sociales sin avisar.
 - Si la mensual se borra entre el bloqueo y la lectura, sale un 500.
 - El GET de un borrador puede devolver «Borrador» si esperó a un cierre en curso.
@@ -296,7 +291,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - El «disponible» se compara con valor absoluto: podría admitir importes si lo comprometido superara el saldo.
 - `CorreoModule` se importa dos veces. Es inofensivo.
 - La edición de una orden de pago no controla la versión: dos personas editando se pisan.
-- El selector de cheques suma pesos y dólares bajo un mismo total.
 - Una factura en dólares puede tomar renglones de una orden de compra en pesos, y el selector muestra esos precios con «$».
 - Una transferencia recibida no se puede anular sin anular el ingreso completo.
 - Anular o cerrar una orden de compra puede cruzarse con una recepción simultánea.
@@ -337,12 +331,8 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ### 3.5 Ventas, stock y precios
 - La aplicación automática de una nota de crédito calcula el mínimo con saldos leídos antes del bloqueo: un recibo simultáneo la hace fallar y revierte la autorización (al reintentar se recupera).
-- Listas de precios:
-  - carrera al marcar una como «por defecto»;
-  - una lista por defecto inactiva deja sin sugerencia.
-- Centro de costo, depósito, artículo y comprobante asociado no se validan contra la empresa.
+- Listas de precios: carrera al marcar una como «por defecto».
 - El costo de un remito facturado en partes redondea por parte (±1 centavo contra el Mayor).
-- La cotización tipeada se manda sin procesar al precio sugerido.
 - Intereses:
   - el cálculo lee todos los renglones de intereses con nota;
   - recorre toda la historia de facturas en cada consulta;
@@ -354,19 +344,13 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - las pruebas web del precio sugerido en el pedido;
   - dos pruebas de revisión que arman el caso con atajos (saldo cargado por base de datos, un cobro aplicado dos veces);
   - la de saldo inicial concurrente acepta 400, y debería exigir 200 con una sola fila.
-- `hoy()` en hora UTC en el servicio de precios.
 - La nota de débito hereda el vendedor y el porcentaje de su comprobante asociado, y eso no está documentado.
-- La lista de precios del pedido no se valida (podría ser de otra empresa).
 - Un pedido sin depósito no avisa el stock.
 - Notas de crédito pendientes de distintos puntos de venta contra la misma factura pueden pasar el control de límite en paralelo.
-- Precios e historial piden `venta.ver` en lugar de «`venta.ver` o `pedido.gestionar`».
-- El remito no verifica que el cliente esté activo.
-- El selector de facturación está limitado a 300 pedidos.
 - Una nota de crédito o débito de compra mayor que el valor del stock puede dejar valor y promedio negativos.
 - Una factura con renglones de pedidos de distinto vendedor toma uno cualquiera.
 - Las columnas `vinculoId` no tienen clave foránea ni índice.
 - La carrera al desactivar «Controla stock», sin bloqueo del artículo.
-- En la factura, cualquier duplicado de base de datos se informa como «Este comprobante ya fue cargado».
 - Ventas web: modificar un borrador no devuelve advertencias, y al recargar queda fijo el depósito del punto de venta.
 
 - **Menores de las entregas 54 a 58 que quedaron fuera del pulido de la entrega 59:**
@@ -384,22 +368,17 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 ### 3.7 Seguridad, validaciones y web común
 - El tiempo de respuesta del login permite averiguar qué emails existen, y no hay límite de intentos.
 - Al agregar un email ya existente se muestra el nombre de ese usuario aunque sea de otra empresa.
-- `UsuarioEmpresa.sucursalId` no tiene clave foránea.
 - La extensión multiempresa no cubre `updateManyAndReturn` ni las escrituras anidadas.
 - La web ignora la marca de superadmin, y los permisos quedan en caché hasta volver a elegir la empresa.
 - La aplicación de cobros no verifica que los dos movimientos sean de cliente: por API se podría aplicar un recibo a una compra de un tercero que es proveedor y cliente.
 - No queda clara la zona horaria de «desde» y «hasta» en los filtros de la auditoría.
 - Los endpoints de libros sin «desde» y «hasta» devuelven toda la historia (el 500 en Excel y PDF quedó resuelto en la entrega 119).
 - Los caracteres fuera de latin1 (’ – €) en nombres se escriben mal en los archivos.
-- Con el CUIT de la empresa vacío o inválido, el registro 01 da 500 en vez de 400.
 - La web toma la fecha por defecto de algunos formularios de la hora local del navegador.
 - La prueba web de `hoy()` no demuestra el arreglo en una máquina con hora argentina.
 - La prueba de «cálculo acotado» de intereses verifica el resultado, no que la consulta esté acotada.
 - Falta la prueba de la clave de correo vacía como texto (la de clave omitida sí está).
-- La tabla de ABM:
-  - no vuelve a la página 1 al cambiar el filtro;
-  - no maneja respuestas que no son JSON;
-  - tiene un aviso de React por claves duplicadas.
+- La tabla de ABM no maneja respuestas que no son JSON.
 - La sección de pendientes bancarios del informe muestra la suma con signo.
 - Un rechazo puede descontarse un mes antes que el cobro aplicado después: se compensa solo.
 
@@ -409,12 +388,11 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - la nota de débito toma la base actual del vendedor y el porcentaje heredado; redondeo de `comisionImporte` en moneda extranjera (hasta ~0,005 × cotización);
   - redondeo de tramos antes de validar; objetivo editable en meses ya liquidados y sin bloqueo contra confirmar; la consulta de meses anteriores lista premios no liquidables;
   - la ayuda «Vacío = no cambia la comisión» es engañosa (vacío usa la del rubro o vendedor); `DatosArticulo` sin `comisionPct` tipado; tablas web sin columnas de comisión.
-- Cobradores y crédito: con saldo a favor el mensaje dice «deuda $-500,00»; `Tercero.cobradorId` sin clave foránea (como vendedores); faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
+- Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto; importes de menos de medio centavo quedan en el detalle.
 - Tarjetas:
   - aviso de costo financiero ruidoso al importar tarjetas sin planes, y una consulta por grupo en la importación; se cargan todos los cupones de la tarjeta en cada análisis;
   - la propuesta de costo financiero no respeta el alcance de sucursal; al destildar todos los cupones quedan los valores propuestos;
-  - `FormatoLiquidacionTarjeta` sin clave foránea;
   - el medio de tarjeta corporativa todavía guarda número y fecha de cheque si el cliente los manda (el número alimenta la referencia de conciliación);
   - la referencia de conciliación de una orden de pago mixta puede tomar la del medio tarjeta;
   - anular un resumen verifica la conciliación sin bloquearla; import circular entre `TarjetasPages` e `ImportacionTarjetas`;
@@ -428,7 +406,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Monedas:
   - el pedido manda la cotización aunque sea en pesos;
   - los lotes mezclan la cotización del documento a la fecha con la de la lista a hoy;
-  - los códigos de ARCA están en dos lugares, una moneda sin código da 500 y `MonedaEmpresa` no tiene clave foránea;
+  - los códigos de ARCA están en dos lugares, una moneda sin código da 500;
   - `exigirMoneda` fuera de la transacción en los comprobantes de compra; la pantalla de aplicaciones habla de dólares;
   - faltan pruebas del QR y del PDF en euros y de aplicaciones en una moneda deshabilitada.
 
@@ -442,6 +420,7 @@ Las entregas de pulido resolvieron:
 - **E26:** tarjetas, comisiones y cobranzas.
 - **E29:** comisiones, cupones, intereses, correo y fechas.
 - **E33 y E34:** Ganancias.
+- **E122:** Libro de Sueldos (CUIT de la empresa inválido y valores fuera de rango con el concepto, nombre de archivo único), concepto de descuento exento al crear, duplicados de factura de compra, selector de cheques por moneda, observaciones de vacaciones, cálculo de Ganancias al cambiar de recibo y claves de la tabla de ABM, claves foráneas de cobrador, moneda habilitada y formato de tarjeta, y el mensaje de límite de crédito con saldo a favor. Además se sacaron diez menores de ventas y web que ya estaban resueltos.
 - **E121:** tercero sin tipo por API, caja con valores que cambia de moneda o sucursal, arqueo de cajas inactivas, cambio de código de un régimen de Ganancias (arrastra a los proveedores; con retenciones ya registradas no se permite); el lote vacío y la periodicidad de ARBA ya estaban resueltos.
 - **E120:** correo (configuración parcial, plantillas de fábrica, acuse de lectura solo a clientes, enviados sin pruebas ni errores SMTP para ventas) y tarjetas (descripciones de movimientos, «activa» al modificar, medio de tarjeta corporativa sin caja ni banco).
 - **E119:** validación de entradas: parámetros mal formados (fechas, identificadores, números) responden 400 en vez de 500, y las fechas inexistentes como `2026-02-30` se rechazan en todos los formularios y filtros.

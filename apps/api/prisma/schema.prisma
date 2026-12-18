@@ -136,10 +136,12 @@ model Tercero {
   vendedorId              String?             @db.Uuid
   /// E112: cobrador asignado, límite de crédito (pesos) y días de mora que bloquean la emisión
   cobradorId              String?             @db.Uuid
+  /// E122: clave foránea (si se borra el cobrador, el cliente queda sin cobrador)
+  cobrador                Cobrador?           @relation(fields: [cobradorId], references: [id], onDelete: SetNull)
   limiteCredito           Decimal?            @db.Decimal(18, 2)
   diasMoraBloqueo         Int?
   /// Entrega 113: tasa mensual de intereses propia del cliente (reemplaza a la de la empresa)
-  tasaInteresMensual      Decimal?  @db.Decimal(5, 2)
+  tasaInteresMensual      Decimal?            @db.Decimal(5, 2)
   /// Exceptuado de los intereses por mora (Entrega 27).
   sinIntereses            Boolean             @default(false)
   /// Datos para transferencias (E65)
@@ -305,17 +307,20 @@ model Articulo {
 }
 
 model Moneda {
-  codigo     String  @id
+  codigo     String          @id
   nombre     String
   simbolo    String
   /// Entrega 118: código de la moneda en ARCA (FEParamGetTiposMonedas)
   codigoArca String?
+  empresas   MonedaEmpresa[]
 }
 
 /// Entrega 118: monedas que usa la empresa además de ARS y USD (siempre habilitadas)
 model MonedaEmpresa {
   empresaId    String @db.Uuid
   monedaCodigo String
+  /// E122: clave foránea al catálogo
+  moneda       Moneda @relation(fields: [monedaCodigo], references: [codigo])
 
   @@id([empresaId, monedaCodigo])
 }
@@ -949,23 +954,23 @@ enum EstadoChequePropio {
 }
 
 model OrdenPagoMedio {
-  id               String        @id @default(uuid()) @db.Uuid
-  empresaId        String        @db.Uuid
-  ordenPagoId      String        @db.Uuid
-  tipo             TipoMedioPago
-  monedaCodigo     String
-  importe          Decimal       @db.Decimal(18, 2)
-  importePesos     Decimal       @db.Decimal(18, 2)
-  cuentaBancariaId String?       @db.Uuid
-  cajaId           String?       @db.Uuid
-  chequeraId       String?       @db.Uuid
-  chequeNumero     String?
-  chequeFechaPago  DateTime?     @db.Date
-  chequeTerceroId  String?       @db.Uuid
-  referencia       String?
+  id                   String        @id @default(uuid()) @db.Uuid
+  empresaId            String        @db.Uuid
+  ordenPagoId          String        @db.Uuid
+  tipo                 TipoMedioPago
+  monedaCodigo         String
+  importe              Decimal       @db.Decimal(18, 2)
+  importePesos         Decimal       @db.Decimal(18, 2)
+  cuentaBancariaId     String?       @db.Uuid
+  cajaId               String?       @db.Uuid
+  chequeraId           String?       @db.Uuid
+  chequeNumero         String?
+  chequeFechaPago      DateTime?     @db.Date
+  chequeTerceroId      String?       @db.Uuid
+  referencia           String?
   /// Entrega 116
-  tarjetaCorporativaId String?   @db.Uuid
-  ordenPago        OrdenPago     @relation(fields: [ordenPagoId], references: [id], onDelete: Cascade)
+  tarjetaCorporativaId String?       @db.Uuid
+  ordenPago            OrdenPago     @relation(fields: [ordenPagoId], references: [id], onDelete: Cascade)
 }
 
 model ChequePropio {
@@ -1743,7 +1748,7 @@ model ComprobanteVenta {
   /// E108: momento de la comisión copiado al autorizar (null = comprobante anterior, al cobrar)
   comisionMomento       MomentoComision?
   /// E110: vendedores adicionales [{ vendedorId, participacion }]; el principal se queda con 100 − la suma
-  vendedoresAdicionales Json @default("[]")
+  vendedoresAdicionales Json                         @default("[]")
   asientoId             String?                      @db.Uuid
   creadoPor             String
   creadoEn              DateTime                     @default(now())
@@ -3166,16 +3171,17 @@ enum TipoImpuestoTarjeta {
 }
 
 model Tarjeta {
-  id               String      @id @default(uuid()) @db.Uuid
-  empresaId        String      @db.Uuid
-  nombre           String
-  tipo             TipoTarjeta
-  cuentaBancariaId String      @db.Uuid
-  cuentaContableId String      @db.Uuid
-  activa           Boolean     @default(true)
+  id                         String                     @id @default(uuid()) @db.Uuid
+  empresaId                  String                     @db.Uuid
+  nombre                     String
+  tipo                       TipoTarjeta
+  cuentaBancariaId           String                     @db.Uuid
+  cuentaContableId           String                     @db.Uuid
+  activa                     Boolean                    @default(true)
   /// Entrega 115: planes de cuotas con tasa a cargo del comercio [{cuotas, tasa % sobre el bruto}]
-  planesCuotas               Json    @default("[]")
-  alicuotaIvaCostoFinanciero Decimal @default(10.5) @db.Decimal(5, 2)
+  planesCuotas               Json                       @default("[]")
+  alicuotaIvaCostoFinanciero Decimal                    @default(10.5) @db.Decimal(5, 2)
+  formatoLiquidacion         FormatoLiquidacionTarjeta?
 
   @@unique([empresaId, nombre])
 }
@@ -3243,6 +3249,8 @@ model FormatoLiquidacionTarjeta {
   id                        String              @id @default(uuid()) @db.Uuid
   empresaId                 String              @db.Uuid
   tarjetaId                 String              @unique @db.Uuid
+  /// E122: clave foránea (se borra con la tarjeta)
+  tarjeta                   Tarjeta             @relation(fields: [tarjetaId], references: [id], onDelete: Cascade)
   tipoArchivo               TipoArchivoExtracto
   separador                 String?
   hoja                      String?
@@ -3313,20 +3321,20 @@ enum MomentoComision {
 
 /// Vendedor que cobra comisión sobre lo cobrado (Entrega 24).
 model Vendedor {
-  id          String       @id @default(uuid()) @db.Uuid
-  empresaId   String       @db.Uuid
-  nombre      String
-  tipo        TipoVendedor
-  porcentaje  Decimal      @db.Decimal(5, 2)
+  id              String          @id @default(uuid()) @db.Uuid
+  empresaId       String          @db.Uuid
+  nombre          String
+  tipo            TipoVendedor
+  porcentaje      Decimal         @db.Decimal(5, 2)
   /// E107: comisión sobre el neto o sobre el margen (neto − costo)
-  baseComision BaseComision @default(NETO)
+  baseComision    BaseComision    @default(NETO)
   /// E108: comisiona al cobrar (E24) o al facturar
   momentoComision MomentoComision @default(COBRADO)
   /// E109: tramos [{ desde, porcentaje }] sobre las ventas del mes (porcentaje adicional)
-  escalas     Json         @default("[]")
-  empleadoId  String?      @db.Uuid
-  proveedorId String?      @db.Uuid
-  activo      Boolean      @default(true)
+  escalas         Json            @default("[]")
+  empleadoId      String?         @db.Uuid
+  proveedorId     String?         @db.Uuid
+  activo          Boolean         @default(true)
 
   @@unique([empresaId, nombre])
   @@unique([empresaId, empleadoId])
@@ -3349,10 +3357,11 @@ model ObjetivoVendedor {
 
 /// Cobrador de la cartera de clientes (E112).
 model Cobrador {
-  id        String  @id @default(uuid()) @db.Uuid
-  empresaId String  @db.Uuid
+  id        String    @id @default(uuid()) @db.Uuid
+  empresaId String    @db.Uuid
   nombre    String
-  activo    Boolean @default(true)
+  activo    Boolean   @default(true)
+  clientes  Tercero[]
 
   @@unique([empresaId, nombre])
 }
@@ -3429,10 +3438,10 @@ model GestionCobranza {
 
 /// Tasa de intereses por mora de la empresa (Entrega 27).
 model ConfigIntereses {
-  id          String  @id @default(uuid()) @db.Uuid
-  empresaId   String  @unique @db.Uuid
-  tasaMensual Decimal @db.Decimal(5, 2)
-  descripcion String  @default("Intereses por mora")
+  id                String  @id @default(uuid()) @db.Uuid
+  empresaId         String  @unique @db.Uuid
+  tasaMensual       Decimal @db.Decimal(5, 2)
+  descripcion       String  @default("Intereses por mora")
   /// Entrega 113: [{desdeDias, tasaMensual}] por días de mora al cierre
   tramos            Json    @default("[]")
   /// Las ND de intereses impagas también generan intereses
@@ -3480,17 +3489,17 @@ model LiquidacionInteresesRenglon {
 
 /// Correo saliente de la empresa (Entrega 28). La clave se guarda cifrada con ARCA_CLAVE_MAESTRA.
 model ConfigCorreo {
-  id              String  @id @default(uuid()) @db.Uuid
-  empresaId       String  @unique @db.Uuid
-  servidor        String
-  puerto          Int     @default(587)
-  seguro          Boolean @default(false)
-  usuario         String
-  claveCifrada    String
-  remitenteNombre String
-  remitenteEmail  String
-  asunto          String
-  cuerpo          String
+  id                  String  @id @default(uuid()) @db.Uuid
+  empresaId           String  @unique @db.Uuid
+  servidor            String
+  puerto              Int     @default(587)
+  seguro              Boolean @default(false)
+  usuario             String
+  claveCifrada        String
+  remitenteNombre     String
+  remitenteEmail      String
+  asunto              String
+  cuerpo              String
   /// Entrega 117: plantillas de comprobantes y recibos (null: la de fábrica), acuse de lectura y pausa del masivo
   asuntoComprobante   String?
   cuerpoComprobante   String?
@@ -3945,13 +3954,13 @@ model LoteFacturacionItem {
 
 /// E56: rubros de artículos (un nivel)
 model RubroArticulo {
-  id        String   @id @default(uuid()) @db.Uuid
-  empresaId String   @db.Uuid
-  nombre    String
+  id          String   @id @default(uuid()) @db.Uuid
+  empresaId   String   @db.Uuid
+  nombre      String
   /// E107: porcentaje de comisión de los artículos del rubro (si el artículo no tiene uno propio)
   comisionPct Decimal? @db.Decimal(5, 2)
-  activo    Boolean  @default(true)
-  creadoEn  DateTime @default(now())
+  activo      Boolean  @default(true)
+  creadoEn    DateTime @default(now())
 
   @@unique([empresaId, nombre])
 }
