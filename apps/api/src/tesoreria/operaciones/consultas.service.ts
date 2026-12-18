@@ -23,6 +23,10 @@ export const DESCRIPCIONES: Record<string, string> = {
   MOVIMIENTO_BANCARIO: 'Movimiento bancario',
   TRANSFERENCIA_INTERNA: 'Transferencia interna',
   MOVIMIENTO_CAJA: 'Movimiento de caja',
+  // E120
+  RENDICION_FONDO: 'Rendición de fondo fijo',
+  PAGO_SUELDOS: 'Pago de sueldos',
+  PAGO_CARGAS_SOCIALES: 'Pago de cargas sociales',
 };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 

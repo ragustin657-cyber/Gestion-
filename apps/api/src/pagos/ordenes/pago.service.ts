@@ -131,6 +131,9 @@ export class PagoService {
         const t = m.tarjetaCorporativaId ? await tx.tarjetaCorporativa.findUnique({ where: { id: m.tarjetaCorporativaId } }) : null;
         if (!t || !t.activa) throw new BadRequestException('Indique una tarjeta corporativa válida');
         cuentaContableId = t.cuentaContableId;
+        // E120: no mueve caja ni banco; se ignora lo que mande el cliente
+        m.cajaId = null;
+        m.cuentaBancariaId = undefined;
       } else if (m.tipo === 'EFECTIVO') {
         if (!m.cajaId) throw new BadRequestException('Indique una caja válida');
         const c = await this.alcance.verificarCaja(tx, m.cajaId);

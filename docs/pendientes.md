@@ -417,17 +417,14 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Tarjetas:
   - aviso de costo financiero ruidoso al importar tarjetas sin planes, y una consulta por grupo en la importación; se cargan todos los cupones de la tarjeta en cada análisis;
   - la propuesta de costo financiero no respeta el alcance de sucursal; al destildar todos los cupones quedan los valores propuestos;
-  - `CONTRACARGO_TARJETA`, `LIQUIDACION_TARJETA` y `RENDICION_FONDO` sin descripción en los movimientos de tesorería; `FormatoLiquidacionTarjeta` sin clave foránea;
-  - `PUT` sin `activa` reactiva la tarjeta; un medio de tarjeta guarda `cajaId` si el cliente lo manda; la referencia de conciliación de una orden de pago mixta puede tomar la del medio tarjeta;
+  - `FormatoLiquidacionTarjeta` sin clave foránea;
+  - la referencia de conciliación de una orden de pago mixta puede tomar la del medio tarjeta;
   - anular un resumen verifica la conciliación sin bloquearla; import circular entre `TarjetasPages` e `ImportacionTarjetas`;
   - faltan pruebas de mes cerrado, de aplicar un recibo al débito del contracargo y de anulación de orden de pago concurrente con un resumen.
 - Correo:
   - el PDF del recibo mezcla monedas (dólares sin etiqueta);
   - los resúmenes programados reintentan cada tanda con el SMTP caído; posible superposición de corridas del programador;
-  - el acuse de lectura se pide también en los correos de prueba e informes internos;
-  - un `PUT` de la configuración sin confirmación de lectura ni pausa los vuelve al valor por defecto; los textos de plantilla por defecto quedan fijos al guardar;
   - la selección del envío masivo sobrevive a los cambios de filtro;
-  - `/correo/enviados` con `venta.ver` muestra los correos de prueba e informes y los errores SMTP crudos;
   - faltan pruebas de la pausa y del aislamiento entre empresas.
 - Monedas:
   - el pedido manda la cotización aunque sea en pesos;
@@ -446,6 +443,7 @@ Las entregas de pulido resolvieron:
 - **E26:** tarjetas, comisiones y cobranzas.
 - **E29:** comisiones, cupones, intereses, correo y fechas.
 - **E33 y E34:** Ganancias.
+- **E120:** correo (configuración parcial, plantillas de fábrica, acuse de lectura solo a clientes, enviados sin pruebas ni errores SMTP para ventas) y tarjetas (descripciones de movimientos, «activa» al modificar, medio de tarjeta corporativa sin caja ni banco).
 - **E119:** validación de entradas: parámetros mal formados (fechas, identificadores, números) responden 400 en vez de 500, y las fechas inexistentes como `2026-02-30` se rechazan en todos los formularios y filtros.
 
 El detalle de cada uno está en sus specs, en `docs/superpowers/specs/*pulido*`.

@@ -83,7 +83,7 @@ export class TarjetasCorporativasService {
       if (!actual) throw new NotFoundException('Tarjeta corporativa inexistente');
       const cuentaContableId = await this.validar(tx, d, id, actual.cuentaContableId);
       return tx.tarjetaCorporativa.update({
-        where: { id }, data: { nombre: d.nombre, ultimosDigitos: d.ultimosDigitos || null, cuentaBancariaId: d.cuentaBancariaId, cuentaContableId, activa: d.activa ?? true },
+        where: { id }, data: { nombre: d.nombre, ultimosDigitos: d.ultimosDigitos || null, cuentaBancariaId: d.cuentaBancariaId, cuentaContableId, activa: d.activa },
       });
     }));
   }
