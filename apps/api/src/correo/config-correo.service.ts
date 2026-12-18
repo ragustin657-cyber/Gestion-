@@ -57,7 +57,11 @@ export class ConfigCorreoService {
       }
     }
     if (!claveCifrada) throw new BadRequestException('Indique la clave del correo');
-    const { clave: _c, ...datos } = d;
+    const { clave: _c, ...resto } = d;
+    // E120: la plantilla de fábrica (o vacía) se guarda como null, así sigue a la de fábrica si cambia
+    const datos = { ...resto };
+    for (const k of Object.keys(PLANTILLAS) as (keyof typeof PLANTILLAS)[])
+      if (datos[k] !== undefined && (!datos[k] || datos[k] === PLANTILLAS[k])) datos[k] = null;
     await this.tenant.transaccion(async (tx) => {
       // Upsert por empresa (dos guardados simultáneos no chocan); se audita sin la clave
       const c = await tx.configCorreo.upsert({
@@ -89,7 +93,8 @@ export class ConfigCorreoService {
   /** Envía con la configuración de la empresa; un error del servidor de correo se devuelve como 400 con su mensaje. */
   async enviar(c: ConfigCorreo & { clave: string }, mail: { para: string; asunto: string; texto: string; adjuntos?: { nombre: string; contenido: Buffer }[] }, registro?: RegistroCorreo) {
     // E117: acuse de lectura por encabezado y, con una URL pública, píxel que marca la lectura
-    const token = registro && c.confirmacionLectura ? randomBytes(32).toString('hex') : null;
+    // E120: no en las pruebas ni en los informes internos
+    const token = registro && c.confirmacionLectura && !['PRUEBA', 'INFORME'].includes(registro.tipo) ? randomBytes(32).toString('hex') : null;
     const url = process.env.URL_PUBLICA?.replace(/\/+$/, '');
     const extra = token ? { encabezados: { 'Disposition-Notification-To': c.remitenteEmail }, ...(url ? { html: htmlConPixel(mail.texto, `${url}/api/correo/leido/${token}.gif`) } : {}) } : {};
     try {
@@ -121,15 +126,20 @@ export class ConfigCorreoService {
 
   /** Mails enviados, del más nuevo al más viejo (E117). */
   async enviados(f: { tipo?: string; desde?: string; hasta?: string; pagina: number }) {
+    // E120: sin configurar el correo (solo venta.ver) no se ven pruebas ni informes, ni el detalle del error SMTP
+    const ctx = this.cls.get<ContextoRequest>(CLAVE_CONTEXTO);
+    const admin = !!ctx?.superadmin || !!ctx?.permisos.includes('correo.configurar');
+    const ocultos = ['PRUEBA', 'INFORME'];
+    if (!admin && f.tipo && ocultos.includes(f.tipo)) return { items: [], total: 0 };
     const where = {
-      ...(f.tipo ? { tipo: f.tipo } : {}),
+      ...(f.tipo ? { tipo: f.tipo } : admin ? {} : { tipo: { notIn: ocultos } }),
       ...(f.desde || f.hasta ? { enviadoEn: { ...(f.desde ? { gte: new Date(`${f.desde}T03:00:00Z`) } : {}), ...(f.hasta ? { lt: new Date(new Date(`${f.hasta}T03:00:00Z`).getTime() + 86400000) } : {}) } } : {}),
     };
     const [items, total] = await Promise.all([
       this.tenant.db.correoEnviado.findMany({ where, orderBy: { enviadoEn: 'desc' }, skip: (f.pagina - 1) * 50, take: 50 }),
       this.tenant.db.correoEnviado.count({ where }),
     ]);
-    return { items: items.map(({ token: _t, empresaId: _e, ...m }) => m), total };
+    return { items: items.map(({ token: _t, empresaId: _e, ...m }) => (admin || !m.error ? m : { ...m, error: 'No se pudo enviar el mail' })), total };
   }
 
   async prueba(destinatario: string) {

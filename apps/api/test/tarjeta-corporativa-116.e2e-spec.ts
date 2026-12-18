@@ -124,4 +124,25 @@ describe('tarjeta corporativa (116)', () => {
     expect(rs.map((r) => r.status).sort()).toEqual([201, 400]);
     expect(await x.saldoBanco(x.ars.id)).toBe(-18150);
   });
+
+  it('revisión E120: el medio de tarjeta corporativa no guarda la caja ni la cuenta que mande el cliente', async () => {
+    const x = await escenario();
+    const o = await x.op();
+    const r = await x.pagar(o, [{ tipo: 'TARJETA_CORPORATIVA', monedaCodigo: 'ARS', importe: 18150, tarjetaCorporativaId: x.amex.id, cajaId: x.cajaCen.id, cuentaBancariaId: x.ars.id }]);
+    expect(r.status).toBe(200);
+    const m = await prisma.ordenPagoMedio.findFirstOrThrow({ where: { ordenPagoId: o.id } });
+    expect([m.cajaId, m.cuentaBancariaId]).toEqual([null, null]);
+    expect(await prisma.movimientoTesoreria.count({ where: { origenId: o.id } })).toBe(0);
+  });
+
+  it('revisión E120: modificar una tarjeta sin «activa» no la reactiva', async () => {
+    const x = await escenario();
+    const t = await x.http.post('/api/tesoreria/tarjetas', { nombre: 'Visa', tipo: 'CREDITO', cuentaBancariaId: x.ars.id, activa: false });
+    expect(t.status).toBe(201);
+    expect((await x.http.put(`/api/tesoreria/tarjetas/${t.body.id}`, { nombre: 'Visa 2', tipo: 'CREDITO', cuentaBancariaId: x.ars.id })).status).toBe(200);
+    expect((await prisma.tarjeta.findUniqueOrThrow({ where: { id: t.body.id } })).activa).toBe(false);
+    await prisma.tarjetaCorporativa.update({ where: { id: x.amex.id }, data: { activa: false } });
+    expect((await x.http.put(`/api/tesoreria/tarjetas-corporativas/${x.amex.id}`, { nombre: 'Amex 2', cuentaBancariaId: x.ars.id })).status).toBe(200);
+    expect((await prisma.tarjetaCorporativa.findUniqueOrThrow({ where: { id: x.amex.id } })).activa).toBe(false);
+  });
 });

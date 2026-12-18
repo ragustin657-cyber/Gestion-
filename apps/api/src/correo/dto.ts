@@ -16,8 +16,9 @@ export const esquemaConfigCorreo = z.object({
   cuerpoComprobante: z.string().trim().max(5000).nullish(),
   asuntoRecibo: z.string().trim().max(200).nullish(),
   cuerpoRecibo: z.string().trim().max(5000).nullish(),
-  confirmacionLectura: z.boolean().default(false),
-  pausaMasivoSeg: z.number().int().min(0, 'La pausa va de 0 a 10 segundos').max(10, 'La pausa va de 0 a 10 segundos').default(0),
+  // E120: sin el campo no se cambia lo guardado
+  confirmacionLectura: z.boolean().optional(),
+  pausaMasivoSeg: z.number().int().min(0, 'La pausa va de 0 a 10 segundos').max(10, 'La pausa va de 0 a 10 segundos').optional(),
 });
 export type DatosConfigCorreo = z.infer<typeof esquemaConfigCorreo>;
 export const esquemaPrueba = z.object({ destinatario: z.string().trim().email('Email inválido') });

@@ -80,7 +80,8 @@ export class TarjetasService {
       if (!actual) throw new NotFoundException('Tarjeta inexistente');
       // Sin cuenta en el pedido se conserva la que tenía (no se vuelve a la de la configuración)
       const cuentaContableId = await this.validar(tx, d, id, actual.cuentaContableId);
-      return tx.tarjeta.update({ where: { id }, data: { nombre: d.nombre, tipo: d.tipo, cuentaBancariaId: d.cuentaBancariaId, cuentaContableId, activa: d.activa ?? true, ...cuotas(d) } });
+      // E120: sin «activa» queda como estaba
+      return tx.tarjeta.update({ where: { id }, data: { nombre: d.nombre, tipo: d.tipo, cuentaBancariaId: d.cuentaBancariaId, cuentaContableId, activa: d.activa, ...cuotas(d) } });
     }));
   }
 
