@@ -26,3 +26,10 @@ describe('LSD: diseño de registro', () => {
     expect(linea(REG01_RE, { cuit: '30712345671', periodo: '202611', cantidad04: 2 })).toBe('0130712345671RE202611' + ' '.repeat(8) + '000002');
   });
 });
+
+describe('linea: acentos descompuestos (E127)', () => {
+  it('normaliza a NFC antes de cortar: «José» pegado desde macOS ocupa 4 posiciones', () => {
+    const l = linea([{ nombre: 'n', largo: 6, tipo: 'C', valor: (d: { n: string }) => d.n }], { n: 'Jose\u0301' });
+    expect(l).toBe('José  ');
+  });
+});

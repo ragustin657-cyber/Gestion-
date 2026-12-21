@@ -81,7 +81,7 @@ describe('LSD: archivo de la liquidación', () => {
     await prisma.reciboSueldoRenglon.updateMany({ where: { codigo: '130', recibo: { liquidacionId: l.id } }, data: { cantidad: null } });
     const r = await x.lsd(l.id);
     expect(r.status).toBe(400);
-    expect(JSON.parse((r.body as Buffer).toString()).message).toMatch(/concepto 130: falta la cantidad de horas/);
+    expect(JSON.parse((r.body as Buffer).toString()).message).toMatch(/concepto 130: falta la cantidad de horas \(recalcule la liquidación; si está cerrada, reábrala antes\)/);
     // E124: un renglón sin código ARCA nombra el concepto una sola vez
     await prisma.reciboSueldoRenglon.updateMany({ where: { codigo: '130', recibo: { liquidacionId: l.id } }, data: { codigo: '999', conceptoId: null } });
     const r2 = await x.lsd(l.id);

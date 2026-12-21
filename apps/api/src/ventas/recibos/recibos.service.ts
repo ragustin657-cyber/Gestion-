@@ -65,11 +65,11 @@ export class RecibosService {
     const ventas = await db.comprobanteVenta.findMany({ where: { id: { in: movs.map((m) => m.origenId) } } });
     const aplicaciones = aplicadas.map((a) => {
       const v = ventas.find((x) => x.id === movs.find((m) => m.id === a.debitoMovId)?.origenId);
-      return { descripcion: v ? `${NOMBRE_VENTA[v.tipo]} ${v.letra} ${numeroVenta(v.puntoVenta, v.numero ?? 0)}` : 'Comprobante', importe: a.importe.toString() };
+      return { descripcion: v ? `${NOMBRE_VENTA[v.tipo]} ${v.letra} ${numeroVenta(v.puntoVenta, v.numero ?? 0)}` : 'Comprobante', importe: a.importe.toString(), moneda: v?.monedaCodigo ?? 'ARS' };
     });
     const i = r.ingreso;
     const valores = i ? [
-      ...i.efectivo.map((e) => ({ descripcion: `Efectivo ${e.monedaCodigo}`, importe: e.importe.toString() })),
+      ...i.efectivo.map((e) => ({ descripcion: `Efectivo ${e.monedaCodigo}`, importe: e.importe.toString(), moneda: e.monedaCodigo })),
       ...i.cheques.map((c) => ({ descripcion: `Cheque ${c.banco} N° ${c.numero} (pago ${fAR(c.fechaPago)})`, importe: c.importe.toString() })),
       ...i.transferencias.map((t) => ({ descripcion: `Transferencia${t.referencia ? ` ${t.referencia}` : ''} del ${fAR(t.fecha)}`, importe: t.importe.toString() })),
       ...i.cupones.map((c) => ({ descripcion: `Tarjeta ${c.tarjeta}${c.numero ? ` cupón ${c.numero}` : ''}${c.cuotas > 1 ? ` en ${c.cuotas} cuotas` : ''}`, importe: c.importe.toString() })),

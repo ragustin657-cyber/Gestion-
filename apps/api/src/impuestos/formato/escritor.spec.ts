@@ -70,3 +70,11 @@ describe('archivo: caracteres fuera de latin1 (E124)', () => {
     expect(arch(['Ñandú']).toString('latin1')).toBe('Ñandú\r\n');
   });
 });
+
+describe('archivo: letras sin equivalente y emoji (E127)', () => {
+  it('Ł y ł pasan a L y l; un emoji (dos unidades UTF-16) pasa a «??» sin cambiar el largo', () => {
+    const { archivo: arch } = jest.requireActual('./escritor') as typeof import('./escritor');
+    expect(arch(['Łódź ł']).toString('latin1')).toBe('Lódz l\r\n');
+    expect(arch(['a😀b']).toString('latin1')).toBe('a??b\r\n');
+  });
+});

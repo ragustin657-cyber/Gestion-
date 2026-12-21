@@ -248,7 +248,7 @@ export class LsdService {
     else if (!c && CANTIDAD_FIJOS[codigo]) [unidad, factor] = CANTIDAD_FIJOS[codigo];
     // E123: ARCA exige la cantidad en horas extra y vacaciones: no se informa 00000
     if ((c?.tipo === 'HORAS_EXTRA' || (c?.tipo === 'VACACIONES' && positivo)) && x.cantidad === null) {
-      throw new Error(`falta la cantidad de ${unidad === 'H' ? 'horas' : 'días'} (recalcule la liquidación)`);
+      throw new Error(`falta la cantidad de ${unidad === 'H' ? 'horas' : 'días'} (recalcule la liquidación; si está cerrada, reábrala antes)`);
     }
     const cantidad = unidad && x.cantidad !== null ? new D(x.cantidad).times(factor) : null;
     return { cuil: cuil.replace(/\D/g, ''), codigo, cantidad, unidad: cantidad ? unidad : '', importe: importe.abs(), dc };

@@ -47,5 +47,5 @@ export function periodoAnterior(desde: Date, hasta: Date): { desde: Date; hasta:
 }
 
 export function anioAnterior(desde: Date, hasta: Date): { desde: Date; hasta: Date } {
-  return { desde: unAnioAntes(desde), hasta: unAnioAntes(hasta) };
+  return { desde: unAnioAntes(desde, { desde: true }), hasta: unAnioAntes(hasta) };
 }

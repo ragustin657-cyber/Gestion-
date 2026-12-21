@@ -1,16 +1,22 @@
 import PDFDocument from 'pdfkit';
 import { importeAR } from '../pdf/pdf-venta';
 
+/** E127: fila con importe en su moneda (sin moneda o ARS = pesos). */
+export interface FilaRecibo { descripcion: string; importe: string; moneda?: string }
+
+/** Importe de una fila: en otra moneda lleva su código para no confundirlo con pesos. */
+export const importeFila = (f: FilaRecibo) => `${f.moneda && f.moneda !== 'ARS' ? `${f.moneda} ` : ''}${importeAR(f.importe)}`;
+
 export interface DatosPdfRecibo {
   numero: string;
   fecha: string;
   empresa: { razonSocial: string; cuit: string; domicilio?: string | null };
   cliente: { razonSocial: string; cuit: string };
   /** Comprobantes cancelados: descripción e importe. */
-  aplicaciones: { descripcion: string; importe: string }[];
-  /** Valores recibidos: descripción e importe en pesos. */
-  valores: { descripcion: string; importe: string }[];
-  retenciones: { descripcion: string; importe: string }[];
+  aplicaciones: FilaRecibo[];
+  /** Valores recibidos: descripción e importe (el efectivo, en su moneda). */
+  valores: FilaRecibo[];
+  retenciones: FilaRecibo[];
   total: string;
   anulado: boolean;
 }
@@ -31,7 +37,7 @@ export function pdfRecibo(d: DatosPdfRecibo): Promise<Buffer> {
     doc.moveTo(40, 92).lineTo(555, 92).stroke();
     doc.fontSize(10).text(`Recibimos de ${d.cliente.razonSocial}${d.cliente.cuit ? ` (CUIT ${d.cliente.cuit})` : ''} la suma de $ ${importeAR(d.total)}.`, 40, 102, { width: 515 });
     let y = 135;
-    const seccion = (titulo: string, filas: { descripcion: string; importe: string }[]) => {
+    const seccion = (titulo: string, filas: FilaRecibo[]) => {
       if (!filas.length) return;
       if (y > 700) { doc.addPage(); y = 40; }
       doc.font('Helvetica-Bold').fontSize(10).text(titulo, 40, y);
@@ -39,7 +45,7 @@ export function pdfRecibo(d: DatosPdfRecibo): Promise<Buffer> {
       for (const f of filas) {
         y += 15;
         if (y > 760) { doc.addPage(); y = 40; }
-        doc.text(f.descripcion, 50, y, { width: 400 }).text(importeAR(f.importe), 455, y, { width: 100, align: 'right' });
+        doc.text(f.descripcion, 50, y, { width: 400 }).text(importeFila(f), 455, y, { width: 100, align: 'right' });
       }
       y += 25;
     };
