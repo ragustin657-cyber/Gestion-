@@ -76,7 +76,7 @@ export function AplicacionPage() {
             ))}
           </Table.Tbody>
         </Table>
-        {credito && <Text size="sm" mt="xs" c="dimmed">Los importes se expresan en la moneda de cada comprobante. Un comprobante en dólares cancelado con pesos usa la cotización del día y registra la diferencia de cambio.</Text>}
+        {credito && <Text size="sm" mt="xs" c="dimmed">Los importes se expresan en la moneda de cada comprobante. Un comprobante en moneda extranjera cancelado con pesos usa la cotización del día y registra la diferencia de cambio.</Text>}
         <Group justify="flex-end" mt="md"><Button loading={op.enviando} disabled={!creditoId || !Object.values(importes).some((v) => numero(v) > 0)} onClick={() => void aplicar()}>Aplicar</Button></Group>
         {op.error && <Alert color="red" mt="sm">{op.error}</Alert>}
       </Paper>

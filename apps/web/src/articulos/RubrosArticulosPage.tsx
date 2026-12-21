@@ -11,7 +11,7 @@ export interface RubroArticulo { id: string; nombre: string; activo: boolean; co
 
 /** E107: porcentaje de comisión del artículo o del rubro (vacío = el del rubro o el del vendedor). */
 export const CAMPO_COMISION: CampoAbm = {
-  nombre: 'comisionPct', etiqueta: 'Comisión (%)', tipo: 'numero', ayuda: 'Prevalece sobre el del vendedor (el del artículo, sobre el del rubro). Vacío = no cambia la comisión',
+  nombre: 'comisionPct', etiqueta: 'Comisión (%)', tipo: 'numero', ayuda: 'Prevalece sobre el del vendedor (el del artículo, sobre el del rubro). Vacío = usa el del rubro o el del vendedor',
   validar: (v) => (Number(v) < 0 || Number(v) > 100 ? 'El porcentaje debe estar entre 0 y 100' : null),
 };
 
