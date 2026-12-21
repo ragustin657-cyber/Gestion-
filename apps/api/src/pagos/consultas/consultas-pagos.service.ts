@@ -158,12 +158,19 @@ export class ConsultasPagosService {
     if (r.impuesto === 'GANANCIAS') return `RG 830 régimen ${r.regimen}`;
     if (r.impuesto === 'IVA' || r.impuesto === 'SUSS') {
       const reg = r.regimen ? (r.impuesto === 'IVA' ? await this.tenant.db.regimenIva.findUnique({ where: { id: r.regimen } }) : await this.tenant.db.regimenSuss.findUnique({ where: { id: r.regimen } })) : null;
-      const d = r.detalle as Record<string, string>;
-      return `${reg?.descripcion ?? 'Régimen'} — factura ${d.letra ?? ''} ${String(d.puntoVenta ?? '').padStart(5, '0')}-${String(d.numero ?? '').padStart(8, '0')} del ${d.fecha ?? ''} por $ ${d.total ?? ''}`.replace(/\s+/g, ' ');
+      return textoComprobanteRetenido(reg?.descripcion ?? 'Régimen', r.detalle as Record<string, string>);
     }
     if (r.impuesto === 'GANANCIAS_EXTERIOR') return detalleExterior(r.regimen ? await this.tenant.db.regimenExterior.findUnique({ where: { id: r.regimen } }) : null, r.detalle);
     return `Jurisdicción ${r.jurisdiccion} ${NOMBRES_JUR[r.jurisdiccion ?? ''] ?? ''}`.trim();
   }
+}
+
+/** E123: «factura» o «nota de débito», con la fecha en dd/mm/aaaa y el total con formato de moneda. */
+export function textoComprobanteRetenido(regimen: string, d: Record<string, string>) {
+  const clase = d.tipo === 'NOTA_DEBITO' ? 'nota de débito' : 'factura';
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(d.fecha ?? '') ? d.fecha.split('-').reverse().join('/') : (d.fecha ?? '');
+  const total = d.total && !Number.isNaN(Number(d.total)) ? new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(d.total)) : (d.total ?? '');
+  return `${regimen} — ${clase} ${d.letra ?? ''} ${String(d.puntoVenta ?? '').padStart(5, '0')}-${String(d.numero ?? '').padStart(8, '0')} del ${fecha} por $ ${total}`.replace(/\s+/g, ' ');
 }
 
 export { D };

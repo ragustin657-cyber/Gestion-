@@ -218,12 +218,13 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - El aviso de final ya cerrada en la anual mira solo las finales pagadas en el año siguiente.
 - La marca de exento de Ganancias de un concepto se aplica también a recibos ya cerrados.
 - El panel de novedades muestra conceptos fijos de todos los convenios: los de otro convenio se guardan pero no se liquidan.
-- Horas extra o vacaciones sin cantidad guardada salen con `00000` en el Libro, y ARCA exige la cantidad.
 - Mover un período de vacaciones entre meses bloquea en dos tandas: hay un posible bloqueo mutuo con una edición inversa (un 500 y reintento).
 - Si el concepto 560 no tiene cuenta, el asiento usa la de cargas sociales sin avisar.
 - Si la mensual se borra entre el bloqueo y la lectura, sale un 500.
 - El GET de un borrador puede devolver «Borrador» si esperó a un cierre en curso.
 - *'descuenta'* se interpreta distinto en el código ARCA por defecto, el cálculo y la migración para valores no booleanos.
+- El error del Libro de Sueldos por cantidad faltante dice «recalcule» sobre una liquidación cerrada: habría que decir «reabra y recalcule» (E123).
+- El detalle de retenciones muestra «Exclusión (%): 50 %» con el signo repetido (E123).
 - Faltan pruebas:
   - reabrir y volver a cerrar la anual con la final de abril;
   - que el distracto no muestre aviso;
@@ -235,10 +236,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - En un CSV separado por coma, `"1.234"` entre comillas se lee como 1,234.
 
 ### 3.2 Ganancias y retenciones
-- Las retenciones de IVA y SUSS:
-  - una factura pagada en dos órdenes puede retener 0,01 más que pagada entera;
-  - el PDF dice «factura» también en las notas de débito y muestra la fecha en formato ISO;
-  - el tooltip muestra la exclusión con formato de moneda.
+- Retenciones de IVA y SUSS: una factura pagada en dos órdenes puede retener 0,01 más que pagada entera.
 - Faltan pruebas:
   - una factura en dólares con cotizaciones distintas;
   - generar el SIRE, anular la orden de pago y volver a generarlo;
@@ -246,12 +244,8 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - El XML del F.572 pierde sin aviso parentescos desconocidos y períodos sin mes. Al confirmar, una presentación más vieja puede reemplazar a una corregida.
 - La hoja de Ganancias no muestra el impuesto calculado ni por qué una devolución quedó limitada.
 - Las pantallas de tablas y de F.572 muestran «sin cargar» ante un error de red, en vez del error.
-- No se valida el depósito en la factura de compra ni en la nota de crédito con devolución: un identificador ajeno crea un saldo fantasma.
 
 ### 3.3 Contabilidad, ajuste por inflación y bienes de uso
-- Configuración del ajuste:
-  - al cambiar de ejercicio no se limpian la anticuación ni el asiento;
-  - el tramo por defecto 12/(año − 1) y un importe vacío dan 400.
 - Libro IVA:
   - las filas en dólares pueden diferir en centavos del total en pesos;
   - las facturas anuladas desaparecen de su período original;
@@ -259,11 +253,9 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - La cuenta corriente con fecha «desde»:
   - no tiene saldo inicial y omite los pagos de documentos anteriores;
   - para abrir las filas de órdenes de pago hace falta el permiso `op.ver`.
-- El control de valuación incluye los asientos de ajuste por inflación, así que después del ajuste no da 0.
 - El rol Facturación de demos ya existentes no recibe `intereses.liquidar`. Solo el Administrador lo recibe por migración.
 - Un índice único parcial podría borrarse en una migración futura generada automáticamente.
 - La anulación de un ajuste se numera en el Diario antes que el ajuste.
-- La configuración se puede editar con ajustes vigentes, sin bloqueo ni auditoría.
 - Migraciones que asocian cuentas por código sin verificar el nombre:
   - RECPAM y resultados no asignados;
   - cuentas hijas bajo un 2.1.03 existente;
@@ -272,11 +264,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - subcuentas colgadas de una 1.2.02 preexistente con otro uso;
   - la migración no agrega 150 y 151 a empresas que ya usan esos códigos, y no avisa.
 - La prueba de numeración simula el talonario en vez de correr la migración.
-- El orden de los imports en `bienes.service.ts`.
-- Plan de cuentas:
-  - la pantalla no permite crear cuentas raíz;
-  - se pueden cambiar cuentas que ya están referenciadas;
-  - se pueden quitar todos los permisos de administración.
 - Redondeo:
   - la reexpresión redondea por renglón antes de sumar;
   - los totales del comparativo reexpresado se redondean aparte de las filas.
@@ -284,8 +271,8 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - La huella del Libro IVA Digital toma los bytes del ZIP: una actualización de la biblioteca podría marcar como cambiadas presentaciones viejas.
 - El asiento de diferencia de cambio de la aplicación automática de una nota de crédito usa la fecha de la nota, no la corrida cuando su mes se cerró durante la emisión.
 - Un ajuste complementario del año N con ajustes en N+1 no se puede anular sin anular antes los de N+1.
-- Una cuenta de ajuste puede pasar después a monetaria o tener otro tipo que su cuenta.
-- El año anterior de un febrero bisiesto omite el 29.
+
+- Entrega 123: `unAnioAntes` también corre el «desde» (un 28/02 no bisiesto pasa al 29/02 y omite el 28/02 anterior); la cuenta raíz toma «monetaria» según el código, sin elegirla; faltan pruebas de la empresa administrada solo por superadmin y de la reactivación de un usuario.
 
 ### 3.4 Compras, pagos, tesorería y conciliación
 - El «disponible» se compara con valor absoluto: podría admitir importes si lo comprometido superara el saldo.
@@ -366,11 +353,10 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - `saldosAFecha` recorre todas las aplicaciones y movimientos sin filtrar: puede volverse lento con mucho historial.
 
 ### 3.7 Seguridad, validaciones y web común
-- El tiempo de respuesta del login permite averiguar qué emails existen, y no hay límite de intentos.
+- El tiempo de respuesta del login permite averiguar qué emails existen (el límite de intentos existe desde la entrega 36).
 - Al agregar un email ya existente se muestra el nombre de ese usuario aunque sea de otra empresa.
 - La extensión multiempresa no cubre `updateManyAndReturn` ni las escrituras anidadas.
 - La web ignora la marca de superadmin, y los permisos quedan en caché hasta volver a elegir la empresa.
-- La aplicación de cobros no verifica que los dos movimientos sean de cliente: por API se podría aplicar un recibo a una compra de un tercero que es proveedor y cliente.
 - No queda clara la zona horaria de «desde» y «hasta» en los filtros de la auditoría.
 - Los endpoints de libros sin «desde» y «hasta» devuelven toda la historia (el 500 en Excel y PDF quedó resuelto en la entrega 119).
 - Los caracteres fuera de latin1 (’ – €) en nombres se escriben mal en los archivos.
@@ -421,6 +407,7 @@ Las entregas de pulido resolvieron:
 - **E26:** tarjetas, comisiones y cobranzas.
 - **E29:** comisiones, cupones, intereses, correo y fechas.
 - **E33 y E34:** Ganancias.
+- **E123:** plan de cuentas (alta de cuentas raíz en la pantalla; una cuenta con movimientos o que es cuenta de ajuste no deja de ser imputable), la empresa no puede quedar sin nadie con `rol.administrar` o `usuario.administrar`, año anterior de un febrero bisiesto, Libro de Sueldos sin cantidad en horas extra o vacaciones, texto del certificado de retención de IVA/SUSS (nota de débito, fecha y total) y detalle de la exclusión; además se quitaron ítems que ya estaban resueltos.
 - **E122:** Libro de Sueldos (CUIT de la empresa inválido y valores fuera de rango con el concepto, nombre de archivo único), concepto de descuento exento al crear, duplicados de factura de compra, selector de cheques por moneda, observaciones de vacaciones, cálculo de Ganancias al cambiar de recibo y claves de la tabla de ABM, claves foráneas de cobrador, moneda habilitada y formato de tarjeta, y el mensaje de límite de crédito con saldo a favor. Además se sacaron diez menores de ventas y web que ya estaban resueltos.
 - **E121:** tercero sin tipo por API, caja con valores que cambia de moneda o sucursal, arqueo de cajas inactivas, cambio de código de un régimen de Ganancias (arrastra a los proveedores; con retenciones ya registradas no se permite); el lote vacío y la periodicidad de ARBA ya estaban resueltos.
 - **E120:** correo (configuración parcial, plantillas de fábrica, acuse de lectura solo a clientes, enviados sin pruebas ni errores SMTP para ventas) y tarjetas (descripciones de movimientos, «activa» al modificar, medio de tarjeta corporativa sin caja ni banco).

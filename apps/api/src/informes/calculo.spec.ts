@@ -37,6 +37,9 @@ describe('cálculo de informes', () => {
     expect(iso(periodoAnterior(f('2026-11-01'), f('2026-11-30')))).toEqual(['2026-10-02', '2026-10-31']);
     expect(iso(periodoAnterior(f('2026-01-01'), f('2026-01-01')))).toEqual(['2025-12-31', '2025-12-31']);
     expect(iso(anioAnterior(f('2026-02-01'), f('2026-02-28')))).toEqual(['2025-02-01', '2025-02-28']);
+    // E123: el febrero anterior bisiesto termina el 29
+    expect(iso(anioAnterior(f('2029-02-01'), f('2029-02-28')))).toEqual(['2028-02-01', '2028-02-29']);
+    expect(iso(anioAnterior(f('2029-01-15'), f('2029-02-27')))).toEqual(['2028-01-15', '2028-02-27']);
   });
 });
 

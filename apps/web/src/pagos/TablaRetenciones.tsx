@@ -15,7 +15,10 @@ const TEXTO = new Set(['codigoSire', 'codigoAlicuota']);
 const MARCAS = new Set(['aplicaCdi', 'acrecentamiento']);
 Object.assign(DETALLE, { codigoSire: 'Código SIRE', codigoAlicuota: 'Código de alícuota', aplicaCdi: 'Convenio de doble imposición', acrecentamiento: 'Acrecentamiento' });
 const valorDetalle = (k: string, v: unknown) =>
-  MARCAS.has(k) ? (String(v) === 'true' ? 'Sí' : 'No') : TEXTO.has(k) || Number.isNaN(Number(v)) ? String(v) : formatoMoneda(v as string);
+  // E123: la exclusión es un porcentaje y la fecha va en formato local
+  k === 'exclusion' ? `${String(v)} %`
+  : k === 'fecha' && /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? String(v).split('-').reverse().join('/')
+  : MARCAS.has(k) ? (String(v) === 'true' ? 'Sí' : 'No') : TEXTO.has(k) || Number.isNaN(Number(v)) ? String(v) : formatoMoneda(v as string);
 export const textoDetalle = (detalle: Record<string, unknown>) =>
   Object.entries(detalle).filter(([k]) => !OCULTOS.has(k)).map(([k, v]) => `${DETALLE[k] ?? k}: ${valorDetalle(k, v)}`).join(' · ');
 

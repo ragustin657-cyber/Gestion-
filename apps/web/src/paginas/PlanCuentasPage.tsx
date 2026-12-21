@@ -9,7 +9,7 @@ import { FormAbm } from '../abm/FormAbm';
 import type { CampoAbm } from '../abm/tipos';
 
 interface NodoCuenta { id: string; codigo: string; nombre: string; imputable: boolean; tipo: string; activa: boolean; monetaria: boolean; cuentaAjusteId: string | null; ajusteImpositivo?: 'COMPUTABLE' | 'EXCLUIDO'; funcionGasto?: string | null; hijos: NodoCuenta[] }
-type Edicion = { modo: 'alta'; padre: NodoCuenta } | { modo: 'editar'; cuenta: NodoCuenta } | null;
+type Edicion = { modo: 'alta'; padre: NodoCuenta | null } | { modo: 'editar'; cuenta: NodoCuenta } | null;
 
 function Fila({ n, nivel, editable, abiertos, alternar, editar }: {
   n: NodoCuenta; nivel: number; editable: boolean; abiertos: Set<string>; alternar: (id: string) => void; editar: (e: Edicion) => void;
@@ -42,6 +42,25 @@ function Fila({ n, nivel, editable, abiertos, alternar, editar }: {
     </>
   );
 }
+
+const TIPOS_CUENTA = [
+  { value: 'ACTIVO', label: 'Activo' },
+  { value: 'PASIVO', label: 'Pasivo' },
+  { value: 'PATRIMONIO_NETO', label: 'Patrimonio neto' },
+  { value: 'RESULTADO_POSITIVO', label: 'Resultado positivo' },
+  { value: 'RESULTADO_NEGATIVO', label: 'Resultado negativo' },
+];
+
+/** E123: campos del alta; una cuenta raíz (sin padre) elige su tipo, una subcuenta lo hereda. */
+export const camposAlta = (padre: NodoCuenta | null): CampoAbm[] => [
+  { nombre: 'codigo', etiqueta: 'Código', tipo: 'texto', requerido: true },
+  { nombre: 'nombre', etiqueta: 'Nombre', tipo: 'texto', requerido: true },
+  ...(padre ? [] : [{ nombre: 'tipo', etiqueta: 'Tipo', tipo: 'select' as const, requerido: true, opciones: TIPOS_CUENTA }]),
+  { nombre: 'imputable', etiqueta: 'Imputable (recibe movimientos)', tipo: 'booleano' },
+];
+
+export const valoresAlta = (padre: NodoCuenta | null) =>
+  padre ? { codigo: sugerirCodigo(padre), nombre: '', imputable: true } : { codigo: '', nombre: '', tipo: '', imputable: false };
 
 const sugerirCodigo = (p: NodoCuenta) => {
   const nivel = p.codigo.split('.').length;
@@ -83,29 +102,26 @@ export function PlanCuentasPage() {
         <Group gap="xs">
           <Button variant="default" size="xs" onClick={() => setAbiertos(new Set(todos(arbol.data ?? [])))}>Expandir todo</Button>
           <Button variant="default" size="xs" onClick={() => setAbiertos(new Set())}>Contraer</Button>
+          {puede('plancuentas.editar') && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setEdicion({ modo: 'alta', padre: null })}>Nueva cuenta raíz</Button>}
         </Group>
       </Group>
       {arbol.isLoading ? <Loader size="sm" /> : (arbol.data ?? []).map((n) => (
         <Fila key={n.id} n={n} nivel={0} editable={puede('plancuentas.editar')} abiertos={abiertos} alternar={alternar} editar={setEdicion} />
       ))}
-      <Modal opened={!!edicion} onClose={() => setEdicion(null)} title={edicion?.modo === 'alta' ? `Nueva subcuenta de ${edicion.padre.codigo} ${edicion.padre.nombre}` : 'Modificar cuenta'}>
+      <Modal opened={!!edicion} onClose={() => setEdicion(null)} title={edicion?.modo === 'alta' ? (edicion.padre ? `Nueva subcuenta de ${edicion.padre.codigo} ${edicion.padre.nombre}` : 'Nueva cuenta raíz') : 'Modificar cuenta'}>
         {edicion && (
           <FormAbm
             campos={edicion.modo === 'alta'
-              ? [
-                  { nombre: 'codigo', etiqueta: 'Código', tipo: 'texto', requerido: true },
-                  { nombre: 'nombre', etiqueta: 'Nombre', tipo: 'texto', requerido: true },
-                  { nombre: 'imputable', etiqueta: 'Imputable (recibe movimientos)', tipo: 'booleano' },
-                ]
+              ? camposAlta(edicion.padre)
               : camposCuenta(edicion.cuenta.tipo, opcionesAjuste.filter((o) => o.value !== edicion.cuenta.id))}
             valoresIniciales={edicion.modo === 'alta'
-              ? { codigo: sugerirCodigo(edicion.padre), nombre: '', imputable: true }
+              ? valoresAlta(edicion.padre)
               : { nombre: edicion.cuenta.nombre, imputable: edicion.cuenta.imputable, activa: edicion.cuenta.activa, monetaria: edicion.cuenta.monetaria, cuentaAjusteId: edicion.cuenta.cuentaAjusteId ?? '', ajusteImpositivo: edicion.cuenta.ajusteImpositivo ?? 'COMPUTABLE', funcionGasto: edicion.cuenta.funcionGasto ?? '' }}
             onEnviar={(v) => edicion.modo === 'alta'
-              ? api('/plan-cuentas', { metodo: 'POST', body: { ...v, padreId: edicion.padre.id } })
+              ? api('/plan-cuentas', { metodo: 'POST', body: edicion.padre ? { ...v, padreId: edicion.padre.id } : v })
               : api(`/plan-cuentas/${edicion.cuenta.id}`, { metodo: 'PATCH', body: { ...v, cuentaAjusteId: v.cuentaAjusteId || null, ajusteImpositivo: edicion.cuenta.tipo === 'ACTIVO' || edicion.cuenta.tipo === 'PASIVO' ? v.ajusteImpositivo || 'COMPUTABLE' : undefined, funcionGasto: edicion.cuenta.tipo === 'RESULTADO_NEGATIVO' ? v.funcionGasto || null : undefined } })}
             onExito={() => {
-              if (edicion.modo === 'alta') setAbiertos((s) => new Set(s).add(edicion.padre.id));
+              if (edicion.modo === 'alta' && edicion.padre) { const id = edicion.padre.id; setAbiertos((s) => new Set(s).add(id)); }
               setEdicion(null);
               notifications.show({ color: 'green', message: 'Guardado correctamente' });
               void qc.invalidateQueries({ queryKey: ['/plan-cuentas'] });

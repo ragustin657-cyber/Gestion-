@@ -3,6 +3,7 @@ import { hash } from '@node-rs/argon2';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantPrisma } from '../prisma/tenant-prisma.service';
+import { contarAdministradores, verificarAdministradores } from './administradores';
 
 type UsuarioEmpresaConDatos = {
   usuarioId: string;
@@ -66,11 +67,14 @@ export class UsuariosService {
     return this.tenant.transaccion(async (tx) => {
       if (cambios.rolId) await this.verificarRol(tx, cambios.rolId);
       if (cambios.sucursalId) await this.verificarSucursal(tx, cambios.sucursalId);
+      // E123: no se puede dejar a la empresa sin nadie que administre usuarios o roles
+      const antes = cambios.rolId || cambios.activo === false ? await contarAdministradores(tx, this.tenant.empresaId) : null;
       const ue = await tx.usuarioEmpresa.update({
         where: { usuarioId_empresaId: { usuarioId, empresaId: this.tenant.empresaId } },
         data: cambios,
         include: { usuario: true, rol: true },
       });
+      if (antes) await verificarAdministradores(tx, this.tenant.empresaId, antes);
       if (password) {
         // Solo se blanquea a usuarios que pertenecen únicamente a esta empresa (consulta sin filtro de empresa).
         const otras = await this.prisma.usuarioEmpresa.count({ where: { usuarioId, empresaId: { not: this.tenant.empresaId } } });

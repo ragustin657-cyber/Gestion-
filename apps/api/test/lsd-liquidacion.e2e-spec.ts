@@ -77,6 +77,11 @@ describe('LSD: archivo de la liquidación', () => {
     const ls = x.lineas((await x.lsd(l.id)).body as Buffer);
     expect(x.r03(ls, '130')!.slice(23, 29)).toBe('01000H');
     expect(x.r03(ls, '140')!.slice(44)).toBe('D000000');
+    // E123: horas extra sin cantidad guardada: ARCA exige la cantidad, no se informa 00000
+    await prisma.reciboSueldoRenglon.updateMany({ where: { codigo: '130', recibo: { liquidacionId: l.id } }, data: { cantidad: null } });
+    const r = await x.lsd(l.id);
+    expect(r.status).toBe(400);
+    expect(JSON.parse((r.body as Buffer).toString()).message).toMatch(/concepto 130: falta la cantidad de horas/);
   });
 
   it('SAC después de la mensual', async () => {
