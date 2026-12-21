@@ -359,6 +359,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - La web ignora la marca de superadmin, y los permisos quedan en caché hasta volver a elegir la empresa.
 - No queda clara la zona horaria de «desde» y «hasta» en los filtros de la auditoría.
 - Los endpoints de libros sin «desde» y «hasta» devuelven toda la historia (el 500 en Excel y PDF quedó resuelto en la entrega 119).
+- Archivos latin1 (entrega 124): los acentos descompuestos (texto pegado desde macOS) salen como «Jose?» (habría que normalizar a NFC antes de cortar los campos); letras sin equivalente como «Ł» salen «?»; falta la prueba con emoji; la ayuda de la comisión en el rubro menciona «el del rubro».
 - La web toma la fecha por defecto de algunos formularios de la hora local del navegador.
 - La prueba web de `hoy()` no demuestra el arreglo en una máquina con hora argentina.
 - La prueba de «cálculo acotado» de intereses verifica el resultado, no que la consulta esté acotada.
