@@ -1,7 +1,7 @@
 import { Alert, Badge, Button, Checkbox, FileInput, Group, Modal, NumberInput, Paper, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useEffect, useState } from 'react';
-import { api, ErrorApi, subirArchivo } from '../api/cliente';
+import { api, consultaOpcional, ErrorApi, subirArchivo } from '../api/cliente';
 import { formatoFecha, formatoMoneda } from '../compras/formato';
 import { useOperacion } from './comun';
 import { useTarjetas } from './tarjetas-datos';
@@ -115,7 +115,7 @@ export function formatoDesdeModelo(m: Formato & { nombre?: unknown }): Formato {
 export function FormatoLiquidacionModal({ tarjetaId, onCerrar }: { tarjetaId: string | null; onCerrar: () => void }) {
   const op = useOperacion();
   const modelos = useQuery({ queryKey: ['/tesoreria/tarjetas/modelos-liquidacion'], queryFn: () => api<Record<string, Formato & { nombre: string }>>('/tesoreria/tarjetas/modelos-liquidacion') }).data ?? {};
-  const actual = useQuery({ queryKey: ['/tesoreria/tarjetas/formato', tarjetaId], enabled: !!tarjetaId, queryFn: () => api<Formato | null>(`/tesoreria/tarjetas/${tarjetaId}/formato-liquidacion`).catch(() => null) });
+  const actual = useQuery({ queryKey: ['/tesoreria/tarjetas/formato', tarjetaId], enabled: !!tarjetaId, queryFn: () => consultaOpcional<Formato>(`/tesoreria/tarjetas/${tarjetaId}/formato-liquidacion`) });
   const [f, setF] = useState<Formato>({});
   useEffect(() => { if (actual.isFetched) setF(actual.data && Object.keys(actual.data).length ? formatoDesdeModelo(actual.data) : formatoDesdeModelo({ ...(modelos.PRISMA ?? {}) })); }, [actual.isFetched, actual.data, modelos.PRISMA]);
   const campo = (k: string) => String(f[k] ?? '');

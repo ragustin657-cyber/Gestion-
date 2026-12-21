@@ -1,6 +1,6 @@
 import { Select } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import { api } from '../api/cliente';
+import { consultaOpcional } from '../api/cliente';
 
 /** Destino del crédito de IVA de una compra (E40). */
 export const DESTINOS_IVA = [
@@ -12,7 +12,7 @@ export const LETRA_DESTINO: Record<string, string> = { GRAVADO: 'G', EXENTO: 'E'
 
 /** ¿La empresa tiene activo el prorrateo del crédito fiscal? (opciones de compras: no exige permiso de impuestos) */
 export function useProrrateoActivo(): boolean {
-  const q = useQuery({ queryKey: ['/compras/comprobantes/opciones'], queryFn: () => api<{ prorrateoIva?: boolean }>('/compras/comprobantes/opciones').catch(() => null) });
+  const q = useQuery({ queryKey: ['/compras/comprobantes/opciones'], queryFn: () => consultaOpcional<{ prorrateoIva?: boolean }>('/compras/comprobantes/opciones') });
   return !!q.data?.prorrateoIva;
 }
 

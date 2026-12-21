@@ -15,6 +15,9 @@ export const CAMPO_COMISION: CampoAbm = {
   validar: (v) => (Number(v) < 0 || Number(v) > 100 ? 'El porcentaje debe estar entre 0 y 100' : null),
 };
 
+/** E127: en el rubro la ayuda no menciona «el del rubro». */
+export const CAMPO_COMISION_RUBRO: CampoAbm = { ...CAMPO_COMISION, ayuda: 'Prevalece sobre el del vendedor (salvo que el artículo tenga el suyo). Vacío = usa el del vendedor' };
+
 /** Rubros activos para elegir en los artículos (E56). */
 export const useRubrosArticulos = () =>
   useQuery({ queryKey: ['/rubros-articulos', { activos: '1' }], queryFn: () => api<RubroArticulo[]>('/rubros-articulos', { query: { activos: '1' } }) }).data ?? [];
@@ -33,7 +36,7 @@ export function RubrosArticulosPage() {
           valoresNuevos: { activo: true },
           campos: [
             { nombre: 'nombre', etiqueta: 'Nombre', tipo: 'texto', requerido: true },
-            CAMPO_COMISION,
+            CAMPO_COMISION_RUBRO,
             { nombre: 'activo', etiqueta: 'Activo', tipo: 'booleano' },
           ],
           columnas: [

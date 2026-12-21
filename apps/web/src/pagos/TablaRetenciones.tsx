@@ -7,7 +7,7 @@ import { descripcionRetencion, numeroCertificado, RetencionOP } from './tipos';
 const DETALLE: Record<string, string> = {
   basePago: 'Base del pago', acumuladoPrevio: 'Acumulado previo del mes', acumulado: 'Acumulado', minimoNoSujeto: 'Mínimo no sujeto',
   sujetoRetencion: 'Sujeto a retención', impuestoDeterminado: 'Impuesto determinado', retenidoPrevio: 'Retenido en el mes', origenAlicuota: 'Origen de la alícuota',
-  pagado: 'Pagado de la factura', total: 'Total de la factura', fecha: 'Fecha de la factura', exclusion: 'Exclusión (%)',
+  pagado: 'Pagado de la factura', total: 'Total de la factura', fecha: 'Fecha de la factura', exclusion: 'Exclusión',
 };
 const OCULTOS = new Set(['tipo', 'letra', 'puntoVenta', 'numero', 'exclusionPublicacion']);
 // Pulido E49: códigos como texto y marcas como Sí/No (no como importes)
