@@ -84,7 +84,19 @@ export function lineaSeparada(campos: CampoSeparado[], valores: Record<string, V
   return { texto: partes.join(separador), advertencias };
 }
 
+/** E124: caracteres fuera de latin1, de a uno (no cambia el largo de los campos fijos). */
+const EQUIVALENTES_LATIN1: Record<string, string> = { '‘': "'", '’': "'", '‚': "'", '“': '"', '”': '"', '„': '"', '–': '-', '—': '-', '−': '-', '€': 'E', '…': '.', '•': '*' };
+
+/** Lleva un texto a latin1: cada carácter que no entra se cambia por un equivalente (o su letra base, o «?»). */
+export function aLatin1(s: string): string {
+  return s.replace(/[^\u0000-\u00ff]/gu, (ch) => {
+    if (EQUIVALENTES_LATIN1[ch]) return EQUIVALENTES_LATIN1[ch];
+    const base = ch.normalize('NFD')[0];
+    return base && base.charCodeAt(0) <= 0xff && ch.length === 1 ? base : '?'.repeat(ch.length);
+  });
+}
+
 /** Archivo latin1 con CRLF entre líneas y al final. */
 export function archivo(lineas: string[]): Buffer {
-  return Buffer.from(lineas.map((l) => `${l}\r\n`).join(''), 'latin1');
+  return Buffer.from(aLatin1(lineas.map((l) => `${l}\r\n`).join('')), 'latin1');
 }

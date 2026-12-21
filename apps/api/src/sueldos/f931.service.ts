@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, InternalServerErrorException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { archivo as archivoLatin1 } from '../impuestos/formato/escritor';
 import { TenantPrisma } from '../prisma/tenant-prisma.service';
 import { ContribucionesService } from './contribuciones.service';
 import { DatosF931, lineaF931 } from './f931-diseno';
@@ -69,6 +70,6 @@ export class F931Service {
       if (l.length !== 499) throw new InternalServerErrorException(`Error interno: línea de largo ${l.length}`);
       return l;
     });
-    return { nombre: `F931-${anio}${String(mes).padStart(2, '0')}.txt`, contenido: Buffer.from(lineas.map((l) => `${l}\r\n`).join(''), 'latin1') };
+    return { nombre: `F931-${anio}${String(mes).padStart(2, '0')}.txt`, contenido: archivoLatin1(lineas) };
   }
 }

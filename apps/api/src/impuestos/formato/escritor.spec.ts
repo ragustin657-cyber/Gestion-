@@ -62,3 +62,11 @@ describe('escritor separado (E65)', () => {
     expect(una({ nombre: 'f', largo: 8, tipo: 'FECHA', formato: 'DDMMAAAA' }, '2026-12-05').texto).toBe('05122026');
   });
 });
+
+describe('archivo: caracteres fuera de latin1 (E124)', () => {
+  it('reemplaza comillas tipográficas, rayas y euro por un carácter latin1 equivalente, sin cambiar el largo', () => {
+    const { archivo: arch } = jest.requireActual('./escritor') as typeof import('./escritor');
+    expect(arch(['D’Angelo – 5€ “ok”…']).toString('latin1')).toBe('D\'Angelo - 5E "ok".\r\n');
+    expect(arch(['Ñandú']).toString('latin1')).toBe('Ñandú\r\n');
+  });
+});

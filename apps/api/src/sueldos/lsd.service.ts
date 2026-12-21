@@ -1,4 +1,5 @@
 import { validarCuit } from '@gestion/shared';
+import { archivo } from '../impuestos/formato/escritor';
 import { CODIGO_ANTICIPO } from './contabilizacion.service';
 import { BadRequestException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { AsignacionEventual, Empleado, Empresa, Prisma, ReciboSueldoRenglon } from '@prisma/client';
@@ -22,7 +23,6 @@ const mmaaaa = (anio: number, mes: number) => `${String(mes).padStart(2, '0')}/$
 /** Renglones fijos con cantidad: unidad del Libro (Anexo III) y factor para llevar la cantidad guardada a esa unidad. */
 const CANTIDAD_FIJOS: Record<string, [string, number]> = { 200: ['D', 1], 201: ['D', 1], 300: ['A', 1], 310: ['D', 30], 320: ['D', 1], 330: ['D', 1] };
 
-const archivo = (lineas: string[]) => Buffer.from(lineas.map((l) => `${l}\r\n`).join(''), 'latin1');
 
 const CUIT_EMPRESA = 'Cargue un CUIT válido de la empresa para generar el Libro de Sueldos';
 
@@ -237,7 +237,7 @@ export class LsdService {
     const c = x.conceptoId ? conceptos.get(x.conceptoId) : undefined;
     // El SAC de la final se informa con el código propio 201 (SAC proporcional, 120003)
     const codigo = c ? c.codigo : x.codigo === '200' && esFinal ? '201' : x.codigo;
-    if (!c && !fijos.has(codigo)) throw new Error(`el renglón ${x.codigo} no tiene código ARCA`);
+    if (!c && !fijos.has(codigo)) throw new Error('no tiene código ARCA');
     const importe = new D(x.importe);
     const positivo = importe.gt(0);
     const dc = x.clase === 'DESCUENTO' ? (positivo ? 'D' : 'C') : positivo ? 'C' : 'D';

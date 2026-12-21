@@ -1,7 +1,7 @@
 import { SelectorTercero } from '../terceros/SelectorTercero';
 import { Alert, Badge, Button, Checkbox, Group, Modal, Paper, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, descargar } from '../api/cliente';
 import { formatoFecha, formatoMoneda, hoy } from '../compras/formato';
@@ -61,6 +61,8 @@ export function ComprobantesVentaPage() {
   const { puede } = useAuth();
   const [sel, setSel] = useState<string[]>([]);
   const [resultado, setResultado] = useState<ResultadoMasivo | null>(null);
+  // E124: al cambiar los filtros se descarta la selección (no se mandan comprobantes que ya no se ven)
+  useEffect(() => setSel([]), [f]);
   const nombre = (c: ComprobanteVenta) => `${NOMBRE_TIPO[c.tipo]} ${c.letra} ${c.numero ? numeroVenta(c.puntoVenta, c.numero) : ''}`;
   const enviarMasivo = async () => {
     const r = await op.ejecutar(() => api<ResultadoMasivo>('/ventas/comprobantes/mail-masivo', { metodo: 'POST', body: { ids: sel } }), () => 'Envío por mail terminado');

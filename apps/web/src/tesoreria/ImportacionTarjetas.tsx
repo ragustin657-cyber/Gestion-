@@ -4,7 +4,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { api, ErrorApi, subirArchivo } from '../api/cliente';
 import { formatoFecha, formatoMoneda } from '../compras/formato';
 import { useOperacion } from './comun';
-import { useTarjetas } from './TarjetasPages';
+import { useTarjetas } from './tarjetas-datos';
 
 export interface FilaImportada { fila: number; lote: string | null; cupon: string; bruto: string; estado: string; cuponId: string | null }
 export interface GrupoImportado { clave: string; fecha: string; referencia: string; liquidable: boolean; motivo: string | null; bruto: string; arancel: string; ivaArancel: string; neto: string; filas: FilaImportada[] }

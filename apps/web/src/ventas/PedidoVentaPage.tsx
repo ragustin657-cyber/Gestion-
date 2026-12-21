@@ -89,7 +89,7 @@ export function PedidoVentaPage() {
         <Select label="Depósito" w={180} clearable data={depositos} value={depositoId} onChange={setDepositoId} disabled={!editable} />
       </Group>
       <GrillaVenta renglones={renglones} onChange={setRenglones} letra={letra} moneda={moneda}
-        sugerirPrecio={(articuloId) => precioSugerido({ terceroId, articuloId, monedaCodigo: moneda, cotizacion: cotizacion ? String(numero(cotizacion)) : '' })}
+        sugerirPrecio={(articuloId) => precioSugerido({ terceroId, articuloId, monedaCodigo: moneda, cotizacion: moneda !== 'ARS' && cotizacion ? String(numero(cotizacion)) : '' })}
         sugerirBonificacion={bonificacionSugerida} />
       <TextInput label="Observaciones" mt="md" value={observaciones} onChange={(e) => setObservaciones(e.currentTarget.value)} disabled={!editable} />
       {op.alerta}

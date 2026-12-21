@@ -359,13 +359,12 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - La web ignora la marca de superadmin, y los permisos quedan en caché hasta volver a elegir la empresa.
 - No queda clara la zona horaria de «desde» y «hasta» en los filtros de la auditoría.
 - Los endpoints de libros sin «desde» y «hasta» devuelven toda la historia (el 500 en Excel y PDF quedó resuelto en la entrega 119).
-- Los caracteres fuera de latin1 (’ – €) en nombres se escriben mal en los archivos.
+- Archivos latin1 (entrega 124): los acentos descompuestos (texto pegado desde macOS) salen como «Jose?» (habría que normalizar a NFC antes de cortar los campos); letras sin equivalente como «Ł» salen «?»; falta la prueba con emoji; la ayuda de la comisión en el rubro menciona «el del rubro».
 - La web toma la fecha por defecto de algunos formularios de la hora local del navegador.
 - La prueba web de `hoy()` no demuestra el arreglo en una máquina con hora argentina.
 - La prueba de «cálculo acotado» de intereses verifica el resultado, no que la consulta esté acotada.
-- Falta la prueba de la clave de correo vacía como texto (la de clave omitida sí está).
 - La tabla de ABM no maneja respuestas que no son JSON.
-- Libro de Sueldos (entrega 122): el código del concepto aparece dos veces en el mensaje de un renglón sin código ARCA; el cálculo de Ganancias abierto no se cierra al pasar a otra liquidación con el mismo empleado.
+- Libro de Sueldos (entrega 122): el cálculo de Ganancias abierto no se cierra al pasar a otra liquidación con el mismo empleado.
 - La sección de pendientes bancarios del informe muestra la suma con signo.
 - Un rechazo puede descontarse un mes antes que el cobro aplicado después: se compensa solo.
 
@@ -374,27 +373,23 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - al facturar desde un pedido, la web toma como principal al vendedor del cliente y el servidor el del pedido; con el vendedor habitual inactivo el error es confuso; las filas sin vendedor se descartan sin avisar;
   - la nota de débito toma la base actual del vendedor y el porcentaje heredado; redondeo de `comisionImporte` en moneda extranjera (hasta ~0,005 × cotización);
   - redondeo de tramos antes de validar; objetivo editable en meses ya liquidados y sin bloqueo contra confirmar; la consulta de meses anteriores lista premios no liquidables;
-  - la ayuda «Vacío = no cambia la comisión» es engañosa (vacío usa la del rubro o vendedor); `DatosArticulo` sin `comisionPct` tipado; tablas web sin columnas de comisión.
+  - `DatosArticulo` sin `comisionPct` tipado; tablas web sin columnas de comisión.
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto; importes de menos de medio centavo quedan en el detalle.
 - Tarjetas:
   - aviso de costo financiero ruidoso al importar tarjetas sin planes, y una consulta por grupo en la importación; se cargan todos los cupones de la tarjeta en cada análisis;
   - la propuesta de costo financiero no respeta el alcance de sucursal; al destildar todos los cupones quedan los valores propuestos;
-  - el medio de tarjeta corporativa todavía guarda número y fecha de cheque si el cliente los manda (el número alimenta la referencia de conciliación);
   - la referencia de conciliación de una orden de pago mixta puede tomar la del medio tarjeta;
-  - anular un resumen verifica la conciliación sin bloquearla; import circular entre `TarjetasPages` e `ImportacionTarjetas`;
+  - anular un resumen verifica la conciliación sin bloquearla;
   - faltan pruebas de mes cerrado, de aplicar un recibo al débito del contracargo y de anulación de orden de pago concurrente con un resumen.
 - Correo:
   - el PDF del recibo mezcla monedas (dólares sin etiqueta);
   - los resúmenes programados reintentan cada tanda con el SMTP caído; posible superposición de corridas del programador;
-  - la selección del envío masivo sobrevive a los cambios de filtro;
   - faltan pruebas de la pausa y del aislamiento entre empresas.
-  - el filtro de tipo de «Correos enviados» ofrece Prueba e Informe a quien solo tiene `venta.ver` (devuelve vacío); una plantilla con saltos CRLF igual a la de fábrica se guarda como copia.
 - Monedas:
-  - el pedido manda la cotización aunque sea en pesos;
   - los lotes mezclan la cotización del documento a la fecha con la de la lista a hoy;
   - los códigos de ARCA están en dos lugares, una moneda sin código da 500;
-  - `exigirMoneda` fuera de la transacción en los comprobantes de compra; la pantalla de aplicaciones habla de dólares;
+  - `exigirMoneda` fuera de la transacción en los comprobantes de compra;
   - faltan pruebas del QR y del PDF en euros y de aplicaciones en una moneda deshabilitada.
 
 ---
@@ -407,6 +402,7 @@ Las entregas de pulido resolvieron:
 - **E26:** tarjetas, comisiones y cobranzas.
 - **E29:** comisiones, cupones, intereses, correo y fechas.
 - **E33 y E34:** Ganancias.
+- **E124:** archivos para ARCA con caracteres fuera de latin1 (’ – € …), mensaje del Libro de Sueldos sin el código repetido, plantilla de correo con CRLF igual a la de fábrica y prueba de la clave vacía, tarjeta corporativa sin datos de cheque, import circular de tarjetas, ayuda de la comisión, aplicaciones en moneda extranjera, filtro de correos enviados según permiso, selección del envío masivo al filtrar y cotización del pedido en pesos.
 - **E123:** plan de cuentas (alta de cuentas raíz en la pantalla; una cuenta con movimientos o que es cuenta de ajuste no deja de ser imputable), la empresa no puede quedar sin nadie con `rol.administrar` o `usuario.administrar`, año anterior de un febrero bisiesto, Libro de Sueldos sin cantidad en horas extra o vacaciones, texto del certificado de retención de IVA/SUSS (nota de débito, fecha y total) y detalle de la exclusión; además se quitaron ítems que ya estaban resueltos.
 - **E122:** Libro de Sueldos (CUIT de la empresa inválido y valores fuera de rango con el concepto, nombre de archivo único), concepto de descuento exento al crear, duplicados de factura de compra, selector de cheques por moneda, observaciones de vacaciones, cálculo de Ganancias al cambiar de recibo y claves de la tabla de ABM, claves foráneas de cobrador, moneda habilitada y formato de tarjeta, y el mensaje de límite de crédito con saldo a favor. Además se sacaron diez menores de ventas y web que ya estaban resueltos.
 - **E121:** tercero sin tipo por API, caja con valores que cambia de moneda o sucursal, arqueo de cajas inactivas, cambio de código de un régimen de Ganancias (arrastra a los proveedores; con retenciones ya registradas no se permite); el lote vacío y la periodicidad de ARBA ya estaban resueltos.

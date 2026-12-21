@@ -128,10 +128,10 @@ describe('tarjeta corporativa (116)', () => {
   it('revisión E120: el medio de tarjeta corporativa no guarda la caja ni la cuenta que mande el cliente', async () => {
     const x = await escenario();
     const o = await x.op();
-    const r = await x.pagar(o, [{ tipo: 'TARJETA_CORPORATIVA', monedaCodigo: 'ARS', importe: 18150, tarjetaCorporativaId: x.amex.id, cajaId: x.cajaCen.id, cuentaBancariaId: x.ars.id }]);
+    const r = await x.pagar(o, [{ tipo: 'TARJETA_CORPORATIVA', monedaCodigo: 'ARS', importe: 18150, tarjetaCorporativaId: x.amex.id, cajaId: x.cajaCen.id, cuentaBancariaId: x.ars.id, chequeNumero: '777', chequeFechaPago: '2026-12-30' }]);
     expect(r.status).toBe(200);
     const m = await prisma.ordenPagoMedio.findFirstOrThrow({ where: { ordenPagoId: o.id } });
-    expect([m.cajaId, m.cuentaBancariaId]).toEqual([null, null]);
+    expect([m.cajaId, m.cuentaBancariaId, m.chequeNumero, m.chequeFechaPago]).toEqual([null, null, null, null]);
     expect(await prisma.movimientoTesoreria.count({ where: { origenId: o.id } })).toBe(0);
   });
 

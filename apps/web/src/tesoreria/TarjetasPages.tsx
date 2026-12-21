@@ -7,13 +7,14 @@ import { useAuth } from '../auth/AuthContext';
 import { formatoFecha, formatoMoneda, hoy } from '../compras/formato';
 import { errorConsulta, numero, opcionesCuentas, useCuentasBancarias, useOperacion } from './comun';
 import { FormatoLiquidacionModal } from './ImportacionTarjetas';
+import { type Tarjeta, useTarjetas } from './tarjetas-datos';
 
-export interface Tarjeta { id: string; nombre: string; tipo?: string; cuentaBancariaId?: string; cuentaContableId?: string; activa: boolean; planesCuotas?: { cuotas: number; tasa: number }[]; alicuotaIvaCostoFinanciero?: string }
+export { type Tarjeta, useTarjetas };
+
 export interface CuponEditable { tarjetaId: string | null; lote: string; numero: string; cuotas: number; importe: string }
 export interface CuponPendiente { id: string; fecha: string; numero: string | null; lote: string | null; cuotas: number; importe: string; cliente: string; tarjeta?: string; dias?: number; estado?: string }
 interface ImpuestoEditable { clase: 'RETENCION' | 'PERCEPCION'; tipo: 'IVA' | 'GANANCIAS' | 'IIBB'; jurisdiccion: string; importe: string }
 
-export const useTarjetas = () => useQuery({ queryKey: ['/tesoreria/tarjetas'], queryFn: () => api<Tarjeta[]>('/tesoreria/tarjetas') }).data ?? [];
 const n0 = (s: string) => numero(s) || 0;
 
 /** Cupones del cobro: tarjeta, lote, cupón, cuotas e importe (suman al total). */

@@ -61,7 +61,8 @@ export class ConfigCorreoService {
     // E120: la plantilla de fábrica (o vacía) se guarda como null, así sigue a la de fábrica si cambia
     const datos = { ...resto };
     for (const k of Object.keys(PLANTILLAS) as (keyof typeof PLANTILLAS)[])
-      if (datos[k] !== undefined && (!datos[k] || datos[k] === PLANTILLAS[k])) datos[k] = null;
+      // E124: los saltos CRLF (pegados desde Windows) se comparan como LF
+      if (datos[k] !== undefined && (!datos[k] || datos[k]!.replace(/\r\n/g, '\n') === PLANTILLAS[k])) datos[k] = null;
     await this.tenant.transaccion(async (tx) => {
       // Upsert por empresa (dos guardados simultáneos no chocan); se audita sin la clave
       const c = await tx.configCorreo.upsert({
