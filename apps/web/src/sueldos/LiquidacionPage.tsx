@@ -69,11 +69,11 @@ const CAMPOS_BASE: { tipo: Novedad['tipo']; etiqueta: string; importe?: boolean 
   { tipo: 'AUSENCIA_INJUSTIFICADA', etiqueta: 'Días de ausencia injustificada' },
 ];
 
-/** Novedades del mes de un empleado: días u horas trabajados (jornalizados, E97), horas extra y ausencias. */
 /** E126: conceptos fijos activos que se liquidan a un empleado del convenio indicado. */
 export const fijosDelConvenio = (conceptos: { id: string; codigo: string; nombre: string; tipo: string; activo: boolean; convenioId: string | null }[], convenioId: string | null) =>
   conceptos.filter((c) => c.tipo === 'FIJO' && c.activo && (!c.convenioId || c.convenioId === convenioId)).map((c) => ({ id: c.id, codigo: c.codigo, nombre: c.nombre }));
 
+/** Novedades del mes de un empleado: días u horas trabajados (jornalizados, E97), horas extra y ausencias. */
 export function PanelNovedades({ novedades, onCambiar, deshabilitado, conceptosFijos: fijosRecibidos = [], remuneracion = 'MENSUAL', soloUnidades = false }: { novedades: Novedad[]; onCambiar: (n: Novedad[]) => void; deshabilitado?: boolean; conceptosFijos?: { id: string; codigo: string; nombre: string }[]; remuneracion?: FormaRemuneracion; soloUnidades?: boolean }) {
   // Primera quincena (E98): solo días u horas trabajados
   const conceptosFijos = soloUnidades ? [] : fijosRecibidos;

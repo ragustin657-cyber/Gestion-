@@ -1,4 +1,4 @@
-import { DatosRecibo, pdfRecibos } from './recibo-pdf';
+import { DatosRecibo, enHojasSeparadas, finDuplicado, pdfRecibos } from './recibo-pdf';
 
 const recibo = (n: number): DatosRecibo => ({
   empresa: { razonSocial: 'Demo SA', cuit: '30712345671', domicilio: 'Calle 1' },
@@ -14,5 +14,10 @@ describe('recibo de sueldo en PDF (E126)', () => {
   it('un recibo corto lleva original y duplicado en una hoja; uno largo, una hoja para cada copia', async () => {
     expect(paginas(await pdfRecibos([recibo(10)]))).toBe(1);
     expect(paginas(await pdfRecibos([recibo(40)]))).toBe(2);
+    // revisión: el mayor recibo que va en media hoja termina dentro de la página (sin hoja suelta con la firma)
+    let n = 1;
+    while (!enHojasSeparadas(recibo(n + 1))) n++;
+    const d = finDuplicado(recibo(n));
+    expect([d.paginas, d.fin <= d.limite]).toEqual([1, true]);
   });
 });

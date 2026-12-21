@@ -18,7 +18,7 @@ export interface DatosRecibo {
 }
 
 /** Renglones que entran en media hoja A4 con el pie y las firmas. */
-const RENGLONES_MEDIA_HOJA = 22;
+const RENGLONES_MEDIA_HOJA = 21;
 const ddmmaaaa = (f: string) => f.split('-').reverse().join('/');
 
 /** Un recibo (art. 140 LCT) con original y duplicado en la misma hoja; una hoja por empleado. */
@@ -37,7 +37,7 @@ export function pdfRecibos(recibos: DatosRecibo[]): Promise<Buffer> {
     };
     for (const r of recibos) {
       // E126: si los renglones no entran en media hoja, original y duplicado van en hojas separadas
-      if (r.renglones.length > RENGLONES_MEDIA_HOJA) {
+      if (enHojasSeparadas(r)) {
         for (const rotulo of ['ORIGINAL', 'DUPLICADO']) {
           doc.addPage();
           copia(doc, r, rotulo, 25);
@@ -56,7 +56,7 @@ export function pdfRecibos(recibos: DatosRecibo[]): Promise<Buffer> {
   });
 }
 
-function copia(doc: PDFKit.PDFDocument, r: DatosRecibo, rotulo: string, y0: number) {
+function copia(doc: PDFKit.PDFDocument, r: DatosRecibo, rotulo: string, y0: number): number {
   const ancho = 535;
   doc.fillColor('black').font('Helvetica-Bold').fontSize(7).text(rotulo, 30, y0, { width: ancho, align: 'right' });
   doc.fontSize(11).text(r.empresa.razonSocial, 30, y0 + 8, { width: 330 });
@@ -102,4 +102,18 @@ function copia(doc: PDFKit.PDFDocument, r: DatosRecibo, rotulo: string, y0: numb
   const yf = Math.max(y + 30, y0 + 360);
   doc.moveTo(395, yf).lineTo(565, yf).stroke();
   doc.text('Firma del empleado', 395, yf + 3, { width: 170, align: 'center' });
+  return doc.y;
 }
+
+/** Revisión E126: dónde termina el duplicado en media hoja (para controlar que entre en la página). */
+export function finDuplicado(r: DatosRecibo): { fin: number; limite: number; paginas: number } {
+  const doc = new PDFDocument({ size: 'A4', margin: 30, autoFirstPage: false });
+  let paginas = 0;
+  doc.on('pageAdded', () => paginas++);
+  doc.addPage();
+  const fin = copia(doc, r, 'DUPLICADO', 431);
+  return { fin, limite: doc.page.maxY(), paginas };
+}
+
+/** ¿El recibo va con original y duplicado en hojas separadas? */
+export const enHojasSeparadas = (r: DatosRecibo) => r.renglones.length > RENGLONES_MEDIA_HOJA;

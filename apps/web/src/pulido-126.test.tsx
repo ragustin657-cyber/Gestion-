@@ -23,4 +23,11 @@ describe('pulido (126): cliente de la API', () => {
     expect(nullSi404(new ErrorApi(404, 'x'))).toBeNull();
     expect(() => nullSi404(new ErrorApi(0, 'No se pudo conectar con el servidor'))).toThrow('No se pudo conectar');
   });
+  it('consultaOpcional: una respuesta vacía (null de Nest) da null y un error de red sigue siendo error', async () => {
+    const { consultaOpcional } = await import('./api/cliente');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 200 })));
+    expect(await consultaOpcional('/x')).toBeNull();
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('red'); }));
+    await expect(consultaOpcional('/x')).rejects.toThrow('No se pudo conectar con el servidor');
+  });
 });

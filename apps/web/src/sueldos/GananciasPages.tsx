@@ -1,7 +1,7 @@
 import { ActionIcon, Alert, Button, Checkbox, FileButton, Group, Modal, NumberInput, Paper, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api, nullSi404, subirLista } from '../api/cliente';
+import { api, consultaOpcional, subirLista } from '../api/cliente';
 import { formatoMoneda } from '../compras/formato';
 import { errorConsulta, useOperacion } from '../tesoreria/comun';
 
@@ -106,7 +106,7 @@ export function GananciasTablasPage() {
   const [semestre, setSemestre] = useState(new Date().getMonth() < 6 ? 1 : 2);
   const [version, setVersion] = useState(0);
   const ruta = `/sueldos/ganancias/tablas/${anio}/${semestre}`;
-  const q = useQuery({ queryKey: [ruta], queryFn: () => api<TablaGananciasWeb | null>(ruta).catch(nullSi404) });
+  const q = useQuery({ queryKey: [ruta], queryFn: () => consultaOpcional<TablaGananciasWeb>(ruta) });
   const listo = async (r: unknown) => { if (r) { await qc.invalidateQueries({ queryKey: [ruta] }); setVersion((x) => x + 1); } };
   return (
     <Paper withBorder p="md" radius="md">
@@ -342,7 +342,7 @@ export function GananciasEmpleado({ empleadoId, editable }: { empleadoId: string
   const [anio, setAnio] = useState(new Date().getFullYear());
   const rutaF = `/sueldos/ganancias/f572/${empleadoId}/${anio}`;
   const rutaA = `/sueldos/ganancias/acumulado/${empleadoId}/${anio}`;
-  const f = useQuery({ queryKey: [rutaF], queryFn: () => api<F572Web | null>(rutaF).catch(nullSi404) });
+  const f = useQuery({ queryKey: [rutaF], queryFn: () => consultaOpcional<F572Web>(rutaF) });
   const a = useQuery({ queryKey: [rutaA], queryFn: () => api<{ bruta: string; aportes: string; retenido: string }>(rutaA) });
   const [edicion, setEdicion] = useState<DatosF572Web | null>(null);
   const [acum, setAcum] = useState<{ bruta: string; aportes: string; retenido: string } | null>(null);

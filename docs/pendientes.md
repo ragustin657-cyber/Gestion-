@@ -213,6 +213,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
 ### 3.1 Sueldos
+- Entrega 126: un recibo de más de unos 61 renglones desborda también su hoja propia (habría que paginar la tabla); falta la prueba de una retención de Ganancias en 0 sin cuenta.
 - Al volver a descargar una liquidación vieja, la fecha de inicio puede tomar la de un reingreso posterior.
 - El aviso de final ya cerrada en la anual mira solo las finales pagadas en el año siguiente.
 - La marca de exento de Ganancias de un concepto se aplica también a recibos ya cerrados.
@@ -344,6 +345,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - No queda clara la zona horaria de «desde» y «hasta» en los filtros de la auditoría.
 - Los endpoints de libros sin «desde» y «hasta» devuelven toda la historia (el 500 en Excel y PDF quedó resuelto en la entrega 119).
 - Archivos latin1 (entrega 124): los acentos descompuestos (texto pegado desde macOS) salen como «Jose?» (habría que normalizar a NFC antes de cortar los campos); letras sin equivalente como «Ł» salen «?»; falta la prueba con emoji; la ayuda de la comisión en el rubro menciona «el del rubro».
+- `destino-iva.tsx` e `ImportacionTarjetas.tsx` usan `.catch(() => null)` en consultas que podrían volver vacías (como el F.572 antes de la entrega 126): conviene pasarlas a `consultaOpcional`.
 - La web toma la fecha por defecto de algunos formularios de la hora local del navegador.
 - La prueba web de `hoy()` no demuestra el arreglo en una máquina con hora argentina.
 - La prueba de «cálculo acotado» de intereses verifica el resultado, no que la consulta esté acotada.
