@@ -16,13 +16,29 @@ import { numeroVenta } from '../comprobantes/comprobantes.service';
 import { importeAR } from '../pdf/pdf-venta';
 import { DatosRecibo } from './dto';
 import { formatearCuit } from '@gestion/shared';
-import { DatosPdfRecibo, pdfRecibo } from './pdf-recibo';
+import { DatosPdfRecibo, FilaRecibo, pdfRecibo } from './pdf-recibo';
 
 const NOMBRE_VENTA = { FACTURA: 'Factura', NOTA_DEBITO: 'Nota de débito', NOTA_CREDITO: 'Nota de crédito' } as const;
 const fAR = (d: Date) => d.toISOString().slice(0, 10).split('-').reverse().join('/');
 const RETENCION: Record<string, string> = { IVA: 'Retención de IVA', GANANCIAS: 'Retención de Ganancias', IIBB: 'Retención de IIBB', SUSS: 'Retención de SUSS' };
 
 const CUENTA_RETENCION = { IVA: 'RETENCION_SUFRIDA_IVA', GANANCIAS: 'RETENCION_SUFRIDA_GANANCIAS', IIBB: 'RETENCION_SUFRIDA_IIBB', SUSS: 'RETENCION_SUFRIDA_SUSS' } as const;
+type Num = { toString(): string };
+/** Valores recibidos del recibo, cada uno con la moneda en que entró (revisión E127: cheques y transferencias también). Los cupones son siempre en pesos. */
+export function filasValores(i: {
+  efectivo: { monedaCodigo: string; importe: Num }[];
+  cheques: { banco: string; numero: string; fechaPago: Date; importe: Num; monedaCodigo: string }[];
+  transferencias: { referencia: string | null; fecha: Date; importe: Num; monedaCodigo: string }[];
+  cupones: { tarjeta: string; numero: string | null; cuotas: number; importe: Num }[];
+}): FilaRecibo[] {
+  return [
+    ...i.efectivo.map((e) => ({ descripcion: 'Efectivo', importe: e.importe.toString(), moneda: e.monedaCodigo })),
+    ...i.cheques.map((c) => ({ descripcion: `Cheque ${c.banco} N° ${c.numero} (pago ${fAR(c.fechaPago)})`, importe: c.importe.toString(), moneda: c.monedaCodigo })),
+    ...i.transferencias.map((t) => ({ descripcion: `Transferencia${t.referencia ? ` ${t.referencia}` : ''} del ${fAR(t.fecha)}`, importe: t.importe.toString(), moneda: t.monedaCodigo })),
+    ...i.cupones.map((c) => ({ descripcion: `Tarjeta ${c.tarjeta}${c.numero ? ` cupón ${c.numero}` : ''}${c.cuotas > 1 ? ` en ${c.cuotas} cuotas` : ''}`, importe: c.importe.toString(), moneda: 'ARS' })),
+  ];
+}
+
 const INCLUIR = { retenciones: true } satisfies Prisma.ReciboInclude;
 
 @Injectable()
@@ -68,12 +84,7 @@ export class RecibosService {
       return { descripcion: v ? `${NOMBRE_VENTA[v.tipo]} ${v.letra} ${numeroVenta(v.puntoVenta, v.numero ?? 0)}` : 'Comprobante', importe: a.importe.toString(), moneda: v?.monedaCodigo ?? 'ARS' };
     });
     const i = r.ingreso;
-    const valores = i ? [
-      ...i.efectivo.map((e) => ({ descripcion: `Efectivo ${e.monedaCodigo}`, importe: e.importe.toString(), moneda: e.monedaCodigo })),
-      ...i.cheques.map((c) => ({ descripcion: `Cheque ${c.banco} N° ${c.numero} (pago ${fAR(c.fechaPago)})`, importe: c.importe.toString() })),
-      ...i.transferencias.map((t) => ({ descripcion: `Transferencia${t.referencia ? ` ${t.referencia}` : ''} del ${fAR(t.fecha)}`, importe: t.importe.toString() })),
-      ...i.cupones.map((c) => ({ descripcion: `Tarjeta ${c.tarjeta}${c.numero ? ` cupón ${c.numero}` : ''}${c.cuotas > 1 ? ` en ${c.cuotas} cuotas` : ''}`, importe: c.importe.toString() })),
-    ] : [];
+    const valores = i ? filasValores(i) : [];
     const retenciones = r.retenciones.map((x) => ({ descripcion: `${RETENCION[x.tipo] ?? x.tipo}${x.jurisdiccion ? ` (${x.jurisdiccion})` : ''} cert. ${x.numeroCertificado}`, importe: x.importe.toString() }));
     const numero = numeroVenta(r.puntoVenta, r.numero);
     return {

@@ -267,6 +267,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - El asiento de diferencia de cambio de la aplicación automática de una nota de crédito usa la fecha de la nota, no la corrida cuando su mes se cerró durante la emisión.
 - Un ajuste complementario del año N con ajustes en N+1 no se puede anular sin anular antes los de N+1.
 
+- Entrega 127: un «hasta» 28/02 y el «desde» 29/02 de un año bisiesto caen en el mismo 28/02 del año anterior (un día en dos comparativos); la moneda del comprobante aplicado en el recibo podría salir del movimiento de cuenta corriente.
 - Entrega 123: la cuenta raíz toma «monetaria» según el código, sin elegirla; faltan pruebas de la empresa administrada solo por superadmin y de la reactivación de un usuario.
 
 ### 3.4 Compras, pagos, tesorería y conciliación
@@ -342,6 +343,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - La web ignora la marca de superadmin, y los permisos quedan en caché hasta volver a elegir la empresa.
 - No queda clara la zona horaria de «desde» y «hasta» en los filtros de la auditoría.
 - Los endpoints de libros sin «desde» y «hasta» devuelven toda la historia (el 500 en Excel y PDF quedó resuelto en la entrega 119).
+- Entrega 127: los campos FIJO de los formatos de pago con acentos descompuestos salen con «?»; el formato de liquidación de tarjetas puede pisar lo editado si el modelo llega tarde; la prueba de Ganancias en cero acepta que no haya renglón.
 - La web toma la fecha por defecto de algunos formularios de la hora local del navegador.
 - La prueba web de `hoy()` no demuestra el arreglo en una máquina con hora argentina.
 - La prueba de «cálculo acotado» de intereses verifica el resultado, no que la consulta esté acotada.
@@ -365,6 +367,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - faltan pruebas de mes cerrado, de aplicar un recibo al débito del contracargo y de anulación de orden de pago concurrente con un resumen.
 - Correo:
   - posible superposición de corridas del programador de resúmenes;
+  - con el corte por correo caído (E127), los clientes de las tandas no intentadas no figuran en el aviso;
   - faltan pruebas de la pausa y del aislamiento entre empresas.
 - Monedas:
   - los lotes mezclan la cotización del documento a la fecha con la de la lista a hoy;

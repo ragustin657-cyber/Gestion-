@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useEffect, useState } from 'react';
 import { api, consultaOpcional, ErrorApi, subirArchivo } from '../api/cliente';
 import { formatoFecha, formatoMoneda } from '../compras/formato';
-import { useOperacion } from './comun';
+import { errorConsulta, useOperacion } from './comun';
 import { useTarjetas } from './tarjetas-datos';
 
 export interface FilaImportada { fila: number; lote: string | null; cupon: string; bruto: string; estado: string; cuponId: string | null }
@@ -117,7 +117,7 @@ export function FormatoLiquidacionModal({ tarjetaId, onCerrar }: { tarjetaId: st
   const modelos = useQuery({ queryKey: ['/tesoreria/tarjetas/modelos-liquidacion'], queryFn: () => api<Record<string, Formato & { nombre: string }>>('/tesoreria/tarjetas/modelos-liquidacion') }).data ?? {};
   const actual = useQuery({ queryKey: ['/tesoreria/tarjetas/formato', tarjetaId], enabled: !!tarjetaId, queryFn: () => consultaOpcional<Formato>(`/tesoreria/tarjetas/${tarjetaId}/formato-liquidacion`) });
   const [f, setF] = useState<Formato>({});
-  useEffect(() => { if (actual.isFetched) setF(actual.data && Object.keys(actual.data).length ? formatoDesdeModelo(actual.data) : formatoDesdeModelo({ ...(modelos.PRISMA ?? {}) })); }, [actual.isFetched, actual.data, modelos.PRISMA]);
+  useEffect(() => { if (actual.isSuccess) setF(actual.data && Object.keys(actual.data).length ? formatoDesdeModelo(actual.data) : formatoDesdeModelo({ ...(modelos.PRISMA ?? {}) })); }, [actual.isSuccess, actual.data, modelos.PRISMA]);
   const campo = (k: string) => String(f[k] ?? '');
   const guardar = async () => {
     const body = { ...f, filaInicio: Number(f.filaInicio ?? 2), separador: f.tipoArchivo === 'CSV' ? f.separador : null };
@@ -140,8 +140,10 @@ export function FormatoLiquidacionModal({ tarjetaId, onCerrar }: { tarjetaId: st
           <TextInput label="Jurisdicción IIBB (9xx)" value={campo('jurisdiccionIibb')} onChange={(e) => setF({ ...f, jurisdiccionIibb: e.currentTarget.value })} />
           {COLUMNAS.map(([k, etiqueta]) => <TextInput key={k} label={etiqueta} w={150} value={campo(k)} onChange={(e) => setF({ ...f, [k]: e.currentTarget.value })} />)}
         </SimpleGrid>
+        {errorConsulta(actual.error)}
         {op.alerta}
-        <Button onClick={() => void guardar()} loading={op.enviando}>Guardar formato</Button>
+        {/* E127: si no se pudo leer el formato guardado no se deja guardar (pisaría el real con el modelo) */}
+        <Button onClick={() => void guardar()} loading={op.enviando} disabled={actual.isError}>Guardar formato</Button>
       </Stack>
     </Modal>
   );
