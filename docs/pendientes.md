@@ -213,7 +213,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
 ### 3.1 Sueldos
-- Entrega 126: un recibo de más de unos 61 renglones desborda también su hoja propia (habría que paginar la tabla); falta la prueba de una retención de Ganancias en 0 sin cuenta.
+- Entrega 126: un recibo de más de unos 61 renglones desborda también su hoja propia (habría que paginar la tabla).
 - Al volver a descargar una liquidación vieja, la fecha de inicio puede tomar la de un reingreso posterior.
 - El aviso de final ya cerrada en la anual mira solo las finales pagadas en el año siguiente.
 - La marca de exento de Ganancias de un concepto se aplica también a recibos ya cerrados.
@@ -221,8 +221,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Si la mensual se borra entre el bloqueo y la lectura, sale un 500.
 - El GET de un borrador puede devolver «Borrador» si esperó a un cierre en curso.
 - *'descuenta'* se interpreta distinto en el código ARCA por defecto, el cálculo y la migración para valores no booleanos.
-- El error del Libro de Sueldos por cantidad faltante dice «recalcule» sobre una liquidación cerrada: habría que decir «reabra y recalcule» (E123).
-- El detalle de retenciones muestra «Exclusión (%): 50 %» con el signo repetido (E123).
 - Faltan pruebas:
   - reabrir y volver a cerrar la anual con la final de abril;
   - que el distracto no muestre aviso;
@@ -269,7 +267,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - El asiento de diferencia de cambio de la aplicación automática de una nota de crédito usa la fecha de la nota, no la corrida cuando su mes se cerró durante la emisión.
 - Un ajuste complementario del año N con ajustes en N+1 no se puede anular sin anular antes los de N+1.
 
-- Entrega 123: `unAnioAntes` también corre el «desde» (un 28/02 no bisiesto pasa al 29/02 y omite el 28/02 anterior); la cuenta raíz toma «monetaria» según el código, sin elegirla; faltan pruebas de la empresa administrada solo por superadmin y de la reactivación de un usuario.
+- Entrega 123: la cuenta raíz toma «monetaria» según el código, sin elegirla; faltan pruebas de la empresa administrada solo por superadmin y de la reactivación de un usuario.
 
 ### 3.4 Compras, pagos, tesorería y conciliación
 - El «disponible» se compara con valor absoluto: podría admitir importes si lo comprometido superara el saldo.
@@ -344,8 +342,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - La web ignora la marca de superadmin, y los permisos quedan en caché hasta volver a elegir la empresa.
 - No queda clara la zona horaria de «desde» y «hasta» en los filtros de la auditoría.
 - Los endpoints de libros sin «desde» y «hasta» devuelven toda la historia (el 500 en Excel y PDF quedó resuelto en la entrega 119).
-- Archivos latin1 (entrega 124): los acentos descompuestos (texto pegado desde macOS) salen como «Jose?» (habría que normalizar a NFC antes de cortar los campos); letras sin equivalente como «Ł» salen «?»; falta la prueba con emoji; la ayuda de la comisión en el rubro menciona «el del rubro».
-- `destino-iva.tsx` e `ImportacionTarjetas.tsx` usan `.catch(() => null)` en consultas que podrían volver vacías (como el F.572 antes de la entrega 126): conviene pasarlas a `consultaOpcional`.
 - La web toma la fecha por defecto de algunos formularios de la hora local del navegador.
 - La prueba web de `hoy()` no demuestra el arreglo en una máquina con hora argentina.
 - La prueba de «cálculo acotado» de intereses verifica el resultado, no que la consulta esté acotada.
@@ -368,8 +364,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - anular un resumen verifica la conciliación sin bloquearla;
   - faltan pruebas de mes cerrado, de aplicar un recibo al débito del contracargo y de anulación de orden de pago concurrente con un resumen.
 - Correo:
-  - el PDF del recibo mezcla monedas (dólares sin etiqueta);
-  - los resúmenes programados reintentan cada tanda con el SMTP caído; posible superposición de corridas del programador;
+  - posible superposición de corridas del programador de resúmenes;
   - faltan pruebas de la pausa y del aislamiento entre empresas.
 - Monedas:
   - los lotes mezclan la cotización del documento a la fecha con la de la lista a hoy;
@@ -387,6 +382,7 @@ Las entregas de pulido resolvieron:
 - **E26:** tarjetas, comisiones y cobranzas.
 - **E29:** comisiones, cupones, intereses, correo y fechas.
 - **E33 y E34:** Ganancias.
+- **E127:** archivos latin1 (Ł, emoji y acentos descompuestos en el Libro de Sueldos), mensaje de cantidad faltante, «Exclusión: 50 %», ayuda de la comisión del rubro, consultas opcionales en destino de IVA y formato de tarjetas, «desde» del comparativo del año anterior, moneda en las filas del PDF del recibo, prueba de Ganancias en cero sin cuenta y corte de los resúmenes programados con el correo caído.
 - **E126:** recibo de sueldo largo en dos hojas, aviso del concepto de Ganancias sin cuenta, panel de novedades por convenio, pantallas de Ganancias que distinguen «sin cargar» de un error, y respuestas que no son JSON en el cliente web.
 - **E125:** fecha de rechazo de un cheque endosado (contra el pago de la orden), ceros a la izquierda en extractos XLSX, claves foráneas e índices de los vínculos de conciliación e índice de los permisos de exportación; además se quitaron ítems que ya estaban resueltos (arqueo, IIBB, CSV con comillas, fórmulas y número de línea, errores de configuración de ARCA, listas por defecto, kardex, «Controla stock» y `CorreoModule`).
 - **E124:** archivos para ARCA con caracteres fuera de latin1 (’ – € …), mensaje del Libro de Sueldos sin el código repetido, plantilla de correo con CRLF igual a la de fábrica y prueba de la clave vacía, tarjeta corporativa sin datos de cheque, import circular de tarjetas, ayuda de la comisión, aplicaciones en moneda extranjera, filtro de correos enviados según permiso, selección del envío masivo al filtrar y cotización del pedido en pesos.
