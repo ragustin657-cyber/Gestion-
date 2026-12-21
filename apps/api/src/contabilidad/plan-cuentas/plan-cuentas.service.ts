@@ -109,6 +109,14 @@ export class PlanCuentasService {
         if (ajustada) throw new BadRequestException(`La cuenta ajusta a la cuenta ${ajustada.codigo}: no puede ser monetaria`);
       }
       if (d.cuentaAjusteId) await this.validarCuentaAjuste(tx, id, d.cuentaAjusteId);
+      if (d.imputable === false && actual.imputable) {
+        // E123: una cuenta ya usada en asientos o que es cuenta de ajuste de otra no puede dejar de ser imputable
+        if (await tx.asientoRenglon.count({ where: { cuentaContableId: id } })) {
+          throw new BadRequestException('La cuenta tiene movimientos: no puede dejar de ser imputable');
+        }
+        const ajustada = await tx.cuentaContable.findFirst({ where: { cuentaAjusteId: id } });
+        if (ajustada) throw new BadRequestException(`La cuenta es la de ajuste de la cuenta ${ajustada.codigo}: debe ser imputable`);
+      }
       if (d.imputable) {
         const hijos = await tx.cuentaContable.count({ where: { padreId: id } });
         if (hijos) throw new BadRequestException('Una cuenta con subcuentas no puede ser imputable');

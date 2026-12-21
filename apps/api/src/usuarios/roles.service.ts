@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { TenantPrisma } from '../prisma/tenant-prisma.service';
+import { contarAdministradores, verificarAdministradores } from './administradores';
 
 @Injectable()
 export class RolesService {
@@ -23,7 +24,9 @@ export class RolesService {
 
   modificar(id: string, d: { nombre?: string; permisos?: string[] }) {
     return this.tenant.transaccion(async (tx) => {
+      const antes = d.permisos ? await contarAdministradores(tx, this.tenant.empresaId) : null;
       const rol = await tx.rol.update({ where: { id }, data: d });
+      if (antes) await verificarAdministradores(tx, this.tenant.empresaId, antes);
       await this.auditoria.registrar(tx, { entidad: 'Rol', entidadId: id, accion: 'MODIFICAR', datos: d });
       return rol;
     });
