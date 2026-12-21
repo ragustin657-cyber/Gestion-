@@ -59,6 +59,13 @@ describe('intérprete de extractos', () => {
     const buf = Buffer.from(await wb.xlsx.writeBuffer());
     const r = await parsearExtracto(buf, { ...base, tipoArchivo: 'XLSX', hoja: '1' });
     expect(r.lineas.map((l) => [l.referencia, l.importe.toString()])).toEqual([['000045', '100']]);
+    // revisión: un importe negativo con formato de ceros sigue siendo número
+    const wb2 = new ExcelJS.Workbook();
+    const ws2 = wb2.addWorksheet('M');
+    ws2.addRow(['Fecha', 'Concepto', 'Ref', 'Importe']);
+    ws2.addRow([new Date(Date.UTC(2026, 9, 5)), 'DEBITO', '', -5]).getCell(4).numFmt = '000';
+    const r2 = await parsearExtracto(Buffer.from(await wb2.xlsx.writeBuffer()), { ...base, tipoArchivo: 'XLSX', hoja: '1' });
+    expect([r2.errores, r2.lineas.map((l) => l.importe.toString())]).toEqual([[], ['-5']]);
   });
 
   it('advierte si el saldo no cuadra', async () => {

@@ -286,7 +286,9 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Crear una conciliación no toma bloqueo, y los períodos pueden quedar con huecos entre sí.
 - El 400 de validación interna no incluye la ruta del campo.
 - El selector de endoso del pago de una orden lista todos los cheques en cartera visibles.
+- Entrega 125: la fecha del endoso para el rechazo podría salir del historial del cheque en vez de la orden de pago; la migración de vínculos reabre líneas huérfanas aunque su conciliación esté cerrada (datos ya inconsistentes).
 - Faltan pruebas:
+  - endosar un cheque, anular la orden y volver a endosarlo antes de rechazarlo;
   - un usuario sin alcance con cupones de dos sucursales;
   - anular con un movimiento conciliado;
   - rechazar un cheque en tránsito;
