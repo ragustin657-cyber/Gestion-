@@ -203,6 +203,6 @@ describe('correo (117)', () => {
       cls.set(CLAVE_CONTEXTO, { usuarioId: 'u', empresaId: x.empresaId, permisos: [], superadmin: true, sucursalId: null });
       return app.get(RecibosService).datosPdf(rec.id);
     });
-    expect([datos.anulado, datos.aplicaciones.map((a) => a.descripcion)]).toEqual([true, ['Factura A 0001-00000001']]);
+    expect([datos.anulado, datos.aplicaciones.map((a) => [a.descripcion, a.moneda])]).toEqual([true, [['Factura A 0001-00000001', 'ARS']]]);
   });
 });

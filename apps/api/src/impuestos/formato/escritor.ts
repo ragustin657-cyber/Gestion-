@@ -85,7 +85,7 @@ export function lineaSeparada(campos: CampoSeparado[], valores: Record<string, V
 }
 
 /** E124: caracteres fuera de latin1, de a uno (no cambia el largo de los campos fijos). */
-const EQUIVALENTES_LATIN1: Record<string, string> = { '‘': "'", '’': "'", '‚': "'", '“': '"', '”': '"', '„': '"', '–': '-', '—': '-', '−': '-', '€': 'E', '…': '.', '•': '*' };
+const EQUIVALENTES_LATIN1: Record<string, string> = { '‘': "'", '’': "'", '‚': "'", '“': '"', '”': '"', '„': '"', '–': '-', '—': '-', '−': '-', '€': 'E', '…': '.', '•': '*', 'Ł': 'L', 'ł': 'l', 'Đ': 'D', 'đ': 'd', 'ı': 'i' };
 
 /** Lleva un texto a latin1: cada carácter que no entra se cambia por un equivalente (o su letra base, o «?»). */
 export function aLatin1(s: string): string {

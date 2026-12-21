@@ -193,6 +193,8 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
       const r = await this.mailCobranzas.masivo(ids.slice(i, i + LOTE), true);
       enviados.push(...r.enviados);
       omitidos.push(...r.omitidos);
+      // E127: una tanda que no mandó nada y no pudo conectar (masivo marca sin conexión todo lo que sigue a la falla): las siguientes tampoco, se corta acá
+      if (!r.enviados.length && r.omitidos.some((o) => o.motivo === SIN_CONEXION)) break;
     }
     // Con el servidor caído tampoco sale el aviso: el error queda en el envío
     if (omitidos.some((o) => o.motivo === SIN_CONEXION) && !enviados.length) throw new BadRequestException(SIN_CONEXION);

@@ -13,6 +13,6 @@ describe('pulido (123)', () => {
 describe('pulido (123): detalle de retenciones', () => {
   it('la exclusión se muestra como porcentaje y la fecha en formato local', async () => {
     const { textoDetalle } = await import('./pagos/TablaRetenciones');
-    expect(textoDetalle({ pagado: '1000', fecha: '2026-11-05', exclusion: '50' })).toBe('Pagado de la factura: $ 1.000,00 · Fecha de la factura: 05/11/2026 · Exclusión (%): 50 %');
+    expect(textoDetalle({ pagado: '1000', fecha: '2026-11-05', exclusion: '50' })).toBe('Pagado de la factura: $ 1.000,00 · Fecha de la factura: 05/11/2026 · Exclusión: 50 %');
   });
 });

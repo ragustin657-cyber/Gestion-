@@ -91,7 +91,8 @@ export const REG_CONCEPTO: CampoLsd<DatosConceptoLsd>[] = [
 export function linea<T>(campos: CampoLsd<T>[], d: T): string {
   return campos.map((f) => {
     const v = f.valor(d);
-    if (f.tipo === 'C') return String(v ?? '').slice(0, f.largo).padEnd(f.largo, ' ');
+    // E127: NFC antes de cortar (texto pegado con acentos descompuestos)
+    if (f.tipo === 'C') return String(v ?? '').normalize('NFC').slice(0, f.largo).padEnd(f.largo, ' ');
     if (f.tipo === 'IS') {
       const n = new D(v ?? 0).times(100).toDecimalPlaces(0, D.ROUND_HALF_UP);
       const abs = n.abs().toFixed(0);
