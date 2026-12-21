@@ -81,6 +81,9 @@ export class ContabilizacionService {
         if (x.codigo === CODIGO_ANTICIPO && !x.conceptoId) { sumar(cfg.cuentaSueldosAPagarId, null, new D(x.importe).neg()); continue; }
         if (esDescuentoPreaviso(x)) { sumar(cfg.cuentaIndemnizacionesId ?? cfg.cuentaSueldosId, r.centroCostoId, new D(x.importe).neg()); continue; }
         const c = x.conceptoId ? conceptos.get(x.conceptoId) : undefined;
+        // E126: la retención de Ganancias no puede ir a cargas sociales sin avisar
+        if (c && (c.tipo === 'GANANCIAS' || c.tipo === 'GANANCIAS_AJUSTE') && !c.cuentaContableId && !new D(x.importe).isZero())
+          throw new BadRequestException(`El concepto ${c.codigo} (${c.nombre}) no tiene cuenta contable: asígnele la de retenciones de Ganancias a depositar`);
         sumar(c?.cuentaContableId ?? (c?.destino === 'SINDICAL' ? cfg.cuentaRetencionesSindicalesId : cfg.cuentaCargasSocialesId), null, new D(x.importe).neg());
       }
       const cs = calculadas.get(r.id) ?? [];

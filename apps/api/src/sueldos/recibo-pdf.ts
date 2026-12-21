@@ -17,6 +17,8 @@ export interface DatosRecibo {
   final?: { causa: string; fechaEgreso: string } | null;
 }
 
+/** Renglones que entran en media hoja A4 con el pie y las firmas. */
+const RENGLONES_MEDIA_HOJA = 21;
 const ddmmaaaa = (f: string) => f.split('-').reverse().join('/');
 
 /** Un recibo (art. 140 LCT) con original y duplicado en la misma hoja; una hoja por empleado. */
@@ -27,23 +29,34 @@ export function pdfRecibos(recibos: DatosRecibo[]): Promise<Buffer> {
     doc.on('data', (c: Buffer) => partes.push(c));
     doc.on('end', () => resolve(Buffer.concat(partes)));
     doc.on('error', reject);
+    const marca = (r: DatosRecibo) => {
+      if (!r.borrador) return;
+      doc.save().rotate(-35, { origin: [297, 421] }).fontSize(72).fillColor('#cccccc').fillOpacity(0.5).font('Helvetica-Bold')
+        .text('BORRADOR', 120, 385, { lineBreak: false }).restore();
+      doc.fillColor('black').fillOpacity(1);
+    };
     for (const r of recibos) {
+      // E126: si los renglones no entran en media hoja, original y duplicado van en hojas separadas
+      if (enHojasSeparadas(r)) {
+        for (const rotulo of ['ORIGINAL', 'DUPLICADO']) {
+          doc.addPage();
+          copia(doc, r, rotulo, 25);
+          marca(r);
+        }
+        continue;
+      }
       doc.addPage();
       copia(doc, r, 'ORIGINAL', 25);
       doc.save().dash(4, { space: 4 }).moveTo(30, 421).lineTo(565, 421).stroke().undash().restore();
       copia(doc, r, 'DUPLICADO', 431);
-      if (r.borrador) {
-        doc.save().rotate(-35, { origin: [297, 421] }).fontSize(72).fillColor('#cccccc').fillOpacity(0.5).font('Helvetica-Bold')
-          .text('BORRADOR', 120, 385, { lineBreak: false }).restore();
-        doc.fillColor('black').fillOpacity(1);
-      }
+      marca(r);
     }
     if (!recibos.length) doc.addPage().fontSize(10).text('La liquidación no tiene recibos');
     doc.end();
   });
 }
 
-function copia(doc: PDFKit.PDFDocument, r: DatosRecibo, rotulo: string, y0: number) {
+function copia(doc: PDFKit.PDFDocument, r: DatosRecibo, rotulo: string, y0: number): number {
   const ancho = 535;
   doc.fillColor('black').font('Helvetica-Bold').fontSize(7).text(rotulo, 30, y0, { width: ancho, align: 'right' });
   doc.fontSize(11).text(r.empresa.razonSocial, 30, y0 + 8, { width: 330 });
@@ -89,4 +102,18 @@ function copia(doc: PDFKit.PDFDocument, r: DatosRecibo, rotulo: string, y0: numb
   const yf = Math.max(y + 30, y0 + 360);
   doc.moveTo(395, yf).lineTo(565, yf).stroke();
   doc.text('Firma del empleado', 395, yf + 3, { width: 170, align: 'center' });
+  return doc.y;
 }
+
+/** Revisión E126: dónde termina el duplicado en media hoja (para controlar que entre en la página). */
+export function finDuplicado(r: DatosRecibo): { fin: number; limite: number; paginas: number } {
+  const doc = new PDFDocument({ size: 'A4', margin: 30, autoFirstPage: false });
+  let paginas = 0;
+  doc.on('pageAdded', () => paginas++);
+  doc.addPage();
+  const fin = copia(doc, r, 'DUPLICADO', 431);
+  return { fin, limite: doc.page.maxY(), paginas };
+}
+
+/** ¿El recibo va con original y duplicado en hojas separadas? */
+export const enHojasSeparadas = (r: DatosRecibo) => r.renglones.length > RENGLONES_MEDIA_HOJA;

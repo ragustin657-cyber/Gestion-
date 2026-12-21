@@ -41,11 +41,30 @@ export async function api<T>(ruta: string, opciones: OpcionesApi = {}): Promise<
   }
 
   const texto = await res.text();
-  const datos = texto ? JSON.parse(texto) : undefined;
+  // E126: una respuesta que no es JSON (página de error de un proxy) no rompe con un SyntaxError
+  let datos;
+  let json = true;
+  try {
+    datos = texto ? JSON.parse(texto) : undefined;
+  } catch {
+    json = false;
+  }
+  if (res.ok && !json) throw new ErrorApi(res.status, 'Respuesta inválida del servidor');
   if (res.ok) return datos as T;
   if (res.status === 401 && token) sesion.cerrar();
-  const mensaje = Array.isArray(datos?.message) ? datos.message.join(', ') : (datos?.message ?? 'Error inesperado');
+  const mensaje = Array.isArray(datos?.message) ? datos.message.join(', ') : (datos?.message ?? (json ? 'Error inesperado' : `El servidor respondió con un error (${res.status})`));
   throw new ErrorApi(res.status, mensaje, datos?.campos, datos);
+}
+
+/** E126: para consultas donde «no existe» es un 404: lo vuelve null y deja pasar los demás errores (red, permisos). */
+export function nullSi404(e: unknown): null {
+  if (e instanceof ErrorApi && e.status === 404) return null;
+  throw e;
+}
+
+/** E126 (revisión): consulta de algo que puede no existir: una respuesta vacía o un 404 dan null; los demás errores siguen. */
+export function consultaOpcional<T>(ruta: string): Promise<T | null> {
+  return api<T | null>(ruta).then((x) => x ?? null, nullSi404);
 }
 
 /** Descarga un archivo (PDF, Excel) de la API con el token de la sesión. */

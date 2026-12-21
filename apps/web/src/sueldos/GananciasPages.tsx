@@ -1,7 +1,7 @@
 import { ActionIcon, Alert, Button, Checkbox, FileButton, Group, Modal, NumberInput, Paper, Select, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api, subirLista } from '../api/cliente';
+import { api, consultaOpcional, subirLista } from '../api/cliente';
 import { formatoMoneda } from '../compras/formato';
 import { errorConsulta, useOperacion } from '../tesoreria/comun';
 
@@ -106,7 +106,7 @@ export function GananciasTablasPage() {
   const [semestre, setSemestre] = useState(new Date().getMonth() < 6 ? 1 : 2);
   const [version, setVersion] = useState(0);
   const ruta = `/sueldos/ganancias/tablas/${anio}/${semestre}`;
-  const q = useQuery({ queryKey: [ruta], queryFn: () => api<TablaGananciasWeb | null>(ruta).catch(() => null) });
+  const q = useQuery({ queryKey: [ruta], queryFn: () => consultaOpcional<TablaGananciasWeb>(ruta) });
   const listo = async (r: unknown) => { if (r) { await qc.invalidateQueries({ queryKey: [ruta] }); setVersion((x) => x + 1); } };
   return (
     <Paper withBorder p="md" radius="md">
@@ -342,7 +342,7 @@ export function GananciasEmpleado({ empleadoId, editable }: { empleadoId: string
   const [anio, setAnio] = useState(new Date().getFullYear());
   const rutaF = `/sueldos/ganancias/f572/${empleadoId}/${anio}`;
   const rutaA = `/sueldos/ganancias/acumulado/${empleadoId}/${anio}`;
-  const f = useQuery({ queryKey: [rutaF], queryFn: () => api<F572Web | null>(rutaF).catch(() => null) });
+  const f = useQuery({ queryKey: [rutaF], queryFn: () => consultaOpcional<F572Web>(rutaF) });
   const a = useQuery({ queryKey: [rutaA], queryFn: () => api<{ bruta: string; aportes: string; retenido: string }>(rutaA) });
   const [edicion, setEdicion] = useState<DatosF572Web | null>(null);
   const [acum, setAcum] = useState<{ bruta: string; aportes: string; retenido: string } | null>(null);
@@ -358,7 +358,8 @@ export function GananciasEmpleado({ empleadoId, editable }: { empleadoId: string
           <Button size="xs" variant="light" onClick={() => setEdicion(structuredClone(datos ?? { cargas: [], otrosEmpleadores: [], deducciones: [], pagosACuenta: [] }))}>Editar F.572</Button>
         </Group>}
       </Group>
-      {!datos && <Text size="sm" c="dimmed">Sin F.572 del año: se computan solo la ganancia no imponible, la deducción especial y los aportes.</Text>}
+      {errorConsulta(f.error)}
+      {f.isSuccess && !datos && <Text size="sm" c="dimmed">Sin F.572 del año: se computan solo la ganancia no imponible, la deducción especial y los aportes.</Text>}
       {datos && <Text size="sm">{`F.572 ${f.data!.origen === 'IMPORTADO' ? `presentación ${f.data!.nroPresentacion}` : 'cargado a mano'}${f.data!.modificadoAMano ? ' (corregido a mano)' : ''}: ${datos.cargas.length} carga(s) de familia, ${datos.deducciones.length} deducción(es), ${datos.otrosEmpleadores.length} otro(s) empleador(es), ${(datos.pagosACuenta ?? []).length} pago(s) a cuenta, ${(datos.autorretenciones ?? []).length} autorretención(es), ${(datos.ajustes?.retroactivos.length ?? 0) + (datos.ajustes?.sgr.length ?? 0)} ajuste(s)${datos.beneficios?.jubilado ? ', jubilado' : ''}${datos.beneficios?.zonaPatagonica ? ', zona patagónica' : ''}${datos.beneficios?.cautelar ? ', medida cautelar' : ''}`}</Text>}
       {datos?.deducciones.map((d, i) => <Text key={i} size="xs" c="dimmed">{`${TIPOS_DEDUCCION.find((t) => t.value === d.tipo)?.label ?? d.tipo}${d.prestador ? ` (${d.prestador})` : ''}: ${formatoMoneda(total(d.meses))}`}</Text>)}
       <Group gap="xs" align="end">

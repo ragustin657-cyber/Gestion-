@@ -213,13 +213,11 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
 ### 3.1 Sueldos
-- Recibo en PDF de altura fija: con más de unos 25 renglones pisa el duplicado.
+- Entrega 126: un recibo de más de unos 61 renglones desborda también su hoja propia (habría que paginar la tabla); falta la prueba de una retención de Ganancias en 0 sin cuenta.
 - Al volver a descargar una liquidación vieja, la fecha de inicio puede tomar la de un reingreso posterior.
 - El aviso de final ya cerrada en la anual mira solo las finales pagadas en el año siguiente.
 - La marca de exento de Ganancias de un concepto se aplica también a recibos ya cerrados.
-- El panel de novedades muestra conceptos fijos de todos los convenios: los de otro convenio se guardan pero no se liquidan.
 - Mover un período de vacaciones entre meses bloquea en dos tandas: hay un posible bloqueo mutuo con una edición inversa (un 500 y reintento).
-- Si el concepto 560 no tiene cuenta, el asiento usa la de cargas sociales sin avisar.
 - Si la mensual se borra entre el bloqueo y la lectura, sale un 500.
 - El GET de un borrador puede devolver «Borrador» si esperó a un cierre en curso.
 - *'descuenta'* se interpreta distinto en el código ARCA por defecto, el cálculo y la migración para valores no booleanos.
@@ -243,7 +241,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - una nota de crédito sin factura asociada, probada a nivel API.
 - El XML del F.572 pierde sin aviso parentescos desconocidos y períodos sin mes. Al confirmar, una presentación más vieja puede reemplazar a una corregida.
 - La hoja de Ganancias no muestra el impuesto calculado ni por qué una devolución quedó limitada.
-- Las pantallas de tablas y de F.572 muestran «sin cargar» ante un error de red, en vez del error.
 
 ### 3.3 Contabilidad, ajuste por inflación y bienes de uso
 - Libro IVA:
@@ -348,10 +345,10 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - No queda clara la zona horaria de «desde» y «hasta» en los filtros de la auditoría.
 - Los endpoints de libros sin «desde» y «hasta» devuelven toda la historia (el 500 en Excel y PDF quedó resuelto en la entrega 119).
 - Archivos latin1 (entrega 124): los acentos descompuestos (texto pegado desde macOS) salen como «Jose?» (habría que normalizar a NFC antes de cortar los campos); letras sin equivalente como «Ł» salen «?»; falta la prueba con emoji; la ayuda de la comisión en el rubro menciona «el del rubro».
+- `destino-iva.tsx` e `ImportacionTarjetas.tsx` usan `.catch(() => null)` en consultas que podrían volver vacías (como el F.572 antes de la entrega 126): conviene pasarlas a `consultaOpcional`.
 - La web toma la fecha por defecto de algunos formularios de la hora local del navegador.
 - La prueba web de `hoy()` no demuestra el arreglo en una máquina con hora argentina.
 - La prueba de «cálculo acotado» de intereses verifica el resultado, no que la consulta esté acotada.
-- La tabla de ABM no maneja respuestas que no son JSON.
 - Libro de Sueldos (entrega 122): el cálculo de Ganancias abierto no se cierra al pasar a otra liquidación con el mismo empleado.
 - La sección de pendientes bancarios del informe muestra la suma con signo.
 - Un rechazo puede descontarse un mes antes que el cobro aplicado después: se compensa solo.
@@ -390,6 +387,7 @@ Las entregas de pulido resolvieron:
 - **E26:** tarjetas, comisiones y cobranzas.
 - **E29:** comisiones, cupones, intereses, correo y fechas.
 - **E33 y E34:** Ganancias.
+- **E126:** recibo de sueldo largo en dos hojas, aviso del concepto de Ganancias sin cuenta, panel de novedades por convenio, pantallas de Ganancias que distinguen «sin cargar» de un error, y respuestas que no son JSON en el cliente web.
 - **E125:** fecha de rechazo de un cheque endosado (contra el pago de la orden), ceros a la izquierda en extractos XLSX, claves foráneas e índices de los vínculos de conciliación e índice de los permisos de exportación; además se quitaron ítems que ya estaban resueltos (arqueo, IIBB, CSV con comillas, fórmulas y número de línea, errores de configuración de ARCA, listas por defecto, kardex, «Controla stock» y `CorreoModule`).
 - **E124:** archivos para ARCA con caracteres fuera de latin1 (’ – € …), mensaje del Libro de Sueldos sin el código repetido, plantilla de correo con CRLF igual a la de fábrica y prueba de la clave vacía, tarjeta corporativa sin datos de cheque, import circular de tarjetas, ayuda de la comisión, aplicaciones en moneda extranjera, filtro de correos enviados según permiso, selección del envío masivo al filtrar y cotización del pedido en pesos.
 - **E123:** plan de cuentas (alta de cuentas raíz en la pantalla; una cuenta con movimientos o que es cuenta de ajuste no deja de ser imputable), la empresa no puede quedar sin nadie con `rol.administrar` o `usuario.administrar`, año anterior de un febrero bisiesto, Libro de Sueldos sin cantidad en horas extra o vacaciones, texto del certificado de retención de IVA/SUSS (nota de débito, fecha y total) y detalle de la exclusión; además se quitaron ítems que ya estaban resueltos.
