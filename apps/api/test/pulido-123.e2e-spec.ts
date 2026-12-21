@@ -29,6 +29,21 @@ describe('pulido (123)', () => {
     expect((await prisma.usuarioEmpresa.findFirstOrThrow({ where: { usuarioId: otro.usuario.id } })).activo).toBe(true);
   });
 
+  it('dos administradores que se desactivan a la vez no dejan a la empresa sin ninguno', async () => {
+    const s = await sesion(app, prisma, { permisos: ['rol.administrar', 'usuario.administrar'] });
+    const otro = await otroUsuario(app, prisma, s.empresa.id, ['rol.administrar', 'usuario.administrar']);
+    for (let i = 0; i < 5; i++) {
+      const [a, b] = await Promise.all([
+        s.http.patch(`/api/usuarios/${otro.usuario.id}`, { activo: false }),
+        otro.http.patch(`/api/usuarios/${s.usuario.id}`, { activo: false }),
+      ]);
+      const activos = await prisma.usuarioEmpresa.count({ where: { empresaId: s.empresa.id, activo: true } });
+      expect(activos).toBeGreaterThan(0);
+      expect([a.status, b.status].filter((x) => x === 200)).toHaveLength(1);
+      await prisma.usuarioEmpresa.updateMany({ where: { empresaId: s.empresa.id }, data: { activo: true } });
+    }
+  });
+
   it('una cuenta con movimientos o que es cuenta de ajuste no deja de ser imputable', async () => {
     const s = await sesionConPlan(app, prisma);
     const caja = await s.cuenta('1.1.01.001');

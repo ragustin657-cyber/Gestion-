@@ -223,6 +223,8 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Si la mensual se borra entre el bloqueo y la lectura, sale un 500.
 - El GET de un borrador puede devolver «Borrador» si esperó a un cierre en curso.
 - *'descuenta'* se interpreta distinto en el código ARCA por defecto, el cálculo y la migración para valores no booleanos.
+- El error del Libro de Sueldos por cantidad faltante dice «recalcule» sobre una liquidación cerrada: habría que decir «reabra y recalcule» (E123).
+- El detalle de retenciones muestra «Exclusión (%): 50 %» con el signo repetido (E123).
 - Faltan pruebas:
   - reabrir y volver a cerrar la anual con la final de abril;
   - que el distracto no muestre aviso;
@@ -269,6 +271,8 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - La huella del Libro IVA Digital toma los bytes del ZIP: una actualización de la biblioteca podría marcar como cambiadas presentaciones viejas.
 - El asiento de diferencia de cambio de la aplicación automática de una nota de crédito usa la fecha de la nota, no la corrida cuando su mes se cerró durante la emisión.
 - Un ajuste complementario del año N con ajustes en N+1 no se puede anular sin anular antes los de N+1.
+
+- Entrega 123: `unAnioAntes` también corre el «desde» (un 28/02 no bisiesto pasa al 29/02 y omite el 28/02 anterior); la cuenta raíz toma «monetaria» según el código, sin elegirla; faltan pruebas de la empresa administrada solo por superadmin y de la reactivación de un usuario.
 
 ### 3.4 Compras, pagos, tesorería y conciliación
 - El «disponible» se compara con valor absoluto: podría admitir importes si lo comprometido superara el saldo.
