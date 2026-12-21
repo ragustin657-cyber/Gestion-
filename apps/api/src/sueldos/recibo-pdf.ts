@@ -17,6 +17,8 @@ export interface DatosRecibo {
   final?: { causa: string; fechaEgreso: string } | null;
 }
 
+/** Renglones que entran en media hoja A4 con el pie y las firmas. */
+const RENGLONES_MEDIA_HOJA = 22;
 const ddmmaaaa = (f: string) => f.split('-').reverse().join('/');
 
 /** Un recibo (art. 140 LCT) con original y duplicado en la misma hoja; una hoja por empleado. */
@@ -27,16 +29,27 @@ export function pdfRecibos(recibos: DatosRecibo[]): Promise<Buffer> {
     doc.on('data', (c: Buffer) => partes.push(c));
     doc.on('end', () => resolve(Buffer.concat(partes)));
     doc.on('error', reject);
+    const marca = (r: DatosRecibo) => {
+      if (!r.borrador) return;
+      doc.save().rotate(-35, { origin: [297, 421] }).fontSize(72).fillColor('#cccccc').fillOpacity(0.5).font('Helvetica-Bold')
+        .text('BORRADOR', 120, 385, { lineBreak: false }).restore();
+      doc.fillColor('black').fillOpacity(1);
+    };
     for (const r of recibos) {
+      // E126: si los renglones no entran en media hoja, original y duplicado van en hojas separadas
+      if (r.renglones.length > RENGLONES_MEDIA_HOJA) {
+        for (const rotulo of ['ORIGINAL', 'DUPLICADO']) {
+          doc.addPage();
+          copia(doc, r, rotulo, 25);
+          marca(r);
+        }
+        continue;
+      }
       doc.addPage();
       copia(doc, r, 'ORIGINAL', 25);
       doc.save().dash(4, { space: 4 }).moveTo(30, 421).lineTo(565, 421).stroke().undash().restore();
       copia(doc, r, 'DUPLICADO', 431);
-      if (r.borrador) {
-        doc.save().rotate(-35, { origin: [297, 421] }).fontSize(72).fillColor('#cccccc').fillOpacity(0.5).font('Helvetica-Bold')
-          .text('BORRADOR', 120, 385, { lineBreak: false }).restore();
-        doc.fillColor('black').fillOpacity(1);
-      }
+      marca(r);
     }
     if (!recibos.length) doc.addPage().fontSize(10).text('La liquidación no tiene recibos');
     doc.end();

@@ -60,6 +60,14 @@ describe('ganancias: retención en la liquidación', () => {
     expect(r.hojaGanancias!.importe).toBe(esperado.importe.toFixed(2));
   });
 
+  it('E126: si el concepto de Ganancias no tiene cuenta, el cierre lo avisa en vez de usar la de cargas sociales', async () => {
+    const x = await escenario();
+    await prisma.concepto.updateMany({ where: { empresaId: x.empresaId, codigo: '560' }, data: { cuentaContableId: null } });
+    const l = await x.crear('MENSUAL', 2026, 11);
+    const r = await x.cerrar(l.id);
+    expect([r.status, r.body.message]).toEqual([400, 'El concepto 560 (Impuesto a las ganancias) no tiene cuenta contable: asígnele la de retenciones de Ganancias a depositar']);
+  });
+
   it('sin tabla', async () => {
     const x = await escenario({ tabla: false });
     const l = await x.crear('MENSUAL', 2026, 11);
