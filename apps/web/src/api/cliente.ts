@@ -41,11 +41,23 @@ export async function api<T>(ruta: string, opciones: OpcionesApi = {}): Promise<
   }
 
   const texto = await res.text();
-  const datos = texto ? JSON.parse(texto) : undefined;
+  // E126: una respuesta que no es JSON (página de error de un proxy) no rompe con un SyntaxError
+  let datos;
+  try {
+    datos = texto ? JSON.parse(texto) : undefined;
+  } catch {
+    throw new ErrorApi(res.status, res.ok ? 'Respuesta inválida del servidor' : `El servidor respondió con un error (${res.status})`);
+  }
   if (res.ok) return datos as T;
   if (res.status === 401 && token) sesion.cerrar();
   const mensaje = Array.isArray(datos?.message) ? datos.message.join(', ') : (datos?.message ?? 'Error inesperado');
   throw new ErrorApi(res.status, mensaje, datos?.campos, datos);
+}
+
+/** E126: para consultas donde «no existe» es un 404: lo vuelve null y deja pasar los demás errores (red, permisos). */
+export function nullSi404(e: unknown): null {
+  if (e instanceof ErrorApi && e.status === 404) return null;
+  throw e;
 }
 
 /** Descarga un archivo (PDF, Excel) de la API con el token de la sesión. */

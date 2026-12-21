@@ -70,6 +70,10 @@ const CAMPOS_BASE: { tipo: Novedad['tipo']; etiqueta: string; importe?: boolean 
 ];
 
 /** Novedades del mes de un empleado: días u horas trabajados (jornalizados, E97), horas extra y ausencias. */
+/** E126: conceptos fijos activos que se liquidan a un empleado del convenio indicado. */
+export const fijosDelConvenio = (conceptos: { id: string; codigo: string; nombre: string; tipo: string; activo: boolean; convenioId: string | null }[], convenioId: string | null) =>
+  conceptos.filter((c) => c.tipo === 'FIJO' && c.activo && (!c.convenioId || c.convenioId === convenioId)).map((c) => ({ id: c.id, codigo: c.codigo, nombre: c.nombre }));
+
 export function PanelNovedades({ novedades, onCambiar, deshabilitado, conceptosFijos: fijosRecibidos = [], remuneracion = 'MENSUAL', soloUnidades = false }: { novedades: Novedad[]; onCambiar: (n: Novedad[]) => void; deshabilitado?: boolean; conceptosFijos?: { id: string; codigo: string; nombre: string }[]; remuneracion?: FormaRemuneracion; soloUnidades?: boolean }) {
   // Primera quincena (E98): solo días u horas trabajados
   const conceptosFijos = soloUnidades ? [] : fijosRecibidos;
@@ -185,7 +189,7 @@ export function LiquidacionPage() {
   const [elegido, setElegido] = useState<string | null>(null);
   const [deposito, setDeposito] = useState<{ fecha: string; banco: string; periodo: string } | null>(null);
   const [editarEgreso, setEditarEgreso] = useState(false);
-  const conceptosFijos = (useConceptos().data ?? []).filter((c) => c.tipo === 'FIJO' && c.activo).map((c) => ({ id: c.id, codigo: c.codigo, nombre: c.nombre }));
+  const conceptosTodos = useConceptos().data ?? [];
   const [pago, setPago] = useState<{ reciboIds: string[]; fecha: string; origen: string | null } | null>(null);
   const bancos = useCuentasBancarias().filter((c) => c.monedaCodigo === 'ARS');
   const cajas = useCajas().filter((c) => c.monedaCodigo === 'ARS');
@@ -199,6 +203,9 @@ export function LiquidacionPage() {
   const empleadosQ = useEmpleados(), conveniosQ = useConvenios();
   const categoriaElegido = empleadosQ.data?.find((e) => e.id === elegido)?.categoriaId;
   const remuneracion = conveniosQ.data?.flatMap((c) => c.categorias).find((c) => c.id === categoriaElegido)?.remuneracion ?? 'MENSUAL';
+  // E126: solo los conceptos fijos generales o del convenio del empleado (los de otro convenio no se liquidan)
+  const convenioElegido = conveniosQ.data?.find((c) => c.categorias.some((x) => x.id === categoriaElegido))?.id ?? null;
+  const conceptosFijos = fijosDelConvenio(conceptosTodos, convenioElegido);
   const liquidar = puede('sueldos.liquidar');
   const accion = async (fn: () => Promise<unknown>, mensaje: string) => {
     const r = await op.ejecutar(fn, () => mensaje);
