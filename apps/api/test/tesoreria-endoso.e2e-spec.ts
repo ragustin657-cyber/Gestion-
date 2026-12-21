@@ -83,6 +83,9 @@ describe('endoso de cheques de terceros en órdenes de pago', () => {
   it('rechazo de un cheque endosado: vuelve la deuda con el proveedor y el cliente', async () => {
     const { t, chequeId, pagar } = await preparar();
     await pagar([{ tipo: 'CHEQUE_TERCERO', chequeId }, transferencia(t, 10500)]);
+    // E125: no puede ser anterior al pago de la orden que lo endosó
+    const antes = await t.http.post(`/api/tesoreria/cheques/${chequeId}/rechazar`, { fecha: '2026-11-14', motivo: 'x' });
+    expect([antes.status, antes.body.message]).toEqual([400, 'La fecha de rechazo no puede ser anterior al endoso del cheque']);
     const r = await t.http.post(`/api/tesoreria/cheques/${chequeId}/rechazar`, { fecha: '2026-11-20', motivo: 'Informado por el proveedor' });
     expect(r.status).toBe(200);
     expect(r.body.estado).toBe('RECHAZADO');

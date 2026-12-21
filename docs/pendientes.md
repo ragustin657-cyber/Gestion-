@@ -276,12 +276,10 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ### 3.4 Compras, pagos, tesorería y conciliación
 - El «disponible» se compara con valor absoluto: podría admitir importes si lo comprometido superara el saldo.
-- `CorreoModule` se importa dos veces. Es inofensivo.
 - La edición de una orden de pago no controla la versión: dos personas editando se pisan.
 - Una factura en dólares puede tomar renglones de una orden de compra en pesos, y el selector muestra esos precios con «$».
 - Una transferencia recibida no se puede anular sin anular el ingreso completo.
 - Anular o cerrar una orden de compra puede cruzarse con una recepción simultánea.
-- El arqueo ignora su propia fecha (las cajas inactivas se rechazan desde la entrega 121).
 - Cajas (entrega 121): los controles de moneda y sucursal no toman bloqueo y no miran los traslados en tránsito; una caja desactivada con saldo hay que reactivarla para arquearla.
 - El arrastre de proveedores al cambiar el código de un régimen de Ganancias sin retenciones no se audita por tercero.
 - Los usuarios de una sucursal pueden acreditar transferencias recibidas de su sucursal.
@@ -294,37 +292,27 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - rechazar un cheque en tránsito;
   - el bloqueo de anulación de una orden de pago en un período cerrado;
   - vincular una línea de otra cuenta bancaria.
-- La importación de extractos XLSX:
-  - no maneja fórmulas;
-  - pierde los ceros de los códigos numéricos;
-  - el número de línea no considera el encabezado;
-  - no acepta CSV con comillas.
 - La e2e de intereses:
   - no cambia la tasa desde la pantalla;
   - no destilda a otros clientes en una base reutilizada;
   - si falla, saltea el grupo general.
 - Más decimales que la escala de la columna se guardan redondeados, mientras el importe usa el valor completo.
-- El número de IIBB acepta texto libre sin validar el formato: los errores aparecen recién en AGIP.
 - El control de sobregiro compara contra el total de hoy, no contra el saldo a la fecha del movimiento.
-- El rechazo de un cheque endosado valida la fecha contra la emisión, no contra la fecha de pago de la orden.
 - Las coincidencias por referencia en las sugerencias de conciliación no tienen ventana de fechas.
 - Se pueden crear dos órdenes de pago a la vez sobre el mismo saldo. La revalidación al pagar evita el impacto en dinero.
 - Dos importaciones simultáneas del mismo archivo pueden insertar las dos.
 - Deshacer una importación puede cruzarse con una vinculación.
-- Los errores de configuración de ARCA, como un punto de venta no habilitado, se muestran como «No se pudo conectar con ARCA».
 - WSAA:
   - «ya posee un TA válido» bloquea los logins hasta que vence el ticket viejo, tras una respuesta perdida o una recarga de certificado;
   - el guardado del token no es atómico (posible 500).
 
 ### 3.5 Ventas, stock y precios
 - La aplicación automática de una nota de crédito calcula el mínimo con saldos leídos antes del bloqueo: un recibo simultáneo la hace fallar y revierte la autorización (al reintentar se recupera).
-- Listas de precios: carrera al marcar una como «por defecto».
 - El costo de un remito facturado en partes redondea por parte (±1 centavo contra el Mayor).
 - Intereses:
   - el cálculo lee todos los renglones de intereses con nota;
   - recorre toda la historia de facturas en cada consulta;
   - en meses viejos la lista de «posteriores» puede ser grande.
-- El kardex calcula el saldo inicial por fecha pero ordena por registro.
 - En el PDF de la factura B, los importes por renglón usan el IVA de cada renglón y pueden diferir en centavos del total.
 - Facturar una recepción en partes puede dejar centavos en «Mercadería recibida a facturar».
 - Faltan pruebas:
@@ -336,8 +324,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Notas de crédito pendientes de distintos puntos de venta contra la misma factura pueden pasar el control de límite en paralelo.
 - Una nota de crédito o débito de compra mayor que el valor del stock puede dejar valor y promedio negativos.
 - Una factura con renglones de pedidos de distinto vendedor toma uno cualquiera.
-- Las columnas `vinculoId` no tienen clave foránea ni índice.
-- La carrera al desactivar «Controla stock», sin bloqueo del artículo.
 - Ventas web: modificar un borrador no devuelve advertencias, y al recargar queda fijo el depósito del punto de venta.
 
 - **Menores de las entregas 54 a 58 que quedaron fuera del pulido de la entrega 59:**
@@ -345,7 +331,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - acreditación de devoluciones sin comparar con lo pendiente al autorizar; el payload de la devolución se arma quitando claves auxiliares;
   - la recuperación de una E compara con el CUIT país actual del cliente (guardar el enviado);
   - un timeout del COT puede haber otorgado el COT en ARBA y el reintento duplicarlo;
-  - el PDF del pedido con letra E muestra los totales con IVA; sin índice en `ComprobanteVentaPermiso.comprobanteId`; consultas repetidas de escalas en el lote; sin CHECK de un dueño por escala.
+  - el PDF del pedido con letra E muestra los totales con IVA; consultas repetidas de escalas en el lote; sin CHECK de un dueño por escala.
 
 ### 3.6 Gestión: presupuesto, informes y flujo
 - `actualizadoEn` se actualiza dos veces al guardar una línea y al modificar.
@@ -402,6 +388,7 @@ Las entregas de pulido resolvieron:
 - **E26:** tarjetas, comisiones y cobranzas.
 - **E29:** comisiones, cupones, intereses, correo y fechas.
 - **E33 y E34:** Ganancias.
+- **E125:** fecha de rechazo de un cheque endosado (contra el pago de la orden), ceros a la izquierda en extractos XLSX, claves foráneas e índices de los vínculos de conciliación e índice de los permisos de exportación; además se quitaron ítems que ya estaban resueltos (arqueo, IIBB, CSV con comillas, fórmulas y número de línea, errores de configuración de ARCA, listas por defecto, kardex, «Controla stock» y `CorreoModule`).
 - **E124:** archivos para ARCA con caracteres fuera de latin1 (’ – € …), mensaje del Libro de Sueldos sin el código repetido, plantilla de correo con CRLF igual a la de fábrica y prueba de la clave vacía, tarjeta corporativa sin datos de cheque, import circular de tarjetas, ayuda de la comisión, aplicaciones en moneda extranjera, filtro de correos enviados según permiso, selección del envío masivo al filtrar y cotización del pedido en pesos.
 - **E123:** plan de cuentas (alta de cuentas raíz en la pantalla; una cuenta con movimientos o que es cuenta de ajuste no deja de ser imputable), la empresa no puede quedar sin nadie con `rol.administrar` o `usuario.administrar`, año anterior de un febrero bisiesto, Libro de Sueldos sin cantidad en horas extra o vacaciones, texto del certificado de retención de IVA/SUSS (nota de débito, fecha y total) y detalle de la exclusión; además se quitaron ítems que ya estaban resueltos.
 - **E122:** Libro de Sueldos (CUIT de la empresa inválido y valores fuera de rango con el concepto, nombre de archivo único), concepto de descuento exento al crear, duplicados de factura de compra, selector de cheques por moneda, observaciones de vacaciones, cálculo de Ganancias al cambiar de recibo y claves de la tabla de ABM, claves foráneas de cobrador, moneda habilitada y formato de tarjeta, y el mensaje de límite de crédito con saldo a favor. Además se sacaron diez menores de ventas y web que ya estaban resueltos.

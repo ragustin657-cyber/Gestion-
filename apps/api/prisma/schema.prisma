@@ -991,22 +991,25 @@ model ChequePropio {
 }
 
 model MovimientoTesoreria {
-  id               String   @id @default(uuid()) @db.Uuid
-  empresaId        String   @db.Uuid
-  fecha            DateTime @db.Date
+  id               String               @id @default(uuid()) @db.Uuid
+  empresaId        String               @db.Uuid
+  fecha            DateTime             @db.Date
   tipo             String
-  cuentaBancariaId String?  @db.Uuid
-  cajaId           String?  @db.Uuid
+  cuentaBancariaId String?              @db.Uuid
+  cajaId           String?              @db.Uuid
   monedaCodigo     String
-  importe          Decimal  @db.Decimal(18, 2)
+  importe          Decimal              @db.Decimal(18, 2)
   origenTipo       String
-  origenId         String   @db.Uuid
-  anulado          Boolean  @default(false)
-  vinculoId        String?  @db.Uuid
-  creadoEn         DateTime @default(now())
+  origenId         String               @db.Uuid
+  anulado          Boolean              @default(false)
+  vinculoId        String?              @db.Uuid
+  creadoEn         DateTime             @default(now())
+  /// E125: clave foránea e índice del vínculo de conciliación
+  vinculo          VinculoConciliacion? @relation(fields: [vinculoId], references: [id], onDelete: SetNull)
 
   @@index([empresaId, origenTipo, origenId])
   @@index([empresaId, cuentaBancariaId, fecha])
+  @@index([vinculoId])
 }
 
 model AplicacionCuentaCorriente {
@@ -1446,23 +1449,26 @@ model ImportacionExtracto {
 }
 
 model LineaExtracto {
-  id               String              @id @default(uuid()) @db.Uuid
-  empresaId        String              @db.Uuid
-  cuentaBancariaId String              @db.Uuid
-  importacionId    String              @db.Uuid
+  id               String               @id @default(uuid()) @db.Uuid
+  empresaId        String               @db.Uuid
+  cuentaBancariaId String               @db.Uuid
+  importacionId    String               @db.Uuid
   fila             Int
-  fecha            DateTime            @db.Date
+  fecha            DateTime             @db.Date
   concepto         String
   referencia       String?
-  importe          Decimal             @db.Decimal(18, 2)
-  saldo            Decimal?            @db.Decimal(18, 2)
-  estado           EstadoLinea         @default(PENDIENTE)
+  importe          Decimal              @db.Decimal(18, 2)
+  saldo            Decimal?             @db.Decimal(18, 2)
+  estado           EstadoLinea          @default(PENDIENTE)
   motivoIgnorada   String?
-  vinculoId        String?             @db.Uuid
-  conciliacionId   String?             @db.Uuid
-  importacion      ImportacionExtracto @relation(fields: [importacionId], references: [id], onDelete: Cascade)
+  vinculoId        String?              @db.Uuid
+  conciliacionId   String?              @db.Uuid
+  importacion      ImportacionExtracto  @relation(fields: [importacionId], references: [id], onDelete: Cascade)
+  /// E125: clave foránea e índice del vínculo de conciliación
+  vinculo          VinculoConciliacion? @relation(fields: [vinculoId], references: [id], onDelete: SetNull)
 
   @@index([empresaId, cuentaBancariaId, fecha])
+  @@index([vinculoId])
 }
 
 enum EstadoConciliacion {
@@ -1498,12 +1504,14 @@ model Conciliacion {
 }
 
 model VinculoConciliacion {
-  id             String      @id @default(uuid()) @db.Uuid
-  empresaId      String      @db.Uuid
-  conciliacionId String      @db.Uuid
+  id             String                @id @default(uuid()) @db.Uuid
+  empresaId      String                @db.Uuid
+  conciliacionId String                @db.Uuid
   tipo           TipoVinculo
-  creadoPor      String      @db.Uuid
-  creadoEn       DateTime    @default(now())
+  creadoPor      String                @db.Uuid
+  creadoEn       DateTime              @default(now())
+  movimientos    MovimientoTesoreria[]
+  lineas         LineaExtracto[]
 
   @@index([empresaId, conciliacionId])
 }
@@ -4043,6 +4051,9 @@ model ComprobanteVentaPermiso {
   comprobante   ComprobanteVenta @relation(fields: [comprobanteId], references: [id], onDelete: Cascade)
   numero        String
   paisDestino   Int
+
+  /// E125: índice para leer los permisos de un comprobante
+  @@index([comprobanteId])
 }
 
 /// E63: producción
