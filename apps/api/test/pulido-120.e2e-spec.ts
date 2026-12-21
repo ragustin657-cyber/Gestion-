@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { TransporteCorreo, TransporteMemoria } from '../src/correo/transporte';
-import { ASUNTO_COMPROBANTE } from '../src/correo/plantilla';
+import { ASUNTO_COMPROBANTE, CUERPO_COMPROBANTE } from '../src/correo/plantilla';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { DESCRIPCIONES } from '../src/tesoreria/operaciones/consultas.service';
 import { ORIGEN_RENDICION } from '../src/tesoreria/operaciones/fondos-fijos.service';
@@ -31,6 +31,16 @@ describe('pulido correo y tarjetas (120)', () => {
     expect(r.body).toMatchObject({ confirmacionLectura: true, pausaMasivoSeg: 3, asuntoRecibo: 'Mi recibo', asuntoComprobante: ASUNTO_COMPROBANTE });
     const db = await prisma.configCorreo.findFirstOrThrow({ where: { empresaId } });
     expect(db.asuntoComprobante).toBeNull();
+  });
+
+  it('E124: la plantilla de fábrica con saltos CRLF no se congela y la clave vacía conserva la guardada', async () => {
+    const { http, empresa } = await sesion(app, prisma, { permisos: ['correo.configurar'] });
+    expect((await http.put('/api/correo/configuracion', config)).status).toBe(200);
+    const antes = (await prisma.configCorreo.findFirstOrThrow({ where: { empresaId: empresa.id } })).claveCifrada;
+    const r = await http.put('/api/correo/configuracion', { ...config, clave: '', cuerpoComprobante: CUERPO_COMPROBANTE.replace(/\n/g, '\r\n') });
+    expect(r.status).toBe(200);
+    const db = await prisma.configCorreo.findFirstOrThrow({ where: { empresaId: empresa.id } });
+    expect([db.cuerpoComprobante, db.claveCifrada]).toEqual([null, antes]);
   });
 
   it('el acuse de lectura no se pide en los correos de prueba', async () => {

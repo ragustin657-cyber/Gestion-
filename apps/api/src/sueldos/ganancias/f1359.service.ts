@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, InternalServerErrorException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { archivo as archivoLatin1 } from '../../impuestos/formato/escritor';
 import { TenantPrisma } from '../../prisma/tenant-prisma.service';
 import { hoy } from '../../tesoreria/operaciones/tesoreria-comun';
 import { linea } from '../lsd-diseno';
@@ -55,7 +56,7 @@ export class F1359Service {
       for (const reg of REGISTROS_EMPLEADO) lineas.push(linea(reg, d));
     }
     for (const l of lineas) if (l.length !== LARGOS_F1359[l.slice(0, 2)]) throw new InternalServerErrorException(`Error interno: registro ${l.slice(0, 2)} de largo ${l.length}`);
-    return { nombre: `F1359.${cab.cuit}.${periodoNombre}.${String(cab.secuencia).padStart(4, '0')}.txt`, contenido: Buffer.from(lineas.map((l) => `${l}\r\n`).join(''), 'latin1') };
+    return { nombre: `F1359.${cab.cuit}.${periodoNombre}.${String(cab.secuencia).padStart(4, '0')}.txt`, contenido: archivoLatin1(lineas) };
   }
 
   private async filas(anio: number, distracto: boolean) {

@@ -134,6 +134,9 @@ export class PagoService {
         // E120: no mueve caja ni banco; se ignora lo que mande el cliente
         m.cajaId = null;
         m.cuentaBancariaId = undefined;
+        // E124: ni datos de cheque (el número alimentaba la referencia de conciliación)
+        m.chequeNumero = null;
+        m.chequeFechaPago = undefined;
       } else if (m.tipo === 'EFECTIVO') {
         if (!m.cajaId) throw new BadRequestException('Indique una caja válida');
         const c = await this.alcance.verificarCaja(tx, m.cajaId);
