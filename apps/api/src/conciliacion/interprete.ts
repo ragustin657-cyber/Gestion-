@@ -151,6 +151,10 @@ async function leerXlsx(buf: Buffer, hoja: string | null): Promise<Celda[][]> {
   const filas: Celda[][] = [];
   ws.eachRow({ includeEmpty: true }, (row, n) => {
     const vals = (row.values as ExcelJS.CellValue[]).slice(1).map(valorExcel);
+    // E125: un número con formato de ceros a la izquierda (códigos, referencias) se lee como se ve
+    row.eachCell((cell, c) => {
+      if (typeof vals[c - 1] === 'number' && Number.isInteger(vals[c - 1]) && (vals[c - 1] as number) >= 0 && /^0{2,}$/.test(cell.numFmt ?? '')) vals[c - 1] = String(vals[c - 1]).padStart(cell.numFmt.length, '0');
+    });
     filas[n - 1] = vals;
   });
   for (let i = 0; i < filas.length; i++) filas[i] ??= [];

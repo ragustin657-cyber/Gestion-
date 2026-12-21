@@ -39,8 +39,15 @@ export class RechazosService {
       if (!['DEPOSITADO', 'ACREDITADO', 'ENDOSADO'].includes(ch.estado)) throw new BadRequestException(NO_RECHAZABLE);
       const gastos = new D(d.gastos ?? 0).toDecimalPlaces(2);
       if (ch.estado === 'ENDOSADO' && gastos.gt(0)) throw new BadRequestException('Un cheque endosado rechazado no lleva gastos bancarios');
-      const fechaRef = ch.fechaDeposito ?? ch.fechaEmision;
-      if (d.fecha < fechaRef) throw new BadRequestException('La fecha de rechazo no puede ser anterior al depósito del cheque');
+      if (ch.estado === 'ENDOSADO') {
+        // E125: el endosado se compara con el pago de la orden que lo entregó
+        const medio = await tx.ordenPagoMedio.findFirst({ where: { chequeTerceroId: ch.id, ordenPago: { estado: 'PAGADA' } }, include: { ordenPago: true }, orderBy: { ordenPago: { fechaPago: 'desc' } } });
+        const endoso = medio?.ordenPago.fechaPago ?? ch.fechaEmision;
+        if (d.fecha < endoso) throw new BadRequestException('La fecha de rechazo no puede ser anterior al endoso del cheque');
+      } else {
+        const fechaRef = ch.fechaDeposito ?? ch.fechaEmision;
+        if (d.fecha < fechaRef) throw new BadRequestException('La fecha de rechazo no puede ser anterior al depósito del cheque');
+      }
 
       const pesos = await aPesos(tx, ch.monedaCodigo, ch.importe, d.fecha);
       const renglones: RenglonAsiento[] = [{ cuentaContableId: await this.cuentas.cuenta(tx, 'CHEQUES_RECHAZADOS'), debe: pesos.toFixed(2) }];

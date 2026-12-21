@@ -50,6 +50,24 @@ describe('intérprete de extractos', () => {
     expect(r.lineas.map((l) => [l.fecha.toISOString().slice(0, 10), l.referencia, l.importe.toString()])).toEqual([['2026-10-05', '45', '53000.5'], ['2026-10-06', null, '-8500']]);
   });
 
+  it('E125: XLSX con códigos numéricos con formato de ceros conserva los ceros', async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Movimientos');
+    ws.addRow(['Fecha', 'Concepto', 'Ref', 'Importe']);
+    const r1 = ws.addRow([new Date(Date.UTC(2026, 9, 5)), 'DEPOSITO', 45, 100]);
+    r1.getCell(3).numFmt = '000000';
+    const buf = Buffer.from(await wb.xlsx.writeBuffer());
+    const r = await parsearExtracto(buf, { ...base, tipoArchivo: 'XLSX', hoja: '1' });
+    expect(r.lineas.map((l) => [l.referencia, l.importe.toString()])).toEqual([['000045', '100']]);
+    // revisión: un importe negativo con formato de ceros sigue siendo número
+    const wb2 = new ExcelJS.Workbook();
+    const ws2 = wb2.addWorksheet('M');
+    ws2.addRow(['Fecha', 'Concepto', 'Ref', 'Importe']);
+    ws2.addRow([new Date(Date.UTC(2026, 9, 5)), 'DEBITO', '', -5]).getCell(4).numFmt = '000';
+    const r2 = await parsearExtracto(Buffer.from(await wb2.xlsx.writeBuffer()), { ...base, tipoArchivo: 'XLSX', hoja: '1' });
+    expect([r2.errores, r2.lineas.map((l) => l.importe.toString())]).toEqual([[], ['-5']]);
+  });
+
   it('advierte si el saldo no cuadra', async () => {
     const f = { ...base, columnaSaldo: '5' };
     const buf = Buffer.from('h\n01/10/2026;A;;100;1100\n02/10/2026;B;;-50;1050\n03/10/2026;C;;10;1070\n', 'utf8');
