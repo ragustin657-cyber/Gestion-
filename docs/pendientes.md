@@ -231,6 +231,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - En un CSV separado por coma, `"1.234"` entre comillas se lee como 1,234.
 
 ### 3.2 Ganancias y retenciones
+- Entrega 128: el importe del aviso de devolución va como «30000.00» (igual que otro aviso existente) en vez de formato argentino; la web muestra «-$ x» y las restas y el PDF «- $ x».
 - Retenciones de IVA y SUSS: una factura pagada en dos órdenes puede retener 0,01 más que pagada entera.
 - Faltan pruebas:
   - una factura en dólares con cotizaciones distintas;
@@ -288,6 +289,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - rechazar un cheque en tránsito;
   - el bloqueo de anulación de una orden de pago en un período cerrado;
   - vincular una línea de otra cuenta bancaria.
+- Entrega 128: faltan pruebas de la conciliación con tolerancia mayor que 31 días, de destildar, editar y volver a tildar cupones en la liquidación de tarjetas y del pedido sin depósito con un artículo sin control de stock.
 - La e2e de intereses:
   - no cambia la tasa desde la pantalla;
   - no destilda a otros clientes en una base reutilizada;

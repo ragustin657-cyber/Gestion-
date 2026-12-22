@@ -79,7 +79,8 @@ describe('reservas de stock (E53)', () => {
     await prisma.puntoVenta.updateMany({ where: { empresaId: x.empresaId }, data: { depositoId: null } });
     const p = await x.pedido([x.renglon(x.art.id, 8)], { depositoId: null });
     const c = await x.http.post(`/api/ventas/pedidos/${p.id}/confirmar`, {});
-    expect([c.status, c.body.advertencias]).toEqual([201, []]);
+    // E128: sin depósito no se controla el stock, pero se avisa
+    expect([c.status, c.body.advertencias]).toEqual([201, ['El pedido no tiene depósito: no se controló el stock']]);
   });
 
   describe('consultas', () => {

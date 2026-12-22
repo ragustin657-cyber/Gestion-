@@ -140,7 +140,8 @@ export function retencionGanancias(d: DatosGanancias): { importe: Dec; hoja: Hoj
   importe = r2(importe);
   // E128: por qué la devolución quedó limitada
   if (calculado.lt(0) && importe.gt(calculado)) {
-    if (importe.eq(r2(d.retenidoEmpresa.neg())) && sinAutorretencion.lt(importe)) avisos.push(`La devolución se limita a lo retenido por esta empresa en el año (${f(d.retenidoEmpresa)})`);
+    if (d.retenidoEmpresa.isZero() && importe.isZero()) avisos.push('Esta empresa no retuvo Ganancias en el año: no hay devolución');
+    else if (importe.eq(r2(d.retenidoEmpresa.neg())) && sinAutorretencion.lt(importe)) avisos.push(`La devolución se limita a lo retenido por esta empresa en el año (${f(d.retenidoEmpresa)})`);
     else if (autorretenido.gt(0)) avisos.push('Lo autorretenido por el trabajador no se devuelve: la devolución se limita a lo que retuvo el empleador');
   }
   return {

@@ -41,7 +41,9 @@ describe('Ganancias de cuarta (web)', () => {
     envolver(<HojaGananciasVista hoja={hoja} />);
     expect(screen.getByText('Ganancia sujeta a impuesto')).toBeTruthy();
     expect(screen.getByText('Retención del mes')).toBeTruthy();
-    expect(screen.getByText('$ 730.000,00')).toBeTruthy();
+    // E128: el impuesto determinado del mes y la retención coinciden (sin tope ni devolución)
+    expect(screen.getByText('Retención del mes').closest('tr')).toHaveTextContent('$ 730.000,00');
+    expect(screen.getByText('Impuesto determinado del mes').closest('tr')).toHaveTextContent('$ 730.000,00');
     expect(screen.getByText(/15,00 % sobre el excedente de \$ 2\.200\.000,00/)).toBeTruthy();
     expect(screen.getByText(/no es deducible/)).toBeTruthy();
   });
