@@ -79,7 +79,7 @@ export function ComparacionPage() {
       {errorConsulta(q.error)}
       {q.data && <>
         <BarChart h={220} mb="md" dataKey="mes" data={q.data.serie.map((s) => ({ mes: mmaaaa(s.mes), presupuesto: Number(s.presupuesto), real: Number(s.real) }))} valueFormatter={(v) => formatoMoneda(v)} withLegend
-          series={[{ name: 'presupuesto', label: 'Resultado presupuestado', color: 'gray.5' }, { name: 'real', label: 'Resultado real', color: 'indigo.6' }]} />
+          series={[{ name: 'presupuesto', label: 'Resultado presupuestado', color: 'gray.5' }, { name: 'real', label: 'Resultado real', color: 'bordo.6' }]} />
         <TablaComparacion datos={q.data} />
       </>}
     </Paper>

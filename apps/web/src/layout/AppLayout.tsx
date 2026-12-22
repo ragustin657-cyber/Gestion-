@@ -19,7 +19,7 @@ export function AppLayout() {
 
   return (
     <AppShell header={{ height: 52 }} navbar={{ width: 290, breakpoint: 'sm', collapsed: { mobile: !abierto } }} padding="md">
-      <AppShell.Header bg="indigo.8" c="white">
+      <AppShell.Header bg="bordo.8" c="white">
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap">
             <Burger opened={abierto} onClick={toggle} hiddenFrom="sm" size="sm" color="white" />
