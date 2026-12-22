@@ -17,6 +17,18 @@ export function monedaExtranjeraOp(pendientes: { movimientoId: string; monedaCod
   return [...elegidas, anticipo?.monedaCodigo].find((m): m is string => !!m && m !== 'ARS') ?? null;
 }
 
+/** Revisión E129: el borrador guardado se aplica antes de confirmar; si la confirmación falla, la pantalla ya tiene su versión (el próximo guardado no da 409). */
+export async function guardarYConfirmar<T extends { id: string; version: number }>(guardar: () => Promise<T>, confirmar: (b: T) => Promise<T>, aplicar: (o: T) => void): Promise<T> {
+  const b = await guardar();
+  aplicar(b);
+  const r = await confirmar(b);
+  aplicar(r);
+  return r;
+}
+
+/** E129: la edición manda la versión leída (409 si otra persona la cambió); el alta no. */
+export const conVersion = <T extends object>(cuerpo: T, op: { version: number } | null): T & { version?: number } => (op ? { ...cuerpo, version: op.version } : cuerpo);
+
 export function OrdenPagoPage() {
   const monedas = useCodigosMoneda();
   const { id } = useParams();
@@ -81,7 +93,7 @@ export function OrdenPagoPage() {
       setOcupado(false);
     }
   }
-  const guardar = async () => (op ? api<OrdenPago>(`/pagos/ordenes/${op.id}`, { metodo: 'PATCH', body: cuerpo() }) : api<OrdenPago>('/pagos/ordenes', { metodo: 'POST', body: cuerpo() }));
+  const guardar = async () => (op ? api<OrdenPago>(`/pagos/ordenes/${op.id}`, { metodo: 'PATCH', body: conVersion(cuerpo(), op) }) : api<OrdenPago>('/pagos/ordenes', { metodo: 'POST', body: cuerpo() }));
 
   if (id && !op && !error) return <Loader size="sm" />;
 
@@ -145,9 +157,7 @@ export function OrdenPagoPage() {
           )}
           {editable && (
             <Button loading={ocupado} onClick={() => ejecutar(async () => {
-              const b = await guardar();
-              const r = await api<OrdenPago>(`/pagos/ordenes/${b.id}/confirmar`, { metodo: 'POST', body: { version: b.version } });
-              setOp(r);
+              const r = await guardarYConfirmar(guardar, (b) => api<OrdenPago>(`/pagos/ordenes/${b.id}/confirmar`, { metodo: 'POST', body: { version: b.version } }), setOp);
               notifications.show({ color: 'green', message: `Orden ${numeroOP(r.numero)} confirmada: ${ESTADOS_OP[r.estado].etiqueta}` });
               if (!op) navegar(`/pagos/op/${r.id}`, { replace: true });
             })}>Confirmar</Button>

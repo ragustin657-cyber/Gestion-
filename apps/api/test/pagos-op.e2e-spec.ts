@@ -39,6 +39,29 @@ describe('órdenes de pago: borrador, imputaciones y aprobación', () => {
     expect(b.body.imputaciones[0].importePesos).toBe('133100');
   });
 
+  it('E129: modificar un borrador con una versión vieja → 409 (dos personas no se pisan)', async () => {
+    const { http, proveedorId, op } = await preparar();
+    const f = await facturaPendiente(http, prisma, { proveedorId, neto: 1000 });
+    const b = await op({ imputaciones: [{ movimientoId: f.movimientoId, importe: 1210 }] });
+    const datos = { terceroId: proveedorId, fecha: '2026-11-10', imputaciones: [{ movimientoId: f.movimientoId, importe: 1000 }] };
+    const m = await http.patch(`/api/pagos/ordenes/${b.body.id}`, { ...datos, version: b.body.version });
+    expect([m.status, m.body.totalCancelarPesos]).toEqual([200, '1000']);
+    const vieja = await http.patch(`/api/pagos/ordenes/${b.body.id}`, { ...datos, version: b.body.version });
+    expect([vieja.status, vieja.body.message]).toEqual([409, 'El comprobante fue modificado por otro usuario']);
+  });
+
+  it('revisión E129: con lo comprometido por encima del saldo no se lista ni se puede imputar', async () => {
+    const { http, proveedorId, op } = await preparar();
+    const f = await facturaPendiente(http, prisma, { proveedorId, neto: 1000 });
+    expect((await op({ imputaciones: [{ movimientoId: f.movimientoId, importe: 1210 }] })).status).toBe(201);
+    // Una nota de crédito posterior bajó el saldo por debajo de lo comprometido
+    await prisma.movimientoCuentaCorriente.update({ where: { id: f.movimientoId }, data: { saldo: 1000 } });
+    expect((await http.get(`/api/pagos/pendientes?terceroId=${proveedorId}`)).body).toEqual([]);
+    const r = await op({ imputaciones: [{ movimientoId: f.movimientoId, importe: 10 }] });
+    expect(r.status).toBe(400);
+    expect(r.body.campos['imputaciones.0.importe']).toBe('Supera el saldo disponible');
+  });
+
   it('importe 0 o de signo contrario → 400', async () => {
     const { http, proveedorId, op } = await preparar();
     const f = await facturaPendiente(http, prisma, { proveedorId, neto: 1000 });

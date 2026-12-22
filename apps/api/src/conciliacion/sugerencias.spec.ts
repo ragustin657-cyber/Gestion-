@@ -47,3 +47,9 @@ describe('sugerencias: ventana de fechas de la referencia (E128)', () => {
     expect(sugerir([el('l1', '2026-10-12', 53000, 'DEP 0045')], [el('m1', '2026-09-20', 53000, '45')], 5)[0]).toMatchObject({ movimientos: ['m1'], nivel: 'EXACTA' });
   });
 });
+
+describe('sugerencias: tolerancia mayor que la ventana (E129)', () => {
+  it('con tolerancia de 45 días la referencia empareja un movimiento de hace 40', () => {
+    expect(sugerir([el('l1', '2026-10-12', 53000, 'DEP 0045')], [el('m1', '2026-09-02', 53000, '45'), el('m2', '2026-09-03', 53000, '99')], 45)[0]).toMatchObject({ movimientos: ['m1'], nivel: 'EXACTA' });
+  });
+});
