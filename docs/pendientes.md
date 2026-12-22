@@ -351,6 +351,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - redondeo de tramos antes de validar; objetivo editable en meses ya liquidados y sin bloqueo contra confirmar; la consulta de meses anteriores lista premios no liquidables;
   - `DatosArticulo` sin `comisionPct` tipado; tablas web sin columnas de comisión.
 - Entrega 130: una fila con vendedor y participación vacía manda 0; faltan e2e del mensaje de vendedor inactivo en la ficha del cliente y en el pedido.
+- Entrega 131: una orden de pago en un lote ahora dice «solo borrador» en vez de «está en el lote de pago N»; pendientes devuelve el disponible con signo y el mensaje lo libre sin signo; la pantalla de la orden no recarga tras el 400 «solo borrador»; falta el caso «0,00» en la prueba web de vendedores adicionales.
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:

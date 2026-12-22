@@ -49,6 +49,15 @@ describe('pulido tesorería (121)', () => {
     expect([otra.status, otra.body.message]).toEqual([400, 'La caja está inactiva']);
   });
 
+  it('revisión E131: una caja desactivada ya en cero no se vuelve a arquear con una fecha anterior', async () => {
+    const t = await prepararTesoreria(app, prisma);
+    await t.ingresar({ efectivo: 1000 });
+    await prisma.caja.update({ where: { id: t.cajaCen.id }, data: { activa: false } });
+    expect((await t.http.post('/api/tesoreria/arqueos', { fecha: '2026-11-20', cajaId: t.cajaCen.id, contado: 0, motivo: 'Faltante' })).status).toBe(201);
+    const atras = await t.http.post('/api/tesoreria/arqueos', { fecha: '2026-11-10', cajaId: t.cajaCen.id, contado: 0, motivo: 'Faltante' });
+    expect([atras.status, atras.body.message]).toEqual([400, 'La caja está inactiva']);
+  });
+
   it('cambiar el código de un régimen de Ganancias arrastra a sus proveedores', async () => {
     const t = await prepararTesoreria(app, prisma);
     const reg = (await t.http.get('/api/pagos/config/regimenes')).body.find((r: { codigo: string }) => r.codigo === '94') as { id: string };

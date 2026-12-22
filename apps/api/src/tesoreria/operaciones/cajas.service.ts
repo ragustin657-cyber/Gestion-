@@ -99,8 +99,9 @@ export class CajasService {
       const empresaId = this.tenant.empresaId;
       const caja = await this.alcance.verificarCaja(tx, d.cajaId);
       await bloquear(tx, 'Caja', empresaId, [caja.id]);
-      // E131: una caja desactivada con efectivo se puede arquear para dejarla en cero (sin reactivarla)
-      if (!caja.activa && (await saldoCaja(tx, caja.id, d.fecha)).isZero()) throw new BadRequestException('La caja está inactiva');
+      // E131: una caja desactivada con efectivo se puede arquear para dejarla en cero (sin reactivarla).
+      // Se mira el saldo actual: un arqueo con fecha anterior no puede volver a descontar lo ya arqueado
+      if (!caja.activa && (await saldoCaja(tx, caja.id)).isZero()) throw new BadRequestException('La caja está inactiva');
       const contado = new D(d.contado).toDecimalPlaces(2);
       if (d.denominaciones?.length) {
         const suma = d.denominaciones.reduce((t, x) => t.plus(new D(x.valor).mul(x.cantidad)), new D(0));
