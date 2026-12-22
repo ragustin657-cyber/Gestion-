@@ -17,6 +17,9 @@ export function monedaExtranjeraOp(pendientes: { movimientoId: string; monedaCod
   return [...elegidas, anticipo?.monedaCodigo].find((m): m is string => !!m && m !== 'ARS') ?? null;
 }
 
+/** E129: la edición manda la versión leída (409 si otra persona la cambió); el alta no. */
+export const conVersion = <T extends object>(cuerpo: T, op: { version: number } | null): T & { version?: number } => (op ? { ...cuerpo, version: op.version } : cuerpo);
+
 export function OrdenPagoPage() {
   const monedas = useCodigosMoneda();
   const { id } = useParams();
@@ -81,7 +84,7 @@ export function OrdenPagoPage() {
       setOcupado(false);
     }
   }
-  const guardar = async () => (op ? api<OrdenPago>(`/pagos/ordenes/${op.id}`, { metodo: 'PATCH', body: cuerpo() }) : api<OrdenPago>('/pagos/ordenes', { metodo: 'POST', body: cuerpo() }));
+  const guardar = async () => (op ? api<OrdenPago>(`/pagos/ordenes/${op.id}`, { metodo: 'PATCH', body: conVersion(cuerpo(), op) }) : api<OrdenPago>('/pagos/ordenes', { metodo: 'POST', body: cuerpo() }));
 
   if (id && !op && !error) return <Loader size="sm" />;
 

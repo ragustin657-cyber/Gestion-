@@ -24,3 +24,22 @@ describe('pulido (128): hoja de Ganancias', () => {
     expect(screen.getByText('Impuesto determinado del mes').closest('tr')).toHaveTextContent('-$ 28,50');
   });
 });
+
+describe('pulido (129): propuesta al destildar, editar y volver a tildar', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('lo editado a mano después de destildar no se pisa al volver a tildar', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ costoFinanciero: '120.00', ivaCostoFinanciero: '25.20' }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    const cupones = [{ id: 'c1', fecha: '2026-11-02', numero: '1001', lote: null, cuotas: 3, importe: '1000.00', cliente: 'Uno' }];
+    render(<MantineProvider><FormLiquidacion cupones={cupones} onConfirmar={() => {}} /></MantineProvider>);
+    const costo = () => screen.getByLabelText('Costo financiero') as HTMLInputElement;
+    fireEvent.click(screen.getByLabelText('Cupón 1001'));
+    await waitFor(() => expect(costo().value).toBe('120.00'));
+    fireEvent.click(screen.getByLabelText('Cupón 1001'));
+    await waitFor(() => expect(costo().value).toBe(''));
+    fireEvent.change(costo(), { target: { value: '99' } });
+    fireEvent.click(screen.getByLabelText('Cupón 1001'));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await new Promise((ok) => setTimeout(ok, 20));
+    expect(costo().value).toBe('99');
+  });
+});
