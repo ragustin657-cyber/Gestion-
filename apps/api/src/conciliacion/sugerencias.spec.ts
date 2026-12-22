@@ -40,3 +40,10 @@ describe('sugerencias de conciliación', () => {
     expect(r).toEqual([{ lineas: ['l1'], movimientos: ['m1'], nivel: 'EXACTA', preseleccionada: true }]);
   });
 });
+
+describe('sugerencias: ventana de fechas de la referencia (E128)', () => {
+  it('la referencia no empareja movimientos de hace meses; dentro de 31 días, sí', () => {
+    expect(sugerir([el('l1', '2026-10-12', 53000, 'DEP 0045')], [el('m1', '2026-03-01', 53000, '45')], 5)).toEqual([]);
+    expect(sugerir([el('l1', '2026-10-12', 53000, 'DEP 0045')], [el('m1', '2026-09-20', 53000, '45')], 5)[0]).toMatchObject({ movimientos: ['m1'], nivel: 'EXACTA' });
+  });
+});

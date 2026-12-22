@@ -79,7 +79,11 @@ export function FormLiquidacion({ cupones, onConfirmar, enviando }: { cupones: C
   const [propuesta, setPropuesta] = useState<ParCosto | null>(null);
   const clave = [...vigentes].sort().join(',');
   useEffect(() => {
-    if (!clave) return;
+    // E128: sin cupones tildados se quita la propuesta (si el usuario no la cambió)
+    if (!clave) {
+      if (propuesta) { setV((x) => ({ ...x, ...aplicarPropuesta(x, propuesta, { costoFinanciero: '0', ivaCostoFinanciero: '0' }) })); setPropuesta(null); }
+      return;
+    }
     let vigente = true;
     api<ParCosto>('/tesoreria/liquidaciones-tarjeta/propuesta', { query: { cuponIds: clave } }).then((p) => {
       if (!vigente || !p) return;

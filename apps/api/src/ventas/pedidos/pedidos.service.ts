@@ -134,6 +134,10 @@ export class PedidosService {
       for (const r of p.renglones) if (r.articuloId) cant.set(r.articuloId, (cant.get(r.articuloId) ?? new D(0)).plus(r.cantidad));
       // E53: stock menos lo reservado por los otros pedidos
       advertencias.push(...(await avisosDisponible(tx, { depositoId, cantidades: cant, excluirPedidoIds: [id], cola: (q) => `el pedido pide ${q.toString()}` })));
+    } else {
+      // E128: sin depósito no hay contra qué controlar: se avisa si algún artículo controla stock
+      const ids = p.renglones.map((r) => r.articuloId).filter((x): x is string => !!x);
+      if (ids.length && (await tx.articulo.count({ where: { id: { in: ids }, controlaStock: true } }))) advertencias.push('El pedido no tiene depósito: no se controló el stock');
     }
     await this.auditoria.registrar(tx, { entidad: 'PedidoVenta', entidadId: id, accion: 'MODIFICAR', datos: { estado: 'CONFIRMADO' } });
     return { ...(await this.obtener(id, tx)), advertencias };

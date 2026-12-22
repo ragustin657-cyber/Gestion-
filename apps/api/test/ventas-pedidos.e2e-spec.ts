@@ -42,6 +42,19 @@ describe('ventas: pedidos', () => {
     expect(c.body.advertencias).toEqual(['Disponible de ART-1 en Central: stock 5, reservado por otros pedidos 0, disponible 5; el pedido pide 8']);
   });
 
+  it('E128: sin depósito (ni en el pedido ni en los puntos de venta) avisa que no se controló el stock', async () => {
+    const e = await prepararPedidos(app, prisma);
+    const a = await e.articulo();
+    await e.inicial(a.id, 5, 10);
+    await prisma.puntoVenta.updateMany({ where: { empresaId: e.empresaId }, data: { depositoId: null } });
+    const p = await e.pedido([e.renglon(a.id, 8)], { depositoId: null });
+    const c = await e.http.post(`/api/ventas/pedidos/${p.id}/confirmar`, {});
+    expect(c.body.advertencias).toEqual(['El pedido no tiene depósito: no se controló el stock']);
+    // Sin artículos con stock no hay aviso
+    const libre = await e.pedido([e.renglon(null, 1)], { depositoId: null });
+    expect((await e.http.post(`/api/ventas/pedidos/${libre.id}/confirmar`, {})).body.advertencias).toEqual([]);
+  });
+
   it('cierra y anula', async () => {
     const e = await prepararPedidos(app, prisma);
     const p1 = await e.pedido([e.renglon(null, 1)], { confirmar: true });

@@ -29,6 +29,9 @@ export function pdfHojaGanancias(d: { empresa: { razonSocial: string; cuit: stri
     doc.font('Helvetica');
     fila(`Escala: ${$(h.tramo.fijo)} más el ${h.tramo.porcentaje} % sobre el excedente de ${$(h.tramo.desde)}`, $(h.impuesto));
     fila('Retenido anteriormente', `- ${$(h.retenidoAnterior)}`);
+    if (Number(h.pagosACuenta ?? 0)) fila('Pagos a cuenta', `- ${$(h.pagosACuenta)}`);
+    if (Number(h.autorretenido ?? 0)) fila('Impuesto autorretenido (RG 5683/25)', `- ${$(h.autorretenido!)}`);
+    fila('Impuesto determinado del mes', Number(h.calculado) < 0 ? `- ${$(String(-Number(h.calculado)))}` : $(h.calculado));
     fila('Tope del mes (35 % de la remuneración bruta)', $(h.topeMes));
     doc.moveDown(0.3).font('Helvetica-Bold');
     fila(Number(h.importe) < 0 ? 'Devolución del mes' : 'Retención del mes', $(String(Math.abs(Number(h.importe)))));

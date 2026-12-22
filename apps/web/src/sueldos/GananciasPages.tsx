@@ -148,6 +148,8 @@ export function HojaGananciasVista({ hoja }: { hoja: HojaGanancias }) {
           {fila('Retenido anteriormente', menos(hoja.retenidoAnterior))}
           {Number(hoja.pagosACuenta ?? 0) !== 0 && fila('Pagos a cuenta', menos(hoja.pagosACuenta!))}
           {Number(hoja.autorretenido ?? 0) !== 0 && fila('Impuesto autorretenido (RG 5683/25)', menos(hoja.autorretenido!))}
+          {/* E128: el impuesto determinado del mes, antes del tope y del límite de la devolución */}
+          {fila('Impuesto determinado del mes', formatoMoneda(hoja.calculado))}
           {fila('Tope del mes (35 % del bruto)', formatoMoneda(hoja.topeMes))}
           {fila(devolucion ? 'Devolución del mes' : 'Retención del mes', formatoMoneda(Math.abs(Number(hoja.importe))), true)}
           {Number(hoja.noRetenido) > 0 && fila('Excedente no retenido (se retiene después)', formatoMoneda(hoja.noRetenido))}
