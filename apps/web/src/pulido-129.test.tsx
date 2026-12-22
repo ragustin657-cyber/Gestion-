@@ -18,3 +18,13 @@ describe('pulido (129): confirmar con el guardado aplicado', () => {
     expect(aplicadas).toEqual([4, 4, 5]);
   });
 });
+
+describe('pulido (132)', () => {
+  it('tras «solo borrador» la orden se recarga (deja de ser editable); otros errores no', async () => {
+    const { recargarTrasError } = await import('./pagos/OrdenPagoPage');
+    const { ErrorApi } = await import('./api/cliente');
+    expect(recargarTrasError(new ErrorApi(400, 'Solo se pueden modificar órdenes en borrador'))).toBe(true);
+    expect(recargarTrasError(new ErrorApi(400, 'La orden está en el lote de pago 1'))).toBe(true);
+    expect(recargarTrasError(new ErrorApi(400, 'Supera el saldo disponible'))).toBe(false);
+  });
+});
