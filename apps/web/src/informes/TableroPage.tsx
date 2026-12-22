@@ -130,7 +130,7 @@ export function TableroPage() {
       <div key={k}>
         <Title order={5} mb="xs">Ventas por mes</Title>
         <CompositeChart h={260} mb="xs" dataKey="mes" data={seriesVentas(t.ventasPorMes)} valueFormatter={(v) => formatoMoneda(v, t.moneda)}
-          series={[{ name: 'ventas', label: 'Ventas', color: 'indigo.5', type: 'bar' }, { name: 'margen', label: 'Margen', color: 'teal.6', type: 'line' }]} withLegend />
+          series={[{ name: 'ventas', label: 'Ventas', color: 'bordo.5', type: 'bar' }, { name: 'margen', label: 'Margen', color: 'teal.6', type: 'line' }]} withLegend />
         <Text size="xs" c="dimmed" mb="lg">Serie: {t.ventasPorMes.length ? `${mesCorto(t.ventasPorMes[0].mes)} a ${mesCorto(t.ventasPorMes[t.ventasPorMes.length - 1].mes)}` : ''}</Text>
       </div>
     );
@@ -138,7 +138,7 @@ export function TableroPage() {
       <div key={k}>
         <Title order={5} mb="xs">Principales clientes</Title>
         <BarChart h={Math.max(120, t.topClientes.length * 32)} orientation="vertical" dataKey="nombre" yAxisProps={{ width: 140 }} valueFormatter={(v) => formatoMoneda(v, t.moneda)}
-          data={t.topClientes.map((x) => ({ nombre: x.nombre, ventas: Number(x.ventas) }))} series={[{ name: 'ventas', label: 'Ventas', color: 'indigo.5' }]} />
+          data={t.topClientes.map((x) => ({ nombre: x.nombre, ventas: Number(x.ventas) }))} series={[{ name: 'ventas', label: 'Ventas', color: 'bordo.5' }]} />
       </div>
     );
     if (c.tipo === 'topArticulos') return (
@@ -146,7 +146,7 @@ export function TableroPage() {
         <Title order={5} mb="xs">Principales artículos</Title>
         <BarChart h={Math.max(120, t.topArticulos.length * 32)} orientation="vertical" dataKey="nombre" yAxisProps={{ width: 140 }} valueFormatter={(v) => formatoMoneda(v, t.moneda)}
           data={t.topArticulos.map((a) => ({ nombre: `${a.codigo} ${a.descripcion}`, ventas: Number(a.ventas), margen: Number(a.margen) }))}
-          series={[{ name: 'ventas', label: 'Ventas', color: 'indigo.5' }, { name: 'margen', label: 'Margen', color: 'teal.6' }]} />
+          series={[{ name: 'ventas', label: 'Ventas', color: 'bordo.5' }, { name: 'margen', label: 'Margen', color: 'teal.6' }]} />
       </div>
     );
     return null;

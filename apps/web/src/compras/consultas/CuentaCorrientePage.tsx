@@ -47,7 +47,7 @@ export function CuentaCorrientePage({ terceroIdInicial }: { terceroIdInicial?: s
                 {q.data.movimientos.map((m) => (
                   <Table.Tr key={m.id}>
                     <Table.Td>{formatoFecha(m.fecha)}</Table.Td>
-                    <Table.Td><UnstyledButton c="indigo" onClick={() => setAbierto({ id: m.origenId, tipo: m.comprobante.startsWith('OP ') || m.comprobante.startsWith('Anticipo') ? 'OP' : 'FC' })}>{m.comprobante}</UnstyledButton></Table.Td>
+                    <Table.Td><UnstyledButton c="bordo" onClick={() => setAbierto({ id: m.origenId, tipo: m.comprobante.startsWith('OP ') || m.comprobante.startsWith('Anticipo') ? 'OP' : 'FC' })}>{m.comprobante}</UnstyledButton></Table.Td>
                     <Table.Td>{formatoFecha(m.fechaVencimiento)}</Table.Td>
                     <Table.Td ta="right">{formatoMoneda(m.importe, m.monedaCodigo)}</Table.Td>
                     <Table.Td ta="right">{formatoMoneda(m.importePesos)}</Table.Td>

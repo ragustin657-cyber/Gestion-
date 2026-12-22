@@ -101,7 +101,7 @@ export function FlujoFondosPage() {
       {errorConsulta(q.error)}
       {q.data && <>
         <CompositeChart h={240} mb="md" dataKey="periodo" data={serieFlujo(q.data.filas)} valueFormatter={(v) => formatoMoneda(v)} withLegend
-          series={[{ name: 'ingresos', label: 'Ingresos', color: 'teal.5', type: 'bar' }, { name: 'egresos', label: 'Egresos', color: 'red.5', type: 'bar' }, { name: 'saldo', label: 'Saldo', color: 'indigo.6', type: 'line' }]} />
+          series={[{ name: 'ingresos', label: 'Ingresos', color: 'teal.5', type: 'bar' }, { name: 'egresos', label: 'Egresos', color: 'red.5', type: 'bar' }, { name: 'saldo', label: 'Saldo', color: 'bordo.6', type: 'line' }]} />
         <TablaFlujo datos={q.data} onPeriodo={setPeriodo} />
       </>}
       {editor && <EditorEscenario key={editor === 'nuevo' ? 'nuevo' : editor.id} escenario={editor === 'nuevo' ? null : editor} abierto cerrar={() => setEditor(null)} guardado={(id) => { setEditor(null); setEscenarioId(id); }} />}
