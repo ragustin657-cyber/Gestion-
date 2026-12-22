@@ -13,5 +13,9 @@ describe('auditoría: desde y hasta en la hora argentina (E134)', () => {
     expect(limiteDiaAR(undefined, 'inicio')).toBeUndefined();
     expect(limiteDiaAR('', 'fin')).toBeUndefined();
     expect(() => limiteDiaAR('ayer', 'inicio')).toThrow('La fecha «ayer» no es válida');
+    // revisión E134: el motor corre el 30/02 al 02/03 en vez de rechazarlo
+    expect(() => limiteDiaAR('2026-02-30', 'inicio')).toThrow('La fecha «2026-02-30» no es válida');
+    expect(() => limiteDiaAR('2026-02-31T10:00', 'fin')).toThrow('no es válida');
+    expect(limiteDiaAR('2028-02-29', 'inicio')?.toISOString()).toBe('2028-02-29T03:00:00.000Z');
   });
 });

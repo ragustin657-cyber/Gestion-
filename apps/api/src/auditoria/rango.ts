@@ -10,6 +10,9 @@ export function limiteDiaAR(f: string | undefined, extremo: 'inicio' | 'fin'): D
     ? `${f}T${extremo === 'inicio' ? '00:00:00.000' : '23:59:59.999'}-03:00`
     : /T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(f) ? `${f}-03:00` : f;
   const d = new Date(texto);
-  if (!/^\d{4}-\d{2}-\d{2}/.test(f) || Number.isNaN(d.getTime())) throw new BadRequestException(`La fecha «${f}» no es válida`);
+  // Revisión E134: el día que quedó (en hora argentina, o en UTC si traía zona) tiene que ser el escrito: el 30/02 no se corre al 02/03
+  const conZona = texto === f;
+  const dia = Number.isNaN(d.getTime()) ? '' : new Date(d.getTime() - (conZona ? 0 : 3 * 3600e3)).toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}/.test(f) || Number.isNaN(d.getTime()) || (!conZona && dia !== f.slice(0, 10))) throw new BadRequestException(`La fecha «${f}» no es válida`);
   return d;
 }
