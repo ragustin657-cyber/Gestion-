@@ -14,7 +14,7 @@ const tabla: TablaGananciasWeb = {
 const hoja = {
   mes: 11, bruta: '30000000.00', aportes: '5000000.00', gananciaNeta: '25000000.00', deducciones: [{ tipo: 'ALQUILER', nombre: 'Alquiler de casa habitación', informado: '500000.00', computado: '200000.00' }],
   personales: { gni: '1100000.00', especial: '4400000.00', cargas: '0.00' }, sujeta: '19300000.00', tramo: { desde: '2200000.00', fijo: '165000.00', porcentaje: '15.00' }, impuesto: '2730000.00',
-  retenidoAnterior: '2000000.00', calculado: '730000.00', topeMes: '10500000.00', importe: '730000.00', noRetenido: '0.00', avisos: ['Otra deducción: 10.000,00 informado que no es deducible en este régimen'],
+  retenidoAnterior: '2000000.00', calculado: '730000.00', topeMes: '10500000.00', importe: '730000.00', noRetenido: '0.00', avisos: ['Otra deducción: $ 10.000,00 informado que no es deducible en este régimen'],
 };
 
 describe('Ganancias de cuarta (web)', () => {
