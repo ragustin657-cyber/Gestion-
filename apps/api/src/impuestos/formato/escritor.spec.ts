@@ -32,6 +32,12 @@ describe('escritor de ancho fijo', () => {
     expect(una({ nombre: 'f', largo: 10, tipo: 'FECHA', formato: 'DD/MM/AAAA' }, null).texto).toBe(' '.repeat(10));
     expect(una({ nombre: 'f', largo: 8, tipo: 'FECHA', formato: 'AAAAMMDD' }, null).texto).toBe('00000000');
   });
+  it('FIJO con acento descompuesto sale con la letra acentuada, no con «?» (E134)', () => {
+    const r = linea([{ nombre: 'a', largo: 5, tipo: 'FIJO', valor: 'Pago\u0301' }, { nombre: 'b', largo: 1, tipo: 'FIJO', valor: 'X' }], {}).texto;
+    expect(r).toBe('Pagó X');
+    expect(archivo([r]).toString('latin1')).toBe('Pagó X\r\n');
+  });
+
   it('FIJO y largo total exacto', () => {
     const r = linea([{ nombre: 'a', largo: 2, tipo: 'FIJO', valor: '06' }, { nombre: 'b', largo: 3, tipo: 'NUM' }], { b: 7 });
     expect(r.texto).toBe('06007');
