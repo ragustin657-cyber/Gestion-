@@ -25,6 +25,11 @@ const sumarDias = (f: string, d: number) => {
 };
 
 /** Depósito a mostrar al editar: vacío si es el del punto de venta (así cambiar de punto de venta lo actualiza). */
+/** E132: las notas de crédito y débito heredan el vendedor y el porcentaje de su comprobante asociado. */
+export function avisoVendedorAsociado(tipo: TipoVenta, asociadoId: string | null | undefined): string | null {
+  return tipo !== 'FACTURA' && asociadoId ? 'El vendedor y la comisión se toman del comprobante asociado' : null;
+}
+
 export function depositoParaEditar(depositoId: string | null | undefined, depositoPuntoVenta: string | null | undefined): string | null {
   return depositoId && depositoId !== depositoPuntoVenta ? depositoId : null;
 }
@@ -336,6 +341,7 @@ export function ComprobanteVentaPage() {
             data={[{ value: 'PRODUCTOS', label: 'Productos' }, { value: 'SERVICIOS', label: 'Servicios' }, { value: 'PRODUCTOS_Y_SERVICIOS', label: 'Productos y servicios' }]} />
           <Select label="Depósito" w={180} clearable placeholder="El del punto de venta" data={depositos} value={depositoId} onChange={setDepositoId} disabled={!editable} />
           <Select label="Moneda" w={110} allowDeselect={false} value={moneda} onChange={(v) => setMoneda(v ?? 'ARS')} data={monedas} disabled={!editable} />
+          {avisoVendedorAsociado(tipo, asociadoId) && <Text size="xs" c="dimmed" mt="lg">{avisoVendedorAsociado(tipo, asociadoId)}</Text>}
           {tipo === 'FACTURA' && <SelectorVendedor vendedores={vendedores} value={vendedor === undefined ? (cliente?.vendedorId ?? null) : vendedor} onChange={setVendedor} disabled={!editable} />}
           {moneda !== 'ARS' && <TextInput label="Cotización" w={120} inputMode="decimal" placeholder="Del día" value={cotizacion} onChange={(e) => setCotizacion(e.currentTarget.value)} disabled={!editable} />}
         </Group>

@@ -66,7 +66,7 @@ export class OrdenesPagoService {
       const comp = await this.comprometido(this.tenant.db, m.id);
       const disponible = m.saldo.minus(comp);
       // Revisión E129: sin nada libre (lo comprometido iguala o supera el saldo) no se ofrece
-      if (disponible.isZero() || disponible.isNegative() !== m.saldo.isNegative()) continue;
+      if (libreDisponible(m.saldo, comp).isZero()) continue; // E132: la misma regla que el control al imputar
       filas.push({
         movimientoId: m.id, comprobante: desc.get(m.id), origenTipo: m.origenTipo, fecha: m.fecha, fechaVencimiento: m.fechaVencimiento,
         monedaCodigo: m.monedaCodigo, saldo: m.saldo, comprometido: comp, disponible,
@@ -172,18 +172,19 @@ export class OrdenesPagoService {
   modificar(id: string, d: DatosOP) {
     return this.tenant.transaccion(async (tx) => {
       const actual = await this.obtener(id, tx);
+      // E132: una orden en un lote de pago lo dice (antes que «solo borrador»)
+      await this.verificarFueraDeLote(tx, id);
       // E131: una orden que ya no es borrador se informa como tal, aunque la versión sea vieja
       if (actual.estado !== 'BORRADOR') throw new BadRequestException('Solo se pueden modificar órdenes en borrador');
       // E129: dos personas editando el mismo borrador no se pisan
       if (d.version !== undefined && actual.version !== d.version) throw new ConflictException(MODIFICADO);
-      await this.verificarFueraDeLote(tx, id);
       const p = await this.preparar(tx, d, id);
       const r = await tx.ordenPago.updateMany({
         where: { id, estado: 'BORRADOR', ...(d.version !== undefined ? { version: d.version } : {}) },
         data: { terceroId: d.terceroId, fecha: d.fecha, cotizacion: p.cotizacion, monedaCotizacion: p.monedaCotizacion, observaciones: d.observaciones ?? null, totalCancelarPesos: p.total, netoPagar: p.total, totalRetenciones: 0, version: { increment: 1 } },
       });
       // Un cambio concurrente después de la lectura también es un 409, no «solo borrador»
-      if (!r.count) throw actual.estado === 'BORRADOR' && d.version !== undefined ? new ConflictException(MODIFICADO) : new BadRequestException('Solo se pueden modificar órdenes en borrador');
+      if (!r.count) throw d.version !== undefined ? new ConflictException(MODIFICADO) : new BadRequestException('Solo se pueden modificar órdenes en borrador');
       await tx.ordenPagoImputacion.deleteMany({ where: { ordenPagoId: id } });
       await tx.ordenPagoAnticipo.deleteMany({ where: { ordenPagoId: id } });
       await tx.ordenPagoRetencion.deleteMany({ where: { ordenPagoId: id } });

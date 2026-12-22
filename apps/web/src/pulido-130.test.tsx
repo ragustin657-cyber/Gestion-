@@ -7,6 +7,16 @@ describe('pulido (130)', () => {
   });
 
   it('E131: una fila sin vendedor y con participación 0 se ignora', () => {
-    expect(adicionalesParaEnviar([{ vendedorId: null, participacion: 0 }, { vendedorId: null, participacion: '0' }])).toEqual([]);
+    expect(adicionalesParaEnviar([{ vendedorId: null, participacion: 0 }, { vendedorId: null, participacion: '0' }, { vendedorId: null, participacion: '0.00' }])).toEqual([]);
+  });
+});
+
+describe('pulido (132)', () => {
+  it('la nota de crédito o débito avisa que toma el vendedor del comprobante asociado', async () => {
+    const { avisoVendedorAsociado } = await import('./ventas/ComprobanteVentaPage');
+    expect(avisoVendedorAsociado('NOTA_DEBITO', 'c1')).toBe('El vendedor y la comisión se toman del comprobante asociado');
+    expect(avisoVendedorAsociado('NOTA_CREDITO', 'c1')).toBe('El vendedor y la comisión se toman del comprobante asociado');
+    expect(avisoVendedorAsociado('NOTA_DEBITO', null)).toBeNull();
+    expect(avisoVendedorAsociado('FACTURA', 'c1')).toBeNull();
   });
 });
