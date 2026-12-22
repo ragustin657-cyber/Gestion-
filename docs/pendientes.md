@@ -350,6 +350,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - `DatosArticulo` sin `comisionPct` tipado; tablas web sin columnas de comisión.
 - Entrega 131: pendientes devuelve el disponible con signo y el mensaje lo libre sin signo (solo presentación).
 - Entrega 132: el formateador de importes argentino está repetido en varios módulos (el de los avisos de Ganancias, con negativos, daría «$ -x»).
+- Entrega 133: un vendedor adicional con participación 0 lo rechaza el servidor, no el cliente; faltan pruebas de participación con espacios, de 0 con vendedor y de que la leyenda va en el campo «Comprobante asociado».
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
