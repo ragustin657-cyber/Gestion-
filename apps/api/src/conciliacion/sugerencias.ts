@@ -19,6 +19,8 @@ export interface Sugerencia {
 const DIA = 86400000;
 const MAX_GRUPO = 10;
 const MAX_CANDIDATOS = 20;
+/** E128: la referencia solo empareja dentro de un mes (o de la tolerancia, si es mayor). */
+const VENTANA_REFERENCIA = 31;
 const centavos = (e: Elemento) => Math.round(Number(e.importe) * 100);
 const dias = (a: Date, b: Date) => Math.abs(Math.round((a.getTime() - b.getTime()) / DIA));
 const sinCeros = (s: string) => s.replace(/^0+(?=\d)/, '');
@@ -27,7 +29,8 @@ const sinCeros = (s: string) => s.replace(/^0+(?=\d)/, '');
 const numeros = (s: string | null) => (s?.match(/\d+/g) ?? []).map(sinCeros);
 
 /** La referencia del movimiento aparece en el texto de la línea. */
-function coincideReferencia(linea: Elemento, mov: Elemento): boolean {
+function coincideReferencia(linea: Elemento, mov: Elemento, ventana = VENTANA_REFERENCIA): boolean {
+  if (dias(linea.fecha, mov.fecha) > ventana) return false;
   const ref = mov.referencia?.replace(/\D/g, '');
   if (!ref) return false;
   const buscado = sinCeros(ref);
@@ -59,6 +62,7 @@ function subconjunto(candidatos: Elemento[], objetivo: number): Elemento[] | nul
  * (exacta, probable y agrupada). Cada elemento se usa como máximo en una sugerencia.
  */
 export function sugerir(lineas: Elemento[], movimientos: Elemento[], toleranciaDias: number): Sugerencia[] {
+  const ventana = Math.max(VENTANA_REFERENCIA, toleranciaDias);
   const r: Sugerencia[] = [];
   const usadasL = new Set<string>();
   const usadosM = new Set<string>();
@@ -73,8 +77,8 @@ export function sugerir(lineas: Elemento[], movimientos: Elemento[], toleranciaD
   // 1. Exacta: mismo importe y (referencia o misma fecha); gana la referencia y después la fecha más cercana
   for (const l of libresL()) {
     const c = libresM()
-      .filter((m) => centavos(m) === centavos(l) && (coincideReferencia(l, m) || dias(l.fecha, m.fecha) === 0))
-      .sort((a, b) => Number(coincideReferencia(l, b)) - Number(coincideReferencia(l, a)) || dias(l.fecha, a.fecha) - dias(l.fecha, b.fecha));
+      .filter((m) => centavos(m) === centavos(l) && (coincideReferencia(l, m, ventana) || dias(l.fecha, m.fecha) === 0))
+      .sort((a, b) => Number(coincideReferencia(l, b, ventana)) - Number(coincideReferencia(l, a, ventana)) || dias(l.fecha, a.fecha) - dias(l.fecha, b.fecha));
     if (c.length) agregar([l], [c[0]], 'EXACTA');
   }
 

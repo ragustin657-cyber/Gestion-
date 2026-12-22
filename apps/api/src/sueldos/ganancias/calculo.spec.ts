@@ -109,6 +109,16 @@ describe('Ganancias de cuarta: cálculo de la retención', () => {
   it('devolución', () => {
     const r = retencionGanancias(base({ bruta: D(1500000), aportes: D(255000), brutaRecibo: D(1500000), retenidoAnterior: D(150000), retenidoEmpresa: D(30000) }));
     expect(r.importe.toFixed(2)).toBe('-30000.00');
+    // E128: la hoja dice por qué la devolución quedó limitada
+    expect(r.hoja.avisos).toContain('La devolución se limita a lo retenido por esta empresa en el año (30000.00)');
+  });
+
+  it('devolución limitada por lo autorretenido: la hoja lo explica (E128)', () => {
+    const de_mas = retencionGanancias(base({ autorretenido: D(200000), retenidoEmpresa: D(30000), retenidoAnterior: D(30000) }));
+    expect(de_mas.hoja.avisos).toContain('Lo autorretenido por el trabajador no se devuelve: la devolución se limita a lo que retuvo el empleador');
+    const sinLimite = retencionGanancias(base({ bruta: D(1500000), aportes: D(255000), brutaRecibo: D(1500000), retenidoAnterior: D(150000), retenidoEmpresa: D(150000) }));
+    expect(sinLimite.importe.lt(0)).toBe(true);
+    expect(sinLimite.hoja.avisos.filter((a) => a.includes('devolución'))).toEqual([]);
   });
 
   it('tope del 35 por ciento', () => {

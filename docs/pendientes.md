@@ -228,7 +228,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
   Además, la prueba de dos «Calcular» simultáneos depende de cómo se intercalen.
 - El PDF de presupuesto tiene solapamiento al final de página, no repite el encabezado en la continuación y en el presupuesto B muestra precios netos.
-- La importación CSV no acepta separador de miles, `;` al final, comillas, ni encabezado después de una línea vacía.
 - En un CSV separado por coma, `"1.234"` entre comillas se lee como 1,234.
 
 ### 3.2 Ganancias y retenciones
@@ -238,7 +237,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - generar el SIRE, anular la orden de pago y volver a generarlo;
   - una nota de crédito sin factura asociada, probada a nivel API.
 - El XML del F.572 pierde sin aviso parentescos desconocidos y períodos sin mes. Al confirmar, una presentación más vieja puede reemplazar a una corregida.
-- La hoja de Ganancias no muestra el impuesto calculado ni por qué una devolución quedó limitada.
 
 ### 3.3 Contabilidad, ajuste por inflación y bienes de uso
 - Libro IVA:
@@ -296,7 +294,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - si falla, saltea el grupo general.
 - Más decimales que la escala de la columna se guardan redondeados, mientras el importe usa el valor completo.
 - El control de sobregiro compara contra el total de hoy, no contra el saldo a la fecha del movimiento.
-- Las coincidencias por referencia en las sugerencias de conciliación no tienen ventana de fechas.
 - Se pueden crear dos órdenes de pago a la vez sobre el mismo saldo. La revalidación al pagar evita el impacto en dinero.
 - Dos importaciones simultáneas del mismo archivo pueden insertar las dos.
 - Deshacer una importación puede cruzarse con una vinculación.
@@ -318,7 +315,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - dos pruebas de revisión que arman el caso con atajos (saldo cargado por base de datos, un cobro aplicado dos veces);
   - la de saldo inicial concurrente acepta 400, y debería exigir 200 con una sola fila.
 - La nota de débito hereda el vendedor y el porcentaje de su comprobante asociado, y eso no está documentado.
-- Un pedido sin depósito no avisa el stock.
 - Notas de crédito pendientes de distintos puntos de venta contra la misma factura pueden pasar el control de límite en paralelo.
 - Una nota de crédito o débito de compra mayor que el valor del stock puede dejar valor y promedio negativos.
 - Una factura con renglones de pedidos de distinto vendedor toma uno cualquiera.
@@ -358,10 +354,10 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - redondeo de tramos antes de validar; objetivo editable en meses ya liquidados y sin bloqueo contra confirmar; la consulta de meses anteriores lista premios no liquidables;
   - `DatosArticulo` sin `comisionPct` tipado; tablas web sin columnas de comisión.
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
-- Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto; importes de menos de medio centavo quedan en el detalle.
+- Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
   - aviso de costo financiero ruidoso al importar tarjetas sin planes, y una consulta por grupo en la importación; se cargan todos los cupones de la tarjeta en cada análisis;
-  - la propuesta de costo financiero no respeta el alcance de sucursal; al destildar todos los cupones quedan los valores propuestos;
+  - la propuesta de costo financiero no respeta el alcance de sucursal;
   - la referencia de conciliación de una orden de pago mixta puede tomar la del medio tarjeta;
   - anular un resumen verifica la conciliación sin bloquearla;
   - faltan pruebas de mes cerrado, de aplicar un recibo al débito del contracargo y de anulación de orden de pago concurrente con un resumen.
@@ -385,6 +381,7 @@ Las entregas de pulido resolvieron:
 - **E26:** tarjetas, comisiones y cobranzas.
 - **E29:** comisiones, cupones, intereses, correo y fechas.
 - **E33 y E34:** Ganancias.
+- **E128:** ventana de un mes para las coincidencias por referencia en la conciliación, propuesta de costo financiero que se quita al destildar todos los cupones, hoja de Ganancias con el impuesto determinado del mes, pagos a cuenta y autorretenido en el PDF y aviso de por qué la devolución quedó limitada, aviso de stock no controlado en un pedido sin depósito; además se quitaron ítems ya resueltos (importación CSV de presupuestos y medio centavo de intereses).
 - **E127:** archivos latin1 (Ł, emoji y acentos descompuestos en el Libro de Sueldos), mensaje de cantidad faltante, «Exclusión: 50 %», ayuda de la comisión del rubro, consultas opcionales en destino de IVA y formato de tarjetas, «desde» del comparativo del año anterior, moneda en las filas del PDF del recibo, prueba de Ganancias en cero sin cuenta y corte de los resúmenes programados con el correo caído.
 - **E126:** recibo de sueldo largo en dos hojas, aviso del concepto de Ganancias sin cuenta, panel de novedades por convenio, pantallas de Ganancias que distinguen «sin cargar» de un error, y respuestas que no son JSON en el cliente web.
 - **E125:** fecha de rechazo de un cheque endosado (contra el pago de la orden), ceros a la izquierda en extractos XLSX, claves foráneas e índices de los vínculos de conciliación e índice de los permisos de exportación; además se quitaron ítems que ya estaban resueltos (arqueo, IIBB, CSV con comillas, fórmulas y número de línea, errores de configuración de ARCA, listas por defecto, kardex, «Controla stock» y `CorreoModule`).
