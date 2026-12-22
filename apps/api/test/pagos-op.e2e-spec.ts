@@ -60,6 +60,17 @@ describe('órdenes de pago: borrador, imputaciones y aprobación', () => {
     const r = await op({ imputaciones: [{ movimientoId: f.movimientoId, importe: 10 }] });
     expect(r.status).toBe(400);
     expect(r.body.campos['imputaciones.0.importe']).toBe('Supera el saldo disponible');
+    // E131: el mensaje muestra lo libre (cero), no el saldo menos lo comprometido (−210)
+    expect(r.body.message).toBe('El importe a cancelar supera el saldo disponible del comprobante (0.00)');
+  });
+
+  it('E131: editar con una versión vieja una orden que ya no es borrador dice «solo borrador», no 409', async () => {
+    const { http, proveedorId, op } = await preparar();
+    const f = await facturaPendiente(http, prisma, { proveedorId, neto: 1000 });
+    const b = await op({ imputaciones: [{ movimientoId: f.movimientoId, importe: 1210 }] });
+    expect((await http.post(`/api/pagos/ordenes/${b.body.id}/confirmar`, { version: b.body.version })).status).toBe(200);
+    const m = await http.patch(`/api/pagos/ordenes/${b.body.id}`, { terceroId: proveedorId, fecha: '2026-11-10', imputaciones: [{ movimientoId: f.movimientoId, importe: 1000 }], version: b.body.version });
+    expect([m.status, m.body.message]).toEqual([400, 'Solo se pueden modificar órdenes en borrador']);
   });
 
   it('importe 0 o de signo contrario → 400', async () => {

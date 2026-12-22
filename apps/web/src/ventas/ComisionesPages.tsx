@@ -27,7 +27,8 @@ export interface AdicionalForm { vendedorId: string | null; participacion: numbe
 
 /** E130: filas de vendedores adicionales a enviar; una con participación y sin vendedor es un error (antes se descartaba sin avisar). */
 export function adicionalesParaEnviar(filas: AdicionalForm[]): { vendedorId: string; participacion: number }[] {
-  if (filas.some((a) => !a.vendedorId && String(a.participacion).trim() !== '')) throw new ErrorApi(400, 'Elija el vendedor de cada fila de vendedores adicionales (o quite la fila)');
+  // E131: una participación vacía o 0 sin vendedor es una fila vacía
+  if (filas.some((a) => !a.vendedorId && String(a.participacion).trim() !== '' && Number(a.participacion) !== 0)) throw new ErrorApi(400, 'Elija el vendedor de cada fila de vendedores adicionales (o quite la fila)');
   return filas.filter((a) => a.vendedorId).map((a) => ({ vendedorId: a.vendedorId!, participacion: Number(a.participacion) }));
 }
 export function EditorVendedoresAdicionales({ vendedores, principalId, value, onChange, disabled }: { vendedores: Vendedor[]; principalId: string | null; value: AdicionalForm[]; onChange: (v: AdicionalForm[]) => void; disabled?: boolean }) {

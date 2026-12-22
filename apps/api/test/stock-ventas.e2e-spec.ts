@@ -69,10 +69,13 @@ describe('stock: ventas', () => {
     const borrador = await e.http.post('/api/ventas/comprobantes', e.datos({ renglones: [e.renglon(a.id, 12)] }));
     expect(borrador.status).toBe(201);
     expect(borrador.body.advertencias).toEqual(['Stock insuficiente de ART-1 en Central: hay 10, se piden 12']);
+    // E131: modificar el borrador también devuelve las advertencias
+    const mod = await e.http.put(`/api/ventas/comprobantes/${borrador.body.id}`, { ...e.datos({ renglones: [e.renglon(a.id, 13)] }), version: borrador.body.version });
+    expect([mod.status, mod.body.advertencias]).toEqual([200, ['Stock insuficiente de ART-1 en Central: hay 10, se piden 13']]);
     const em = await e.http.post(`/api/ventas/comprobantes/${borrador.body.id}/emitir`, {});
     expect(em.body.estado).toBe('AUTORIZADO');
-    expect(em.body.advertencias).toContain('Stock insuficiente de ART-1 en Central: hay 10, se piden 12');
-    expect(await e.estado(a.id)).toMatchObject({ cantidad: '-2' });
+    expect(em.body.advertencias).toContain('Stock insuficiente de ART-1 en Central: hay 10, se piden 13');
+    expect(await e.estado(a.id)).toMatchObject({ cantidad: '-3' });
   });
 
   it('nota de crédito con devolución vuelve al costo de salida', async () => {
