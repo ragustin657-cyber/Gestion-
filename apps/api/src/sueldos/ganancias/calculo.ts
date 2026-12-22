@@ -4,6 +4,8 @@ type Dec = Prisma.Decimal;
 const D = Prisma.Decimal;
 const r2 = (x: Dec) => x.toDecimalPlaces(2, D.ROUND_HALF_UP);
 const f = (x: Dec) => r2(x).toFixed(2);
+/** E132: importes de los avisos en formato argentino ($ 30.000,00). */
+const fAR = (x: Dec) => `$ ${Number(r2(x).toFixed(2)).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const cero = () => new D(0);
 
 export type TipoDeduccion =
@@ -92,7 +94,7 @@ export function retencionGanancias(d: DatosGanancias): { importe: Dec; hoja: Hoj
       case 'SERVICIO_DOMESTICO': limitar(tipo, v, p(t.gni)); break;
       case 'EDUCACION': limitar(tipo, v.times(0.4), p(t.gni).times(0.4)); break;
       case 'INDUMENTARIA': case 'SGR': case 'VEHICULOS_CORREDORES': case 'INTERESES_CORREDORES': case 'CAJAS_JUBILACION': case 'ANTARTIDA': case 'ACTORES': limitar(tipo, v, null); break;
-      case 'OTRA': computado.set(tipo, cero()); avisos.push(`${NOMBRE_DEDUCCION.OTRA}: ${f(v)} informado que no es deducible en este régimen`); break;
+      case 'OTRA': computado.set(tipo, cero()); avisos.push(`${NOMBRE_DEDUCCION.OTRA}: ${fAR(v)} informado que no es deducible en este régimen`); break;
       default: break;
     }
   }
@@ -141,7 +143,7 @@ export function retencionGanancias(d: DatosGanancias): { importe: Dec; hoja: Hoj
   // E128: por qué la devolución quedó limitada
   if (calculado.lt(0) && importe.gt(calculado)) {
     if (d.retenidoEmpresa.isZero() && importe.isZero()) avisos.push('Esta empresa no retuvo Ganancias en el año: no hay devolución');
-    else if (importe.eq(r2(d.retenidoEmpresa.neg())) && sinAutorretencion.lt(importe)) avisos.push(`La devolución se limita a lo retenido por esta empresa en el año (${f(d.retenidoEmpresa)})`);
+    else if (importe.eq(r2(d.retenidoEmpresa.neg())) && sinAutorretencion.lt(importe)) avisos.push(`La devolución se limita a lo retenido por esta empresa en el año (${fAR(d.retenidoEmpresa)})`);
     else if (autorretenido.gt(0)) avisos.push('Lo autorretenido por el trabajador no se devuelve: la devolución se limita a lo que retuvo el empleador');
   }
   return {

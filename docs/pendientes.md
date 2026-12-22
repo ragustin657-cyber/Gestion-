@@ -231,7 +231,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - En un CSV separado por coma, `"1.234"` entre comillas se lee como 1,234.
 
 ### 3.2 Ganancias y retenciones
-- Entrega 128: el importe del aviso de devolución va como «30000.00» (igual que otro aviso existente) en vez de formato argentino; la web muestra «-$ x» y las restas y el PDF «- $ x».
+- Entrega 128: la web muestra «-$ x» y las restas y el PDF «- $ x».
 - Retenciones de IVA y SUSS: una factura pagada en dos órdenes puede retener 0,01 más que pagada entera.
 - Faltan pruebas:
   - una factura en dólares con cotizaciones distintas;
@@ -312,7 +312,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - las pruebas web del precio sugerido en el pedido;
   - dos pruebas de revisión que arman el caso con atajos (saldo cargado por base de datos, un cobro aplicado dos veces);
   - la de saldo inicial concurrente acepta 400, y debería exigir 200 con una sola fila.
-- La nota de débito hereda el vendedor y el porcentaje de su comprobante asociado, y eso no está documentado.
 - Notas de crédito pendientes de distintos puntos de venta contra la misma factura pueden pasar el control de límite en paralelo.
 - Una nota de crédito o débito de compra mayor que el valor del stock puede dejar valor y promedio negativos.
 - Una factura con renglones de pedidos de distinto vendedor toma uno cualquiera.
@@ -351,7 +350,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - redondeo de tramos antes de validar; objetivo editable en meses ya liquidados y sin bloqueo contra confirmar; la consulta de meses anteriores lista premios no liquidables;
   - `DatosArticulo` sin `comisionPct` tipado; tablas web sin columnas de comisión.
 - Entrega 130: una fila con vendedor y participación vacía manda 0; faltan e2e del mensaje de vendedor inactivo en la ficha del cliente y en el pedido.
-- Entrega 131: una orden de pago en un lote ahora dice «solo borrador» en vez de «está en el lote de pago N»; pendientes devuelve el disponible con signo y el mensaje lo libre sin signo; la pantalla de la orden no recarga tras el 400 «solo borrador»; falta el caso «0,00» en la prueba web de vendedores adicionales.
+- Entrega 131: pendientes devuelve el disponible con signo y el mensaje lo libre sin signo (solo presentación).
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
@@ -379,6 +378,7 @@ Las entregas de pulido resolvieron:
 - **E26:** tarjetas, comisiones y cobranzas.
 - **E29:** comisiones, cupones, intereses, correo y fechas.
 - **E33 y E34:** Ganancias.
+- **E132:** avisos de Ganancias con importes en formato argentino, la orden de pago en un lote lo dice también al modificarla, la pantalla de la orden se recarga cuando ya no es editable, la lista de pendientes usa la misma regla de lo libre que el control, y la nota de crédito o débito avisa que toma el vendedor del comprobante asociado.
 - **E131:** el mensaje de saldo disponible de la orden de pago muestra lo libre, una orden que ya no es borrador dice «solo borrador» aunque la versión sea vieja, una caja desactivada con efectivo se puede arquear, una fila adicional con participación 0 y sin vendedor se ignora, y prueba de las advertencias de stock al modificar un borrador (ya andaba).
 - **E130:** mensaje del vendedor inactivo con su nombre y qué hacer (también el habitual del cliente cuando hay vendedores adicionales), filas de vendedores adicionales sin vendedor que ya no se descartan en silencio, `exigirMoneda` dentro de la transacción de compras y una sola actualización de la fecha de modificación del presupuesto al guardar una línea.
 - **E129:** edición de una orden de pago con control de versión (409 si otra persona la cambió), disponible del comprobante con signo (lo comprometido de más ya no habilita importes), y pruebas de vincular una línea o un movimiento de otra cuenta bancaria, de la tolerancia de conciliación mayor que 31 días, de destildar, editar y volver a tildar cupones y del pedido sin depósito con un artículo sin control de stock.

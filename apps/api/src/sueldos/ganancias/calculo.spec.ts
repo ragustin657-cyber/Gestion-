@@ -48,7 +48,7 @@ describe('Ganancias de cuarta: cálculo de la retención', () => {
     const c = Object.fromEntries(r.hoja.deducciones.map((x) => [x.tipo, x.computado]));
     // Base del 5 %: 1.660.000 − (100.000 + 100.000 + 40.000 + 10.000) = 1.410.000 → 70.500; donaciones: 5 % de (1.410.000 − 70.500 − 70.500) = 63.450
     expect(c).toEqual({ CUOTAS_MEDICAS: '70500.00', GASTOS_MEDICOS: '70500.00', DONACIONES: '63450.00', ALQUILER: '100000.00', SERVICIO_DOMESTICO: '100000.00', EDUCACION: '40000.00', INTERESES_HIPOTECARIOS: '10000.00', OTRA: '0.00' });
-    expect(r.hoja.avisos.some((a) => a.includes('no es deducible'))).toBe(true);
+    expect(r.hoja.avisos).toContain('Otra deducción: $ 10.000,00 informado que no es deducible en este régimen');
   });
 
   it('las deducciones sin tope porcentual bajan la base del 5 por ciento', () => {
@@ -110,7 +110,7 @@ describe('Ganancias de cuarta: cálculo de la retención', () => {
     const r = retencionGanancias(base({ bruta: D(1500000), aportes: D(255000), brutaRecibo: D(1500000), retenidoAnterior: D(150000), retenidoEmpresa: D(30000) }));
     expect(r.importe.toFixed(2)).toBe('-30000.00');
     // E128: la hoja dice por qué la devolución quedó limitada
-    expect(r.hoja.avisos).toContain('La devolución se limita a lo retenido por esta empresa en el año (30000.00)');
+    expect(r.hoja.avisos).toContain('La devolución se limita a lo retenido por esta empresa en el año ($ 30.000,00)');
   });
 
   it('sin retenciones de la empresa en el año no hay devolución, y la hoja lo dice así (revisión E128)', () => {

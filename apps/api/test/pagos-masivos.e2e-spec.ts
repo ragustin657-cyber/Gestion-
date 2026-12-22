@@ -98,6 +98,9 @@ describe('pagos masivos (E65)', () => {
       const a = await p.http.post(`/api/pagos/ordenes/${op.id}/anular`, { version: op.version + 1, motivo: 'x' });
       expect(a.status).toBe(400);
       expect(a.body.message).toBe('La orden está en el lote de pago 1');
+      // E132: modificarla también nombra el lote (no «solo borrador»)
+      const m = await p.http.patch(`/api/pagos/ordenes/${op.id}`, { terceroId: p.proveedorId, fecha: '2026-11-10', imputaciones: [{ movimientoId: f.movimientoId, importe: 1210 }], version: op.version + 1 });
+      expect([m.status, m.body.message]).toEqual([400, 'La orden está en el lote de pago 1']);
       const d = await p.http.get(`/api/pagos/ordenes/${op.id}`);
       expect(d.body).toMatchObject({ estado: 'ENVIADA_BANCO', lote: { id: lote.id, numero: 1, estado: 'GENERADO' } });
       expect((await p.http.get('/api/pagos/pagos-a-realizar')).body.ordenesAprobadas).toEqual([expect.objectContaining({ id: op.id, estado: 'ENVIADA_BANCO' })]);
