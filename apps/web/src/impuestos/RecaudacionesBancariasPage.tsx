@@ -1,3 +1,4 @@
+import { mesAnteriorAR } from './PosicionIvaPage';
 import { JURISDICCIONES_CM } from '@gestion/shared';
 import { Button, Group, Modal, NumberInput, Paper, Select, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core';
 import { IconPlus, IconUpload } from '@tabler/icons-react';
@@ -10,7 +11,7 @@ import { errorConsulta, useOperacion } from '../tesoreria/comun';
 
 export interface Recaudacion { id: string; periodo: string; jurisdiccion: string; nombre: string; importe: string; cbu: string | null; referencia: string | null }
 const JURISDICCIONES = Object.entries(JURISDICCIONES_CM).map(([value, n]) => ({ value, label: `${value} ${n}` }));
-const periodoActual = () => { const d = new Date(); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const periodoActual = () => { const { anio, mes } = mesAnteriorAR(); return `${anio}${String(mes).padStart(2, '0')}`; };
 
 export function TablaRecaudaciones({ filas, editable, onEditar, onEliminar }: { filas: Recaudacion[]; editable: boolean; onEditar: (r: Recaudacion) => void; onEliminar: (r: Recaudacion) => void }) {
   const total = filas.reduce((t, r) => t + Number(r.importe), 0);

@@ -3,7 +3,7 @@ import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api } from '../../api/cliente';
-import { formatoMoneda } from '../../compras/formato';
+import { formatoMoneda, hoyAnioMes } from '../../compras/formato';
 import { MESES } from '../../impuestos/comun';
 import { errorConsulta, useOperacion } from '../../tesoreria/comun';
 import { useEjercicios } from '../comun';
@@ -49,7 +49,7 @@ export function GrillaAnticuacion({ cuentas, onChange, desdeEjercicio }: { cuent
             ))}
             <Group justify="space-between" mt="xs">
               <Button size="compact-xs" variant="subtle" leftSection={<IconPlus size={12} />}
-                onClick={() => cambiar(i, [...c.tramos, desdeEjercicio ? tramoPorDefecto(desdeEjercicio, resto) : { anio: new Date().getFullYear() - 1, mes: 12, importe: resto.toFixed(2) }])}>Agregar tramo</Button>
+                onClick={() => cambiar(i, [...c.tramos, desdeEjercicio ? tramoPorDefecto(desdeEjercicio, resto) : { anio: hoyAnioMes().anio - 1, mes: 12, importe: resto.toFixed(2) }])}>Agregar tramo</Button>
               <Text size="sm" c={Math.abs(resto) > 0.004 ? 'orange' : 'dimmed'}>Sin anticuar: {formatoMoneda(resto)}</Text>
             </Group>
           </Paper>

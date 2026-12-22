@@ -1,3 +1,4 @@
+import { hoyAnioMes } from '../compras/formato';
 import { ConfigCot } from '../ventas/cot';
 import { JURISDICCIONES_CM } from '@gestion/shared';
 import { Alert, Button, Group, MultiSelect, NumberInput, Paper, Select, Stack, Switch, Text, TextInput, Title } from '@mantine/core';
@@ -26,7 +27,7 @@ const ESCALA_LEY: TramoForm[] = [{ desde: 0, fijo: 0, alicuota: 25 }, { desde: 5
 /** Escala de Ganancias de sociedades por año (E46). */
 export function EscalaSociedades() {
   const qc = useQueryClient();
-  const [anio, setAnio] = useState(new Date().getFullYear());
+  const [anio, setAnio] = useState(hoyAnioMes().anio);
   const q = useQuery({ queryKey: ['/impuestos/escala-sociedades', anio], queryFn: () => api<{ desde: string; fijo: string; alicuota: string }[]>(`/impuestos/escala-sociedades/${anio}`) });
   const [tramos, setTramos] = useState<TramoForm[]>([]);
   const [error, setError] = useState('');

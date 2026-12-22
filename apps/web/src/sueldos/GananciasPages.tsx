@@ -2,7 +2,7 @@ import { ActionIcon, Alert, Button, Checkbox, FileButton, Group, Modal, NumberIn
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, consultaOpcional, subirLista } from '../api/cliente';
-import { formatoMoneda } from '../compras/formato';
+import { formatoMoneda, hoyAnioMes } from '../compras/formato';
 import { errorConsulta, useOperacion } from '../tesoreria/comun';
 
 /** Tabla de ARCA de un semestre (importes anuales, spec E31 §3). */
@@ -101,9 +101,9 @@ export function FormTablaGanancias({ inicial, onGuardar, enviando }: { inicial: 
 export function GananciasTablasPage() {
   const qc = useQueryClient();
   const op = useOperacion();
-  const actual = new Date().getFullYear();
+  const actual = hoyAnioMes().anio;
   const [anio, setAnio] = useState(actual);
-  const [semestre, setSemestre] = useState(new Date().getMonth() < 6 ? 1 : 2);
+  const [semestre, setSemestre] = useState(hoyAnioMes().mes <= 6 ? 1 : 2);
   const [version, setVersion] = useState(0);
   const ruta = `/sueldos/ganancias/tablas/${anio}/${semestre}`;
   const q = useQuery({ queryKey: [ruta], queryFn: () => consultaOpcional<TablaGananciasWeb>(ruta) });
@@ -341,7 +341,7 @@ export function editarDeduccion(d: DeduccionWeb, x: CambioDeduccion): DeduccionW
 export function GananciasEmpleado({ empleadoId, editable }: { empleadoId: string; editable: boolean }) {
   const qc = useQueryClient();
   const op = useOperacion();
-  const [anio, setAnio] = useState(new Date().getFullYear());
+  const [anio, setAnio] = useState(hoyAnioMes().anio);
   const rutaF = `/sueldos/ganancias/f572/${empleadoId}/${anio}`;
   const rutaA = `/sueldos/ganancias/acumulado/${empleadoId}/${anio}`;
   const f = useQuery({ queryKey: [rutaF], queryFn: () => consultaOpcional<F572Web>(rutaF) });

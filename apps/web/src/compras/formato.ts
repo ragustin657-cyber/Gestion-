@@ -23,6 +23,9 @@ export const numeroInterno = (n: number | null | undefined) => (n ? `0001-${Stri
 /** Fecha de hoy en la hora argentina, la misma que usa la API (no la del navegador). */
 export const hoy = () => hoyEn(ZONA_ARGENTINA);
 
+/** E134: año y mes (1 a 12) de hoy en la hora argentina, para los valores por defecto de los formularios. */
+export const hoyAnioMes = () => { const [anio, mes] = hoy().split('-').map(Number); return { anio, mes }; };
+
 export const ESTADOS_OC: Record<string, { etiqueta: string; color: string }> = {
   BORRADOR: { etiqueta: 'Borrador', color: 'gray' },
   PENDIENTE_APROBACION: { etiqueta: 'Pendiente de aprobación', color: 'yellow' },

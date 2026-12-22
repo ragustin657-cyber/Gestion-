@@ -2,7 +2,7 @@ import { Alert, Button, Group, Paper, Select, Table, Text, Title } from '@mantin
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, descargar } from '../api/cliente';
-import { formatoMoneda } from '../compras/formato';
+import { formatoMoneda, hoyAnioMes } from '../compras/formato';
 import { errorConsulta } from '../tesoreria/comun';
 
 export interface IngresosProvincia { anio: number; total: string; avisos: string[]; filas: { jurisdiccion: string | null; nombre: string; ingresos: string; porcentaje: string }[] }
@@ -22,7 +22,7 @@ export function TablaIngresosProvincia({ r }: { r: IngresosProvincia }) {
 
 /** Impuestos → Ingresos por provincia (spec E38 §7): la parte de ingresos del CM05. */
 export function IngresosProvinciaPage() {
-  const [anio, setAnio] = useState(new Date().getFullYear() - 1);
+  const [anio, setAnio] = useState(hoyAnioMes().anio - 1);
   const q = useQuery({ queryKey: ['/impuestos/iibb/ingresos-por-provincia', anio], queryFn: () => api<IngresosProvincia>('/impuestos/iibb/ingresos-por-provincia', { query: { anio: String(anio) } }) });
   const archivo = (formato: 'xlsx' | 'pdf') => void descargar('/impuestos/iibb/ingresos-por-provincia', { anio: String(anio), formato }, `ingresos-por-provincia-${anio}.${formato}`);
   return (
