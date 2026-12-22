@@ -65,7 +65,8 @@ export class OrdenesPagoService {
     for (const m of movs) {
       const comp = await this.comprometido(this.tenant.db, m.id);
       const disponible = m.saldo.minus(comp);
-      if (disponible.isZero()) continue;
+      // Revisión E129: sin nada libre (lo comprometido iguala o supera el saldo) no se ofrece
+      if (disponible.isZero() || disponible.isNegative() !== m.saldo.isNegative()) continue;
       filas.push({
         movimientoId: m.id, comprobante: desc.get(m.id), origenTipo: m.origenTipo, fecha: m.fecha, fechaVencimiento: m.fechaVencimiento,
         monedaCodigo: m.monedaCodigo, saldo: m.saldo, comprometido: comp, disponible,

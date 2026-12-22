@@ -273,6 +273,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Una factura en dólares puede tomar renglones de una orden de compra en pesos, y el selector muestra esos precios con «$».
 - Una transferencia recibida no se puede anular sin anular el ingreso completo.
 - Anular o cerrar una orden de compra puede cruzarse con una recepción simultánea.
+- Entrega 129: el mensaje «supera el saldo disponible (x)» muestra saldo menos comprometido (puede ser negativo) en vez de lo libre; faltan casos unitarios de comprometido igual al saldo; una edición con versión vieja de una orden que ya no es borrador da 409 en vez de «solo borrador».
 - Cajas (entrega 121): los controles de moneda y sucursal no toman bloqueo y no miran los traslados en tránsito; una caja desactivada con saldo hay que reactivarla para arquearla.
 - El arrastre de proveedores al cambiar el código de un régimen de Ganancias sin retenciones no se audita por tercero.
 - Los usuarios de una sucursal pueden acreditar transferencias recibidas de su sucursal.
