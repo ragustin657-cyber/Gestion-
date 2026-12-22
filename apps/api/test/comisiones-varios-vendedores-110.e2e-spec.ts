@@ -95,13 +95,25 @@ describe('comisiones: varios vendedores por factura (110)', () => {
     expect(x.porVendedor(await x.mes(2026, 12))).toEqual([['Gómez', [['ANULACION', '-4.54']]], ['Pérez', [['ANULACION', '-10.58']]]]);
   });
 
+  it('revisión E130: con el vendedor habitual inactivo y adicionales, el error lo nombra; un adicional inactivo pide quitar la fila', async () => {
+    const x = await escenario();
+    await prisma.tercero.update({ where: { id: x.clienteRI.id }, data: { vendedorId: x.gomez.id } });
+    await prisma.vendedor.update({ where: { id: x.gomez.id }, data: { activo: false } });
+    const r = await x.http.post('/api/ventas/comprobantes', x.datos({ vendedoresAdicionales: [{ vendedorId: x.perez.id, participacion: 30 }] }));
+    expect([r.status, r.body.message]).toEqual([400, 'El vendedor habitual Gómez está inactivo: elija otro vendedor principal o quite los vendedores adicionales']);
+    // Sin adicionales se sigue facturando sin vendedor
+    expect((await x.http.post('/api/ventas/comprobantes', x.datos())).status).toBe(201);
+    const ad = await x.http.post('/api/ventas/comprobantes', x.datos({ vendedorId: x.perez.id, vendedoresAdicionales: [{ vendedorId: x.gomez.id, participacion: 30 }] }));
+    expect([ad.status, ad.body.message]).toEqual([400, 'El vendedor Gómez está inactivo: elija otro o quite la fila']);
+  });
+
   it('revisión: adicional inactivo; el borrador conserva el que ya tenía; la NC copia el reparto', async () => {
     const x = await escenario();
     const borrador = await x.http.post('/api/ventas/comprobantes', x.datos({ vendedorId: x.perez.id, vendedoresAdicionales: [{ vendedorId: x.gomez.id, participacion: 30 }] }));
     expect(borrador.status).toBe(201);
     await prisma.vendedor.update({ where: { id: x.gomez.id }, data: { activo: false } });
     const nuevo = await x.http.post('/api/ventas/comprobantes', x.datos({ vendedorId: x.perez.id, vendedoresAdicionales: [{ vendedorId: x.gomez.id, participacion: 30 }] }));
-    expect([nuevo.status, nuevo.body.message]).toEqual([400, 'El vendedor Gómez está inactivo: elija otro o deje el vendedor vacío']);
+    expect([nuevo.status, nuevo.body.message]).toEqual([400, 'El vendedor Gómez está inactivo: elija otro o quite la fila']);
     const mod = await x.http.put(`/api/ventas/comprobantes/${borrador.body.id}`, { ...x.datos({ vendedorId: x.perez.id, vendedoresAdicionales: [{ vendedorId: x.gomez.id, participacion: 40 }] }), version: borrador.body.version });
     expect([mod.status, mod.body.message]).toEqual([200, undefined]);
     expect((await x.http.get(`/api/ventas/comprobantes/${borrador.body.id}`)).body.vendedoresAdicionales).toEqual([{ vendedorId: x.gomez.id, participacion: '40.00' }]);

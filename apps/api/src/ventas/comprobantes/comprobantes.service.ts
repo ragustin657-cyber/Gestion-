@@ -240,7 +240,15 @@ export class ComprobantesVentaService {
       const pedido = pr ? await tx.pedidoVenta.findUnique({ where: { id: pr.pedidoId }, select: { vendedorId: true } }) : null;
       id = pedido ? pedido.vendedorId : delCliente;
       // El propuesto pudo quedar inactivo: se factura sin vendedor en vez de rechazar
-      if (id && !(await tx.vendedor.findFirst({ where: { id, activo: true } }))) id = null;
+      if (id) {
+        const propuesto = await tx.vendedor.findUnique({ where: { id } });
+        if (!propuesto?.activo) {
+          // Revisión E130: con adicionales hace falta un principal: se nombra al habitual inactivo
+          if (propuesto && (d.vendedoresAdicionales ?? []).length)
+            throw new BadRequestException(`El vendedor habitual ${propuesto.nombre} está inactivo: elija otro vendedor principal o quite los vendedores adicionales`);
+          id = null;
+        }
+      }
     } else if (id) {
       // Al modificar un borrador, el vendedor que ya tenía no se revalida (pudo quedar inactivo)
       const previo = editandoId ? await tx.comprobanteVenta.findUnique({ where: { id: editandoId }, select: { vendedorId: true } }) : null;
@@ -259,7 +267,7 @@ export class ComprobantesVentaService {
       if (a.vendedorId === id) throw new BadRequestException('El vendedor principal no puede ser también adicional');
       if (vistos.has(a.vendedorId)) throw new BadRequestException('Vendedor adicional repetido');
       vistos.add(a.vendedorId);
-      if (!previos.some((p) => p.vendedorId === a.vendedorId)) await vendedorActivo(tx, a.vendedorId);
+      if (!previos.some((p) => p.vendedorId === a.vendedorId)) await vendedorActivo(tx, a.vendedorId, 'elija otro o quite la fila');
       suma = suma.plus(new D(a.participacion).toDecimalPlaces(2));
     }
     if (suma.gte(100)) throw new BadRequestException('La participación de los vendedores adicionales debe sumar menos de 100');
