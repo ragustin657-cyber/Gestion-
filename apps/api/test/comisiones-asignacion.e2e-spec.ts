@@ -80,5 +80,10 @@ describe('comisiones: vendedor en clientes, pedidos y comprobantes', () => {
     await x.http.put(`/api/ventas/vendedores/${x.ruiz.id}`, { nombre: 'Ruiz', tipo: 'EXTERNO', porcentaje: 5, proveedorId: p.id, activo: false });
     const r = await x.http.post('/api/ventas/comprobantes', { ...x.datos({ vendedorId: x.ruiz.id }), emitir: true });
     expect([r.status, r.body.message]).toEqual([400, 'El vendedor Ruiz está inactivo: elija otro o deje el vendedor vacío']);
+    // E133: el mismo mensaje en la ficha del cliente y en el pedido
+    const cli = await x.http.patch(`/api/terceros/${x.clienteRI.id}`, { vendedorId: x.ruiz.id });
+    expect([cli.status, cli.body.message]).toEqual([400, 'El vendedor Ruiz está inactivo: elija otro o deje el vendedor vacío']);
+    const ped = await x.http.post('/api/ventas/pedidos', { terceroId: x.clienteRI.id, fecha: '2026-11-02', monedaCodigo: 'ARS', renglones: [x.renglon(null, 1)], vendedorId: x.ruiz.id });
+    expect([ped.status, ped.body.message]).toEqual([400, 'El vendedor Ruiz está inactivo: elija otro o deje el vendedor vacío']);
   });
 });

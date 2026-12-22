@@ -20,3 +20,15 @@ describe('pulido (132)', () => {
     expect(avisoVendedorAsociado('FACTURA', 'c1')).toBeNull();
   });
 });
+
+describe('pulido (133)', () => {
+  it('una fila con vendedor y sin participación pide la participación (antes mandaba 0)', async () => {
+    const { adicionalesParaEnviar } = await import('./ventas/ComisionesPages');
+    expect(() => adicionalesParaEnviar([{ vendedorId: 'v1', participacion: '' }])).toThrow('Indique la participación de cada vendedor adicional');
+  });
+
+  it('la nota de crédito sin asociado no muestra la leyenda del vendedor', async () => {
+    const { avisoVendedorAsociado } = await import('./ventas/ComprobanteVentaPage');
+    expect(avisoVendedorAsociado('NOTA_CREDITO', null)).toBeNull();
+  });
+});

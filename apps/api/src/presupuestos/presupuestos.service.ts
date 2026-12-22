@@ -34,7 +34,7 @@ export class PresupuestosService {
     return (await this.tenant.db.empresa.findUniqueOrThrow({ where: { id: this.tenant.empresaId } })).razonSocial;
   }
 
-  async presupuesto(tx: TxEmpresa, id: string, paraModificar = false) {
+  async presupuesto(tx: TxEmpresa, id: string, paraModificar = false, tocarFecha = true) {
     // Las modificaciones del mismo presupuesto se hacen de a una (dos guardados simultáneos de una línea no chocan)
     if (paraModificar) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`presupuesto:${id}`}))`;
     const p = await tx.presupuesto.findUnique({ where: { id } });
@@ -43,7 +43,7 @@ export class PresupuestosService {
     if (paraModificar && ejercicio.estado === 'CERRADO') throw new BadRequestException('El ejercicio está cerrado');
     if (paraModificar && p.estado !== 'BORRADOR' && p.estado !== 'RECHAZADO') throw new BadRequestException('Solo se modifican presupuestos en borrador');
     // Toda modificación (líneas, cargas masivas, importación) actualiza la fecha de modificación
-    if (paraModificar) await tx.presupuesto.update({ where: { id }, data: { actualizadoEn: new Date() } });
+    if (paraModificar && tocarFecha) await tx.presupuesto.update({ where: { id }, data: { actualizadoEn: new Date() } });
     return { p, ejercicio };
   }
 
@@ -108,7 +108,8 @@ export class PresupuestosService {
 
   modificar(id: string, d: { nombre: string; observaciones?: string | null }) {
     return this.tenant.transaccion(async (tx) => {
-      const { p } = await this.presupuesto(tx, id, true);
+      // E133: el update de abajo ya actualiza la fecha (@updatedAt)
+      const { p } = await this.presupuesto(tx, id, true, false);
       if (await tx.presupuesto.findFirst({ where: { ejercicioId: p.ejercicioId, nombre: d.nombre, id: { not: id } } })) throw new BadRequestException(`Ya existe el presupuesto ${d.nombre} en el ejercicio`);
       return tx.presupuesto.update({ where: { id }, data: { nombre: d.nombre, observaciones: d.observaciones ?? null } });
     });

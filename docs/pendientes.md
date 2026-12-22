@@ -325,7 +325,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ### 3.6 Gestión: presupuesto, informes y flujo
 - La regularización de salidas por remito no entra al costo del informe.
-- Entrega 130: al modificar el presupuesto, `actualizadoEn` se sigue actualizando dos veces (al guardar una línea ya no).
 - `saldosAFecha` recorre todas las aplicaciones y movimientos sin filtrar: puede volverse lento con mucho historial.
 
 ### 3.7 Seguridad, validaciones y web común
@@ -349,9 +348,9 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - la nota de débito toma la base actual del vendedor y el porcentaje heredado; redondeo de `comisionImporte` en moneda extranjera (hasta ~0,005 × cotización);
   - redondeo de tramos antes de validar; objetivo editable en meses ya liquidados y sin bloqueo contra confirmar; la consulta de meses anteriores lista premios no liquidables;
   - `DatosArticulo` sin `comisionPct` tipado; tablas web sin columnas de comisión.
-- Entrega 130: una fila con vendedor y participación vacía manda 0; faltan e2e del mensaje de vendedor inactivo en la ficha del cliente y en el pedido.
 - Entrega 131: pendientes devuelve el disponible con signo y el mensaje lo libre sin signo (solo presentación).
-- Entrega 132: la leyenda del vendedor heredado de la nota queda lejos del select del comprobante asociado; faltan casos de prueba (nota de crédito sin asociado, 409 sin recarga); el fixture de `ganancias.test.tsx` usa el formato viejo del aviso; el formateador de importes argentino está repetido en varios módulos (con negativos daría «$ -x»).
+- Entrega 132: el formateador de importes argentino está repetido en varios módulos (el de los avisos de Ganancias, con negativos, daría «$ -x»).
+- Entrega 133: un vendedor adicional con participación 0 lo rechaza el servidor, no el cliente; faltan pruebas de participación con espacios, de 0 con vendedor y de que la leyenda va en el campo «Comprobante asociado».
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
@@ -379,6 +378,7 @@ Las entregas de pulido resolvieron:
 - **E26:** tarjetas, comisiones y cobranzas.
 - **E29:** comisiones, cupones, intereses, correo y fechas.
 - **E33 y E34:** Ganancias.
+- **E133:** la modificación del presupuesto actualiza la fecha una sola vez, pruebas del mensaje de vendedor inactivo en la ficha del cliente y en el pedido, un vendedor adicional sin participación pide la participación, la leyenda del vendedor heredado va en el campo del comprobante asociado, y el fixture de Ganancias con el formato nuevo.
 - **E132:** avisos de Ganancias con importes en formato argentino, la orden de pago en un lote lo dice también al modificarla, la pantalla de la orden se recarga cuando ya no es editable, la lista de pendientes usa la misma regla de lo libre que el control, y la nota de crédito o débito avisa que toma el vendedor del comprobante asociado.
 - **E131:** el mensaje de saldo disponible de la orden de pago muestra lo libre, una orden que ya no es borrador dice «solo borrador» aunque la versión sea vieja, una caja desactivada con efectivo se puede arquear, una fila adicional con participación 0 y sin vendedor se ignora, y prueba de las advertencias de stock al modificar un borrador (ya andaba).
 - **E130:** mensaje del vendedor inactivo con su nombre y qué hacer (también el habitual del cliente cuando hay vendedores adicionales), filas de vendedores adicionales sin vendedor que ya no se descartan en silencio, `exigirMoneda` dentro de la transacción de compras y una sola actualización de la fecha de modificación del presupuesto al guardar una línea.

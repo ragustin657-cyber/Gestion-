@@ -341,7 +341,6 @@ export function ComprobanteVentaPage() {
             data={[{ value: 'PRODUCTOS', label: 'Productos' }, { value: 'SERVICIOS', label: 'Servicios' }, { value: 'PRODUCTOS_Y_SERVICIOS', label: 'Productos y servicios' }]} />
           <Select label="Depósito" w={180} clearable placeholder="El del punto de venta" data={depositos} value={depositoId} onChange={setDepositoId} disabled={!editable} />
           <Select label="Moneda" w={110} allowDeselect={false} value={moneda} onChange={(v) => setMoneda(v ?? 'ARS')} data={monedas} disabled={!editable} />
-          {avisoVendedorAsociado(tipo, asociadoId) && <Text size="xs" c="dimmed" mt="lg">{avisoVendedorAsociado(tipo, asociadoId)}</Text>}
           {tipo === 'FACTURA' && <SelectorVendedor vendedores={vendedores} value={vendedor === undefined ? (cliente?.vendedorId ?? null) : vendedor} onChange={setVendedor} disabled={!editable} />}
           {moneda !== 'ARS' && <TextInput label="Cotización" w={120} inputMode="decimal" placeholder="Del día" value={cotizacion} onChange={(e) => setCotizacion(e.currentTarget.value)} disabled={!editable} />}
         </Group>
@@ -357,7 +356,7 @@ export function ComprobanteVentaPage() {
           fce={fce} onFce={setFce} transferencia={transferenciaFce} onTransferencia={setTransferenciaFce} anulacion={anulacionFce} onAnulacion={setAnulacionFce} disabled={!editable} fijo />
         {tipo !== 'FACTURA' && (
           <Group mt="sm" align="flex-end">
-            <Select label="Comprobante asociado" w={360} searchable value={asociadoId} onChange={(v) => { setAsociadoId(v); const a = asociables.find((x) => x.id === v); setFce(!!a?.fce); if (a) { const e = exportacionDeAsociado(a); setExportacion(e.exportacion); setDatosExpo(e.datos); if (e.exportacion) setRenglones(exentoParaExportacion(renglones)); } }} disabled={!editable}
+            <Select label="Comprobante asociado" description={avisoVendedorAsociado(tipo, asociadoId) ?? undefined} w={360} searchable value={asociadoId} onChange={(v) => { setAsociadoId(v); const a = asociables.find((x) => x.id === v); setFce(!!a?.fce); if (a) { const e = exportacionDeAsociado(a); setExportacion(e.exportacion); setDatosExpo(e.datos); if (e.exportacion) setRenglones(exentoParaExportacion(renglones)); } }} disabled={!editable}
               data={asociables.map((a) => ({ value: a.id, label: `${NOMBRE_TIPO[a.tipo]} ${a.letra} ${numeroVenta(a.puntoVenta, a.numero)} · saldo ${formatoMoneda(a.saldo, a.monedaCodigo)}` }))} />
             {tipo === 'NOTA_CREDITO' && <Checkbox label="Aplicar a la factura asociada" checked={aplicarAAsociado} onChange={(e) => setAplicarAAsociado(e.currentTarget.checked)} disabled={!editable} />}
             {tipo === 'NOTA_CREDITO' && <Checkbox label="Con devolución de mercadería" checked={devuelveMercaderia} onChange={(e) => setDevuelveMercaderia(e.currentTarget.checked)} disabled={!editable} />}
