@@ -5,7 +5,7 @@ import { baseSujeta } from '@gestion/shared';
 import { AuditoriaService } from '../../auditoria/auditoria.service';
 import { paginacion } from '../../comun/paginado';
 import { errorTransicion, MODIFICADO, ORIGENES_CLIENTE } from '../../compras/comun';
-import { superaDisponible } from './disponible';
+import { libreDisponible, superaDisponible } from './disponible';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
 import { MonedasService } from '../../monedas/monedas.service';
 import { NumeracionService } from '../../numeracion/numeracion.service';
@@ -143,9 +143,8 @@ export class OrdenesPagoService {
       if (m.saldo.isZero() || importe.isNegative() !== m.saldo.isNegative())
         throw new BadRequestException({ statusCode: 400, message: 'El importe debe tener el mismo signo que el saldo', campos: { [`imputaciones.${i}.importe`]: 'El importe debe tener el mismo signo que el saldo' } });
       const comp = await this.comprometido(tx, m.id, opId);
-      const disponible = m.saldo.minus(comp);
       if (superaDisponible(importe, m.saldo, comp))
-        throw new BadRequestException({ statusCode: 400, message: `El importe a cancelar supera el saldo disponible del comprobante (${disponible.toFixed(2)})`, campos: { [`imputaciones.${i}.importe`]: 'Supera el saldo disponible' } });
+        throw new BadRequestException({ statusCode: 400, message: `El importe a cancelar supera el saldo disponible del comprobante (${libreDisponible(m.saldo, comp).toFixed(2)})`, campos: { [`imputaciones.${i}.importe`]: 'Supera el saldo disponible' } });
       imputaciones.push({ movimientoId: m.id, importe, importePesos: aPesos(importe, m.monedaCodigo) });
     }
     const anticipoPesos = d.anticipo ? aPesos(new D(d.anticipo.importe), d.anticipo.monedaCodigo) : new D(0);
@@ -173,6 +172,8 @@ export class OrdenesPagoService {
   modificar(id: string, d: DatosOP) {
     return this.tenant.transaccion(async (tx) => {
       const actual = await this.obtener(id, tx);
+      // E131: una orden que ya no es borrador se informa como tal, aunque la versión sea vieja
+      if (actual.estado !== 'BORRADOR') throw new BadRequestException('Solo se pueden modificar órdenes en borrador');
       // E129: dos personas editando el mismo borrador no se pisan
       if (d.version !== undefined && actual.version !== d.version) throw new ConflictException(MODIFICADO);
       await this.verificarFueraDeLote(tx, id);

@@ -273,8 +273,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Una factura en dólares puede tomar renglones de una orden de compra en pesos, y el selector muestra esos precios con «$».
 - Una transferencia recibida no se puede anular sin anular el ingreso completo.
 - Anular o cerrar una orden de compra puede cruzarse con una recepción simultánea.
-- Entrega 129: el mensaje «supera el saldo disponible (x)» muestra saldo menos comprometido (puede ser negativo) en vez de lo libre; faltan casos unitarios de comprometido igual al saldo; una edición con versión vieja de una orden que ya no es borrador da 409 en vez de «solo borrador».
-- Cajas (entrega 121): los controles de moneda y sucursal no toman bloqueo y no miran los traslados en tránsito; una caja desactivada con saldo hay que reactivarla para arquearla.
+- Cajas (entrega 121): los controles de moneda y sucursal no toman bloqueo y no miran los traslados en tránsito.
 - El arrastre de proveedores al cambiar el código de un régimen de Ganancias sin retenciones no se audita por tercero.
 - Los usuarios de una sucursal pueden acreditar transferencias recibidas de su sucursal.
 - Crear una conciliación no toma bloqueo, y los períodos pueden quedar con huecos entre sí.
@@ -317,7 +316,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Notas de crédito pendientes de distintos puntos de venta contra la misma factura pueden pasar el control de límite en paralelo.
 - Una nota de crédito o débito de compra mayor que el valor del stock puede dejar valor y promedio negativos.
 - Una factura con renglones de pedidos de distinto vendedor toma uno cualquiera.
-- Ventas web: modificar un borrador no devuelve advertencias, y al recargar queda fijo el depósito del punto de venta.
 
 - **Menores de las entregas 54 a 58 que quedaron fuera del pulido de la entrega 59:**
   - concurrencia: dos guardados simultáneos de escalas o márgenes por rubro (P2002 o filas mezcladas); dos notas de crédito por devoluciones del mismo origen contra la misma factura pueden pasar el tope; el `Id` de WSFEX entre dos emisiones E simultáneas (1520);
@@ -352,7 +350,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - la nota de débito toma la base actual del vendedor y el porcentaje heredado; redondeo de `comisionImporte` en moneda extranjera (hasta ~0,005 × cotización);
   - redondeo de tramos antes de validar; objetivo editable en meses ya liquidados y sin bloqueo contra confirmar; la consulta de meses anteriores lista premios no liquidables;
   - `DatosArticulo` sin `comisionPct` tipado; tablas web sin columnas de comisión.
-- Entrega 130: una fila adicional sin vendedor y con participación 0 da error (podría ignorarse); una fila con vendedor y participación vacía manda 0; faltan e2e del mensaje de vendedor inactivo en la ficha del cliente y en el pedido.
+- Entrega 130: una fila con vendedor y participación vacía manda 0; faltan e2e del mensaje de vendedor inactivo en la ficha del cliente y en el pedido.
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
@@ -380,6 +378,7 @@ Las entregas de pulido resolvieron:
 - **E26:** tarjetas, comisiones y cobranzas.
 - **E29:** comisiones, cupones, intereses, correo y fechas.
 - **E33 y E34:** Ganancias.
+- **E131:** el mensaje de saldo disponible de la orden de pago muestra lo libre, una orden que ya no es borrador dice «solo borrador» aunque la versión sea vieja, una caja desactivada con efectivo se puede arquear, una fila adicional con participación 0 y sin vendedor se ignora, y prueba de las advertencias de stock al modificar un borrador (ya andaba).
 - **E130:** mensaje del vendedor inactivo con su nombre y qué hacer (también el habitual del cliente cuando hay vendedores adicionales), filas de vendedores adicionales sin vendedor que ya no se descartan en silencio, `exigirMoneda` dentro de la transacción de compras y una sola actualización de la fecha de modificación del presupuesto al guardar una línea.
 - **E129:** edición de una orden de pago con control de versión (409 si otra persona la cambió), disponible del comprobante con signo (lo comprometido de más ya no habilita importes), y pruebas de vincular una línea o un movimiento de otra cuenta bancaria, de la tolerancia de conciliación mayor que 31 días, de destildar, editar y volver a tildar cupones y del pedido sin depósito con un artículo sin control de stock.
 - **E128:** ventana de un mes para las coincidencias por referencia en la conciliación, propuesta de costo financiero que se quita al destildar todos los cupones, hoja de Ganancias con el impuesto determinado del mes, pagos a cuenta y autorretenido en el PDF y aviso de por qué la devolución quedó limitada, aviso de stock no controlado en un pedido sin depósito; además se quitaron ítems ya resueltos (importación CSV de presupuestos y medio centavo de intereses).
