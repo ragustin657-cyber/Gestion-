@@ -1,10 +1,11 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { EstadoOP, Prisma } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
 import { baseSujeta } from '@gestion/shared';
 import { AuditoriaService } from '../../auditoria/auditoria.service';
 import { paginacion } from '../../comun/paginado';
-import { errorTransicion, ORIGENES_CLIENTE } from '../../compras/comun';
+import { errorTransicion, MODIFICADO, ORIGENES_CLIENTE } from '../../compras/comun';
+import { superaDisponible } from './disponible';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
 import { MonedasService } from '../../monedas/monedas.service';
 import { NumeracionService } from '../../numeracion/numeracion.service';
@@ -140,8 +141,9 @@ export class OrdenesPagoService {
       const importe = new D(imp.importe);
       if (m.saldo.isZero() || importe.isNegative() !== m.saldo.isNegative())
         throw new BadRequestException({ statusCode: 400, message: 'El importe debe tener el mismo signo que el saldo', campos: { [`imputaciones.${i}.importe`]: 'El importe debe tener el mismo signo que el saldo' } });
-      const disponible = m.saldo.minus(await this.comprometido(tx, m.id, opId));
-      if (importe.abs().gt(disponible.abs()))
+      const comp = await this.comprometido(tx, m.id, opId);
+      const disponible = m.saldo.minus(comp);
+      if (superaDisponible(importe, m.saldo, comp))
         throw new BadRequestException({ statusCode: 400, message: `El importe a cancelar supera el saldo disponible del comprobante (${disponible.toFixed(2)})`, campos: { [`imputaciones.${i}.importe`]: 'Supera el saldo disponible' } });
       imputaciones.push({ movimientoId: m.id, importe, importePesos: aPesos(importe, m.monedaCodigo) });
     }
@@ -169,14 +171,17 @@ export class OrdenesPagoService {
 
   modificar(id: string, d: DatosOP) {
     return this.tenant.transaccion(async (tx) => {
-      await this.obtener(id, tx);
+      const actual = await this.obtener(id, tx);
+      // E129: dos personas editando el mismo borrador no se pisan
+      if (d.version !== undefined && actual.version !== d.version) throw new ConflictException(MODIFICADO);
       await this.verificarFueraDeLote(tx, id);
       const p = await this.preparar(tx, d, id);
       const r = await tx.ordenPago.updateMany({
-        where: { id, estado: 'BORRADOR' },
+        where: { id, estado: 'BORRADOR', ...(d.version !== undefined ? { version: d.version } : {}) },
         data: { terceroId: d.terceroId, fecha: d.fecha, cotizacion: p.cotizacion, monedaCotizacion: p.monedaCotizacion, observaciones: d.observaciones ?? null, totalCancelarPesos: p.total, netoPagar: p.total, totalRetenciones: 0, version: { increment: 1 } },
       });
-      if (!r.count) throw new BadRequestException('Solo se pueden modificar órdenes en borrador');
+      // Un cambio concurrente después de la lectura también es un 409, no «solo borrador»
+      if (!r.count) throw actual.estado === 'BORRADOR' && d.version !== undefined ? new ConflictException(MODIFICADO) : new BadRequestException('Solo se pueden modificar órdenes en borrador');
       await tx.ordenPagoImputacion.deleteMany({ where: { ordenPagoId: id } });
       await tx.ordenPagoAnticipo.deleteMany({ where: { ordenPagoId: id } });
       await tx.ordenPagoRetencion.deleteMany({ where: { ordenPagoId: id } });

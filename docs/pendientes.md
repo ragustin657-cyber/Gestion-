@@ -270,8 +270,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 123: la cuenta raíz toma «monetaria» según el código, sin elegirla; faltan pruebas de la empresa administrada solo por superadmin y de la reactivación de un usuario.
 
 ### 3.4 Compras, pagos, tesorería y conciliación
-- El «disponible» se compara con valor absoluto: podría admitir importes si lo comprometido superara el saldo.
-- La edición de una orden de pago no controla la versión: dos personas editando se pisan.
 - Una factura en dólares puede tomar renglones de una orden de compra en pesos, y el selector muestra esos precios con «$».
 - Una transferencia recibida no se puede anular sin anular el ingreso completo.
 - Anular o cerrar una orden de compra puede cruzarse con una recepción simultánea.
@@ -287,9 +285,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - un usuario sin alcance con cupones de dos sucursales;
   - anular con un movimiento conciliado;
   - rechazar un cheque en tránsito;
-  - el bloqueo de anulación de una orden de pago en un período cerrado;
-  - vincular una línea de otra cuenta bancaria.
-- Entrega 128: faltan pruebas de la conciliación con tolerancia mayor que 31 días, de destildar, editar y volver a tildar cupones en la liquidación de tarjetas y del pedido sin depósito con un artículo sin control de stock.
+  - el bloqueo de anulación de una orden de pago en un período cerrado.
 - La e2e de intereses:
   - no cambia la tasa desde la pantalla;
   - no destilda a otros clientes en una base reutilizada;
@@ -383,6 +379,7 @@ Las entregas de pulido resolvieron:
 - **E26:** tarjetas, comisiones y cobranzas.
 - **E29:** comisiones, cupones, intereses, correo y fechas.
 - **E33 y E34:** Ganancias.
+- **E129:** edición de una orden de pago con control de versión (409 si otra persona la cambió), disponible del comprobante con signo (lo comprometido de más ya no habilita importes), y pruebas de vincular una línea o un movimiento de otra cuenta bancaria, de la tolerancia de conciliación mayor que 31 días, de destildar, editar y volver a tildar cupones y del pedido sin depósito con un artículo sin control de stock.
 - **E128:** ventana de un mes para las coincidencias por referencia en la conciliación, propuesta de costo financiero que se quita al destildar todos los cupones, hoja de Ganancias con el impuesto determinado del mes, pagos a cuenta y autorretenido en el PDF y aviso de por qué la devolución quedó limitada, aviso de stock no controlado en un pedido sin depósito; además se quitaron ítems ya resueltos (importación CSV de presupuestos y medio centavo de intereses).
 - **E127:** archivos latin1 (Ł, emoji y acentos descompuestos en el Libro de Sueldos), mensaje de cantidad faltante, «Exclusión: 50 %», ayuda de la comisión del rubro, consultas opcionales en destino de IVA y formato de tarjetas, «desde» del comparativo del año anterior, moneda en las filas del PDF del recibo, prueba de Ganancias en cero sin cuenta y corte de los resúmenes programados con el correo caído.
 - **E126:** recibo de sueldo largo en dos hojas, aviso del concepto de Ganancias sin cuenta, panel de novedades por convenio, pantallas de Ganancias que distinguen «sin cargar» de un error, y respuestas que no son JSON en el cliente web.

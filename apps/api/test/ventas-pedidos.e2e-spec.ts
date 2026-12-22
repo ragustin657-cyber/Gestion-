@@ -53,6 +53,10 @@ describe('ventas: pedidos', () => {
     // Sin artículos con stock no hay aviso
     const libre = await e.pedido([e.renglon(null, 1)], { depositoId: null });
     expect((await e.http.post(`/api/ventas/pedidos/${libre.id}/confirmar`, {})).body.advertencias).toEqual([]);
+    // E129: un artículo que no controla stock tampoco avisa
+    await prisma.articulo.update({ where: { id: a.id }, data: { controlaStock: false } });
+    const sinControl = await e.pedido([e.renglon(a.id, 8)], { depositoId: null });
+    expect((await e.http.post(`/api/ventas/pedidos/${sinControl.id}/confirmar`, {})).body.advertencias).toEqual([]);
   });
 
   it('cierra y anula', async () => {

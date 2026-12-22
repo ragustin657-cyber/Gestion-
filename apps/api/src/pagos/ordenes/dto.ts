@@ -11,6 +11,8 @@ export const esquemaOP = z.object({
   observaciones: z.string().trim().nullish(),
   imputaciones: z.array(z.object({ movimientoId: z.string().uuid(), importe: z.number().refine((n) => n !== 0, 'El importe no puede ser cero') })).default([]),
   anticipo: z.object({ monedaCodigo: zMonedaCodigo, importe: z.number().gt(0, 'Debe ser mayor a cero') }).nullish(),
+  /** E129: versión leída al editar; si cambió, 409 (opcional para clientes viejos). */
+  version: z.number().int().min(0).optional(),
 });
 export type DatosOP = z.infer<typeof esquemaOP>;
 export const esquemaVersion = zVersion;

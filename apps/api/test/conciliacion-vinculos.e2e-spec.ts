@@ -83,6 +83,20 @@ describe('conciliaciones y vínculos', () => {
     expect((await t.http.post(`${url}/vinculos`, { lineas: [lineas[0].id], movimientos: [] })).status).toBe(400);
   });
 
+  it('E129: una línea o un movimiento de otra cuenta bancaria, aunque sea del período → 400', async () => {
+    const { t, deposito, lineas, conciliacion } = await escenario();
+    const url = `/api/conciliacion/conciliaciones/${conciliacion.id}`;
+    const { id: _id, vinculoId: _v, ...resto } = lineas[0];
+    const ajena = await prisma.lineaExtracto.create({ data: { ...resto, cuentaBancariaId: t.usd.id } });
+    const l = await t.http.post(`${url}/vinculos`, { lineas: [ajena.id], movimientos: [deposito.id] });
+    expect([l.status, l.body.message]).toEqual([400, 'La línea no pertenece a esta conciliación']);
+    const otro = await prisma.movimientoTesoreria.create({
+      data: { empresaId: t.empresaId, fecha: new Date('2026-10-11T00:00:00Z'), tipo: 'INGRESO', cuentaBancariaId: t.usd.id, monedaCodigo: 'USD', importe: 53000, origenTipo: 'DEPOSITO', origenId: randomUUID() },
+    });
+    const m = await t.http.post(`${url}/vinculos`, { lineas: [lineas[0].id], movimientos: [otro.id] });
+    expect([m.status, m.body.message]).toEqual([400, 'El movimiento no pertenece a esta conciliación']);
+  });
+
   it('ignorar y restaurar una línea', async () => {
     const { t, lineas, conciliacion } = await escenario();
     const url = `/api/conciliacion/conciliaciones/${conciliacion.id}/lineas/${lineas[1].id}`;
