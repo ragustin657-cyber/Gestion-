@@ -32,8 +32,11 @@ function valorCampo(c: CampoSeparado, v: Valor, registro: number | undefined, ad
   const donde = `${registro ? ` del registro ${registro}` : ''}`;
   const desborde = (s: string) => new ErrorFormato(c.nombre, v, `El campo ${c.nombre}${largo !== undefined ? ` (${largo})` : ''}${donde} no admite el valor ${s}`);
   switch (c.tipo) {
-    case 'FIJO':
-      return largo === undefined ? c.valor : c.valor.padEnd(largo).slice(0, largo);
+    case 'FIJO': {
+      // E134: un acento descompuesto (letra + tilde suelta) se compone, para que ocupe una posición y entre en latin1
+      const valor = c.valor.normalize('NFC');
+      return largo === undefined ? valor : valor.padEnd(largo).slice(0, largo);
+    }
     case 'NUM': {
       const s = v === null || v === undefined || v === '' ? '0' : String(v).replace(/\D/g, '') || '0';
       if (largo === undefined) return s;

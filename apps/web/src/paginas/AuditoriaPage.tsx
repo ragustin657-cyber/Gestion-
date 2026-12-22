@@ -21,7 +21,7 @@ export function AuditoriaPage() {
       <TablaAbm<Registro>
         ruta="/auditoria"
         buscador={false}
-        filtros={{ entidad: entidad ?? undefined, desde: desde || undefined, hasta: hasta ? `${hasta}T23:59:59` : undefined }}
+        filtros={{ entidad: entidad ?? undefined, desde: desde || undefined, hasta: hasta || undefined }}
         columnas={[
           { campo: 'fecha', titulo: 'Fecha y hora', render: (r) => new Date(r.fecha).toLocaleString('es-AR') },
           { campo: 'entidad', titulo: 'Entidad' },

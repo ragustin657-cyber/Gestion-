@@ -8,7 +8,7 @@ import { useAuth } from '../auth/AuthContext';
 import { formatoMoneda } from '../compras/formato';
 import { errorConsulta, useOperacion } from '../tesoreria/comun';
 import { MESES } from './comun';
-import { mesAnterior } from './PosicionIvaPage';
+import { mesAnteriorAR } from './PosicionIvaPage';
 
 /** Liquidación mensual de IIBB por Convenio Multilateral (spec E38). */
 interface DetalleJurisdiccion {
@@ -80,8 +80,8 @@ export function PosicionIibbPage() {
   const qc = useQueryClient();
   const op = useOperacion();
   const navegar = useNavigate();
-  const [anio, setAnio] = useState(mesAnterior(new Date()).anio);
-  const [mes, setMes] = useState(mesAnterior(new Date()).mes);
+  const [anio, setAnio] = useState(mesAnteriorAR().anio);
+  const [mes, setMes] = useState(mesAnteriorAR().mes);
   const meses = useQuery({ queryKey: ['/impuestos/iibb/posicion/meses', anio], queryFn: () => api<MesIibb[]>('/impuestos/iibb/posicion/meses', { query: { anio: String(anio) } }) });
   const pos = useQuery({ queryKey: ['/impuestos/iibb/posicion', anio, mes], queryFn: () => api<PosicionIibbWeb>('/impuestos/iibb/posicion', { query: { anio: String(anio), mes: String(mes) } }) });
   const editable = puede('impuestos.presentar');

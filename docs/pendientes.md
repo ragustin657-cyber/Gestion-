@@ -332,11 +332,8 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Al agregar un email ya existente se muestra el nombre de ese usuario aunque sea de otra empresa.
 - La extensión multiempresa no cubre `updateManyAndReturn` ni las escrituras anidadas.
 - La web ignora la marca de superadmin, y los permisos quedan en caché hasta volver a elegir la empresa.
-- No queda clara la zona horaria de «desde» y «hasta» en los filtros de la auditoría.
 - Los endpoints de libros sin «desde» y «hasta» devuelven toda la historia (el 500 en Excel y PDF quedó resuelto en la entrega 119).
-- Entrega 127: los campos FIJO de los formatos de pago con acentos descompuestos salen con «?»; el formato de liquidación de tarjetas puede pisar lo editado si el modelo llega tarde; la prueba de Ganancias en cero acepta que no haya renglón.
-- La web toma la fecha por defecto de algunos formularios de la hora local del navegador.
-- La prueba web de `hoy()` no demuestra el arreglo en una máquina con hora argentina.
+- Entrega 127: el formato de liquidación de tarjetas puede pisar lo editado si el modelo llega tarde; la prueba de Ganancias en cero acepta que no haya renglón.
 - La prueba de «cálculo acotado» de intereses verifica el resultado, no que la consulta esté acotada.
 - Libro de Sueldos (entrega 122): el cálculo de Ganancias abierto no se cierra al pasar a otra liquidación con el mismo empleado.
 - La sección de pendientes bancarios del informe muestra la suma con signo.
@@ -348,9 +345,9 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - la nota de débito toma la base actual del vendedor y el porcentaje heredado; redondeo de `comisionImporte` en moneda extranjera (hasta ~0,005 × cotización);
   - redondeo de tramos antes de validar; objetivo editable en meses ya liquidados y sin bloqueo contra confirmar; la consulta de meses anteriores lista premios no liquidables;
   - `DatosArticulo` sin `comisionPct` tipado; tablas web sin columnas de comisión.
-- Entrega 131: pendientes devuelve el disponible con signo y el mensaje lo libre sin signo (solo presentación).
 - Entrega 132: el formateador de importes argentino está repetido en varios módulos (el de los avisos de Ganancias, con negativos, daría «$ -x»).
-- Entrega 133: un vendedor adicional con participación 0 lo rechaza el servidor, no el cliente; faltan pruebas de participación con espacios, de 0 con vendedor y de que la leyenda va en el campo «Comprobante asociado».
+- Entrega 133: falta la prueba de que la leyenda va en el campo «Comprobante asociado».
+- Entrega 134: en la auditoría, una fecha y hora con espacio en vez de «T» se toma en hora del servidor; una participación negativa o con texto muestra «Indique la participación…» y no tiene pruebas.
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
@@ -379,6 +376,7 @@ Las entregas de pulido resolvieron:
 - **E29:** comisiones, cupones, intereses, correo y fechas.
 - **E33 y E34:** Ganancias.
 - **E133:** la modificación del presupuesto actualiza la fecha una sola vez, pruebas del mensaje de vendedor inactivo en la ficha del cliente y en el pedido, un vendedor adicional sin participación pide la participación, la leyenda del vendedor heredado va en el campo del comprobante asociado, y el fixture de Ganancias con el formato nuevo.
+- **E134:** año y mes por defecto en hora argentina (IVA, IIBB, recaudaciones, Bienes Personales, ajuste por inflación, Ganancias), prueba de `hoy()` independiente de la zona de la máquina, campos FIJO con acentos compuestos, «desde» y «hasta» de la auditoría por día argentino (fecha inexistente es 400) y participación 0 de un vendedor adicional rechazada en la pantalla.
 - **E132:** avisos de Ganancias con importes en formato argentino, la orden de pago en un lote lo dice también al modificarla, la pantalla de la orden se recarga cuando ya no es editable, la lista de pendientes usa la misma regla de lo libre que el control, y la nota de crédito o débito avisa que toma el vendedor del comprobante asociado.
 - **E131:** el mensaje de saldo disponible de la orden de pago muestra lo libre, una orden que ya no es borrador dice «solo borrador» aunque la versión sea vieja, una caja desactivada con efectivo se puede arquear, una fila adicional con participación 0 y sin vendedor se ignora, y prueba de las advertencias de stock al modificar un borrador (ya andaba).
 - **E130:** mensaje del vendedor inactivo con su nombre y qué hacer (también el habitual del cliente cuando hay vendedores adicionales), filas de vendedores adicionales sin vendedor que ya no se descartan en silencio, `exigirMoneda` dentro de la transacción de compras y una sola actualización de la fecha de modificación del presupuesto al guardar una línea.

@@ -1,3 +1,4 @@
+import { limiteDiaAR } from './rango';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
@@ -37,8 +38,8 @@ export class AuditoriaService {
         entidad: filtro.entidad || undefined,
         entidadId: filtro.entidadId || undefined,
         fecha: {
-          gte: filtro.desde ? new Date(filtro.desde) : undefined,
-          lte: filtro.hasta ? new Date(filtro.hasta) : undefined,
+          gte: limiteDiaAR(filtro.desde, 'inicio'),
+          lte: limiteDiaAR(filtro.hasta, 'fin'),
         },
       },
       orderBy: { fecha: 'desc' },

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, descargar } from '../api/cliente';
 import { useAuth } from '../auth/AuthContext';
-import { formatoMoneda } from '../compras/formato';
+import { formatoMoneda, hoy, hoyAnioMes } from '../compras/formato';
 import { errorConsulta, useOperacion } from '../tesoreria/comun';
 import { useEmpleados } from './comun';
 import { HojaGananciasVista, type HojaGanancias } from './GananciasPages';
@@ -93,7 +93,7 @@ export function GananciasAnualPage() {
   const { puede } = useAuth();
   const qc = useQueryClient();
   const op = useOperacion();
-  const actual = new Date().getFullYear();
+  const actual = hoyAnioMes().anio;
   const [anio, setAnio] = useState(actual - 1);
   const ruta = `/sueldos/ganancias/anual/${anio}`;
   const q = useQuery({ queryKey: [ruta], queryFn: () => api<AnualGanancias>(ruta) });
@@ -138,7 +138,7 @@ export function GananciasAnualPage() {
       {d?.estado === null && <Alert color="blue" mb="sm">{`Calcule la anual de ${anio} con todas las liquidaciones del año cerradas. Se cierra desde el 1/4/${anio + 1}; el saldo se retiene o devuelve en la liquidación siguiente.`}</Alert>}
       {d && d.empleados.length > 0 && <TablaAnualGanancias filas={d.empleados} />}
       <Modal opened={mensual} onClose={() => setMensual(false)} title="F.1359 final o informativa">
-        <FormF1359Mensual mesInicial={new Date().toISOString().slice(0, 7)} enviando={op.enviando} empleados={(empleados.data ?? []).map((e) => ({ value: e.id, label: `${e.legajo} · ${e.apellido}, ${e.nombre}` }))}
+        <FormF1359Mensual mesInicial={hoy().slice(0, 7)} enviando={op.enviando} empleados={(empleados.data ?? []).map((e) => ({ value: e.id, label: `${e.legajo} · ${e.apellido}, ${e.nombre}` }))}
           onDescargar={(p) => void bajarMensual(p)} onCertificados={(p) => void certificadosMensual(p)} />
       </Modal>
     </Paper>

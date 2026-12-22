@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, descargar } from '../api/cliente';
 import { useAuth } from '../auth/AuthContext';
-import { formatoMoneda } from '../compras/formato';
+import { formatoMoneda, hoyAnioMes } from '../compras/formato';
 import { errorConsulta, useOperacion } from '../tesoreria/comun';
 import { MESES } from './comun';
 
@@ -69,6 +69,8 @@ export function TablaMesesIva({ meses, elegido, onElegir }: { meses: MesIva[]; e
 
 /** El mes anterior a una fecha (el que normalmente se liquida). */
 export const mesAnterior = (d: Date) => (d.getMonth() === 0 ? { anio: d.getFullYear() - 1, mes: 12 } : { anio: d.getFullYear(), mes: d.getMonth() });
+/** E134: el mes anterior a hoy en la hora argentina. */
+export const mesAnteriorAR = () => { const { anio, mes } = hoyAnioMes(); return mesAnterior(new Date(anio, mes - 1, 1)); };
 
 /** Impuestos → Posición de IVA. */
 export function PosicionIvaPage() {
@@ -76,10 +78,9 @@ export function PosicionIvaPage() {
   const qc = useQueryClient();
   const op = useOperacion();
   const navegar = useNavigate();
-  const hoy = new Date();
   // Arranca en el mes anterior: en enero, diciembre del año anterior (revisión E37)
-  const [anio, setAnio] = useState(mesAnterior(hoy).anio);
-  const [mes, setMes] = useState(mesAnterior(hoy).mes);
+  const [anio, setAnio] = useState(mesAnteriorAR().anio);
+  const [mes, setMes] = useState(mesAnteriorAR().mes);
   const meses = useQuery({ queryKey: ['/impuestos/posicion-iva/meses', anio], queryFn: () => api<MesIva[]>('/impuestos/posicion-iva/meses', { query: { anio: String(anio) } }) });
   const pos = useQuery({ queryKey: ['/impuestos/posicion-iva', anio, mes], queryFn: () => api<PosicionIvaWeb>('/impuestos/posicion-iva', { query: { anio: String(anio), mes: String(mes) } }) });
   const editable = puede('impuestos.presentar');

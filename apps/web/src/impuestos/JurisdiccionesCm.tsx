@@ -1,3 +1,4 @@
+import { hoyAnioMes } from '../compras/formato';
 import { ActionIcon, Alert, Button, Group, NumberInput, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { JURISDICCIONES_CM } from '@gestion/shared';
 import { notifications } from '@mantine/notifications';
@@ -39,7 +40,7 @@ export function TablaJurisdiccionesCm({ filas, conSaldoInicial, onChange }: { fi
 /** Impuestos → Configuración: jurisdicciones del Convenio Multilateral de un año. */
 export function JurisdiccionesCm({ inicioAnio }: { inicioAnio: number | null }) {
   const qc = useQueryClient();
-  const [anio, setAnio] = useState(new Date().getFullYear());
+  const [anio, setAnio] = useState(hoyAnioMes().anio);
   const q = useQuery({ queryKey: ['/impuestos/iibb/jurisdicciones', anio], queryFn: () => api<{ jurisdiccion: string; coeficiente: string; alicuota: string; actividad: string; saldoInicial: string }[]>('/impuestos/iibb/jurisdicciones', { query: { anio: String(anio) } }) });
   const [filas, setFilas] = useState<FilaJurisdiccionCm[]>([]);
   const [error, setError] = useState('');

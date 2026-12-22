@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, descargar } from '../api/cliente';
 import { useAuth } from '../auth/AuthContext';
-import { formatoMoneda } from '../compras/formato';
+import { formatoMoneda, hoyAnioMes } from '../compras/formato';
 import { errorConsulta, useOperacion } from '../tesoreria/comun';
 import { NOMBRE_TITULAR } from './SociosPage';
 
@@ -81,7 +81,7 @@ export function PanelBp({ datos, puedeEditar, alCambiar }: { datos: LiquidacionB
 export function BienesPersonalesPage() {
   const qc = useQueryClient();
   const { puede } = useAuth();
-  const [anio, setAnio] = useState<number>(new Date().getFullYear());
+  const [anio, setAnio] = useState<number>(hoyAnioMes().anio);
   const q = useQuery({ queryKey: ['/impuestos/bienes-personales', anio], queryFn: () => api<LiquidacionBp>('/impuestos/bienes-personales', { query: { anio: String(anio) } }) });
   return (
     <Paper withBorder p="md" radius="md">
