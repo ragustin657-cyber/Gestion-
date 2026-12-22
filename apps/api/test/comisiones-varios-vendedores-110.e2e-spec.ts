@@ -101,7 +101,7 @@ describe('comisiones: varios vendedores por factura (110)', () => {
     expect(borrador.status).toBe(201);
     await prisma.vendedor.update({ where: { id: x.gomez.id }, data: { activo: false } });
     const nuevo = await x.http.post('/api/ventas/comprobantes', x.datos({ vendedorId: x.perez.id, vendedoresAdicionales: [{ vendedorId: x.gomez.id, participacion: 30 }] }));
-    expect([nuevo.status, nuevo.body.message]).toEqual([400, 'Vendedor inválido']);
+    expect([nuevo.status, nuevo.body.message]).toEqual([400, 'El vendedor Gómez está inactivo: elija otro o deje el vendedor vacío']);
     const mod = await x.http.put(`/api/ventas/comprobantes/${borrador.body.id}`, { ...x.datos({ vendedorId: x.perez.id, vendedoresAdicionales: [{ vendedorId: x.gomez.id, participacion: 40 }] }), version: borrador.body.version });
     expect([mod.status, mod.body.message]).toEqual([200, undefined]);
     expect((await x.http.get(`/api/ventas/comprobantes/${borrador.body.id}`)).body.vendedoresAdicionales).toEqual([{ vendedorId: x.gomez.id, participacion: '40.00' }]);

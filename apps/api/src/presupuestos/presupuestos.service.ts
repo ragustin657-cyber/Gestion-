@@ -196,7 +196,7 @@ export class PresupuestosService {
           if (v) await tx.presupuestoImporte.create({ data: { ...clave, empresaId: this.tenant.empresaId, importe: new D(v) } });
         }
       } else await this.reemplazarLinea(tx, id, d.cuentaContableId, d.centroCostoId ?? null, d.importes);
-      await tx.presupuesto.update({ where: { id }, data: { actualizadoEn: new Date() } });
+      // E130: la fecha de modificación ya la actualizó presupuesto(…, true)
       return this.grilla(id, tx);
     });
   }

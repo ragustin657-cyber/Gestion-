@@ -327,7 +327,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - el PDF del pedido con letra E muestra los totales con IVA; consultas repetidas de escalas en el lote; sin CHECK de un dueño por escala.
 
 ### 3.6 Gestión: presupuesto, informes y flujo
-- `actualizadoEn` se actualiza dos veces al guardar una línea y al modificar.
 - La regularización de salidas por remito no entra al costo del informe.
 - `saldosAFecha` recorre todas las aplicaciones y movimientos sin filtrar: puede volverse lento con mucho historial.
 
@@ -348,7 +347,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ### 3.8 Menores de las entregas 107 a 118 (comisiones, cobranzas, intereses, tarjetas, correo y monedas)
 - Comisiones y vendedores:
-  - al facturar desde un pedido, la web toma como principal al vendedor del cliente y el servidor el del pedido; con el vendedor habitual inactivo el error es confuso; las filas sin vendedor se descartan sin avisar;
+  - al facturar desde un pedido, la web toma como principal al vendedor del cliente y el servidor el del pedido;
   - la nota de débito toma la base actual del vendedor y el porcentaje heredado; redondeo de `comisionImporte` en moneda extranjera (hasta ~0,005 × cotización);
   - redondeo de tramos antes de validar; objetivo editable en meses ya liquidados y sin bloqueo contra confirmar; la consulta de meses anteriores lista premios no liquidables;
   - `DatosArticulo` sin `comisionPct` tipado; tablas web sin columnas de comisión.
@@ -367,7 +366,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Monedas:
   - los lotes mezclan la cotización del documento a la fecha con la de la lista a hoy;
   - los códigos de ARCA están en dos lugares, una moneda sin código da 500;
-  - `exigirMoneda` fuera de la transacción en los comprobantes de compra;
   - faltan pruebas del QR y del PDF en euros y de aplicaciones en una moneda deshabilitada.
 
 ---
@@ -380,6 +378,7 @@ Las entregas de pulido resolvieron:
 - **E26:** tarjetas, comisiones y cobranzas.
 - **E29:** comisiones, cupones, intereses, correo y fechas.
 - **E33 y E34:** Ganancias.
+- **E130:** mensaje del vendedor inactivo con su nombre y qué hacer, filas de vendedores adicionales sin vendedor que ya no se descartan en silencio, `exigirMoneda` dentro de la transacción de compras y una sola actualización de la fecha de modificación del presupuesto.
 - **E129:** edición de una orden de pago con control de versión (409 si otra persona la cambió), disponible del comprobante con signo (lo comprometido de más ya no habilita importes), y pruebas de vincular una línea o un movimiento de otra cuenta bancaria, de la tolerancia de conciliación mayor que 31 días, de destildar, editar y volver a tildar cupones y del pedido sin depósito con un artículo sin control de stock.
 - **E128:** ventana de un mes para las coincidencias por referencia en la conciliación, propuesta de costo financiero que se quita al destildar todos los cupones, hoja de Ganancias con el impuesto determinado del mes, pagos a cuenta y autorretenido en el PDF y aviso de por qué la devolución quedó limitada, aviso de stock no controlado en un pedido sin depósito; además se quitaron ítems ya resueltos (importación CSV de presupuestos y medio centavo de intereses).
 - **E127:** archivos latin1 (Ł, emoji y acentos descompuestos en el Libro de Sueldos), mensaje de cantidad faltante, «Exclusión: 50 %», ayuda de la comisión del rubro, consultas opcionales en destino de IVA y formato de tarjetas, «desde» del comparativo del año anterior, moneda en las filas del PDF del recibo, prueba de Ganancias en cero sin cuenta y corte de los resúmenes programados con el correo caído.
