@@ -1,6 +1,6 @@
 import { SelectorTercero, useTercerosPorId } from '../terceros/SelectorTercero';
 import { camposExportacion, exentoParaExportacion, exportacionDeAsociado, exportacionVacia, restaurarAlicuotas, SeccionExportacion, type DatosExportacion } from './exportacion';
-import { AdicionalForm, EditorVendedoresAdicionales, SelectorVendedor, useVendedores } from './ComisionesPages';
+import { AdicionalForm, adicionalesParaEnviar, EditorVendedoresAdicionales, SelectorVendedor, useVendedores } from './ComisionesPages';
 import { Button, Checkbox, Group, Modal, Paper, Select, Stack, Text, TextInput, Title, Alert } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -270,7 +270,7 @@ export function ComprobanteVentaPage() {
     fce, transferenciaFce: tipo === 'FACTURA' && fce ? transferenciaFce : null, anulacionFce: tipo !== 'FACTURA' && fce ? anulacionFce : null,
     monedaCodigo: moneda, cotizacion: moneda !== 'ARS' && cotizacion ? numero(cotizacion) : null,
     comprobanteAsociadoId: tipo === 'FACTURA' ? null : asociadoId, aplicarAAsociado, vendedorId: tipo === 'FACTURA' ? vendedor : undefined,
-    vendedoresAdicionales: tipo === 'FACTURA' && (vendedor === undefined ? cliente?.vendedorId : vendedor) ? adicionales.filter((a) => a.vendedorId).map((a) => ({ vendedorId: a.vendedorId!, participacion: Number(a.participacion) })) : undefined,
+    vendedoresAdicionales: tipo === 'FACTURA' && (vendedor === undefined ? cliente?.vendedorId : vendedor) ? adicionalesParaEnviar(adicionales) : undefined,
     depositoId, devuelveMercaderia: tipo === 'NOTA_CREDITO' && devuelveMercaderia,
     descuentoPct: descuentoPct.trim() ? numero(descuentoPct) : 0,
     exportacion, ...camposExportacion(tipo, exportacion, datosExpo),
