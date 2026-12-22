@@ -26,5 +26,9 @@ describe('pulido (132)', () => {
     expect(recargarTrasError(new ErrorApi(400, 'Solo se pueden modificar órdenes en borrador'))).toBe(true);
     expect(recargarTrasError(new ErrorApi(400, 'La orden está en el lote de pago 1'))).toBe(true);
     expect(recargarTrasError(new ErrorApi(400, 'Supera el saldo disponible'))).toBe(false);
+    // Revisión E132: también al eliminar o confirmar; un 409 no recarga
+    expect(recargarTrasError(new ErrorApi(400, 'Solo se pueden eliminar órdenes en borrador'))).toBe(true);
+    expect(recargarTrasError(new ErrorApi(400, 'Solo se pueden confirmar órdenes en borrador'))).toBe(true);
+    expect(recargarTrasError(new ErrorApi(409, 'El comprobante fue modificado por otro usuario'))).toBe(false);
   });
 });

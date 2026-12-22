@@ -351,6 +351,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - `DatosArticulo` sin `comisionPct` tipado; tablas web sin columnas de comisión.
 - Entrega 130: una fila con vendedor y participación vacía manda 0; faltan e2e del mensaje de vendedor inactivo en la ficha del cliente y en el pedido.
 - Entrega 131: pendientes devuelve el disponible con signo y el mensaje lo libre sin signo (solo presentación).
+- Entrega 132: la leyenda del vendedor heredado de la nota queda lejos del select del comprobante asociado; faltan casos de prueba (nota de crédito sin asociado, 409 sin recarga); el fixture de `ganancias.test.tsx` usa el formato viejo del aviso; el formateador de importes argentino está repetido en varios módulos (con negativos daría «$ -x»).
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:

@@ -20,7 +20,7 @@ export function monedaExtranjeraOp(pendientes: { movimientoId: string; monedaCod
 /** Revisión E129: el borrador guardado se aplica antes de confirmar; si la confirmación falla, la pantalla ya tiene su versión (el próximo guardado no da 409). */
 /** E132: errores que dicen que la orden ya no se puede editar: se recarga para que la pantalla lo muestre. */
 export function recargarTrasError(e: ErrorApi): boolean {
-  return e.status === 400 && (e.mensaje === 'Solo se pueden modificar órdenes en borrador' || e.mensaje.startsWith('La orden está en el lote de pago'));
+  return e.status === 400 && (/^Solo se pueden \S+ órdenes en borrador$/.test(e.mensaje) || e.mensaje.startsWith('La orden está en el lote de pago'));
 }
 
 export async function guardarYConfirmar<T extends { id: string; version: number }>(guardar: () => Promise<T>, confirmar: (b: T) => Promise<T>, aplicar: (o: T) => void): Promise<T> {
