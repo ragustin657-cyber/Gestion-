@@ -3,7 +3,7 @@ import { ActionIcon, Alert, Badge, Button, Checkbox, Group, Modal, NumberInput, 
 import { IconChevronDown, IconChevronRight, IconFileTypePdf, IconTrash } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
-import { api, descargar } from '../api/cliente';
+import { api, descargar, ErrorApi } from '../api/cliente';
 import { useAuth } from '../auth/AuthContext';
 import { formatoFecha, formatoMoneda, hoy } from '../compras/formato';
 import { useEmpleados } from '../sueldos/comun';
@@ -24,6 +24,12 @@ export function SelectorVendedor({ vendedores, value, onChange, disabled, w = 22
 
 /** E110: vendedores que comparten la comisión de la factura con el principal. */
 export interface AdicionalForm { vendedorId: string | null; participacion: number | string }
+
+/** E130: filas de vendedores adicionales a enviar; una con participación y sin vendedor es un error (antes se descartaba sin avisar). */
+export function adicionalesParaEnviar(filas: AdicionalForm[]): { vendedorId: string; participacion: number }[] {
+  if (filas.some((a) => !a.vendedorId && String(a.participacion).trim() !== '')) throw new ErrorApi(400, 'Elija el vendedor de cada fila de vendedores adicionales (o quite la fila)');
+  return filas.filter((a) => a.vendedorId).map((a) => ({ vendedorId: a.vendedorId!, participacion: Number(a.participacion) }));
+}
 export function EditorVendedoresAdicionales({ vendedores, principalId, value, onChange, disabled }: { vendedores: Vendedor[]; principalId: string | null; value: AdicionalForm[]; onChange: (v: AdicionalForm[]) => void; disabled?: boolean }) {
   if (!principalId) return null;
   const principal = vendedores.find((v) => v.id === principalId);

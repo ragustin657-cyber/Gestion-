@@ -79,6 +79,6 @@ describe('comisiones: vendedor en clientes, pedidos y comprobantes', () => {
     const p = await prisma.tercero.findFirstOrThrow({ where: { razonSocial: 'Ruiz SRL' } });
     await x.http.put(`/api/ventas/vendedores/${x.ruiz.id}`, { nombre: 'Ruiz', tipo: 'EXTERNO', porcentaje: 5, proveedorId: p.id, activo: false });
     const r = await x.http.post('/api/ventas/comprobantes', { ...x.datos({ vendedorId: x.ruiz.id }), emitir: true });
-    expect([r.status, r.body.message]).toEqual([400, 'Vendedor inválido']);
+    expect([r.status, r.body.message]).toEqual([400, 'El vendedor Ruiz está inactivo: elija otro o deje el vendedor vacío']);
   });
 });

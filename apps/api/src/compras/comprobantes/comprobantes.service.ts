@@ -333,7 +333,7 @@ export class ComprobantesService {
     }
 
     // 6. Cotización
-    await exigirMoneda(this.tenant.db, d.monedaCodigo);
+    await exigirMoneda(tx, d.monedaCodigo); // E130: dentro de la transacción
     const cotizacion = d.monedaCodigo === 'ARS' ? new D(1) : d.cotizacion ? new D(d.cotizacion) : await this.monedas.cotizacion(d.monedaCodigo, d.fechaEmision);
     const totalPesos = total.mul(cotizacion).toDecimalPlaces(2);
 
