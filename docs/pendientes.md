@@ -230,7 +230,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - El PDF de presupuesto tiene solapamiento al final de página, no repite el encabezado en la continuación y en el presupuesto B muestra precios netos.
 
 ### 3.2 Ganancias y retenciones
-- Entrega 128: la web muestra «-$ x» y las restas y el PDF «- $ x».
 - Retenciones de IVA y SUSS: una factura pagada en dos órdenes puede retener 0,01 más que pagada entera.
 - Faltan pruebas:
   - una factura en dólares con cotizaciones distintas;
@@ -341,9 +340,8 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - la nota de débito toma la base actual del vendedor y el porcentaje heredado; redondeo de `comisionImporte` en moneda extranjera (hasta ~0,005 × cotización);
   - redondeo de tramos antes de validar; objetivo editable en meses ya liquidados y sin bloqueo contra confirmar; la consulta de meses anteriores lista premios no liquidables;
   - `DatosArticulo` sin `comisionPct` tipado; tablas web sin columnas de comisión.
-- Entrega 132: el formateador de importes argentino está repetido en varios módulos (el de los avisos de Ganancias, con negativos, daría «$ -x»).
 - Entrega 133: falta la prueba de que la leyenda va en el campo «Comprobante asociado».
-- Entrega 135: `emision.service` importa `monedaArca` sin usarla; con el vendedor del pedido inactivo y vendedores adicionales el 400 dice «vendedor habitual»; la web muestra el vendedor propuesto inactivo y el servidor factura sin vendedor; `filasCsv` toma «;» como separador si aparece dentro de un texto entre comillas.
+- Entrega 136: `pesosAR` redondea medio centavo negativo hacia arriba (-1,235 → «-$ 1,23»); `importeAR` con null lanza en vez de «0,00»; «-0,00» con negativos menores a medio centavo en `importeAR` y en la web; quedan formateadores propios con «$ -x» (certificado de Ganancias, correo de cobranzas, recibo, comisiones, resumen) y «$» sin espacio en la emisión; `monedaFce` declarada entre imports; la prueba del catálogo de monedas compara en un solo sentido y está dentro de una de vendedores.
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
@@ -358,7 +356,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - faltan pruebas de la pausa y del aislamiento entre empresas.
 - Monedas:
   - los lotes mezclan la cotización del documento a la fecha con la de la lista a hoy;
-  - los códigos de ARCA están en dos lugares;
   - faltan pruebas del QR y del PDF en euros y de aplicaciones en una moneda deshabilitada.
 
 ---
@@ -374,6 +371,7 @@ Las entregas de pulido resolvieron:
 - **E133:** la modificación del presupuesto actualiza la fecha una sola vez, pruebas del mensaje de vendedor inactivo en la ficha del cliente y en el pedido, un vendedor adicional sin participación pide la participación, la leyenda del vendedor heredado va en el campo del comprobante asociado, y el fixture de Ganancias con el formato nuevo.
 - **E134:** año y mes por defecto en hora argentina (IVA, IIBB, recaudaciones, Bienes Personales, ajuste por inflación, Ganancias), prueba de `hoy()` independiente de la zona de la máquina, campos FIJO con acentos compuestos, «desde» y «hasta» de la auditoría por día argentino (fecha inexistente es 400) y participación 0 de un vendedor adicional rechazada en la pantalla.
 - **E135:** importes entre comillas de un CSV con coma en formato argentino ("1,234" ambiguo se rechaza), 400 de intereses en castellano con la ruta del campo, moneda sin código de ARCA es 400, el vendedor sale del pedido del primer renglón y la web propone el mismo, auditoría con espacio en vez de «T» y mensaje de participación negativa.
+- **E136:** importes en formato argentino en un solo módulo («-$ x» para negativos, también en las restas de la hoja de Ganancias), el 400 dice «vendedor del pedido» cuando corresponde, la web no propone un vendedor inactivo (salvo con adicionales cargados), un «;» entre comillas no cambia el separador del CSV, la lista de FCE recibidas muestra la moneda real y una prueba fija que el catálogo de monedas coincide con los códigos de ARCA.
 - **E132:** avisos de Ganancias con importes en formato argentino, la orden de pago en un lote lo dice también al modificarla, la pantalla de la orden se recarga cuando ya no es editable, la lista de pendientes usa la misma regla de lo libre que el control, y la nota de crédito o débito avisa que toma el vendedor del comprobante asociado.
 - **E131:** el mensaje de saldo disponible de la orden de pago muestra lo libre, una orden que ya no es borrador dice «solo borrador» aunque la versión sea vieja, una caja desactivada con efectivo se puede arquear, una fila adicional con participación 0 y sin vendedor se ignora, y prueba de las advertencias de stock al modificar un borrador (ya andaba).
 - **E130:** mensaje del vendedor inactivo con su nombre y qué hacer (también el habitual del cliente cuando hay vendedores adicionales), filas de vendedores adicionales sin vendedor que ya no se descartan en silencio, `exigirMoneda` dentro de la transacción de compras y una sola actualización de la fecha de modificación del presupuesto al guardar una línea.

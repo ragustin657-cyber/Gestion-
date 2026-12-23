@@ -9,6 +9,8 @@ describe('pulido (136)', () => {
     expect([propuestoVigente('A', vs), propuestoVigente('I', vs), propuestoVigente(null, vs)]).toEqual(['A', null, null]);
     // mientras la lista no cargó (o no lo incluye) se deja el propuesto
     expect([propuestoVigente('I', []), propuestoVigente('X', vs)]).toEqual(['I', 'X']);
+    // revisión E136: con adicionales cargados se deja (el servidor pide elegir otro principal en vez de perder el reparto)
+    expect(propuestoVigente('I', vs, 1)).toBe('I');
   });
 
   it('las restas de la hoja de Ganancias se muestran «-$ x», como el PDF', () => {

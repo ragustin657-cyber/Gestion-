@@ -80,7 +80,9 @@ export function vendedorPropuesto(renglones: { pedidoRenglonId?: string | null; 
 }
 
 /** E136: un propuesto inactivo no se muestra (el servidor factura sin vendedor); si la lista no lo trae todavía, se deja. */
-export function propuestoVigente(propuesto: string | null, vendedores: { id: string; activo: boolean }[]): string | null {
+export function propuestoVigente(propuesto: string | null, vendedores: { id: string; activo: boolean }[], adicionalesCargados = 0): string | null {
+  // Revisión E136: con adicionales cargados se deja visible: ocultarlo perdía el reparto sin avisar (el servidor pide elegir otro principal)
+  if (adicionalesCargados > 0) return propuesto;
   return vendedores.find((v) => v.id === propuesto)?.activo === false ? null : propuesto;
 }
 
@@ -289,7 +291,7 @@ export function ComprobanteVentaPage() {
 
   // E67: datos del cliente elegido, pedidos por id
   const cliente = useTercerosPorId([terceroId])[terceroId ?? ''];
-  const propuesto = propuestoVigente(vendedorPropuesto(renglones, vendedorOrigen, cliente?.vendedorId ?? null), vendedores);
+  const propuesto = propuestoVigente(vendedorPropuesto(renglones, vendedorOrigen, cliente?.vendedorId ?? null), vendedores, adicionales.filter((a) => a.vendedorId).length);
   const asociables = useQuery({
     queryKey: ['/ventas/comprobantes', 'asociables', terceroId],
     queryFn: () => api<{ items: ComprobanteVenta[] }>('/ventas/comprobantes', { query: { terceroId, estado: 'AUTORIZADO', porPagina: 200 } }),
