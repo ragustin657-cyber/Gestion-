@@ -228,7 +228,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
   Además, la prueba de dos «Calcular» simultáneos depende de cómo se intercalen.
 - El PDF de presupuesto tiene solapamiento al final de página, no repite el encabezado en la continuación y en el presupuesto B muestra precios netos.
-- En un CSV separado por coma, `"1.234"` entre comillas se lee como 1,234.
 
 ### 3.2 Ganancias y retenciones
 - Entrega 128: la web muestra «-$ x» y las restas y el PDF «- $ x».
@@ -277,7 +276,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - El arrastre de proveedores al cambiar el código de un régimen de Ganancias sin retenciones no se audita por tercero.
 - Los usuarios de una sucursal pueden acreditar transferencias recibidas de su sucursal.
 - Crear una conciliación no toma bloqueo, y los períodos pueden quedar con huecos entre sí.
-- El 400 de validación interna no incluye la ruta del campo.
 - El selector de endoso del pago de una orden lista todos los cheques en cartera visibles.
 - Entrega 125: la fecha del endoso para el rechazo podría salir del historial del cheque en vez de la orden de pago; la migración de vínculos reabre líneas huérfanas aunque su conciliación esté cerrada (datos ya inconsistentes).
 - Faltan pruebas:
@@ -314,7 +312,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - la de saldo inicial concurrente acepta 400, y debería exigir 200 con una sola fila.
 - Notas de crédito pendientes de distintos puntos de venta contra la misma factura pueden pasar el control de límite en paralelo.
 - Una nota de crédito o débito de compra mayor que el valor del stock puede dejar valor y promedio negativos.
-- Una factura con renglones de pedidos de distinto vendedor toma uno cualquiera.
 
 - **Menores de las entregas 54 a 58 que quedaron fuera del pulido de la entrega 59:**
   - concurrencia: dos guardados simultáneos de escalas o márgenes por rubro (P2002 o filas mezcladas); dos notas de crédito por devoluciones del mismo origen contra la misma factura pueden pasar el tope; el `Id` de WSFEX entre dos emisiones E simultáneas (1520);
@@ -341,13 +338,12 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ### 3.8 Menores de las entregas 107 a 118 (comisiones, cobranzas, intereses, tarjetas, correo y monedas)
 - Comisiones y vendedores:
-  - al facturar desde un pedido, la web toma como principal al vendedor del cliente y el servidor el del pedido;
   - la nota de débito toma la base actual del vendedor y el porcentaje heredado; redondeo de `comisionImporte` en moneda extranjera (hasta ~0,005 × cotización);
   - redondeo de tramos antes de validar; objetivo editable en meses ya liquidados y sin bloqueo contra confirmar; la consulta de meses anteriores lista premios no liquidables;
   - `DatosArticulo` sin `comisionPct` tipado; tablas web sin columnas de comisión.
 - Entrega 132: el formateador de importes argentino está repetido en varios módulos (el de los avisos de Ganancias, con negativos, daría «$ -x»).
 - Entrega 133: falta la prueba de que la leyenda va en el campo «Comprobante asociado».
-- Entrega 134: en la auditoría, una fecha y hora con espacio en vez de «T» se toma en hora del servidor; una participación negativa o con texto muestra «Indique la participación…» y no tiene pruebas.
+- Entrega 135: `emision.service` importa `monedaArca` sin usarla; con el vendedor del pedido inactivo y vendedores adicionales el 400 dice «vendedor habitual»; la web muestra el vendedor propuesto inactivo y el servidor factura sin vendedor; `filasCsv` toma «;» como separador si aparece dentro de un texto entre comillas.
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
@@ -362,7 +358,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - faltan pruebas de la pausa y del aislamiento entre empresas.
 - Monedas:
   - los lotes mezclan la cotización del documento a la fecha con la de la lista a hoy;
-  - los códigos de ARCA están en dos lugares, una moneda sin código da 500;
+  - los códigos de ARCA están en dos lugares;
   - faltan pruebas del QR y del PDF en euros y de aplicaciones en una moneda deshabilitada.
 
 ---
@@ -377,6 +373,7 @@ Las entregas de pulido resolvieron:
 - **E33 y E34:** Ganancias.
 - **E133:** la modificación del presupuesto actualiza la fecha una sola vez, pruebas del mensaje de vendedor inactivo en la ficha del cliente y en el pedido, un vendedor adicional sin participación pide la participación, la leyenda del vendedor heredado va en el campo del comprobante asociado, y el fixture de Ganancias con el formato nuevo.
 - **E134:** año y mes por defecto en hora argentina (IVA, IIBB, recaudaciones, Bienes Personales, ajuste por inflación, Ganancias), prueba de `hoy()` independiente de la zona de la máquina, campos FIJO con acentos compuestos, «desde» y «hasta» de la auditoría por día argentino (fecha inexistente es 400) y participación 0 de un vendedor adicional rechazada en la pantalla.
+- **E135:** importes entre comillas de un CSV con coma en formato argentino ("1,234" ambiguo se rechaza), 400 de intereses en castellano con la ruta del campo, moneda sin código de ARCA es 400, el vendedor sale del pedido del primer renglón y la web propone el mismo, auditoría con espacio en vez de «T» y mensaje de participación negativa.
 - **E132:** avisos de Ganancias con importes en formato argentino, la orden de pago en un lote lo dice también al modificarla, la pantalla de la orden se recarga cuando ya no es editable, la lista de pendientes usa la misma regla de lo libre que el control, y la nota de crédito o débito avisa que toma el vendedor del comprobante asociado.
 - **E131:** el mensaje de saldo disponible de la orden de pago muestra lo libre, una orden que ya no es borrador dice «solo borrador» aunque la versión sea vieja, una caja desactivada con efectivo se puede arquear, una fila adicional con participación 0 y sin vendedor se ignora, y prueba de las advertencias de stock al modificar un borrador (ya andaba).
 - **E130:** mensaje del vendedor inactivo con su nombre y qué hacer (también el habitual del cliente cuando hay vendedores adicionales), filas de vendedores adicionales sin vendedor que ya no se descartan en silencio, `exigirMoneda` dentro de la transacción de compras y una sola actualización de la fecha de modificación del presupuesto al guardar una línea.

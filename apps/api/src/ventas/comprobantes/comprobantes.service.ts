@@ -1,3 +1,4 @@
+import { monedaArcaApi } from '../../monedas/codigo-arca';
 import { conLotesGuardados, textoLotes } from '../../stock/lotes/lotes';
 import { FceRegistroService } from '../fce/registro.service';
 import { verificarDeEmpresa } from '../../comun/de-empresa';
@@ -6,7 +7,7 @@ import { BajasService } from '../../bienes-uso/bajas.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { ComprobanteVenta } from '@prisma/client';
-import { nombreMonedaDocumento, calcularVenta, cbteTipo, JURISDICCIONES_CM, docTipoArca, ETIQUETAS_CONDICION_IVA, formatearCuit, letraVenta, monedaArca, normalizarCuit, urlQrArca, type AlicuotaVenta, type LetraVenta, PAISES_FEX, TIPOS_EXPORTACION } from '@gestion/shared';
+import { nombreMonedaDocumento, calcularVenta, cbteTipo, JURISDICCIONES_CM, docTipoArca, ETIQUETAS_CONDICION_IVA, formatearCuit, letraVenta, normalizarCuit, urlQrArca, type AlicuotaVenta, type LetraVenta, PAISES_FEX, TIPOS_EXPORTACION } from '@gestion/shared';
 import { fechaAR } from '../../compras/comun';
 import { importeAR, pdfVenta, type DatosPdfVenta } from '../pdf/pdf-venta';
 import { importesConIva } from '../pdf/importes-b';
@@ -232,11 +233,11 @@ export class ComprobantesVentaService {
     }
     let id: string | null | undefined = d.vendedorId;
     if (id === undefined) {
-      const pedidoRenglonIds = origenes.map((o) => o.pedidoRenglonId).filter((x): x is string => !!x);
+      // E135: con pedidos de distinto vendedor manda el pedido del primer renglón (antes, uno cualquiera)
       const remitoRenglonIds = origenes.map((o) => o.remitoRenglonId).filter((x): x is string => !!x);
-      if (remitoRenglonIds.length)
-        pedidoRenglonIds.push(...(await tx.remitoRenglon.findMany({ where: { id: { in: remitoRenglonIds } }, select: { pedidoRenglonId: true } })).flatMap((r) => (r.pedidoRenglonId ? [r.pedidoRenglonId] : [])));
-      const pr = pedidoRenglonIds.length ? await tx.pedidoVentaRenglon.findFirst({ where: { id: { in: pedidoRenglonIds } }, select: { pedidoId: true } }) : null;
+      const pedidoDeRemito = new Map(remitoRenglonIds.length ? (await tx.remitoRenglon.findMany({ where: { id: { in: remitoRenglonIds } }, select: { id: true, pedidoRenglonId: true } })).map((r) => [r.id, r.pedidoRenglonId]) : []);
+      const primero = origenes.map((o) => o.pedidoRenglonId ?? (o.remitoRenglonId ? pedidoDeRemito.get(o.remitoRenglonId) : null)).find((x): x is string => !!x);
+      const pr = primero ? await tx.pedidoVentaRenglon.findUnique({ where: { id: primero }, select: { pedidoId: true } }) : null;
       const pedido = pr ? await tx.pedidoVenta.findUnique({ where: { id: pr.pedidoId }, select: { vendedorId: true } }) : null;
       id = pedido ? pedido.vendedorId : delCliente;
       // El propuesto pudo quedar inactivo: se factura sin vendedor en vez de rechazar
@@ -417,7 +418,7 @@ export class ComprobantesVentaService {
       totales, total: importeAR(c.total.toString()), cae: c.cae, caeVencimiento: fechaAR(c.caeVencimiento!),
       urlQr: urlQrArca({
         fecha: c.fecha.toISOString().slice(0, 10), cuit: normalizarCuit(empresa.cuit), ptoVta: c.puntoVenta, tipoCmp: codigo, nroCmp: c.numero, importe: c.total.toFixed(2),
-        moneda: monedaArca(c.monedaCodigo), ctz: c.cotizacion.toString(), tipoDocRec: docTipoArca(t.tipoDocumento), nroDocRec: t.tipoDocumento === 'OTRO' ? '0' : t.cuit, cae: c.cae,
+        moneda: monedaArcaApi(c.monedaCodigo), ctz: c.cotizacion.toString(), tipoDocRec: docTipoArca(t.tipoDocumento), nroDocRec: t.tipoDocumento === 'OTRO' ? '0' : t.cuit, cae: c.cae,
       }),
       sinValidez: (config?.ambiente ?? 'SIMULADO') !== 'PRODUCCION',
     };

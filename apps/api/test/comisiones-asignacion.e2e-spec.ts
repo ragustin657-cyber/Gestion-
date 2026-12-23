@@ -67,6 +67,40 @@ describe('comisiones: vendedor en clientes, pedidos y comprobantes', () => {
     expect([f.vendedorId, pct(f)]).toEqual([x.ruiz.id, '5.00']);
   });
 
+  it('pedidos de distinto vendedor: manda el del primer renglón, y pendientes dice el vendedor de cada pedido (E135)', async () => {
+    const x = await escenario();
+    const srv = await prisma.articulo.create({ data: { empresaId: x.empresaId, codigo: 'SRV', descripcion: 'Flete', alicuotaIva: 21, esServicio: true } });
+    const pr = await x.pedido([x.renglon(srv.id, 3, 5000)], { confirmar: true, vendedorId: x.ruiz.id });
+    const pp = await x.pedido([x.renglon(srv.id, 3, 5000)], { confirmar: true, vendedorId: x.perez.id });
+    const pend = await x.http.get(`/api/ventas/pendientes-facturar?terceroId=${x.clienteRI.id}`);
+    expect(Object.fromEntries(pend.body.pedidos.map((r: { pedidoId: string; vendedorPedido: string | null }) => [r.pedidoId, r.vendedorPedido]))).toEqual({ [pr.id]: x.ruiz.id, [pp.id]: x.perez.id });
+    const ren = (p: { renglones: { id: string }[] }) => ({ origen: 'PEDIDO', pedidoRenglonId: p.renglones[0].id, descripcion: 'x', cantidad: 1, precioUnitario: 100, alicuota: 21 });
+    for (const [orden, esperado] of [[[pp, pr], x.perez.id], [[pr, pp], x.ruiz.id], [[pp, pr], x.perez.id]] as const) {
+      const f = await x.comprobante({ renglones: orden.map(ren) });
+      expect(f.vendedorId).toBe(esperado);
+    }
+  });
+
+  it('remitos: uno sin pedido no propone y uno con pedido propone el vendedor de su pedido (revisión E135)', async () => {
+    const x = await escenario();
+    const art = await x.articulo();
+    expect((await x.inicial(art.id, 100, 10)).status).toBe(201);
+    const pr = await x.pedido([x.renglon(art.id, 5, 1000)], { confirmar: true, vendedorId: x.ruiz.id });
+    const conPedido = await x.remito([x.dePedido(pr.renglones[0].id, 5)]);
+    const sinPedido = await x.remito([{ articuloId: art.id, descripcion: 'Producto', cantidad: 5 }]);
+    expect([conPedido.status, sinPedido.status]).toEqual([201, 201]);
+    const pend = await x.http.get(`/api/ventas/pendientes-facturar?terceroId=${x.clienteRI.id}`);
+    const deRemito = Object.fromEntries(pend.body.remitos.map((r: { remitoRenglonId: string; vendedorPedido: string | null }) => [r.remitoRenglonId, r.vendedorPedido]));
+    expect(deRemito).toEqual({ [conPedido.body.renglones[0].id]: x.ruiz.id, [sinPedido.body.renglones[0].id]: null });
+    const ren = (id: string) => ({ origen: 'REMITO', remitoRenglonId: id, descripcion: 'x', cantidad: 1, precioUnitario: 1000, alicuota: 21 });
+    // el remito sin pedido va primero, pero no propone: manda el pedido del segundo renglón (no el vendedor del cliente)
+    const f = await x.comprobante({ renglones: [ren(sinPedido.body.renglones[0].id), ren(conPedido.body.renglones[0].id)] });
+    expect(f.vendedorId).toBe(x.ruiz.id);
+    // solo remitos sin pedido: el del cliente
+    const g = await x.comprobante({ renglones: [ren(sinPedido.body.renglones[0].id)] });
+    expect(g.vendedorId).toBe(x.perez.id);
+  });
+
   it('la NC hereda', async () => {
     const x = await escenario();
     const f = await x.comprobante();

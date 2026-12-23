@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import ExcelJS from 'exceljs';
-import { filasCsv, numeroAR } from '../comun/csv';
+import { filasCsv, numeroAR, puntoDecimalCsv, type FilaCsv } from '../comun/csv';
 import { TenantPrisma } from '../prisma/tenant-prisma.service';
 import { repartir } from './calculo';
 import { mesesDelEjercicio, mesTexto, mmaaaa, PresupuestosService } from './presupuestos.service';
@@ -82,7 +82,7 @@ export class CargaPresupuestoService {
   /** Importa xlsx o csv (Cuenta, Centro de costo, una columna por mes MM/AAAA o AAAA-MM). Todo o nada. */
   async importar(id: string, contenido: Buffer | undefined, nombre: string) {
     if (!contenido?.length) throw new BadRequestException('Adjunte el archivo');
-    let filas: { celdas: string[]; numerico: boolean[]; sep?: string }[];
+    let filas: { celdas: string[]; numerico: boolean[]; csv?: FilaCsv }[];
     if (/\.xlsx$/i.test(nombre)) {
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(contenido as unknown as ArrayBuffer);
@@ -93,7 +93,7 @@ export class CargaPresupuestoService {
       });
       filas = Array.from(filas, (f) => f ?? { celdas: [], numerico: [] });
     } else {
-      filas = filasCsv(contenido.toString('utf8')).map((f) => ({ celdas: [...f].map((x) => x.trim()), numerico: [], sep: f.sep }));
+      filas = filasCsv(contenido.toString('utf8')).map((f) => ({ celdas: [...f].map((x) => x.trim()), numerico: [], csv: f }));
     }
     return this.tenant.transaccion(async (tx) => {
       const { ejercicio } = await this.presupuestos.presupuesto(tx, id, true);
@@ -133,7 +133,7 @@ export class CargaPresupuestoService {
           // E77: las cuentas patrimoniales admiten variaciones negativas ("-1.200.000")
           const negativo = t.startsWith('-');
           const abs = negativo ? t.slice(1).trim() : t;
-          const n = numeroAR(abs, f.numerico[j] || (f.sep === ',' && !abs.includes(',')));
+          const n = numeroAR(abs, f.numerico[j] || (!!f.csv && puntoDecimalCsv(f.csv, j)));
           if (n === null) return errores.push({ linea, mensaje: `Importe inválido en ${mmaaaa(m)}` });
           if (negativo && RESULTADOS.includes(c.tipo)) return errores.push({ linea, mensaje: `La cuenta ${codigo} no admite importes negativos` });
           importes[m] = new D(n).toDecimalPlaces(2).times(negativo ? -1 : 1);

@@ -6,6 +6,8 @@ import { BadRequestException } from '@nestjs/common';
  */
 export function limiteDiaAR(f: string | undefined, extremo: 'inicio' | 'fin'): Date | undefined {
   if (!f) return undefined;
+  // E135: «2026-12-22 10:00» (con espacio) es lo mismo que con «T»
+  f = f.replace(/^(\d{4}-\d{2}-\d{2}) (?=\d{2}:\d{2})/, '$1T');
   const texto = /^\d{4}-\d{2}-\d{2}$/.test(f)
     ? `${f}T${extremo === 'inicio' ? '00:00:00.000' : '23:59:59.999'}-03:00`
     : /T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(f) ? `${f}-03:00` : f;

@@ -78,7 +78,7 @@ describe('pulido E29: intereses y correo', () => {
     // Ninguna entrada válida de la API llega hoy a romper el esquema: se simula el error de validación
     jest.spyOn(esquemaComprobanteVenta, 'safeParse').mockReturnValueOnce({ success: false, error: new ZodError([{ code: 'custom', path: ['renglones', 0, 'descripcion'], message: 'Descripción demasiado larga' }]) } as never);
     const r = await x.liquidar();
-    expect([r.status, r.body.message]).toEqual([400, 'Distribuidora Norte SA: Descripción demasiado larga']);
+    expect([r.status, r.body.message]).toEqual([400, 'Distribuidora Norte SA: renglones.0.descripcion: Descripción demasiado larga']);
   });
 
   it('auditoría del correo', async () => {

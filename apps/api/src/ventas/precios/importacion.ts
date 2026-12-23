@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import ExcelJS from 'exceljs';
-import { filasCsv, numeroAR } from '../../comun/csv';
+import { filasCsv, numeroAR, puntoDecimalCsv } from '../../comun/csv';
 
 export interface FilaImportada { codigo: string; precio: string; linea: number }
 
@@ -20,7 +20,7 @@ function celda(v: unknown): string {
 
 /** Filas (código, precio, línea del archivo) de un CSV o un XLSX. Encabezado opcional en la primera fila con datos. Todo o nada. */
 export async function leerPrecios(contenido: Buffer, nombre: string): Promise<FilaImportada[]> {
-  let filas: (string[] & { sep?: string; numerico?: boolean })[];
+  let filas: (string[] & { sep?: ';' | ','; comillas?: boolean[]; numerico?: boolean })[];
   if (/\.xlsx$/i.test(nombre)) {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(contenido as unknown as ArrayBuffer);
@@ -41,7 +41,7 @@ export async function leerPrecios(contenido: Buffer, nombre: string): Promise<Fi
     if (!codigo && !precio) return;
     const esPrimera = primera;
     primera = false;
-    const p = resto.some((x) => x) ? null : numeroAR(precio, fila.numerico || fila.sep === ',');
+    const p = resto.some((x) => x) ? null : numeroAR(precio, fila.numerico || puntoDecimalCsv(fila, 1));
     if (esPrimera && p === null && !/\d/.test(precio)) return; // encabezado
     if (!p) throw new BadRequestException(`Línea ${i + 1}: precio inválido`);
     if (vistos.has(codigo)) throw new BadRequestException(`Línea ${i + 1}: artículo repetido`);
