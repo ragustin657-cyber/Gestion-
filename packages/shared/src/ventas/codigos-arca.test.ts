@@ -20,3 +20,10 @@ describe('códigos ARCA', () => {
     expect([nombreMonedaDocumento('ARS'), nombreMonedaDocumento('USD'), nombreMonedaDocumento('EUR'), nombreMonedaDocumento('XYZ')]).toEqual(['Pesos', 'Dólares', 'Euros', 'XYZ']);
   });
 });
+
+describe('moneda desde el código de ARCA (E136)', () => {
+  it('invierte MONEDAS_ARCA', async () => {
+    const { monedaDesdeArca } = await import('./codigos-arca');
+    expect([monedaDesdeArca('PES'), monedaDesdeArca('DOL'), monedaDesdeArca('060'), monedaDesdeArca('ZZZ')]).toEqual(['ARS', 'USD', 'EUR', null]);
+  });
+});

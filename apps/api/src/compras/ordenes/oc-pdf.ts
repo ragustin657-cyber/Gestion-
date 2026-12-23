@@ -1,3 +1,4 @@
+import { importeAR } from '../../comun/importe';
 import PDFDocument from 'pdfkit';
 
 export interface DatosPdfOC {
@@ -15,7 +16,7 @@ export interface DatosPdfOC {
 }
 
 const cuitFmt = (c: string) => (c.length === 11 ? `${c.slice(0, 2)}-${c.slice(2, 10)}-${c.slice(10)}` : c);
-const num = (s: string) => Number(s).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const num = importeAR;
 
 /** Genera el PDF de una orden de compra. */
 export function pdfOrdenCompra(d: DatosPdfOC): Promise<Buffer> {

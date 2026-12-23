@@ -14,7 +14,7 @@ import { BajasService } from '../../bienes-uso/bajas.service';
 import { BadGatewayException, BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import type { AmbienteArca, ComprobanteVenta, PeriodoContable, Tercero } from '@prisma/client';
 import { Prisma } from '@prisma/client';
-import { alicuotaArca, cbteTipo, condicionIvaReceptorArca, docTipoArca, monedaArca, nombreJurisdiccion, normalizarCuit, type AlicuotaIva, type LetraVenta } from '@gestion/shared';
+import { alicuotaArca, cbteTipo, condicionIvaReceptorArca, docTipoArca, nombreJurisdiccion, normalizarCuit, type AlicuotaIva, type LetraVenta } from '@gestion/shared';
 import { ConfigArcaService } from '../../arca/config-arca.service';
 import { ClienteArca, DatosCae, ErrorConexionArca, ErrorServicioArca, ResultadoCae } from '../../arca/cliente-arca';
 import { AuditoriaService } from '../../auditoria/auditoria.service';

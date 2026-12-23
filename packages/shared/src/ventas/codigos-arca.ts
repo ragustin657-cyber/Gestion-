@@ -33,6 +33,8 @@ export const monedaArca = (codigo: string): string => {
   if (!c) throw new Error(`La moneda ${codigo} no tiene código de ARCA`);
   return c;
 };
+/** E136: moneda del catálogo para un código de ARCA (p. ej. el de una FCE recibida); desconocido, null. */
+export const monedaDesdeArca = (codigoArca: string): string | null => Object.entries(MONEDAS_ARCA).find(([, c]) => c === codigoArca)?.[0] ?? null;
 const NOMBRES_DOCUMENTO: Record<string, string> = {
   ARS: 'Pesos', USD: 'Dólares', EUR: 'Euros', BRL: 'Reales', UYU: 'Pesos uruguayos', CLP: 'Pesos chilenos', PYG: 'Guaraníes', BOB: 'Bolivianos', MXN: 'Pesos mexicanos',
   CAD: 'Dólares canadienses', GBP: 'Libras esterlinas', CHF: 'Francos suizos', JPY: 'Yenes', CNY: 'Yuanes',

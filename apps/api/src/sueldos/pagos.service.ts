@@ -1,3 +1,4 @@
+import { pesosAR } from '../comun/importe';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
@@ -14,7 +15,7 @@ const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
 const aFecha = (s: string) => new Date(`${s}T00:00:00Z`);
 const mmaaaa = (anio: number, mes: number) => `${String(mes).padStart(2, '0')}/${anio}`;
-const pesos = (d: Dec) => `$ ${Number(d).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const pesos = (d: Dec) => pesosAR(d);
 export const ORIGEN_PAGO_SUELDOS = 'PAGO_SUELDOS';
 export const ORIGEN_PAGO_CARGAS = 'PAGO_CARGAS_SOCIALES';
 /** Código de impuesto del VEP, descripción y componente del detalle del F.931. */

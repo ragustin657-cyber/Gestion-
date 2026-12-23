@@ -1,3 +1,4 @@
+import { pesosAR } from '../comun/importe';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Conciliacion, Prisma, TipoVinculo } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
@@ -18,7 +19,7 @@ type Dec = Prisma.Decimal;
 
 export const CERRADA = 'La conciliación está cerrada';
 const iso = (d: Date) => d.toISOString().slice(0, 10);
-export const pesos = (n: Dec) => `${n.isNegative() ? '-' : ''}$ ${Number(n.abs()).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const pesos = (n: Dec) => pesosAR(n);
 const firmado = (m: { tipo: string; importe: Dec }) => (m.tipo === 'INGRESO' ? m.importe : m.importe.neg());
 
 export interface MovimientoVista { id: string; fecha: string; tipo: string; origenTipo: string; origenId: string; descripcion: string; referencia: string | null; importe: string }

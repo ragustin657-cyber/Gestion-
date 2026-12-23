@@ -23,3 +23,14 @@ describe('CSV separado por coma con importes entre comillas (E135)', () => {
     await expect(leerPrecios(Buffer.from('P1,"1,234"'), 'p.csv')).rejects.toThrow();
   });
 });
+
+describe('separador con «;» dentro de comillas (E136)', () => {
+  it('un ; entre comillas no cambia el separador', () => {
+    const [f] = filasCsv('"Pérez; Juan",1.5');
+    expect([[...f], f.sep]).toEqual([['Pérez; Juan', '1.5'], ',']);
+  });
+  it('un ; fuera de comillas sigue mandando', () => {
+    const [f] = filasCsv('"a,b";2,5');
+    expect([[...f], f.sep]).toEqual([['a,b', '2,5'], ';']);
+  });
+});

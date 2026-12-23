@@ -2,7 +2,7 @@ import { ActionIcon, Alert, Button, Checkbox, FileButton, Group, Modal, NumberIn
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, consultaOpcional, subirLista } from '../api/cliente';
-import { formatoMoneda, hoyAnioMes } from '../compras/formato';
+import { formatoMoneda, hoyAnioMes, restaMoneda } from '../compras/formato';
 import { errorConsulta, useOperacion } from '../tesoreria/comun';
 
 /** Tabla de ARCA de un semestre (importes anuales, spec E31 §3). */
@@ -129,7 +129,7 @@ export function GananciasTablasPage() {
 /** Hoja de cálculo de la retención de un recibo (spec E31 §6). */
 export function HojaGananciasVista({ hoja }: { hoja: HojaGanancias }) {
   const fila = (a: string, b: string, negrita = false) => <Table.Tr><Table.Td fw={negrita ? 700 : undefined}>{a}</Table.Td><Table.Td ta="right" fw={negrita ? 700 : undefined}>{b}</Table.Td></Table.Tr>;
-  const menos = (x: string) => `- ${formatoMoneda(x)}`;
+  const menos = (x: string) => restaMoneda(x);
   const devolucion = Number(hoja.importe) < 0;
   return (
     <Stack gap="xs">

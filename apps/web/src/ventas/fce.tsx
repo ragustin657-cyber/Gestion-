@@ -5,7 +5,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/cliente';
 import { useAuth } from '../auth/AuthContext';
+import { monedaDesdeArca } from '@gestion/shared';
 import { formatoFecha, formatoMoneda } from '../compras/formato';
+
+/** E136: moneda del catálogo de una FCE recibida según su código de ARCA (antes, todo lo que no era DOL salía en pesos). */
+export const monedaFce = (codigoArca: string) => monedaDesdeArca(codigoArca) ?? codigoArca;
 import { useOperacion } from '../tesoreria/comun';
 
 /** Factura de crédito electrónica MiPyME (E50). */
@@ -99,7 +103,7 @@ export function TablaFce({ rol, filas, puedeResponder, onAceptar, onRechazar, on
               <Table.Td>{f.cliente ?? f.cuitContraparte}</Table.Td>
               <Table.Td>{nombreCbte(f.cbteTipo)} {numeroCbte(f.puntoVenta, f.numero)}{f.notas.length ? <Text size="xs" c="dimmed">{f.notas.map((n) => `${n.tipo === 'NOTA_CREDITO' ? 'NC' : 'ND'} ${n.numero ?? 'pendiente'} ${pesos(n.total)}${n.anulacion ? ' (anulación)' : ''}`).join(' · ')}</Text> : null}</Table.Td>
               <Table.Td>{formatoFecha(f.fecha)}</Table.Td>
-              <Table.Td ta="right">{formatoMoneda(f.importe, f.moneda === 'DOL' ? 'USD' : 'ARS')}</Table.Td>
+              <Table.Td ta="right">{formatoMoneda(f.importe, monedaFce(f.moneda))}</Table.Td>
               <Table.Td>{formatoFecha(f.fechaVencimientoPago)}</Table.Td>
               <Table.Td><Badge color={ESTADOS[f.estado]?.color}>{ESTADOS[f.estado]?.label ?? f.estado}</Badge>{f.motivosRechazo.length ? <Text size="xs">{f.motivosRechazo.join(', ')}</Text> : null}</Table.Td>
               <Table.Td>{f.diasRestantes !== null && <Text size="sm" fw={urgente ? 700 : undefined} c={urgente ? 'red' : undefined} data-urgente={String(urgente)}>{f.diasRestantes} días</Text>}</Table.Td>

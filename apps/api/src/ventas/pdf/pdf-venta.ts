@@ -29,7 +29,7 @@ export interface DatosPdfVenta {
   sinValidez: boolean;
 }
 
-export const importeAR = (s: string | number) => Number(s).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export { importeAR } from '../../comun/importe';
 
 /** PDF del comprobante: original con datos fiscales, renglones, totales, CAE y QR de ARCA. */
 export function pdfVenta(d: DatosPdfVenta): Promise<Buffer> {

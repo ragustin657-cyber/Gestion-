@@ -246,7 +246,7 @@ export class ComprobantesVentaService {
         if (!propuesto?.activo) {
           // Revisión E130: con adicionales hace falta un principal: se nombra al habitual inactivo
           if (propuesto && (d.vendedoresAdicionales ?? []).length)
-            throw new BadRequestException(`El vendedor habitual ${propuesto.nombre} está inactivo: elija otro vendedor principal o quite los vendedores adicionales`);
+            throw new BadRequestException(`El vendedor ${pedido ? 'del pedido' : 'habitual'} ${propuesto.nombre} está inactivo: elija otro vendedor principal o quite los vendedores adicionales`);
           id = null;
         }
       }

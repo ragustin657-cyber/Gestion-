@@ -7,6 +7,9 @@ export function formatoMoneda(importe: string | number | null | undefined, moned
   return `${n < 0 ? '-' : ''}${simboloMoneda(moneda)} ${s}`;
 }
 
+/** E136: una resta mostrada como «-$ x» (antes «- $ x» en la hoja de Ganancias). */
+export const restaMoneda = (importe: string | number, moneda = 'ARS') => formatoMoneda(-Number(importe) || 0, moneda);
+
 /** '2026-11-05' (o ISO completo) → '05/11/2026'. */
 export function formatoFecha(f: string | null | undefined): string {
   if (!f) return '';
