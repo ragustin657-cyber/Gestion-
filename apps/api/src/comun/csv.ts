@@ -1,24 +1,33 @@
 /** Filas de un CSV con ';' o ',' (detectado por línea), campos entre comillas ("" escapa una comilla) y BOM. Conserva las líneas vacías como []. */
-export type FilaCsv = string[] & { sep?: ';' | ',' };
+export type FilaCsv = string[] & { sep?: ';' | ','; comillas?: boolean[] };
+
+/**
+ * E135: ¿el punto de este campo es decimal? Con coma como separador de campos sí, salvo que el campo venga entre comillas:
+ * entonces es un importe argentino ("1.234" = 1234; "1.234,50" = 1234,50).
+ */
+export const puntoDecimalCsv = (fila: FilaCsv, j: number) => fila.sep === ',' && !fila.comillas?.[j];
 
 export function filasCsv(texto: string): FilaCsv[] {
   return texto.replace(/^\uFEFF/, '').split(/\r?\n/).map((linea): FilaCsv => {
     if (!linea.trim()) return [];
     const sep = linea.includes(';') ? ';' : ',';
     const campos: string[] = [];
+    const citados: boolean[] = [];
+    let citado = false;
     let actual = '';
     let comillas = false;
     for (let i = 0; i < linea.length; i++) {
       const c = linea[i];
       if (comillas) {
         if (c === '"' && linea[i + 1] === '"') { actual += '"'; i++; } else if (c === '"') comillas = false; else actual += c;
-      } else if (c === '"') comillas = true;
-      else if (c === sep) { campos.push(actual); actual = ''; } else actual += c;
+      } else if (c === '"') { comillas = true; citado = true; }
+      else if (c === sep) { campos.push(actual); citados.push(citado); actual = ''; citado = false; } else actual += c;
     }
     campos.push(actual);
+    citados.push(citado);
     // Separadores finales sobrantes ("2025-06;50;")
-    while (campos.length > 2 && !campos[campos.length - 1].trim()) campos.pop();
-    return Object.assign(campos.map((x) => x.trim()), { sep: sep as ';' | ',' });
+    while (campos.length > 2 && !campos[campos.length - 1].trim()) { campos.pop(); citados.pop(); }
+    return Object.assign(campos.map((x) => x.trim()), { sep: sep as ';' | ',', comillas: citados });
   });
 }
 

@@ -1,3 +1,4 @@
+import { erroresDeZod } from '../../comun/zod.pipe';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
@@ -15,11 +16,15 @@ const D = Prisma.Decimal;
 const mm = (anio: number, mes: number) => `${String(mes).padStart(2, '0')}/${anio}`;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 /** Arma la nota con el esquema de la API; un error de validación es un 400 con su mensaje, no un 500. */
-const validar = (datos: unknown) => {
+export const validarNota = (datos: unknown) => {
   const r = esquemaComprobanteVenta.safeParse(datos);
-  if (!r.success) throw new BadRequestException(r.error.issues[0]?.message ?? 'Datos inválidos');
-  return r.data;
+  if (r.success) return r.data;
+  // E135: como el pipe de la API, en castellano y con la ruta del campo que falla
+  const campos = erroresDeZod(r.error);
+  const [ruta, mensaje] = Object.entries(campos)[0] ?? ['_', 'Datos inválidos'];
+  throw new BadRequestException({ statusCode: 400, message: ruta === '_' ? mensaje : `${ruta}: ${mensaje}`, campos });
 };
+const validar = validarNota;
 
 /** Liquidación mensual de intereses por mora: notas de débito por cliente y moneda (spec E27 §5). */
 @Injectable()

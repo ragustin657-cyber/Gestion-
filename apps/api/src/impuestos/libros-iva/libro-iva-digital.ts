@@ -1,5 +1,6 @@
+import { monedaArcaApi } from '../../monedas/codigo-arca';
 import { coeficienteDelMes, conProrrateo } from '../posicion-iva/prorrateo-datos';
-import { cbteTipo, monedaArca, normalizarCuit, type LetraVenta } from '@gestion/shared';
+import { cbteTipo, normalizarCuit, type LetraVenta } from '@gestion/shared';
 import type { TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { D, Dec } from '../../tesoreria/operaciones/tesoreria-comun';
 import { ALICUOTA_LIVA, codigoCompra, codigoOperacion, documentoArca } from '../codigos';
@@ -52,7 +53,7 @@ export async function libroIvaDigital(tx: TxEmpresa, ctx: ContextoGeneracion): P
       // E39: percepciones practicadas (moneda de origen, como los demás importes)
       percepcionesNacionales: c.percepcionesDetalle.filter((x) => x.tipo === 'IVA').reduce((t, x) => t.plus(x.importe), new D(0)).toString(),
       percepcionesIibb: c.percepcionesDetalle.filter((x) => x.tipo === 'IIBB').reduce((t, x) => t.plus(x.importe), new D(0)).toString(),
-      moneda: monedaArca(c.monedaCodigo), tipoCambio: c.cotizacion.toString(), cantidadAlicuotas: alicuotas.length,
+      moneda: monedaArcaApi(c.monedaCodigo), tipoCambio: c.cotizacion.toString(), cantidadAlicuotas: alicuotas.length,
       codigoOperacion: esC ? ' ' : expo ? 'X' : codigoOperacion(c.ivas.length > 0, c.exento.gt(0), c.noGravado.gt(0)),
       fechaVencimientoPago: c.fechaVencimientoPago ?? c.fechaVencimiento,
     }, n)));
@@ -77,7 +78,7 @@ export async function libroIvaDigital(tx: TxEmpresa, ctx: ContextoGeneracion): P
       codigoDocumento: doc.codigo, numeroDocumento: doc.numero(c.tercero.cuit), denominacion: c.tercero.razonSocial,
       importeTotal: c.total.toString(), noGravado: c.noGravado.toString(), exento: c.exento.toString(), percepcionesIva: c.percepcionIva.toString(), percepcionesNacionales: c.percepcionGanancias.toString(),
       percepcionesIibb: c.percepcionesIibb.reduce((s, x) => s.plus(x.importe), new D(0)).toString(), impuestosInternos: c.impuestosInternos.toString(),
-      moneda: monedaArca(c.monedaCodigo), tipoCambio: c.cotizacion.toString(), cantidadAlicuotas: alicuotas.length,
+      moneda: monedaArcaApi(c.monedaCodigo), tipoCambio: c.cotizacion.toString(), cantidadAlicuotas: alicuotas.length,
       codigoOperacion: sinCredito ? ' ' : codigoOperacion(c.ivas.length > 0, c.exento.gt(0), c.noGravado.gt(0)),
       creditoFiscalComputable: sinCredito ? '0' : c.iva.toString(), otrosTributos: c.derechosImportacion.plus(c.tasaEstadistica).toString(), cuitCorredor: 0, denominacionCorredor: '', ivaComision: '0',
     }, n)));

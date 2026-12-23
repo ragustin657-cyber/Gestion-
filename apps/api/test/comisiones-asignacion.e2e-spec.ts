@@ -67,6 +67,20 @@ describe('comisiones: vendedor en clientes, pedidos y comprobantes', () => {
     expect([f.vendedorId, pct(f)]).toEqual([x.ruiz.id, '5.00']);
   });
 
+  it('pedidos de distinto vendedor: manda el del primer renglón, y pendientes dice el vendedor de cada pedido (E135)', async () => {
+    const x = await escenario();
+    const srv = await prisma.articulo.create({ data: { empresaId: x.empresaId, codigo: 'SRV', descripcion: 'Flete', alicuotaIva: 21, esServicio: true } });
+    const pr = await x.pedido([x.renglon(srv.id, 3, 5000)], { confirmar: true, vendedorId: x.ruiz.id });
+    const pp = await x.pedido([x.renglon(srv.id, 3, 5000)], { confirmar: true, vendedorId: x.perez.id });
+    const pend = await x.http.get(`/api/ventas/pendientes-facturar?terceroId=${x.clienteRI.id}`);
+    expect(Object.fromEntries(pend.body.pedidos.map((r: { pedidoId: string; vendedorPedido: string | null }) => [r.pedidoId, r.vendedorPedido]))).toEqual({ [pr.id]: x.ruiz.id, [pp.id]: x.perez.id });
+    const ren = (p: { renglones: { id: string }[] }) => ({ origen: 'PEDIDO', pedidoRenglonId: p.renglones[0].id, descripcion: 'x', cantidad: 1, precioUnitario: 100, alicuota: 21 });
+    for (const [orden, esperado] of [[[pp, pr], x.perez.id], [[pr, pp], x.ruiz.id], [[pp, pr], x.perez.id]] as const) {
+      const f = await x.comprobante({ renglones: orden.map(ren) });
+      expect(f.vendedorId).toBe(esperado);
+    }
+  });
+
   it('la NC hereda', async () => {
     const x = await escenario();
     const f = await x.comprobante();

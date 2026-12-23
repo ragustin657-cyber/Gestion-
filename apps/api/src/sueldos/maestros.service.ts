@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { normalizarCuit, validarCuit } from '@gestion/shared';
 import { Empleado, FormaRemuneracion, Prisma } from '@prisma/client';
 import ExcelJS from 'exceljs';
-import { filasCsv, numeroAR } from '../comun/csv';
+import { filasCsv, numeroAR, puntoDecimalCsv, type FilaCsv } from '../comun/csv';
 import { NumeracionService } from '../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
 import { DatosConcepto, DatosEmpleado } from './dto';
@@ -99,7 +99,7 @@ export class MaestrosSueldosService {
   async importarEscalas(convenioId: string | undefined, contenido: Buffer | undefined, nombre: string) {
     if (!convenioId) throw new BadRequestException('Indique el convenio');
     if (!contenido?.length) throw new BadRequestException('Adjunte el archivo');
-    let filas: { celdas: string[]; numerico: boolean; sep?: string }[] = [];
+    let filas: { celdas: string[]; numerico: boolean; csv?: FilaCsv }[] = [];
     if (/\.xlsx$/i.test(nombre)) {
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(contenido as unknown as ArrayBuffer);
@@ -109,7 +109,7 @@ export class MaestrosSueldosService {
         filas[row.number - 1] = { celdas: v.map((x) => txt(x).trim()), numerico: typeof v[2] === 'number' };
       });
       filas = Array.from(filas, (f) => f ?? { celdas: [], numerico: false });
-    } else filas = filasCsv(contenido.toString('utf8')).map((f) => ({ celdas: [...f].map((x) => x.trim()), numerico: false, sep: f.sep }));
+    } else filas = filasCsv(contenido.toString('utf8')).map((f) => ({ celdas: [...f].map((x) => x.trim()), numerico: false, csv: f }));
     return this.tenant.transaccion(async (tx) => {
       const cats = new Map((await tx.categoria.findMany({ where: { convenioId } })).map((c) => [c.nombre.toLowerCase(), c]));
       const errores: { linea: number; mensaje: string }[] = [];
@@ -124,7 +124,7 @@ export class MaestrosSueldosService {
         const m = /^(\d{2})\/(\d{4})$/.exec(periodo) ?? /^(\d{4})-(\d{2})$/.exec(periodo);
         if (!m) return errores.push({ linea, mensaje: `Período inválido: ${periodo}` });
         const [anio, mes] = periodo.includes('/') ? [Number(m[2]), Number(m[1])] : [Number(m[1]), Number(m[2])];
-        const n = numeroAR(importe, f.numerico || (f.sep === ',' && !importe.includes(',')));
+        const n = numeroAR(importe, f.numerico || (!!f.csv && puntoDecimalCsv(f.csv, 2) && !importe.includes(',')));
         if (n === null || mes < 1 || mes > 12) return errores.push({ linea, mensaje: `Básico inválido: ${importe}` });
         datos.push({ categoriaId: c.id, anio, mes, basico: new D(n).toDecimalPlaces(2) });
       });

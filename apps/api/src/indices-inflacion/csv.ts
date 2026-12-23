@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { filasCsv, numeroAR } from '../comun/csv';
+import { filasCsv, numeroAR, puntoDecimalCsv } from '../comun/csv';
 
 export interface FilaIndice { anio: number; mes: number; valor: string }
 
@@ -32,7 +32,7 @@ export function parsearCsvIndices(texto: string): FilaIndice[] {
       if (esPrimera && !/^\s*\d/.test(p ?? '')) return; // encabezado (no empieza con un número)
       throw falla('período inválido');
     }
-    const val = resto.some((x) => x) ? null : numeroAR(v ?? '', campos.sep === ',');
+    const val = resto.some((x) => x) ? null : numeroAR(v ?? '', puntoDecimalCsv(campos, 1));
     if (!val) throw falla('valor inválido');
     const clave = `${per.anio}-${per.mes}`;
     if (vistos.has(clave)) throw falla('período repetido');
