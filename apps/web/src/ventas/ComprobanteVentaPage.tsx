@@ -67,8 +67,20 @@ const claveRenglones = (rs: RenglonVentaEditable[]) => JSON.stringify(rs.map((r)
 export const renglonesCambiaron = (rs: RenglonVentaEditable[], c: ComprobanteVenta, descuentoPct = '') =>
   claveRenglones(rs) !== claveRenglones((c.renglones ?? []).map(renglonDesdeComprobante)) || pctClave(descuentoPct) !== Number(c.descuentoPct ?? 0);
 
+/**
+ * E135: vendedor que propone el sistema, igual que el servidor: el del pedido del primer renglón que viene de un pedido
+ * (directo o por un remito con pedido); sin pedidos, el del cliente. `vendedorOrigen` va del id de origen al vendedor del pedido.
+ */
+export function vendedorPropuesto(renglones: { pedidoRenglonId?: string | null; remitoRenglonId?: string | null }[], vendedorOrigen: Record<string, string | null>, delCliente: string | null): string | null {
+  for (const x of renglones) {
+    const id = x.pedidoRenglonId ?? x.remitoRenglonId;
+    if (id && id in vendedorOrigen) return vendedorOrigen[id];
+  }
+  return delCliente;
+}
+
 /** Renglón de factura desde un renglón de pedido pendiente: precio (convertido a la moneda) y bonificación del pedido (E51). */
-export interface PendientePedido { pedidoRenglonId: string; numero: string; articuloId: string | null; descripcion: string; pendiente: string; precioUnitario: string; alicuota: string; bonificacionPct?: string; monedaPedido: string; cotizacionPedido: string }
+export interface PendientePedido { pedidoRenglonId: string; vendedorPedido?: string | null; numero: string; articuloId: string | null; descripcion: string; pendiente: string; precioUnitario: string; alicuota: string; bonificacionPct?: string; monedaPedido: string; cotizacionPedido: string }
 export function renglonDePedido(ped: PendientePedido, cant: string, moneda: string, cotizacion: string): RenglonVentaEditable {
   return {
     origen: 'PEDIDO', pedidoRenglonId: ped.pedidoRenglonId, etiqueta: ped.numero, articuloId: ped.articuloId, descripcion: ped.descripcion, cantidad: cant,
@@ -167,6 +179,8 @@ export function ComprobanteVentaPage() {
   const vendedores = useVendedores();
   // E110: vendedores que comparten la comisión con el principal
   const [adicionales, setAdicionales] = useState<AdicionalForm[]>([]);
+  // E135: vendedor del pedido de cada renglón traído de pendientes (por id de renglón de pedido o de remito con pedido)
+  const [vendedorOrigen, setVendedorOrigen] = useState<Record<string, string | null>>({});
   const [aplicarAAsociado, setAplicarAAsociado] = useState(true);
   const [depositoId, setDepositoId] = useState<string | null>(null);
   const [devuelveMercaderia, setDevuelveMercaderia] = useState(false);
@@ -178,7 +192,7 @@ export function ComprobanteVentaPage() {
   const [seleccionPend, setSeleccionPend] = useState<Record<string, string>>({});
   const pendientesQ = useQuery({
     queryKey: ['/ventas/pendientes-facturar', terceroId],
-    queryFn: () => api<{ remitos: { remitoRenglonId: string; numero: string; articuloId: string | null; descripcion: string; pendiente: string; precioPedido: string | null; alicuotaPedido: string | null; bonificacionPedido?: string | null; monedaPedido: string | null; cotizacionPedido: string | null }[]; pedidos: PendientePedido[] }>('/ventas/pendientes-facturar', { query: { terceroId } }),
+    queryFn: () => api<{ remitos: { remitoRenglonId: string; numero: string; articuloId: string | null; descripcion: string; pendiente: string; precioPedido: string | null; alicuotaPedido: string | null; bonificacionPedido?: string | null; monedaPedido: string | null; cotizacionPedido: string | null; pedidoRenglonId?: string | null; vendedorPedido?: string | null }[]; pedidos: PendientePedido[] }>('/ventas/pendientes-facturar', { query: { terceroId } }),
     enabled: selectorPendientes && !!terceroId,
   }).data;
   const pendientesFacturar: Pendiente[] = [
@@ -189,8 +203,12 @@ export function ComprobanteVentaPage() {
     const nuevos: RenglonVentaEditable[] = [];
     // E66: alícuota de los artículos de los remitos, pedida por id
     const arts = await articulosPorId(qc, Object.keys(seleccionPend).map((id) => pendientesQ?.remitos.find((x) => x.remitoRenglonId === id)?.articuloId).filter((x): x is string => !!x));
+    const origenes: Record<string, string | null> = {};
     for (const [id, cant] of Object.entries(seleccionPend)) {
       const rem = pendientesQ?.remitos.find((x) => x.remitoRenglonId === id);
+      const ped = pendientesQ?.pedidos.find((x) => x.pedidoRenglonId === id);
+      if (rem?.pedidoRenglonId) origenes[id] = rem.vendedorPedido ?? null;
+      else if (ped) origenes[id] = ped.vendedorPedido ?? null;
       if (rem) {
         const art = rem.articuloId ? arts[rem.articuloId] : undefined;
         // Precio y alícuota acordados en el pedido (convertidos a la moneda de la factura); sin pedido, el de la lista
@@ -202,9 +220,9 @@ export function ComprobanteVentaPage() {
         nuevos.push(renglonDeRemito(rem, cant, precio, escala, art ? String(Number(art.alicuotaIva)) : undefined));
         continue;
       }
-      const ped = pendientesQ?.pedidos.find((x) => x.pedidoRenglonId === id);
       if (ped) nuevos.push(renglonDePedido(ped, cant, moneda, cotEfectiva));
     }
+    setVendedorOrigen((v) => ({ ...v, ...origenes }));
     setRenglones(conExpo([...renglones.filter((r) => r.descripcion), ...nuevos]));
     setSeleccionPend({});
     setSelectorPendientes(false);
@@ -256,6 +274,7 @@ export function ComprobanteVentaPage() {
 
   // E67: datos del cliente elegido, pedidos por id
   const cliente = useTercerosPorId([terceroId])[terceroId ?? ''];
+  const propuesto = vendedorPropuesto(renglones, vendedorOrigen, cliente?.vendedorId ?? null);
   const asociables = useQuery({
     queryKey: ['/ventas/comprobantes', 'asociables', terceroId],
     queryFn: () => api<{ items: ComprobanteVenta[] }>('/ventas/comprobantes', { query: { terceroId, estado: 'AUTORIZADO', porPagina: 200 } }),
@@ -275,7 +294,7 @@ export function ComprobanteVentaPage() {
     fce, transferenciaFce: tipo === 'FACTURA' && fce ? transferenciaFce : null, anulacionFce: tipo !== 'FACTURA' && fce ? anulacionFce : null,
     monedaCodigo: moneda, cotizacion: moneda !== 'ARS' && cotizacion ? numero(cotizacion) : null,
     comprobanteAsociadoId: tipo === 'FACTURA' ? null : asociadoId, aplicarAAsociado, vendedorId: tipo === 'FACTURA' ? vendedor : undefined,
-    vendedoresAdicionales: tipo === 'FACTURA' && (vendedor === undefined ? cliente?.vendedorId : vendedor) ? adicionalesParaEnviar(adicionales) : undefined,
+    vendedoresAdicionales: tipo === 'FACTURA' && (vendedor === undefined ? propuesto : vendedor) ? adicionalesParaEnviar(adicionales) : undefined,
     depositoId, devuelveMercaderia: tipo === 'NOTA_CREDITO' && devuelveMercaderia,
     descuentoPct: descuentoPct.trim() ? numero(descuentoPct) : 0,
     exportacion, ...camposExportacion(tipo, exportacion, datosExpo),
@@ -341,10 +360,10 @@ export function ComprobanteVentaPage() {
             data={[{ value: 'PRODUCTOS', label: 'Productos' }, { value: 'SERVICIOS', label: 'Servicios' }, { value: 'PRODUCTOS_Y_SERVICIOS', label: 'Productos y servicios' }]} />
           <Select label="Depósito" w={180} clearable placeholder="El del punto de venta" data={depositos} value={depositoId} onChange={setDepositoId} disabled={!editable} />
           <Select label="Moneda" w={110} allowDeselect={false} value={moneda} onChange={(v) => setMoneda(v ?? 'ARS')} data={monedas} disabled={!editable} />
-          {tipo === 'FACTURA' && <SelectorVendedor vendedores={vendedores} value={vendedor === undefined ? (cliente?.vendedorId ?? null) : vendedor} onChange={setVendedor} disabled={!editable} />}
+          {tipo === 'FACTURA' && <SelectorVendedor vendedores={vendedores} value={vendedor === undefined ? propuesto : vendedor} onChange={setVendedor} disabled={!editable} />}
           {moneda !== 'ARS' && <TextInput label="Cotización" w={120} inputMode="decimal" placeholder="Del día" value={cotizacion} onChange={(e) => setCotizacion(e.currentTarget.value)} disabled={!editable} />}
         </Group>
-        {tipo === 'FACTURA' && <EditorVendedoresAdicionales vendedores={vendedores} principalId={vendedor === undefined ? (cliente?.vendedorId ?? null) : vendedor} value={adicionales} onChange={setAdicionales} disabled={!editable} />}
+        {tipo === 'FACTURA' && <EditorVendedoresAdicionales vendedores={vendedores} principalId={vendedor === undefined ? propuesto : vendedor} value={adicionales} onChange={setAdicionales} disabled={!editable} />}
         {concepto !== 'PRODUCTOS' && (
           <Group mt="sm" align="flex-end">
             <TextInput label="Servicio desde" type="date" value={servDesde} onChange={(e) => setServDesde(e.currentTarget.value)} disabled={!editable} />

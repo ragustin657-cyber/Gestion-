@@ -30,7 +30,11 @@ export function adicionalesParaEnviar(filas: AdicionalForm[]): { vendedorId: str
   // E131: una participación vacía o 0 sin vendedor es una fila vacía
   if (filas.some((a) => !a.vendedorId && String(a.participacion).trim() !== '' && Number(a.participacion) !== 0)) throw new ErrorApi(400, 'Elija el vendedor de cada fila de vendedores adicionales (o quite la fila)');
   // E133: un vendedor sin participación no se manda como 0; E134: tampoco con 0 (la API lo rechaza igual)
-  if (filas.some((a) => a.vendedorId && !(Number(String(a.participacion).trim() || 0) > 0))) throw new ErrorApi(400, 'Indique la participación de cada vendedor adicional');
+  if (filas.some((a) => a.vendedorId && !(Number(String(a.participacion).trim() || 0) > 0))) {
+    // E135: vacío o 0 pide la participación; negativo o texto dice que tiene que ser mayor que 0
+    const vacia = filas.some((a) => a.vendedorId && (String(a.participacion).trim() === '' || Number(a.participacion) === 0));
+    throw new ErrorApi(400, vacia ? 'Indique la participación de cada vendedor adicional' : 'La participación de cada vendedor adicional tiene que ser mayor que 0');
+  }
   return filas.filter((a) => a.vendedorId).map((a) => ({ vendedorId: a.vendedorId!, participacion: Number(a.participacion) }));
 }
 export function EditorVendedoresAdicionales({ vendedores, principalId, value, onChange, disabled }: { vendedores: Vendedor[]; principalId: string | null; value: AdicionalForm[]; onChange: (v: AdicionalForm[]) => void; disabled?: boolean }) {
