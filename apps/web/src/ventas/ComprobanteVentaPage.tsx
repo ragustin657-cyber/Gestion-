@@ -79,6 +79,18 @@ export function vendedorPropuesto(renglones: { pedidoRenglonId?: string | null; 
   return delCliente;
 }
 
+/** Revisión E135: vendedor del pedido de cada pendiente elegido, por el id con que lo guarda el renglón (remito con pedido o pedido). */
+export function vendedoresDeOrigen(ids: string[], p: { remitos: { remitoRenglonId: string; pedidoRenglonId?: string | null; vendedorPedido?: string | null }[]; pedidos: { pedidoRenglonId: string; vendedorPedido?: string | null }[] }): Record<string, string | null> {
+  const r: Record<string, string | null> = {};
+  for (const id of ids) {
+    const rem = p.remitos.find((x) => x.remitoRenglonId === id);
+    const ped = p.pedidos.find((x) => x.pedidoRenglonId === id);
+    if (rem?.pedidoRenglonId) r[id] = rem.vendedorPedido ?? null;
+    else if (ped) r[id] = ped.vendedorPedido ?? null;
+  }
+  return r;
+}
+
 /** Renglón de factura desde un renglón de pedido pendiente: precio (convertido a la moneda) y bonificación del pedido (E51). */
 export interface PendientePedido { pedidoRenglonId: string; vendedorPedido?: string | null; numero: string; articuloId: string | null; descripcion: string; pendiente: string; precioUnitario: string; alicuota: string; bonificacionPct?: string; monedaPedido: string; cotizacionPedido: string }
 export function renglonDePedido(ped: PendientePedido, cant: string, moneda: string, cotizacion: string): RenglonVentaEditable {
@@ -203,12 +215,10 @@ export function ComprobanteVentaPage() {
     const nuevos: RenglonVentaEditable[] = [];
     // E66: alícuota de los artículos de los remitos, pedida por id
     const arts = await articulosPorId(qc, Object.keys(seleccionPend).map((id) => pendientesQ?.remitos.find((x) => x.remitoRenglonId === id)?.articuloId).filter((x): x is string => !!x));
-    const origenes: Record<string, string | null> = {};
+    const origenes = vendedoresDeOrigen(Object.keys(seleccionPend), pendientesQ ?? { remitos: [], pedidos: [] });
     for (const [id, cant] of Object.entries(seleccionPend)) {
       const rem = pendientesQ?.remitos.find((x) => x.remitoRenglonId === id);
       const ped = pendientesQ?.pedidos.find((x) => x.pedidoRenglonId === id);
-      if (rem?.pedidoRenglonId) origenes[id] = rem.vendedorPedido ?? null;
-      else if (ped) origenes[id] = ped.vendedorPedido ?? null;
       if (rem) {
         const art = rem.articuloId ? arts[rem.articuloId] : undefined;
         // Precio y alícuota acordados en el pedido (convertidos a la moneda de la factura); sin pedido, el de la lista

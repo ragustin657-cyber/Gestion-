@@ -133,7 +133,7 @@ export class CargaPresupuestoService {
           // E77: las cuentas patrimoniales admiten variaciones negativas ("-1.200.000")
           const negativo = t.startsWith('-');
           const abs = negativo ? t.slice(1).trim() : t;
-          const n = numeroAR(abs, f.numerico[j] || (!!f.csv && puntoDecimalCsv(f.csv, j) && !abs.includes(',')));
+          const n = numeroAR(abs, f.numerico[j] || (!!f.csv && puntoDecimalCsv(f.csv, j)));
           if (n === null) return errores.push({ linea, mensaje: `Importe inválido en ${mmaaaa(m)}` });
           if (negativo && RESULTADOS.includes(c.tipo)) return errores.push({ linea, mensaje: `La cuenta ${codigo} no admite importes negativos` });
           importes[m] = new D(n).toDecimalPlaces(2).times(negativo ? -1 : 1);

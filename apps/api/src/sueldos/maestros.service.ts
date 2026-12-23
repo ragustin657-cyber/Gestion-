@@ -124,7 +124,7 @@ export class MaestrosSueldosService {
         const m = /^(\d{2})\/(\d{4})$/.exec(periodo) ?? /^(\d{4})-(\d{2})$/.exec(periodo);
         if (!m) return errores.push({ linea, mensaje: `Período inválido: ${periodo}` });
         const [anio, mes] = periodo.includes('/') ? [Number(m[2]), Number(m[1])] : [Number(m[1]), Number(m[2])];
-        const n = numeroAR(importe, f.numerico || (!!f.csv && puntoDecimalCsv(f.csv, 2) && !importe.includes(',')));
+        const n = numeroAR(importe, f.numerico || (!!f.csv && puntoDecimalCsv(f.csv, 2)));
         if (n === null || mes < 1 || mes > 12) return errores.push({ linea, mensaje: `Básico inválido: ${importe}` });
         datos.push({ categoriaId: c.id, anio, mes, basico: new D(n).toDecimalPlaces(2) });
       });
