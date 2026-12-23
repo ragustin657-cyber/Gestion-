@@ -1,3 +1,4 @@
+import { pesosAR } from '../../comun/importe';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { leerFilas } from '../../conciliacion/interprete';
@@ -124,7 +125,7 @@ export class ImportacionTarjetasService {
       let aviso: string | null = null;
       if (formato.columnaCostoFinanciero) {
         const esperado = (await costoFinancieroEsperado(this.tenant.db, fs.flatMap((x) => { const c = x.cuponId ? porId.get(x.cuponId) : undefined; return c ? [c] : []; }))).costo;
-        if (esperado.minus(descuentos.costoFinanciero).abs().gt(1)) aviso = `Costo financiero distinto del plan (esperado $ ${Number(esperado).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`;
+        if (esperado.minus(descuentos.costoFinanciero).abs().gt(1)) aviso = `Costo financiero distinto del plan (esperado ${pesosAR(esperado)})`;
       }
       grupos.push({ clave, fecha: fs[0].fecha, referencia, filas: fs, bruto, descuentos, neto, liquidable: !motivo, motivo, aviso });
     }

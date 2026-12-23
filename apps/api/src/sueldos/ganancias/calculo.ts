@@ -1,3 +1,4 @@
+import { pesosAR } from '../../comun/importe';
 import { Prisma } from '@prisma/client';
 
 type Dec = Prisma.Decimal;
@@ -5,7 +6,7 @@ const D = Prisma.Decimal;
 const r2 = (x: Dec) => x.toDecimalPlaces(2, D.ROUND_HALF_UP);
 const f = (x: Dec) => r2(x).toFixed(2);
 /** E132: importes de los avisos en formato argentino ($ 30.000,00). */
-const fAR = (x: Dec) => `$ ${Number(r2(x).toFixed(2)).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fAR = (x: Dec) => pesosAR(r2(x));
 const cero = () => new D(0);
 
 export type TipoDeduccion =

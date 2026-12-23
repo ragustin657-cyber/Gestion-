@@ -1,3 +1,4 @@
+import { importeAR } from '../comun/importe';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 
@@ -12,7 +13,7 @@ export interface DatosReporte {
   diferencia: string;
 }
 
-const num = (s: string | number) => Number(s).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const num = importeAR;
 const fecha = (iso: string) => iso.split('-').reverse().join('/');
 const suma = (xs: ItemReporte[]) => xs.reduce((s, x) => s + Math.round(Number(x.importe) * 100), 0) / 100;
 

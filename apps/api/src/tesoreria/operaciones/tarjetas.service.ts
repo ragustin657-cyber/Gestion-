@@ -1,3 +1,4 @@
+import { pesosAR } from '../../comun/importe';
 import { esFechaIso } from '../../comun/esquemas';
 import { bloquear } from '../../compras/comun';
 import { verificarMesIibbAbierto, verificarMesIvaAbierto } from '../../impuestos/posicion-iva/bloqueo';
@@ -16,7 +17,7 @@ const DIA = 86400000;
 const D = Prisma.Decimal;
 type Dec = Prisma.Decimal;
 const aFecha = (f: string) => new Date(`${f}T00:00:00Z`);
-const pesos = (d: Dec) => `$ ${Number(d).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const pesos = (d: Dec) => pesosAR(d);
 export const ORIGEN_LIQUIDACION_TARJETA = 'LIQUIDACION_TARJETA';
 export interface ImpuestoLiquidacion { clase: 'RETENCION' | 'PERCEPCION'; tipo: 'IVA' | 'GANANCIAS' | 'IIBB'; jurisdiccion?: string | null; importe: number }
 export interface DatosLiquidacion {

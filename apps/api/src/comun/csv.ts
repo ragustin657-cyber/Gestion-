@@ -11,7 +11,8 @@ export const puntoDecimalCsv = (fila: FilaCsv, j: number): boolean | 'comillas' 
 export function filasCsv(texto: string): FilaCsv[] {
   return texto.replace(/^\uFEFF/, '').split(/\r?\n/).map((linea): FilaCsv => {
     if (!linea.trim()) return [];
-    const sep = linea.includes(';') ? ';' : ',';
+    // E136: un «;» dentro de un texto entre comillas no decide el separador
+    const sep = linea.replace(/"(?:[^"]|"")*"/g, '').includes(';') ? ';' : ',';
     const campos: string[] = [];
     const citados: boolean[] = [];
     let citado = false;

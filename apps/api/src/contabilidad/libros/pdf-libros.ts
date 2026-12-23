@@ -1,6 +1,7 @@
+import { importeAR } from '../../comun/importe';
 import PDFDocument from 'pdfkit';
 
-const num = (v: string | number) => Number(v).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const num = importeAR;
 const IZQ = 40;
 const DER = 555;
 const ALTO_LINEA = 12;

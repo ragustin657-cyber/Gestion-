@@ -1,7 +1,8 @@
+import { importeAR } from '../../comun/importe';
 import PDFDocument from 'pdfkit';
 
 const cuitFmt = (c: string) => (c.length === 11 ? `${c.slice(0, 2)}-${c.slice(2, 10)}-${c.slice(10)}` : c);
-export const num = (s: string | number) => Number(s).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const num = importeAR;
 const fecha = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10).split('-').reverse().join('/') : '');
 
 function documento(cuerpo: (doc: PDFKit.PDFDocument) => void): Promise<Buffer> {
