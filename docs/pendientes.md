@@ -339,9 +339,8 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Comisiones y vendedores:
   - la nota de débito toma la base actual del vendedor y el porcentaje heredado; redondeo de `comisionImporte` en moneda extranjera (hasta ~0,005 × cotización);
   - redondeo de tramos antes de validar; objetivo editable en meses ya liquidados y sin bloqueo contra confirmar; la consulta de meses anteriores lista premios no liquidables;
-  - `DatosArticulo` sin `comisionPct` tipado; tablas web sin columnas de comisión.
 - Entrega 133: falta la prueba de que la leyenda va en el campo «Comprobante asociado».
-- Entrega 137: envoltorios sin uso (`pesos` del correo de cobranzas, `$` del certificado de Ganancias); archivos que importan `pesosAR` de `comun/importe` e `importeAR` de `pdf-venta`; la API muestra «$ NaN» y la web también (a propósito), pero el redondeo web copia el de la API en vez de compartirlo.
+- Entrega 138: la prueba de aislamiento del correo no verifica que la clave cifrada de A siga intacta tras guardar B; queda el envoltorio `$` en la hoja de Ganancias; `formatoMoneda` redondea a 2 decimales en toda moneda.
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
@@ -353,7 +352,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Correo:
   - posible superposición de corridas del programador de resúmenes;
   - con el corte por correo caído (E127), los clientes de las tandas no intentadas no figuran en el aviso;
-  - faltan pruebas de la pausa y del aislamiento entre empresas.
 - Monedas:
   - los lotes mezclan la cotización del documento a la fecha con la de la lista a hoy;
   - faltan pruebas del QR y del PDF en euros y de aplicaciones en una moneda deshabilitada.
@@ -373,6 +371,7 @@ Las entregas de pulido resolvieron:
 - **E135:** importes entre comillas de un CSV con coma en formato argentino ("1,234" ambiguo se rechaza), 400 de intereses en castellano con la ruta del campo, moneda sin código de ARCA es 400, el vendedor sale del pedido del primer renglón y la web propone el mismo, auditoría con espacio en vez de «T» y mensaje de participación negativa.
 - **E136:** importes en formato argentino en un solo módulo («-$ x» para negativos, también en las restas de la hoja de Ganancias), el 400 dice «vendedor del pedido» cuando corresponde, la web no propone un vendedor inactivo (salvo con adicionales cargados), un «;» entre comillas no cambia el separador del CSV, la lista de FCE recibidas muestra la moneda real y una prueba fija que el catálogo de monedas coincide con los códigos de ARCA.
 - **E137:** redondeo simétrico de importes, nada de «-0,00» ni «-$ 0,00», todos los PDF y avisos con «-$ x» para negativos (incluida la orden de pago) y una prueba que lo controla, null como 0, y la prueba del catálogo de monedas en los dos sentidos.
+- **E138:** la comisión propia se ve en las tablas de artículos y rubros (y está tipada en la API), pruebas de la pausa del correo masivo y del aislamiento de la configuración entre empresas, y el redondeo a centavos compartido entre la API y la web.
 - **E132:** avisos de Ganancias con importes en formato argentino, la orden de pago en un lote lo dice también al modificarla, la pantalla de la orden se recarga cuando ya no es editable, la lista de pendientes usa la misma regla de lo libre que el control, y la nota de crédito o débito avisa que toma el vendedor del comprobante asociado.
 - **E131:** el mensaje de saldo disponible de la orden de pago muestra lo libre, una orden que ya no es borrador dice «solo borrador» aunque la versión sea vieja, una caja desactivada con efectivo se puede arquear, una fila adicional con participación 0 y sin vendedor se ignora, y prueba de las advertencias de stock al modificar un borrador (ya andaba).
 - **E130:** mensaje del vendedor inactivo con su nombre y qué hacer (también el habitual del cliente cuando hay vendedores adicionales), filas de vendedores adicionales sin vendedor que ya no se descartan en silencio, `exigirMoneda` dentro de la transacción de compras y una sola actualización de la fecha de modificación del presupuesto al guardar una línea.
