@@ -1,4 +1,4 @@
-import { importeAR } from '../../comun/importe';
+import { importeAR, pesosAR } from '../../comun/importe';
 import PDFDocument from 'pdfkit';
 
 const cuitFmt = (c: string) => (c.length === 11 ? `${c.slice(0, 2)}-${c.slice(2, 10)}-${c.slice(10)}` : c);
@@ -62,7 +62,7 @@ export function pdfOrdenPago(d: DatosPdfOP): Promise<Buffer> {
     if (d.retenciones.length) tabla(doc, ['Retención', 'Base', 'Importe', 'Certificado'], [215, 100, 100, 100], d.retenciones.map((r) => [r.descripcion, num(r.base), num(r.importe), r.certificado]));
     if (d.medios.length) tabla(doc, ['Medio de pago', 'Importe'], [415, 100], d.medios.map((m) => [m.descripcion, num(m.importe)]));
     for (const [t, v] of [['Total a cancelar', d.totalCancelar], ['Retenciones', d.totalRetenciones], ['Neto pagado', d.neto]] as const) {
-      doc.font(t === 'Neto pagado' ? 'Helvetica-Bold' : 'Helvetica').text(`${t}: $ ${num(v)}`, { align: 'right' });
+      doc.font(t === 'Neto pagado' ? 'Helvetica-Bold' : 'Helvetica').text(`${t}: ${pesosAR(v)}`, { align: 'right' });
     }
     doc.moveDown(3).font('Helvetica').text('______________________          ______________________', { align: 'center' });
     doc.text('Firma autorizada                              Recibí conforme', { align: 'center' });

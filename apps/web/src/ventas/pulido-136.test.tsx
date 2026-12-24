@@ -28,3 +28,10 @@ describe('pulido (137)', () => {
     expect([formatoMoneda('-0.001'), formatoMoneda('-0.004', 'USD'), formatoMoneda('-0.006')]).toEqual(['$ 0,00', 'US$ 0,00', '-$ 0,01']);
   });
 });
+
+describe('revisión (137)', () => {
+  it('un importe inválido no se disfraza de cero', async () => {
+    const { formatoMoneda } = await import('../compras/formato');
+    expect([formatoMoneda('abc'), formatoMoneda(NaN)]).toEqual(['$ NaN', '$ NaN']);
+  });
+});
