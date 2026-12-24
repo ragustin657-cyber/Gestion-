@@ -2,7 +2,8 @@ import { hoyEn, simboloMoneda, ZONA_ARGENTINA } from '@gestion/shared';
 
 /** "$ 1.234,56", "US$ 1.234,56" o "EUR 1.234,56" (E118) a partir de un importe en texto o número. */
 export function formatoMoneda(importe: string | number | null | undefined, moneda = 'ARS'): string {
-  const n = Number(importe ?? 0);
+  // E137: se redondea antes del signo: un negativo menor a medio centavo no muestra «-$ 0,00»
+  const n = Math.sign(Number(importe ?? 0)) * Math.round(Math.abs(Number(importe ?? 0)) * 100 + 1e-9) / 100 || 0;
   const s = Math.abs(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return `${n < 0 ? '-' : ''}${simboloMoneda(moneda)} ${s}`;
 }

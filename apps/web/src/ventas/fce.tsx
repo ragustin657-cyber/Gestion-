@@ -7,10 +7,10 @@ import { api } from '../api/cliente';
 import { useAuth } from '../auth/AuthContext';
 import { monedaDesdeArca } from '@gestion/shared';
 import { formatoFecha, formatoMoneda } from '../compras/formato';
+import { useOperacion } from '../tesoreria/comun';
 
 /** E136: moneda del catálogo de una FCE recibida según su código de ARCA (antes, todo lo que no era DOL salía en pesos). */
 export const monedaFce = (codigoArca: string) => monedaDesdeArca(codigoArca) ?? codigoArca;
-import { useOperacion } from '../tesoreria/comun';
 
 /** Factura de crédito electrónica MiPyME (E50). */
 
