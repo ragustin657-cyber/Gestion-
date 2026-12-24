@@ -35,3 +35,10 @@ describe('revisión (137)', () => {
     expect([formatoMoneda('abc'), formatoMoneda(NaN)]).toEqual(['$ NaN', '$ NaN']);
   });
 });
+
+describe('pulido (138)', () => {
+  it('las tablas de artículos y rubros muestran la comisión propia o «—»', async () => {
+    const { columnaComision } = await import('../articulos/RubrosArticulosPage');
+    expect([columnaComision('3.5'), columnaComision('0'), columnaComision(null), columnaComision(undefined)]).toEqual(['3,5 %', '0 %', '—', '—']);
+  });
+});

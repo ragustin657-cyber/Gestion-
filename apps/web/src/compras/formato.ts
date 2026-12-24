@@ -1,11 +1,10 @@
-import { hoyEn, simboloMoneda, ZONA_ARGENTINA } from '@gestion/shared';
+import { centavos, hoyEn, simboloMoneda, ZONA_ARGENTINA } from '@gestion/shared';
 
 /** "$ 1.234,56", "US$ 1.234,56" o "EUR 1.234,56" (E118) a partir de un importe en texto o número. */
 export function formatoMoneda(importe: string | number | null | undefined, moneda = 'ARS'): string {
   // E137: se redondea antes del signo: un negativo menor a medio centavo no muestra «-$ 0,00»
-  const x = Number(importe ?? 0);
-  // Revisión E137: un valor inválido sigue a la vista («NaN»), no como un cero
-  const n = Number.isNaN(x) ? x : Math.sign(x) * Math.round(Math.abs(x) * 100 + 1e-9) / 100 || 0;
+  // E137/E138: redondeo compartido con la API; un valor inválido sigue a la vista («NaN»), no como un cero
+  const n = centavos(importe);
   const s = Math.abs(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return `${n < 0 ? '-' : ''}${simboloMoneda(moneda)} ${s}`;
 }
