@@ -1,3 +1,4 @@
+import { pesosAR } from '../../comun/importe';
 import PDFDocument from 'pdfkit';
 import { importeAR } from '../pdf/pdf-venta';
 
@@ -42,9 +43,9 @@ export function pdfResumen(d: DatosPdfResumen): Promise<Buffer> {
     }
     doc.fillColor('black').font('Helvetica-Bold').fontSize(10);
     y += 28;
-    doc.text(`Vencido: $ ${importeAR(d.vencido)}`, 300, y, { width: 255, align: 'right' });
-    doc.text(`Por vencer: $ ${importeAR(d.porVencer)}`, 300, y + 14, { width: 255, align: 'right' });
-    if (Number(d.aFavor) < 0) doc.font('Helvetica').text(`Saldo a favor sin aplicar: $ ${importeAR(-Number(d.aFavor))}`, 300, y + 28, { width: 255, align: 'right' });
+    doc.text(`Vencido: ${pesosAR(d.vencido)}`, 300, y, { width: 255, align: 'right' });
+    doc.text(`Por vencer: ${pesosAR(d.porVencer)}`, 300, y + 14, { width: 255, align: 'right' });
+    if (Number(d.aFavor) < 0) doc.font('Helvetica').text(`Saldo a favor sin aplicar: ${pesosAR(-Number(d.aFavor))}`, 300, y + 28, { width: 255, align: 'right' });
     doc.end();
   });
 }

@@ -1,3 +1,4 @@
+import { pesosAR } from '../comun/importe';
 import PDFDocument from 'pdfkit';
 import { formatearCuit, montoEnLetras } from '@gestion/shared';
 import { importeAR } from '../ventas/pdf/pdf-venta';
@@ -91,7 +92,7 @@ function copia(doc: PDFKit.PDFDocument, r: DatosRecibo, rotulo: string, y0: numb
     .text(importeAR(r.totales.noRemunerativo), cols[4], y, { width: anchos[4], align: 'right' })
     .text(importeAR(r.totales.descuentos), cols[5], y, { width: anchos[5], align: 'right' });
   y += 14;
-  doc.fontSize(9).text(`Neto a cobrar: $ ${importeAR(r.totales.neto)}`, 30, y, { width: ancho, align: 'right' });
+  doc.fontSize(9).text(`Neto a cobrar: ${pesosAR(r.totales.neto)}`, 30, y, { width: ancho, align: 'right' });
   y += 12;
   doc.font('Helvetica').fontSize(7.5).text(`Son ${montoEnLetras(r.totales.neto)}`, 30, y, { width: ancho });
   y += 14;

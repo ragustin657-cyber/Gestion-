@@ -1,3 +1,4 @@
+import { pesosAR } from '../../comun/importe';
 import PDFDocument from 'pdfkit';
 import { importeAR } from '../pdf/pdf-venta';
 
@@ -35,7 +36,7 @@ export function pdfRecibo(d: DatosPdfRecibo): Promise<Buffer> {
     doc.font('Helvetica').fontSize(9).text(`Fecha: ${d.fecha}`, 300, 60, { align: 'right' });
     doc.text('Documento no válido como factura', 300, 72, { align: 'right' });
     doc.moveTo(40, 92).lineTo(555, 92).stroke();
-    doc.fontSize(10).text(`Recibimos de ${d.cliente.razonSocial}${d.cliente.cuit ? ` (CUIT ${d.cliente.cuit})` : ''} la suma de $ ${importeAR(d.total)}.`, 40, 102, { width: 515 });
+    doc.fontSize(10).text(`Recibimos de ${d.cliente.razonSocial}${d.cliente.cuit ? ` (CUIT ${d.cliente.cuit})` : ''} la suma de ${pesosAR(d.total)}.`, 40, 102, { width: 515 });
     let y = 135;
     const seccion = (titulo: string, filas: FilaRecibo[]) => {
       if (!filas.length) return;
@@ -52,7 +53,7 @@ export function pdfRecibo(d: DatosPdfRecibo): Promise<Buffer> {
     seccion('Comprobantes cancelados', d.aplicaciones);
     seccion('Valores recibidos', d.valores);
     seccion('Retenciones', d.retenciones);
-    doc.font('Helvetica-Bold').fontSize(11).text('Total', 340, y).text(`$ ${importeAR(d.total)}`, 405, y, { width: 150, align: 'right' });
+    doc.font('Helvetica-Bold').fontSize(11).text('Total', 340, y).text(pesosAR(d.total), 405, y, { width: 150, align: 'right' });
     if (d.anulado) doc.fillColor('#c00').fontSize(40).text('ANULADO', 40, 380, { width: 515, align: 'center' }).fillColor('black');
     doc.end();
   });
