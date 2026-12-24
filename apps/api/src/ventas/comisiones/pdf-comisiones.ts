@@ -1,6 +1,5 @@
-import { pesosAR } from '../../comun/importe';
+import { importeAR, pesosAR } from '../../comun/importe';
 import PDFDocument from 'pdfkit';
-import { importeAR } from '../pdf/pdf-venta';
 
 export interface DatosPdfComisiones {
   empresa: { razonSocial: string; cuit: string };

@@ -1,12 +1,8 @@
 /** E136: importes en formato argentino, en un solo lugar (antes repetido en varios módulos). */
+import { centavos } from '@gestion/shared';
+
 type Valor = string | number | { toString(): string } | null | undefined;
 
-/** E137: redondeo a centavos simétrico (medio centavo se aleja del cero, también en negativos); null es 0; nunca -0. */
-const centavos = (v: Valor): number => {
-  const n = Number(v == null ? 0 : v.toString());
-  const r = Math.sign(n) * Math.round(Math.abs(n) * 100 + 1e-9) / 100;
-  return r === 0 ? 0 : r;
-};
 const fmt = (n: number) => n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** «1.234,56», sin símbolo. */

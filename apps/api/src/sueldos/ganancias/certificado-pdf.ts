@@ -23,7 +23,7 @@ export function pdfCertificados(cs: DatosCertificado[]): Promise<Buffer> {
     const doc = new PDFDocument({ size: 'A4', margin: 40, autoFirstPage: false, compress: process.env.NODE_ENV !== 'test' });
     const partes: Buffer[] = [];
     doc.on('data', (b: Buffer) => partes.push(b)).on('end', () => resolve(Buffer.concat(partes))).on('error', reject);
-    const $ = (x: string) => pesosAR(x);
+    const $ = pesosAR;
     for (const c of cs) {
       doc.addPage();
       const d = c.datos;
