@@ -1,3 +1,4 @@
+import { pesosAR } from '../../comun/importe';
 import PDFDocument from 'pdfkit';
 import { importeAR } from '../pdf/pdf-venta';
 
@@ -49,7 +50,7 @@ export function pdfComisiones(d: DatosPdfComisiones): Promise<Buffer> {
       doc.fontSize(8).text(r.fecha, 40, y).text(r.cliente, 90, y, { width: 135, lineBreak: false }).text(r.comprobante, 230, y).text(r.cobro, 330, y, { width: 88, lineBreak: false })
         .text(importeAR(r.neto), 420, y, { width: 55, align: 'right' }).text(r.porcentaje, 475, y, { width: 25, align: 'right' }).text(importeAR(r.comision), 500, y, { width: 55, align: 'right' });
     }
-    doc.font('Helvetica-Bold').fontSize(10).text(`Total a facturar: $ ${importeAR(d.total)}`, 300, y + 24, { width: 255, align: 'right' });
+    doc.font('Helvetica-Bold').fontSize(10).text(`Total a facturar: ${pesosAR(d.total)}`, 300, y + 24, { width: 255, align: 'right' });
     doc.end();
   });
 }

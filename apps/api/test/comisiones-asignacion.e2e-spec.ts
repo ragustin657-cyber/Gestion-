@@ -101,17 +101,19 @@ describe('comisiones: vendedor en clientes, pedidos y comprobantes', () => {
     expect(g.vendedorId).toBe(x.perez.id);
   });
 
-  it('pedido con vendedor inactivo y adicionales: el error dice que es el del pedido; y el catálogo de monedas coincide con los códigos de ARCA (E136)', async () => {
+  it('pedido con vendedor inactivo y adicionales: el error dice que es el del pedido (E136)', async () => {
     const x = await escenario();
     const srv = await prisma.articulo.create({ data: { empresaId: x.empresaId, codigo: 'SRV', descripcion: 'Flete', alicuotaIva: 21, esServicio: true } });
     const p = await x.pedido([x.renglon(srv.id, 1, 5000)], { confirmar: true, vendedorId: x.ruiz.id });
     await prisma.vendedor.update({ where: { id: x.ruiz.id }, data: { activo: false } });
     const r = await x.http.post('/api/ventas/comprobantes', x.datos({ renglones: [{ origen: 'PEDIDO', pedidoRenglonId: p.renglones[0].id, descripcion: 'x', cantidad: 1, precioUnitario: 5000, alicuota: 21 }], vendedoresAdicionales: [{ vendedorId: x.perez.id, participacion: 30 }] }));
     expect([r.status, r.body.message]).toEqual([400, 'El vendedor del pedido Ruiz está inactivo: elija otro vendedor principal o quite los vendedores adicionales']);
+  });
+
+  it('el catálogo de monedas y los códigos de ARCA coinciden en los dos sentidos (E136/E137)', async () => {
     const { MONEDAS_ARCA } = await import('@gestion/shared');
     const catalogo = await prisma.moneda.findMany({ where: { codigoArca: { not: null } }, select: { codigo: true, codigoArca: true } });
-    expect(catalogo.length).toBeGreaterThan(0);
-    for (const m of catalogo) expect([m.codigo, MONEDAS_ARCA[m.codigo]]).toEqual([m.codigo, m.codigoArca]);
+    expect(Object.fromEntries(catalogo.map((m) => [m.codigo, m.codigoArca]))).toEqual(MONEDAS_ARCA);
   });
 
   it('la NC hereda', async () => {

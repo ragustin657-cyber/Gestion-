@@ -1,3 +1,4 @@
+import { pesosAR } from '../../comun/importe';
 import { hoyEn, ZONA_ARGENTINA } from '@gestion/shared';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Tercero } from '@prisma/client';
@@ -5,7 +6,6 @@ import { ConfigArcaService } from '../../arca/config-arca.service';
 import { ErrorConexionArca, ErrorServicioArca } from '../../arca/cliente-arca';
 import { fechaAR } from '../../compras/comun';
 import { TenantPrisma } from '../../prisma/tenant-prisma.service';
-import { importeAR } from '../pdf/pdf-venta';
 
 export interface Obligacion { obligado: boolean; montoMinimo: string | null; aviso: string | null; consultadoEn: string | null }
 export interface ObligacionConTotal extends Obligacion { corresponde: boolean }
@@ -60,7 +60,7 @@ export class ObligacionFceService {
   static errorEmision(o: Obligacion, fce: boolean, totalPesos: Prisma.Decimal): string | null {
     if (fce && !o.obligado) return 'El cliente no está obligado a recibir factura de crédito MiPyME';
     if (!fce && ObligacionFceService.corresponde(o, totalPesos))
-      return `El cliente está obligado a recibir factura de crédito MiPyME desde $ ${importeAR(o.montoMinimo ?? '0')}: emita una factura de crédito`;
+      return `El cliente está obligado a recibir factura de crédito MiPyME desde ${pesosAR(o.montoMinimo ?? '0')}: emita una factura de crédito`;
     return null;
   }
 

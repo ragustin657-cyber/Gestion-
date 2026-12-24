@@ -1,3 +1,4 @@
+import { pesosAR } from '../../comun/importe';
 import { BadRequestException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { ConfigCorreo, Empresa } from '@prisma/client';
@@ -7,11 +8,10 @@ import { reemplazar } from '../../correo/plantilla';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
 import { TenantPrisma } from '../../prisma/tenant-prisma.service';
 import { hoy } from '../../tesoreria/operaciones/tesoreria-comun';
-import { importeAR } from '../pdf/pdf-venta';
 import { AgendaCobranzasService } from './agenda.service';
 
 const MAX_MASIVO = 50;
-const pesos = (s: string) => `$ ${importeAR(s)}`;
+const pesos = (s: string) => pesosAR(s);
 
 /** Envío del resumen de cuenta por mail, individual y masivo (spec E28 §5). */
 @Injectable()

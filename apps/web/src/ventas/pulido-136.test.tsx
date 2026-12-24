@@ -21,3 +21,17 @@ describe('pulido (136)', () => {
     expect([monedaFce('PES'), monedaFce('DOL'), monedaFce('060'), monedaFce('ZZZ')]).toEqual(['ARS', 'USD', 'EUR', 'ZZZ']);
   });
 });
+
+describe('pulido (137)', () => {
+  it('un negativo menor a medio centavo no muestra «-$ 0,00»', async () => {
+    const { formatoMoneda } = await import('../compras/formato');
+    expect([formatoMoneda('-0.001'), formatoMoneda('-0.004', 'USD'), formatoMoneda('-0.006')]).toEqual(['$ 0,00', 'US$ 0,00', '-$ 0,01']);
+  });
+});
+
+describe('revisión (137)', () => {
+  it('un importe inválido no se disfraza de cero', async () => {
+    const { formatoMoneda } = await import('../compras/formato');
+    expect([formatoMoneda('abc'), formatoMoneda(NaN)]).toEqual(['$ NaN', '$ NaN']);
+  });
+});

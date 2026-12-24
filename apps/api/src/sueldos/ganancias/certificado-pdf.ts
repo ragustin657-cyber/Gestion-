@@ -1,6 +1,6 @@
+import { pesosAR } from '../../comun/importe';
 import PDFDocument from 'pdfkit';
 import { formatearCuit } from '@gestion/shared';
-import { importeAR } from '../../ventas/pdf/pdf-venta';
 import { DatosF1359Empleado } from './f1359-datos';
 
 /** Filas de remuneraciones gravadas del certificado: suman el total del registro 03 (incluye los ajustes del F.572, E104). */
@@ -23,7 +23,7 @@ export function pdfCertificados(cs: DatosCertificado[]): Promise<Buffer> {
     const doc = new PDFDocument({ size: 'A4', margin: 40, autoFirstPage: false, compress: process.env.NODE_ENV !== 'test' });
     const partes: Buffer[] = [];
     doc.on('data', (b: Buffer) => partes.push(b)).on('end', () => resolve(Buffer.concat(partes))).on('error', reject);
-    const $ = (x: string) => `$ ${importeAR(x)}`;
+    const $ = (x: string) => pesosAR(x);
     for (const c of cs) {
       doc.addPage();
       const d = c.datos;
