@@ -208,7 +208,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 - Fecha contable del despacho distinta de la oficialización; volver a cargar un despacho anulado con el mismo número.
 - Pruebas e2e del ajuste julio–junio y del no computable negativo (cubiertas por pruebas unitarias).
 
-## 3. Observaciones menores pendientes (139 de las 231)
+## 3. Observaciones menores pendientes (137 de las 231)
 
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
@@ -332,15 +332,14 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 127: el formato de liquidación de tarjetas puede pisar lo editado si el modelo llega tarde; la prueba de Ganancias en cero acepta que no haya renglón.
 - La prueba de «cálculo acotado» de intereses verifica el resultado, no que la consulta esté acotada.
 - Libro de Sueldos (entrega 122): el cálculo de Ganancias abierto no se cierra al pasar a otra liquidación con el mismo empleado.
-- La sección de pendientes bancarios del informe muestra la suma con signo.
 - Un rechazo puede descontarse un mes antes que el cobro aplicado después: se compensa solo.
 
 ### 3.8 Menores de las entregas 107 a 118 (comisiones, cobranzas, intereses, tarjetas, correo y monedas)
 - Comisiones y vendedores:
   - la nota de débito toma la base actual del vendedor y el porcentaje heredado; redondeo de `comisionImporte` en moneda extranjera (hasta ~0,005 × cotización);
   - redondeo de tramos antes de validar; objetivo editable en meses ya liquidados y sin bloqueo contra confirmar; la consulta de meses anteriores lista premios no liquidables;
-- Entrega 133: falta la prueba de que la leyenda va en el campo «Comprobante asociado».
-- Entrega 138: la prueba de aislamiento del correo no verifica que la clave cifrada de A siga intacta tras guardar B; queda el envoltorio `$` en la hoja de Ganancias; `formatoMoneda` redondea a 2 decimales en toda moneda.
+- Entrega 138: `formatoMoneda` redondea a 2 decimales en toda moneda.
+- Entrega 139: la prueba del informe de conciliación usa débitos negativos que no llegan (el paso a absoluto es defensivo) y verifica la suma contra un valor fijo en vez del saldo según libros; falta una e2e con líneas del banco pendientes; una línea en 0 cae en créditos del banco.
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
@@ -358,7 +357,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ---
 
-## 4. Ya resueltos (89 de los 231 menores)
+## 4. Ya resueltos (91 de los 231 menores)
 
 Las entregas de pulido resolvieron:
 - **E17:** bienes de uso, presupuestos, saldos a una fecha, flujo semanal y tablero.
@@ -372,6 +371,7 @@ Las entregas de pulido resolvieron:
 - **E136:** importes en formato argentino en un solo módulo («-$ x» para negativos, también en las restas de la hoja de Ganancias), el 400 dice «vendedor del pedido» cuando corresponde, la web no propone un vendedor inactivo (salvo con adicionales cargados), un «;» entre comillas no cambia el separador del CSV, la lista de FCE recibidas muestra la moneda real y una prueba fija que el catálogo de monedas coincide con los códigos de ARCA.
 - **E137:** redondeo simétrico de importes, nada de «-0,00» ni «-$ 0,00», todos los PDF y avisos con «-$ x» para negativos (incluida la orden de pago) y una prueba que lo controla, null como 0, y la prueba del catálogo de monedas en los dos sentidos.
 - **E138:** la comisión propia se ve en las tablas de artículos y rubros (y está tipada en la API), pruebas de la pausa del correo masivo y del aislamiento de la configuración entre empresas, y el redondeo a centavos compartido entre la API y la web.
+- **E139:** el informe de conciliación separa los movimientos del banco pendientes en créditos y débitos, con importes sin signo y el sentido en el título; la prueba de aislamiento del correo verifica la clave cifrada; prueba web de la leyenda del vendedor en «Comprobante asociado»; la hoja de Ganancias sin envoltorio.
 - **E132:** avisos de Ganancias con importes en formato argentino, la orden de pago en un lote lo dice también al modificarla, la pantalla de la orden se recarga cuando ya no es editable, la lista de pendientes usa la misma regla de lo libre que el control, y la nota de crédito o débito avisa que toma el vendedor del comprobante asociado.
 - **E131:** el mensaje de saldo disponible de la orden de pago muestra lo libre, una orden que ya no es borrador dice «solo borrador» aunque la versión sea vieja, una caja desactivada con efectivo se puede arquear, una fila adicional con participación 0 y sin vendedor se ignora, y prueba de las advertencias de stock al modificar un borrador (ya andaba).
 - **E130:** mensaje del vendedor inactivo con su nombre y qué hacer (también el habitual del cliente cuando hay vendedores adicionales), filas de vendedores adicionales sin vendedor que ya no se descartan en silencio, `exigirMoneda` dentro de la transacción de compras y una sola actualización de la fecha de modificación del presupuesto al guardar una línea.
