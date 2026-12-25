@@ -63,7 +63,12 @@ export function etiquetaConvertida(o: PrecioOrigen, monedaFactura: string): stri
 export function reconvertir<R extends { precioUnitario: string; etiqueta?: string; precioOrigen?: PrecioOrigen }>(rs: R[], factura: { monedaCodigo: string; cotizacion: string }): R[] {
   return rs.map((r) => {
     const o = r.precioOrigen;
-    if (!o || r.precioUnitario !== o.convertido) return r;
+    if (!o) return r;
+    if (r.precioUnitario !== o.convertido) {
+      // Precio editado a mano: no se pisa, pero la etiqueta avisa si la OC está en otra moneda (revisión E142)
+      const etiqueta = o.etiqueta + (o.monedaCodigo !== factura.monedaCodigo ? ` (precio editado; la orden está en ${o.monedaCodigo})` : '');
+      return etiqueta === r.etiqueta ? r : { ...r, etiqueta };
+    }
     const precio = precioEnMonedaFactura(o.precio, o, factura);
     if (precio === null) return r;
     const etiqueta = etiquetaConvertida(o, factura.monedaCodigo);

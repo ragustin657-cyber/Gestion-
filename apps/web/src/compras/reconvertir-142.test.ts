@@ -35,4 +35,11 @@ describe('reconvertir precios traídos de la orden de compra (E142)', () => {
     const [r] = reconvertir(usd2, { monedaCodigo: 'ARS', cotizacion: '' });
     expect([r.precioUnitario, r.etiqueta]).toEqual(['1000', 'OC 0001-00000001']);
   });
+
+  it('un precio editado no se pisa, pero la etiqueta sigue a la moneda de la factura (revisión E142)', () => {
+    const [usd] = reconvertir([renglon({}, '950')], { monedaCodigo: 'USD', cotizacion: '1000' });
+    expect([usd.precioUnitario, usd.etiqueta]).toEqual(['950', 'OC 0001-00000001 (precio editado; la orden está en ARS)']);
+    const [ars] = reconvertir([usd], { monedaCodigo: 'ARS', cotizacion: '' });
+    expect([ars.precioUnitario, ars.etiqueta]).toEqual(['950', 'OC 0001-00000001']);
+  });
 });
