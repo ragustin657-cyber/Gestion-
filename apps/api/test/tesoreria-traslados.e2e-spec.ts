@@ -36,6 +36,14 @@ describe('traslados de valores', () => {
     expect((await t.rosario.get(`/api/tesoreria/traslados/${r.body.id}`)).status).toBe(200);
   });
 
+  it('un cheque en tránsito no se puede rechazar (E141)', async () => {
+    const { t, chequeId } = await enviado();
+    const r = await t.http.post(`/api/tesoreria/cheques/${chequeId}/rechazar`, { fecha: '2026-11-12', motivo: 'Sin fondos' });
+    expect(r.status).toBe(400);
+    expect(r.body.message).toBe('Solo se pueden rechazar cheques depositados, acreditados o endosados');
+    expect((await prisma.chequeTercero.findUniqueOrThrow({ where: { id: chequeId } })).estado).toBe('EN_TRANSITO');
+  });
+
   it('recepción total en CEN', async () => {
     const { t, chequeId, r } = await enviado();
     const rec = await t.http.post(`/api/tesoreria/traslados/${r.body.id}/recibir`, {

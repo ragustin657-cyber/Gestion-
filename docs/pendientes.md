@@ -208,7 +208,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 - Fecha contable del despacho distinta de la oficialización; volver a cargar un despacho anulado con el mismo número.
 - Pruebas e2e del ajuste julio–junio y del no computable negativo (cubiertas por pruebas unitarias).
 
-## 3. Observaciones menores pendientes (136 de las 231)
+## 3. Observaciones menores pendientes (132 de las 231)
 
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
@@ -276,12 +276,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Crear una conciliación no toma bloqueo, y los períodos pueden quedar con huecos entre sí.
 - El selector de endoso del pago de una orden lista todos los cheques en cartera visibles.
 - Entrega 125: la fecha del endoso para el rechazo podría salir del historial del cheque en vez de la orden de pago; la migración de vínculos reabre líneas huérfanas aunque su conciliación esté cerrada (datos ya inconsistentes).
-- Faltan pruebas:
-  - endosar un cheque, anular la orden y volver a endosarlo antes de rechazarlo;
-  - un usuario sin alcance con cupones de dos sucursales;
-  - anular con un movimiento conciliado;
-  - rechazar un cheque en tránsito;
-  - el bloqueo de anulación de una orden de pago en un período cerrado.
+- Faltan pruebas de un usuario sin alcance con cupones de dos sucursales.
 - La e2e de intereses:
   - no cambia la tasa desde la pantalla;
   - no destilda a otros clientes en una base reutilizada;
@@ -340,6 +335,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 138: `formatoMoneda` redondea a 2 decimales en toda moneda.
 - Entrega 139: la prueba del informe de conciliación usa débitos negativos que no llegan (el paso a absoluto es defensivo) y verifica la suma contra un valor fijo en vez del saldo según libros; falta una e2e con líneas del banco pendientes; una línea en 0 cae en créditos del banco.
 - Entrega 140: los precios convertidos no se recalculan si después cambia la moneda o la cotización de la factura; la web redondea a 4 decimales y la API compara a 6 (precios unitarios ínfimos); faltan e2e de OC en dólares con factura en pesos, por recepción y con cotización de la tabla.
+- Entrega 141: la prueba de período cerrado no verifica la versión de la OP; el rechazo aceptado no prueba el día exacto del endoso; la línea del extracto se busca sin filtro; el cheque en tránsito no verifica que no se generen movimientos de cuenta corriente.
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
@@ -357,7 +353,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ---
 
-## 4. Ya resueltos (92 de los 231 menores)
+## 4. Ya resueltos (96 de los 231 menores)
 
 Las entregas de pulido resolvieron:
 - **E17:** bienes de uso, presupuestos, saldos a una fecha, flujo semanal y tablero.
@@ -373,6 +369,7 @@ Las entregas de pulido resolvieron:
 - **E138:** la comisión propia se ve en las tablas de artículos y rubros (y está tipada en la API), pruebas de la pausa del correo masivo y del aislamiento de la configuración entre empresas, y el redondeo a centavos compartido entre la API y la web.
 - **E139:** el informe de conciliación separa los movimientos del banco pendientes en créditos y débitos, con importes sin signo y el sentido en el título; la prueba de aislamiento del correo verifica la clave cifrada; prueba web de la leyenda del vendedor en «Comprobante asociado»; la hoja de Ganancias sin envoltorio.
 - **E140:** una factura en otra moneda que la orden de compra compara el precio en la moneda de la factura (vía pesos) y la web muestra el precio de la OC con su moneda y lo convierte al agregarlo.
+- **E141:** pruebas de anulación de una OP con su transferencia conciliada (conciliación abierta: se desvincula; período cerrado: 400), del re-endoso de un cheque antes del rechazo (vale el endoso de la OP vigente, aunque el anulado sea posterior) y del rechazo de un cheque en tránsito (400).
 - **E132:** avisos de Ganancias con importes en formato argentino, la orden de pago en un lote lo dice también al modificarla, la pantalla de la orden se recarga cuando ya no es editable, la lista de pendientes usa la misma regla de lo libre que el control, y la nota de crédito o débito avisa que toma el vendedor del comprobante asociado.
 - **E131:** el mensaje de saldo disponible de la orden de pago muestra lo libre, una orden que ya no es borrador dice «solo borrador» aunque la versión sea vieja, una caja desactivada con efectivo se puede arquear, una fila adicional con participación 0 y sin vendedor se ignora, y prueba de las advertencias de stock al modificar un borrador (ya andaba).
 - **E130:** mensaje del vendedor inactivo con su nombre y qué hacer (también el habitual del cliente cuando hay vendedores adicionales), filas de vendedores adicionales sin vendedor que ya no se descartan en silencio, `exigirMoneda` dentro de la transacción de compras y una sola actualización de la fecha de modificación del presupuesto al guardar una línea.
