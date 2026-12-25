@@ -4,14 +4,14 @@ import { ActionIcon, Alert, Button, Checkbox, Divider, Group, Modal, NumberInput
 import { notifications } from '@mantine/notifications';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CondicionIva, discriminaIva, Letra, letrasValidas } from '@gestion/shared';
 import { api } from '../api/cliente';
 import { articulosPorId, type ArticuloElegido } from '../articulos/SelectorArticulo';
 import { useAuth } from '../auth/AuthContext';
 import { useCuentasImputables } from '../abm/opciones';
 import { useMaestrosCompras } from './datos';
-import { formatoMoneda, hoy, numeroInterno, precioEnMonedaFactura } from './formato';
+import { etiquetaConvertida, formatoMoneda, hoy, numeroInterno, precioEnMonedaFactura, reconvertir } from './formato';
 import { bienParaApi, useRubros } from '../bienes-uso/comun';
 import { GrillaRenglones, muestraLotes, RenglonEditable, renglonVacio, totalesGrilla } from './GrillaRenglones';
 import { GuardarComprobante } from './GuardarComprobante';
@@ -69,6 +69,8 @@ export function FacturaProveedorPage() {
   const [devPendientes, setDevPendientes] = useState<PendienteDevolucion[]>([]);
   const [iibb, setIibb] = useState<{ jurisdiccion: string; importe: string }[]>([]);
   const [renglones, setRenglones] = useState<RenglonEditable[]>([]);
+  // E142: los precios traídos de una OC siguen a la moneda y la cotización de la factura
+  useEffect(() => setRenglones((rs) => reconvertir(rs, cab)), [cab.monedaCodigo, cab.cotizacion]);
   const rubros = useRubros().data ?? [];
   const [selector, setSelector] = useState<'RECEPCION' | 'ORDEN_COMPRA' | 'DEVOLUCION' | null>(null);
   const [pendientes, setPendientes] = useState<(PendienteIR | PendienteOC)[]>([]);
@@ -127,11 +129,15 @@ export function FacturaProveedorPage() {
       const origen: Origen = 'informeRecepcionRenglonId' in p
         ? { origen: 'RECEPCION', informeRecepcionRenglonId: p.informeRecepcionRenglonId }
         : { origen: 'ORDEN_COMPRA', ordenCompraRenglonId: p.ordenCompraRenglonId };
+      const precioOrigen = {
+        precio: String(p.precioUnitario), monedaCodigo: p.monedaCodigo, cotizacion: String(p.cotizacion), convertido: precio!,
+        etiqueta: 'irNumero' in p ? `IR ${numeroInterno(p.irNumero)} · OC ${numeroInterno(p.ocNumero)}` : `OC ${numeroInterno(p.ocNumero)}`,
+      };
       return {
         articuloId: p.articuloId, descripcion: p.descripcion, cantidad, precioUnitario: precio!,
         bonificacionPct: String(Number(p.bonificacionPct)), alicuotaIva: String(Number(p.alicuotaIva)), centroCostoId: p.centroCostoId,
         soloLectura: ['articuloId'], origen, ...('movioStock' in p ? { movioStock: p.movioStock } : {}),
-        etiqueta: ('irNumero' in p ? `IR ${numeroInterno(p.irNumero)} · OC ${numeroInterno(p.ocNumero)}` : `OC ${numeroInterno(p.ocNumero)}`) + (p.monedaCodigo !== cab.monedaCodigo ? ` (precio convertido de ${p.monedaCodigo})` : ''),
+        precioOrigen, etiqueta: etiquetaConvertida(precioOrigen, cab.monedaCodigo),
       };
     });
     setRenglones([...renglones.filter((r) => r.descripcion || r.origen), ...nuevos]);
