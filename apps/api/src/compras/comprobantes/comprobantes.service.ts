@@ -226,6 +226,8 @@ export class ComprobantesService {
       articulos.find((a) => a.id === articuloId)?.controlaStock ? (origenActual === 'RECEPCION' ? cuentaAFacturar : cuentaMercaderias) : cuentaCompra(articuloId);
 
     const lineas3v: LineaTresVias[] = [];
+    // E140: moneda y cotización de la OC de cada renglón, para comparar el precio en la moneda de la factura
+    const monedaOc = new Map<number, { monedaCodigo: string; cotizacion: Dec }>();
     // Cantidades pedidas en esta factura, sumadas por renglón de origen (recepción y OC),
     // para que repetir un renglón o facturar por la OC y por la recepción no supere lo pendiente.
     const acumulados = new Map<string, { indice: number; cantidad: Dec; pendiente: Dec }>();
@@ -269,6 +271,7 @@ export class ComprobantesService {
         if (articulos.find((a) => a.id === articuloId)?.controlaStock && !(await this.stock.recepcionConStock(tx, ir.id))) origenActual = 'DIRECTO';
         cuentaContableId = cuentaArticulo(articuloId);
         lineas3v.push({ indice: i, precioFacturado: String(r.precioUnitario), precioOc: oc.precioUnitario.toString(), cantidadFacturada: '0', pendienteFacturar: '0' });
+        monedaOc.set(i, oc.ordenCompra);
         acumular(`IR:${ir.id}`, i, r.cantidad, ir.cantidad.minus(ir.cantidadFacturada));
         acumular(`OC:${oc.id}`, i, r.cantidad, oc.cantidad.minus(oc.cantidadFacturada));
       } else if (r.origen === 'ORDEN_COMPRA') {
@@ -282,6 +285,7 @@ export class ComprobantesService {
         ordenCompraRenglonId = oc.id;
         cuentaContableId = cuentaArticulo(articuloId);
         lineas3v.push({ indice: i, precioFacturado: String(r.precioUnitario), precioOc: oc.precioUnitario.toString(), cantidadFacturada: '0', pendienteFacturar: '0' });
+        monedaOc.set(i, oc.ordenCompra);
         acumular(`OC:${oc.id}`, i, r.cantidad, oc.cantidad.minus(oc.cantidadFacturada));
       } else {
         const stockDirecto = articulos.find((a) => a.id === articuloId)?.controlaStock;
@@ -320,7 +324,16 @@ export class ComprobantesService {
     if (total.minus(declarado).abs().gt('0.05'))
       throw new BadRequestException(`El total calculado ($${formatoPesos(total)}) no coincide con el total del comprobante ($${formatoPesos(declarado)})`);
 
-    // 5. Control de 3 vías
+    // 5. Cotización (antes del control de 3 vías: E140 convierte el precio de la OC a la moneda de la factura)
+    await exigirMoneda(tx, d.monedaCodigo); // E130: dentro de la transacción
+    const cotizacion = d.monedaCodigo === 'ARS' ? new D(1) : d.cotizacion ? new D(d.cotizacion) : await this.monedas.cotizacion(d.monedaCodigo, d.fechaEmision);
+    for (const l of lineas3v) {
+      const oc = monedaOc.get(l.indice);
+      if (oc && oc.monedaCodigo !== d.monedaCodigo)
+        l.precioOc = new D(l.precioOc).mul(oc.monedaCodigo === 'ARS' ? 1 : oc.cotizacion).div(cotizacion).toDecimalPlaces(6).toString();
+    }
+
+    // 6. Control de 3 vías
     const p = await this.config.parametros(tx);
     for (const a of acumulados.values())
       lineas3v.push({ indice: a.indice, precioFacturado: '0', precioOc: '0', cantidadFacturada: a.cantidad.toString(), pendienteFacturar: a.pendiente.toString() });
@@ -332,9 +345,6 @@ export class ComprobantesService {
       if (!d.aceptoDiferencias) throw new UnprocessableEntityException({ statusCode: 422, message: DIFERENCIAS, diferencias });
     }
 
-    // 6. Cotización
-    await exigirMoneda(tx, d.monedaCodigo); // E130: dentro de la transacción
-    const cotizacion = d.monedaCodigo === 'ARS' ? new D(1) : d.cotizacion ? new D(d.cotizacion) : await this.monedas.cotizacion(d.monedaCodigo, d.fechaEmision);
     const totalPesos = total.mul(cotizacion).toDecimalPlaces(2);
 
     // 7. Comprobante

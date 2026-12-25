@@ -11,7 +11,7 @@ import { articulosPorId, type ArticuloElegido } from '../articulos/SelectorArtic
 import { useAuth } from '../auth/AuthContext';
 import { useCuentasImputables } from '../abm/opciones';
 import { useMaestrosCompras } from './datos';
-import { formatoMoneda, hoy, numeroInterno } from './formato';
+import { formatoMoneda, hoy, numeroInterno, precioEnMonedaFactura } from './formato';
 import { bienParaApi, useRubros } from '../bienes-uso/comun';
 import { GrillaRenglones, muestraLotes, RenglonEditable, renglonVacio, totalesGrilla } from './GrillaRenglones';
 import { GuardarComprobante } from './GuardarComprobante';
@@ -24,10 +24,11 @@ import { useCodigosMoneda } from '../monedas/useMonedas';
 interface PendienteIR {
   informeRecepcionRenglonId: string; irNumero: number; remitoNumero: string; ocNumero: number; articuloId: string | null; descripcion: string;
   precioUnitario: string; bonificacionPct: string; alicuotaIva: string; centroCostoId: string | null; pendiente: string; movioStock?: boolean;
+  monedaCodigo: string; cotizacion: string;
 }
 interface PendienteOC {
   ordenCompraRenglonId: string; ocNumero: number; articuloId: string | null; descripcion: string; precioUnitario: string; bonificacionPct: string;
-  alicuotaIva: string; centroCostoId: string | null; pendiente: string;
+  alicuotaIva: string; centroCostoId: string | null; pendiente: string; monedaCodigo: string; cotizacion: string;
 }
 type Origen = { origen: 'RECEPCION'; informeRecepcionRenglonId: string } | { origen: 'ORDEN_COMPRA'; ordenCompraRenglonId: string } | { origen: 'DEVOLUCION'; remitoRenglonId: string } | { origen: 'DIRECTO' };
 const esDevolucion = (r: RenglonEditable) => (r.origen as Origen | undefined)?.origen === 'DEVOLUCION';
@@ -115,16 +116,22 @@ export function FacturaProveedorPage() {
       setSelector(null);
       return;
     }
-    const nuevos: RenglonEditable[] = Object.entries(seleccion).map(([clave, cantidad]) => {
+    const elegidos = Object.entries(seleccion).map(([clave, cantidad]) => {
       const p = pendientes.find((x) => ('informeRecepcionRenglonId' in x ? x.informeRecepcionRenglonId : x.ordenCompraRenglonId) === clave)!;
+      return { p, cantidad, precio: precioEnMonedaFactura(p.precioUnitario, p, cab) };
+    });
+    // E140: los precios de una OC en otra moneda se convierten a la de la factura
+    const sinConvertir = elegidos.find((x) => x.precio === null);
+    if (sinConvertir) { setErrorSelector(`Cargue la cotización de la factura para convertir los precios de la orden en ${sinConvertir.p.monedaCodigo}`); setSelector(null); return; }
+    const nuevos: RenglonEditable[] = elegidos.map(({ p, cantidad, precio }) => {
       const origen: Origen = 'informeRecepcionRenglonId' in p
         ? { origen: 'RECEPCION', informeRecepcionRenglonId: p.informeRecepcionRenglonId }
         : { origen: 'ORDEN_COMPRA', ordenCompraRenglonId: p.ordenCompraRenglonId };
       return {
-        articuloId: p.articuloId, descripcion: p.descripcion, cantidad, precioUnitario: String(Number(p.precioUnitario)),
+        articuloId: p.articuloId, descripcion: p.descripcion, cantidad, precioUnitario: precio!,
         bonificacionPct: String(Number(p.bonificacionPct)), alicuotaIva: String(Number(p.alicuotaIva)), centroCostoId: p.centroCostoId,
         soloLectura: ['articuloId'], origen, ...('movioStock' in p ? { movioStock: p.movioStock } : {}),
-        etiqueta: 'irNumero' in p ? `IR ${numeroInterno(p.irNumero)} · OC ${numeroInterno(p.ocNumero)}` : `OC ${numeroInterno(p.ocNumero)}`,
+        etiqueta: ('irNumero' in p ? `IR ${numeroInterno(p.irNumero)} · OC ${numeroInterno(p.ocNumero)}` : `OC ${numeroInterno(p.ocNumero)}`) + (p.monedaCodigo !== cab.monedaCodigo ? ` (precio convertido de ${p.monedaCodigo})` : ''),
       };
     });
     setRenglones([...renglones.filter((r) => r.descripcion || r.origen), ...nuevos]);
@@ -263,8 +270,8 @@ export function FacturaProveedorPage() {
             onChange={setSeleccion}
             filas={pendientes.map((p) =>
               'informeRecepcionRenglonId' in p
-                ? { clave: p.informeRecepcionRenglonId, pendiente: p.pendiente, columnas: [numeroInterno(p.irNumero), p.remitoNumero, numeroInterno(p.ocNumero), p.descripcion, formatoMoneda(p.precioUnitario)] }
-                : { clave: p.ordenCompraRenglonId, pendiente: p.pendiente, columnas: [numeroInterno(p.ocNumero), p.descripcion, formatoMoneda(p.precioUnitario)] },
+                ? { clave: p.informeRecepcionRenglonId, pendiente: p.pendiente, columnas: [numeroInterno(p.irNumero), p.remitoNumero, numeroInterno(p.ocNumero), p.descripcion, formatoMoneda(p.precioUnitario, p.monedaCodigo)] }
+                : { clave: p.ordenCompraRenglonId, pendiente: p.pendiente, columnas: [numeroInterno(p.ocNumero), p.descripcion, formatoMoneda(p.precioUnitario, p.monedaCodigo)] },
             )}
           />
           )}

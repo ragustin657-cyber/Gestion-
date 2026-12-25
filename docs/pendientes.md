@@ -208,7 +208,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 - Fecha contable del despacho distinta de la oficialización; volver a cargar un despacho anulado con el mismo número.
 - Pruebas e2e del ajuste julio–junio y del no computable negativo (cubiertas por pruebas unitarias).
 
-## 3. Observaciones menores pendientes (137 de las 231)
+## 3. Observaciones menores pendientes (136 de las 231)
 
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
@@ -268,7 +268,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 123: la cuenta raíz toma «monetaria» según el código, sin elegirla; faltan pruebas de la empresa administrada solo por superadmin y de la reactivación de un usuario.
 
 ### 3.4 Compras, pagos, tesorería y conciliación
-- Una factura en dólares puede tomar renglones de una orden de compra en pesos, y el selector muestra esos precios con «$».
 - Una transferencia recibida no se puede anular sin anular el ingreso completo.
 - Anular o cerrar una orden de compra puede cruzarse con una recepción simultánea.
 - Cajas (entrega 121): los controles de moneda y sucursal no toman bloqueo y no miran los traslados en tránsito.
@@ -340,6 +339,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - redondeo de tramos antes de validar; objetivo editable en meses ya liquidados y sin bloqueo contra confirmar; la consulta de meses anteriores lista premios no liquidables;
 - Entrega 138: `formatoMoneda` redondea a 2 decimales en toda moneda.
 - Entrega 139: la prueba del informe de conciliación usa débitos negativos que no llegan (el paso a absoluto es defensivo) y verifica la suma contra un valor fijo en vez del saldo según libros; falta una e2e con líneas del banco pendientes; una línea en 0 cae en créditos del banco.
+- Entrega 140: los precios convertidos no se recalculan si después cambia la moneda o la cotización de la factura; la web redondea a 4 decimales y la API compara a 6 (precios unitarios ínfimos); faltan e2e de OC en dólares con factura en pesos, por recepción y con cotización de la tabla.
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
@@ -357,7 +357,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ---
 
-## 4. Ya resueltos (91 de los 231 menores)
+## 4. Ya resueltos (92 de los 231 menores)
 
 Las entregas de pulido resolvieron:
 - **E17:** bienes de uso, presupuestos, saldos a una fecha, flujo semanal y tablero.
@@ -372,6 +372,7 @@ Las entregas de pulido resolvieron:
 - **E137:** redondeo simétrico de importes, nada de «-0,00» ni «-$ 0,00», todos los PDF y avisos con «-$ x» para negativos (incluida la orden de pago) y una prueba que lo controla, null como 0, y la prueba del catálogo de monedas en los dos sentidos.
 - **E138:** la comisión propia se ve en las tablas de artículos y rubros (y está tipada en la API), pruebas de la pausa del correo masivo y del aislamiento de la configuración entre empresas, y el redondeo a centavos compartido entre la API y la web.
 - **E139:** el informe de conciliación separa los movimientos del banco pendientes en créditos y débitos, con importes sin signo y el sentido en el título; la prueba de aislamiento del correo verifica la clave cifrada; prueba web de la leyenda del vendedor en «Comprobante asociado»; la hoja de Ganancias sin envoltorio.
+- **E140:** una factura en otra moneda que la orden de compra compara el precio en la moneda de la factura (vía pesos) y la web muestra el precio de la OC con su moneda y lo convierte al agregarlo.
 - **E132:** avisos de Ganancias con importes en formato argentino, la orden de pago en un lote lo dice también al modificarla, la pantalla de la orden se recarga cuando ya no es editable, la lista de pendientes usa la misma regla de lo libre que el control, y la nota de crédito o débito avisa que toma el vendedor del comprobante asociado.
 - **E131:** el mensaje de saldo disponible de la orden de pago muestra lo libre, una orden que ya no es borrador dice «solo borrador» aunque la versión sea vieja, una caja desactivada con efectivo se puede arquear, una fila adicional con participación 0 y sin vendedor se ignora, y prueba de las advertencias de stock al modificar un borrador (ya andaba).
 - **E130:** mensaje del vendedor inactivo con su nombre y qué hacer (también el habitual del cliente cuando hay vendedores adicionales), filas de vendedores adicionales sin vendedor que ya no se descartan en silencio, `exigirMoneda` dentro de la transacción de compras y una sola actualización de la fecha de modificación del presupuesto al guardar una línea.
