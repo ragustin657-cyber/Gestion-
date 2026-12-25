@@ -51,3 +51,28 @@ export function precioEnMonedaFactura(precio: string | number, oc: { monedaCodig
   const cot = Number(factura.cotizacion);
   return cot > 0 ? String(Math.round((pesos / cot) * 10000) / 10000) : null;
 }
+
+/** Precio de un renglón traído de una OC o recepción, en su moneda de origen (E142). `convertido` es el último precio calculado. */
+export interface PrecioOrigen { precio: string; monedaCodigo: string; cotizacion: string; convertido: string; etiqueta: string }
+
+export function etiquetaConvertida(o: PrecioOrigen, monedaFactura: string): string {
+  return o.etiqueta + (o.monedaCodigo !== monedaFactura ? ` (precio convertido de ${o.monedaCodigo})` : '');
+}
+
+/** E142: al cambiar la moneda o la cotización de la factura, recalcula los precios de origen; un precio editado a mano se respeta. */
+export function reconvertir<R extends { precioUnitario: string; etiqueta?: string; precioOrigen?: PrecioOrigen }>(rs: R[], factura: { monedaCodigo: string; cotizacion: string }): R[] {
+  return rs.map((r) => {
+    const o = r.precioOrigen;
+    if (!o) return r;
+    if (r.precioUnitario !== o.convertido) {
+      // Precio editado a mano: no se pisa, pero la etiqueta avisa si la OC está en otra moneda (revisión E142)
+      const etiqueta = o.etiqueta + (o.monedaCodigo !== factura.monedaCodigo ? ` (precio editado; la orden está en ${o.monedaCodigo})` : '');
+      return etiqueta === r.etiqueta ? r : { ...r, etiqueta };
+    }
+    const precio = precioEnMonedaFactura(o.precio, o, factura);
+    if (precio === null) return r;
+    const etiqueta = etiquetaConvertida(o, factura.monedaCodigo);
+    if (precio === r.precioUnitario && etiqueta === r.etiqueta) return r;
+    return { ...r, precioUnitario: precio, etiqueta, precioOrigen: { ...o, convertido: precio } };
+  });
+}

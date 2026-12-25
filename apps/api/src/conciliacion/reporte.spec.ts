@@ -23,8 +23,14 @@ describe('reporte de conciliación (E139)', () => {
   });
 
   it('las secciones cuadran: extracto + créditos − débitos − créditos del banco + débitos del banco = libros', () => {
-    const s = secciones(datos({ saldoExtracto: '1000', creditosNoAcreditados: [it_('200')], debitosNoDebitados: [it_('-50')], lineasPendientes: [it_('300'), it_('-120.5')] }));
+    const s = secciones(datos({ saldoExtracto: '1000', creditosNoAcreditados: [it_('200')], debitosNoDebitados: [it_('-50')], lineasPendientes: [it_('300'), it_('-120.5')], saldoLibros: '970.5' }));
     const v = s.map((x) => Number(x.importe));
-    expect(Math.round((v[0] + v[1] - v[2] - v[3] + v[4]) * 100) / 100).toBe(970.5);
+    expect(Math.round((v[0] + v[1] - v[2] - v[3] + v[4]) * 100) / 100).toBe(v[5]);
+  });
+
+  it('una línea del banco en 0 no figura en ninguna sección (E142)', () => {
+    const s = secciones(datos({ lineasPendientes: [it_('0'), it_('0.00'), it_('-0'), it_('10')] }));
+    expect(s[3].items!.map((x) => x.importe)).toEqual(['10']);
+    expect(s[4].items).toEqual([]);
   });
 });

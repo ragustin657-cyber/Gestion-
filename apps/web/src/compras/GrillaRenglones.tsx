@@ -1,4 +1,5 @@
 import { BotonLotes, type LotesDeRenglon } from '../stock/lotes';
+import type { PrecioOrigen } from './formato';
 import { SelectorArticulo, useArticulosPorId } from '../articulos/SelectorArticulo';
 import { ActionIcon, Button, Group, ScrollArea, Select, Stack, Table, Text, TextInput } from '@mantine/core';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
@@ -20,6 +21,8 @@ export interface RenglonEditable {
   soloLectura?: ('cantidad' | 'precioUnitario' | 'articuloId')[];
   origen?: unknown;
   etiqueta?: string;
+  /** Precio de la OC o recepción de origen, para reconvertirlo si cambia la moneda de la factura (E142). */
+  precioOrigen?: PrecioOrigen;
   /** Datos del bien de uso cuando la cuenta es la de un rubro. */
   bien?: BienRenglon;
   /** E61: lotes o números de serie de la compra directa. */

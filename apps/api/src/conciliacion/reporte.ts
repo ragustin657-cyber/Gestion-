@@ -22,8 +22,9 @@ const absoluto = (xs: ItemReporte[]) => xs.map((x) => ({ ...x, importe: x.import
 /** Filas del reporte (título, importe, detalle), en el orden de la conciliación. Los importes van sin signo: el sentido lo dice el título (E139). */
 export function secciones(d: DatosReporte): { titulo: string; importe: number | string; items?: ItemReporte[] }[] {
   const debitos = absoluto(d.debitosNoDebitados);
-  const creditosBanco = d.lineasPendientes.filter((x) => !x.importe.startsWith('-'));
-  const debitosBanco = absoluto(d.lineasPendientes.filter((x) => x.importe.startsWith('-')));
+  // E142: una línea en 0 no suma en ningún sentido y no se lista
+  const creditosBanco = d.lineasPendientes.filter((x) => Number(x.importe) > 0);
+  const debitosBanco = absoluto(d.lineasPendientes.filter((x) => Number(x.importe) < 0));
   return [
     { titulo: 'Saldo según extracto', importe: d.saldoExtracto },
     { titulo: '(+) Créditos registrados no acreditados por el banco', importe: suma(d.creditosNoAcreditados), items: d.creditosNoAcreditados },
