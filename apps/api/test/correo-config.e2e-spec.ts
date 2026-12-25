@@ -92,8 +92,12 @@ describe('correo: configuración', () => {
     const rb = await b.http.get('/api/correo/configuracion');
     expect([rb.status, rb.body.servidor, rb.body.claveCargada, rb.body.pausaMasivoSeg]).toEqual([200, null, false, 0]);
     expect(await prisma.configCorreo.count({ where: { empresaId: b.empresaId } })).toBe(0);
-    // la de B no pisa la de A
+    // la de B no pisa la de A (ni su clave cifrada)
+    const claveA = (await prisma.configCorreo.findUniqueOrThrow({ where: { empresaId: a.empresaId } })).claveCifrada;
     expect((await b.http.put('/api/correo/configuracion', datos({ servidor: 'smtp.b.local', clave: 'secreta-b' }))).status).toBe(200);
-    expect((await a.http.get('/api/correo/configuracion')).body).toMatchObject({ servidor: 'smtp.prueba.local', pausaMasivoSeg: 3 });
+    expect((await a.http.get('/api/correo/configuracion')).body).toMatchObject({ servidor: 'smtp.prueba.local', pausaMasivoSeg: 3, claveCargada: true });
+    const [filaA, filaB] = await Promise.all([a, b].map((s) => prisma.configCorreo.findUniqueOrThrow({ where: { empresaId: s.empresaId } })));
+    expect(filaA.claveCifrada).toBe(claveA);
+    expect(filaB.claveCifrada).not.toBe(claveA);
   });
 });

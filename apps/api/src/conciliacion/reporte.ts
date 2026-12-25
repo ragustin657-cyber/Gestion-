@@ -17,13 +17,19 @@ const num = importeAR;
 const fecha = (iso: string) => iso.split('-').reverse().join('/');
 const suma = (xs: ItemReporte[]) => xs.reduce((s, x) => s + Math.round(Number(x.importe) * 100), 0) / 100;
 
-/** Filas del reporte (título, importe, detalle), en el orden de la conciliación. */
-function secciones(d: DatosReporte): { titulo: string; importe: number | string; items?: ItemReporte[] }[] {
+const absoluto = (xs: ItemReporte[]) => xs.map((x) => ({ ...x, importe: x.importe.replace(/^-/, '') }));
+
+/** Filas del reporte (título, importe, detalle), en el orden de la conciliación. Los importes van sin signo: el sentido lo dice el título (E139). */
+export function secciones(d: DatosReporte): { titulo: string; importe: number | string; items?: ItemReporte[] }[] {
+  const debitos = absoluto(d.debitosNoDebitados);
+  const creditosBanco = d.lineasPendientes.filter((x) => !x.importe.startsWith('-'));
+  const debitosBanco = absoluto(d.lineasPendientes.filter((x) => x.importe.startsWith('-')));
   return [
     { titulo: 'Saldo según extracto', importe: d.saldoExtracto },
     { titulo: '(+) Créditos registrados no acreditados por el banco', importe: suma(d.creditosNoAcreditados), items: d.creditosNoAcreditados },
-    { titulo: '(−) Débitos registrados no debitados por el banco', importe: suma(d.debitosNoDebitados), items: d.debitosNoDebitados },
-    { titulo: '(−/+) Movimientos del banco pendientes de registrar', importe: suma(d.lineasPendientes), items: d.lineasPendientes },
+    { titulo: '(−) Débitos registrados no debitados por el banco', importe: suma(debitos), items: debitos },
+    { titulo: '(−) Créditos del banco pendientes de registrar', importe: suma(creditosBanco), items: creditosBanco },
+    { titulo: '(+) Débitos del banco pendientes de registrar', importe: suma(debitosBanco), items: debitosBanco },
     { titulo: 'Saldo según libros', importe: d.saldoLibros },
     { titulo: 'Diferencia', importe: d.diferencia },
   ];
