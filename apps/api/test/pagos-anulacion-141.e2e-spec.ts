@@ -64,6 +64,8 @@ describe('anulación de órdenes de pago y cheques endosados (E141)', () => {
     expect([r.status, r.body.message]).toEqual([400, 'El movimiento está conciliado en la conciliación del período 01/11/2026–30/11/2026: reábrala para anularlo']);
     expect(await prisma.ordenPago.findUniqueOrThrow({ where: { id: pagada.id } })).toMatchObject({ estado: 'PAGADA' });
     expect(await prisma.movimientoTesoreria.findUniqueOrThrow({ where: { id: movId } })).toMatchObject({ anulado: false });
+    expect((await prisma.movimientoTesoreria.findUniqueOrThrow({ where: { id: movId } })).vinculoId).not.toBeNull();
+    expect((await prisma.lineaExtracto.findFirstOrThrow()).estado).not.toBe('PENDIENTE');
   });
 
   it('endosar un cheque, anular la OP y volver a endosarlo: el rechazo toma el último endoso', async () => {
@@ -79,5 +81,15 @@ describe('anulación de órdenes de pago y cheques endosados (E141)', () => {
     const movs = await prisma.movimientoCuentaCorriente.findMany({ where: { origenTipo: { in: ['CHEQUE_RECHAZADO', 'CHEQUE_RECHAZADO_CLIENTE'] }, origenId: chequeId } });
     expect(movs.map((m) => [m.terceroId, m.importe.toString()]).sort()).toEqual([[t.clienteId, '50000'], [t.proveedorId, '50000']].sort());
     expect(await prisma.ordenPago.findUniqueOrThrow({ where: { id: segunda.id } })).toMatchObject({ estado: 'PAGADA' });
+  });
+
+  it('el endoso de una OP anulada no cuenta aunque sea posterior al vigente (revisión E141)', async () => {
+    const { t, nuevaOp, pagar, anular, transferencia } = await preparar();
+    const chequeId = (await t.ingresar({ cheques: [t.cheque(50000)] })).cheques[0].id;
+    const primera = await pagar(await nuevaOp(), '2026-11-15', [{ tipo: 'CHEQUE_TERCERO', chequeId }, transferencia(10500)]);
+    expect((await anular(primera)).status).toBe(200);
+    await pagar(await nuevaOp(), '2026-11-12', [{ tipo: 'CHEQUE_TERCERO', chequeId }, transferencia(10500)]);
+    const r = await t.http.post(`/api/tesoreria/cheques/${chequeId}/rechazar`, { fecha: '2026-11-13', motivo: 'Informado por el proveedor' });
+    expect([r.status, r.body.estado]).toEqual([200, 'RECHAZADO']);
   });
 });
