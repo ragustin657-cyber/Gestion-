@@ -71,7 +71,8 @@ describe('pulido 22: importes y validaciones', () => {
     const r = await x.http.put('/api/sueldos/vacaciones/saldo-inicial', { empleadoId: x.e.id, anio: 2020, dias: 5 });
     expect([r.status, r.body.message]).toEqual([400, 'El año es anterior al ingreso del empleado']);
     const rs = await Promise.all([1, 2, 3].map((d) => x.http.put('/api/sueldos/vacaciones/saldo-inicial', { empleadoId: x.e.id, anio: 2025, dias: d })));
-    expect(rs.every((y) => y.status === 200 || y.status === 400)).toBe(true);
+    expect(rs.map((y) => y.status)).toEqual([200, 200, 200]);
+    expect(await prisma.vacacionSaldoInicial.count({ where: { empleadoId: x.e.id, anio: 2025 } })).toBe(1);
   });
 
   it('ficha con años de saldo inicial', async () => {
