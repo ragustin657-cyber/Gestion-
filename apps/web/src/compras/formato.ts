@@ -39,3 +39,15 @@ export const ESTADOS_OC: Record<string, { etiqueta: string; color: string }> = {
   CUMPLIDA: { etiqueta: 'Cumplida', color: 'green' },
   ANULADA: { etiqueta: 'Anulada', color: 'red' },
 };
+
+/**
+ * E140: precio de un renglón de orden de compra llevado a la moneda de la factura (vía pesos).
+ * null si la factura es en moneda extranjera y todavía no tiene cotización cargada.
+ */
+export function precioEnMonedaFactura(precio: string | number, oc: { monedaCodigo: string; cotizacion: string | number }, factura: { monedaCodigo: string; cotizacion: string | number }): string | null {
+  if (oc.monedaCodigo === factura.monedaCodigo) return String(Number(precio));
+  const pesos = Number(precio) * (oc.monedaCodigo === 'ARS' ? 1 : Number(oc.cotizacion));
+  if (factura.monedaCodigo === 'ARS') return String(Math.round(pesos * 10000) / 10000);
+  const cot = Number(factura.cotizacion);
+  return cot > 0 ? String(Math.round((pesos / cot) * 10000) / 10000) : null;
+}
