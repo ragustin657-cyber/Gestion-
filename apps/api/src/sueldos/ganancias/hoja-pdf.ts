@@ -10,7 +10,7 @@ export function pdfHojaGanancias(d: { empresa: { razonSocial: string; cuit: stri
     const partes: Buffer[] = [];
     doc.on('data', (b: Buffer) => partes.push(b)).on('end', () => resolve(Buffer.concat(partes))).on('error', reject);
     const h = d.hoja;
-    const $ = (x: string) => pesosAR(x);
+    const $ = pesosAR;
     doc.fontSize(13).text('Retención del impuesto a las ganancias (4.ª categoría)', { align: 'center' });
     doc.moveDown(0.5).fontSize(9).text(`${d.empresa.razonSocial} - CUIT ${formatearCuit(d.empresa.cuit)}`);
     doc.text(`Empleado: ${d.empleado.apellido}, ${d.empleado.nombre} - CUIL ${formatearCuit(d.empleado.cuil)}`);
