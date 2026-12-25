@@ -121,7 +121,7 @@ export class RecepcionesService {
   async pendientesFacturar(terceroId?: string) {
     const filas = await this.tenant.db.informeRecepcionRenglon.findMany({
       where: { informeRecepcion: { estado: 'CONFIRMADO', terceroId: terceroId || undefined } },
-      include: { informeRecepcion: true, ordenCompraRenglon: { include: { ordenCompra: { select: { numero: true } } } } },
+      include: { informeRecepcion: true, ordenCompraRenglon: { include: { ordenCompra: { select: { numero: true, monedaCodigo: true, cotizacion: true } } } } },
       orderBy: { informeRecepcion: { numero: 'asc' } },
     });
     // E64: si la recepción movió stock (si no, la factura da de alta el stock y puede llevar lotes)
@@ -134,6 +134,7 @@ export class RecepcionesService {
         informeRecepcionRenglonId: f.id, informeRecepcionId: f.informeRecepcionId, irNumero: f.informeRecepcion.numero,
         remitoNumero: f.informeRecepcion.remitoNumero, terceroId: f.informeRecepcion.terceroId,
         ordenCompraRenglonId: f.ordenCompraRenglonId, ocNumero: f.ordenCompraRenglon.ordenCompra.numero,
+        monedaCodigo: f.ordenCompraRenglon.ordenCompra.monedaCodigo, cotizacion: f.ordenCompraRenglon.ordenCompra.cotizacion,
         articuloId: f.ordenCompraRenglon.articuloId, descripcion: f.ordenCompraRenglon.descripcion,
         precioUnitario: f.ordenCompraRenglon.precioUnitario, bonificacionPct: f.ordenCompraRenglon.bonificacionPct,
         alicuotaIva: f.ordenCompraRenglon.alicuotaIva, centroCostoId: f.ordenCompraRenglon.centroCostoId,

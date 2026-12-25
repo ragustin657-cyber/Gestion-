@@ -288,14 +288,14 @@ export class OrdenesService {
   async pendientesFacturar(terceroId?: string) {
     const filas = await this.tenant.db.ordenCompraRenglon.findMany({
       where: { ordenCompra: { estado: { in: ['APROBADA', 'PARCIALMENTE_RECIBIDA', 'CUMPLIDA'] }, terceroId: terceroId || undefined } },
-      include: { ordenCompra: { select: { id: true, numero: true, terceroId: true, monedaCodigo: true } } },
+      include: { ordenCompra: { select: { id: true, numero: true, terceroId: true, monedaCodigo: true, cotizacion: true } } },
       orderBy: [{ ordenCompra: { numero: 'asc' } }, { orden: 'asc' }],
     });
     return filas
       .filter((r) => r.cantidad.gt(r.cantidadFacturada))
       .map((r) => ({
         ordenCompraRenglonId: r.id, ordenCompraId: r.ordenCompraId, ocNumero: r.ordenCompra.numero, terceroId: r.ordenCompra.terceroId,
-        monedaCodigo: r.ordenCompra.monedaCodigo, articuloId: r.articuloId, descripcion: r.descripcion, precioUnitario: r.precioUnitario,
+        monedaCodigo: r.ordenCompra.monedaCodigo, cotizacion: r.ordenCompra.cotizacion, articuloId: r.articuloId, descripcion: r.descripcion, precioUnitario: r.precioUnitario,
         bonificacionPct: r.bonificacionPct, alicuotaIva: r.alicuotaIva, centroCostoId: r.centroCostoId,
         cantidad: r.cantidad, facturado: r.cantidadFacturada, pendiente: r.cantidad.minus(r.cantidadFacturada),
       }));
