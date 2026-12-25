@@ -1,7 +1,6 @@
-import { pesosAR } from '../comun/importe';
+import { importeAR, pesosAR } from '../comun/importe';
 import PDFDocument from 'pdfkit';
 import { formatearCuit, montoEnLetras } from '@gestion/shared';
-import { importeAR } from '../ventas/pdf/pdf-venta';
 
 export interface RenglonRecibo { codigo: string; nombre: string; clase: 'REMUNERATIVO' | 'NO_REMUNERATIVO' | 'DESCUENTO'; cantidad: string | null; base: string | null; porcentaje: string | null; importe: string }
 export interface DatosRecibo {

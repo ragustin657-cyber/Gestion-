@@ -84,4 +84,16 @@ describe('correo: configuración', () => {
     const p = await s.http.put('/api/correo/configuracion', datos({ puerto: 5432, clave: 'x' }));
     expect(p.status).toBe(400);
   });
+
+  it('aislamiento entre empresas: la configuración de una no se ve ni se usa en otra (E138)', async () => {
+    const a = await sesionConPlan(app, prisma);
+    const b = await sesionConPlan(app, prisma);
+    expect((await a.http.put('/api/correo/configuracion', datos({ clave: 'secreta-a', pausaMasivoSeg: 3 }))).status).toBe(200);
+    const rb = await b.http.get('/api/correo/configuracion');
+    expect([rb.status, rb.body.servidor, rb.body.claveCargada, rb.body.pausaMasivoSeg]).toEqual([200, null, false, 0]);
+    expect(await prisma.configCorreo.count({ where: { empresaId: b.empresaId } })).toBe(0);
+    // la de B no pisa la de A
+    expect((await b.http.put('/api/correo/configuracion', datos({ servidor: 'smtp.b.local', clave: 'secreta-b' }))).status).toBe(200);
+    expect((await a.http.get('/api/correo/configuracion')).body).toMatchObject({ servidor: 'smtp.prueba.local', pausaMasivoSeg: 3 });
+  });
 });

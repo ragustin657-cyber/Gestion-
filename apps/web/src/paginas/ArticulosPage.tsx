@@ -2,13 +2,13 @@ import { ALICUOTAS_IVA, UNIDADES_ARBA } from '@gestion/shared';
 import { Button, Modal, Select } from '@mantine/core';
 import { useState } from 'react';
 import { EditorEscalas } from '../articulos/EditorEscalas';
-import { useRubrosArticulos, CAMPO_COMISION } from '../articulos/RubrosArticulosPage';
+import { columnaComision, useRubrosArticulos, CAMPO_COMISION } from '../articulos/RubrosArticulosPage';
 import { useAuth } from '../auth/AuthContext';
 import { estado, Maestro, siNo } from '../abm/Maestro';
 import { useCuentasImputables } from '../abm/opciones';
 import { formatoMoneda } from '../compras/formato';
 
-interface Articulo { id: string; codigo: string; descripcion: string; unidad: string; alicuotaIva: string; esServicio: boolean; activo: boolean; controlaStock: boolean; stockCantidad: string; costoPromedio: string; rubroId: string | null; rubro: string | null; rubroActivo?: boolean | null }
+interface Articulo { id: string; codigo: string; descripcion: string; unidad: string; alicuotaIva: string; esServicio: boolean; activo: boolean; controlaStock: boolean; stockCantidad: string; costoPromedio: string; rubroId: string | null; rubro: string | null; rubroActivo?: boolean | null; comisionPct?: string | null }
 
 export function ArticulosPage() {
   const cuentas = useCuentasImputables();
@@ -53,6 +53,7 @@ export function ArticulosPage() {
           { campo: 'descripcion', titulo: 'Descripción' },
           { campo: 'rubro', titulo: 'Rubro', render: (a) => a.rubro ?? '—' },
           { campo: 'unidad', titulo: 'Unidad' },
+          { campo: 'comisionPct', titulo: 'Comisión', render: (a) => columnaComision(a.comisionPct) },
           { campo: 'alicuotaIva', titulo: 'IVA', render: (a) => `${Number(a.alicuotaIva).toLocaleString('es-AR')} %` },
           { campo: 'esServicio', titulo: 'Servicio', render: (a) => siNo(a.esServicio) },
           { campo: 'stockCantidad', titulo: 'Stock', render: (a) => (a.controlaStock ? Number(a.stockCantidad).toLocaleString('es-AR') : '—') },

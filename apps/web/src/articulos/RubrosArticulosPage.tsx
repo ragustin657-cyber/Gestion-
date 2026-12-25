@@ -15,6 +15,9 @@ export const CAMPO_COMISION: CampoAbm = {
   validar: (v) => (Number(v) < 0 || Number(v) > 100 ? 'El porcentaje debe estar entre 0 y 100' : null),
 };
 
+/** E138: la comisión propia en las tablas de artículos y rubros. */
+export const columnaComision = (v: string | null | undefined) => (v == null ? '—' : `${Number(v).toLocaleString('es-AR')} %`);
+
 /** E127: en el rubro la ayuda no menciona «el del rubro». */
 export const CAMPO_COMISION_RUBRO: CampoAbm = { ...CAMPO_COMISION, ayuda: 'Prevalece sobre el del vendedor (salvo que el artículo tenga el suyo). Vacío = usa el del vendedor' };
 
@@ -41,6 +44,7 @@ export function RubrosArticulosPage() {
           ],
           columnas: [
             { campo: 'nombre', titulo: 'Nombre' },
+            { campo: 'comisionPct', titulo: 'Comisión', render: (r) => columnaComision(r.comisionPct) },
             { campo: 'activo', titulo: 'Estado', render: (r) => estado(r.activo) },
             ...(puede('articulo.editar') ? [{ campo: 'id' as const, titulo: 'Descuentos por cantidad', render: (r: RubroArticulo) => <Button size="compact-xs" variant="subtle" onClick={(e) => { e.stopPropagation(); setEscalas(r); }}>{`Escalas de ${r.nombre}`}</Button> }] : []),
           ],

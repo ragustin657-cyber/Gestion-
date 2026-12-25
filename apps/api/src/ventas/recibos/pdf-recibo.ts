@@ -1,6 +1,5 @@
-import { pesosAR } from '../../comun/importe';
+import { importeAR, pesosAR } from '../../comun/importe';
 import PDFDocument from 'pdfkit';
-import { importeAR } from '../pdf/pdf-venta';
 
 /** E127: fila con importe en su moneda (sin moneda o ARS = pesos). */
 export interface FilaRecibo { descripcion: string; importe: string; moneda?: string }

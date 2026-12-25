@@ -24,6 +24,8 @@ export interface DatosArticulo {
   rubroId?: string | null;
   codigoNomencladorArba?: string | null;
   unidadMedidaArba?: string | null;
+  /** E107/E138: comisión propia del artículo (vacío = la del rubro o la del vendedor). */
+  comisionPct?: number | null;
 }
 
 const DUPLICADO = 'Ya existe un artículo con ese código';

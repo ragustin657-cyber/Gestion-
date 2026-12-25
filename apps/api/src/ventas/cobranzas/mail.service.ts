@@ -11,7 +11,7 @@ import { hoy } from '../../tesoreria/operaciones/tesoreria-comun';
 import { AgendaCobranzasService } from './agenda.service';
 
 const MAX_MASIVO = 50;
-const pesos = (s: string) => pesosAR(s);
+const pesos = pesosAR;
 
 /** Envío del resumen de cuenta por mail, individual y masivo (spec E28 §5). */
 @Injectable()
