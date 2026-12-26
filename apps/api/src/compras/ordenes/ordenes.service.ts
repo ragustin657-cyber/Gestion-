@@ -12,7 +12,7 @@ import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { AprobacionesService } from '../../aprobaciones/aprobaciones.service';
 import { circuitoPara, nivelActual } from '../../aprobaciones/motor';
 import { Circuito } from '../../aprobaciones/tipos';
-import { errorTransicion } from '../comun';
+import { bloquear, errorTransicion } from '../comun';
 import { ConfigComprasService } from '../config/config-compras.service';
 import { DatosOC } from './dto';
 import { pdfOrdenCompra } from './oc-pdf';
@@ -227,8 +227,15 @@ export class OrdenesService {
     return { ...oc, ...(await this.aprobaciones.detalle(tx, oc.circuito as Circuito | null, oc.creadoPor, 'oc.aprobar')) };
   }
 
+  /** E143: bloquea los renglones de la OC, igual que una recepción antes de leer el estado, para serializar anular y cerrar con recibir. */
+  private async bloquearRenglones(tx: TxEmpresa, id: string) {
+    const ids = (await tx.ordenCompraRenglon.findMany({ where: { ordenCompraId: id }, select: { id: true } })).map((r) => r.id);
+    await bloquear(tx, 'OrdenCompraRenglon', this.tenant.empresaId, ids);
+  }
+
   anular(id: string, version: number, motivo: string) {
     return this.tenant.transaccion(async (tx) => {
+      await this.bloquearRenglones(tx, id);
       const oc = await this.obtener(id, tx);
       if (oc.estado === 'BORRADOR') throw new BadRequestException('Los borradores se eliminan, no se anulan');
       if (oc.renglones.some((r) => r.cantidadRecibida.gt(0) || r.cantidadFacturada.gt(0)))
@@ -241,6 +248,7 @@ export class OrdenesService {
 
   cerrar(id: string, version: number, motivo?: string | null) {
     return this.tenant.transaccion(async (tx) => {
+      await this.bloquearRenglones(tx, id);
       await this.transicion(tx, id, version, ['APROBADA', 'PARCIALMENTE_RECIBIDA'], { estado: 'CUMPLIDA', cerradaEn: new Date(), cerradaPor: this.ctx.usuarioId }, 'Solo se pueden cerrar órdenes aprobadas o parcialmente recibidas');
       await this.auditoria.registrar(tx, { entidad: 'OrdenCompra', entidadId: id, accion: 'MODIFICAR', datos: { cierre: true, motivo } });
       return this.obtener(id, tx);
