@@ -208,7 +208,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 - Fecha contable del despacho distinta de la oficialización; volver a cargar un despacho anulado con el mismo número.
 - Pruebas e2e del ajuste julio–junio y del no computable negativo (cubiertas por pruebas unitarias).
 
-## 3. Observaciones menores pendientes (128 de las 231)
+## 3. Observaciones menores pendientes (123 de las 231)
 
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
@@ -269,11 +269,10 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ### 3.4 Compras, pagos, tesorería y conciliación
 - Una transferencia recibida no se puede anular sin anular el ingreso completo.
-- Anular o cerrar una orden de compra puede cruzarse con una recepción simultánea.
 - Cajas (entrega 121): los controles de moneda y sucursal no toman bloqueo y no miran los traslados en tránsito.
 - El arrastre de proveedores al cambiar el código de un régimen de Ganancias sin retenciones no se audita por tercero.
 - Los usuarios de una sucursal pueden acreditar transferencias recibidas de su sucursal.
-- Crear una conciliación no toma bloqueo, y los períodos pueden quedar con huecos entre sí.
+- Los períodos de conciliación pueden quedar con huecos entre sí.
 - El selector de endoso del pago de una orden lista todos los cheques en cartera visibles.
 - Entrega 125: la fecha del endoso para el rechazo podría salir del historial del cheque en vez de la orden de pago; la migración de vínculos reabre líneas huérfanas aunque su conciliación esté cerrada (datos ya inconsistentes).
 - Faltan pruebas de un usuario sin alcance con cupones de dos sucursales.
@@ -284,8 +283,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Más decimales que la escala de la columna se guardan redondeados, mientras el importe usa el valor completo.
 - El control de sobregiro compara contra el total de hoy, no contra el saldo a la fecha del movimiento.
 - Se pueden crear dos órdenes de pago a la vez sobre el mismo saldo. La revalidación al pagar evita el impacto en dinero.
-- Dos importaciones simultáneas del mismo archivo pueden insertar las dos.
-- Deshacer una importación puede cruzarse con una vinculación.
 - WSAA:
   - «ya posee un TA válido» bloquea los logins hasta que vence el ticket viejo, tras una respuesta perdida o una recarga de certificado;
   - el guardado del token no es atómico (posible 500).
@@ -335,7 +332,8 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 139: la prueba del informe de conciliación usa débitos negativos que no llegan (el paso a absoluto es defensivo); falta una e2e con líneas del banco pendientes.
 - Entrega 140: la web redondea a 4 decimales y la API compara a 6 (precios unitarios ínfimos); faltan e2e de OC en dólares con factura en pesos, por recepción y con cotización de la tabla.
 - Entrega 141: la prueba de período cerrado no verifica la versión de la OP; el rechazo aceptado no prueba el día exacto del endoso; la línea del extracto se busca sin filtro; el cheque en tránsito no verifica que no se generen movimientos de cuenta corriente.
-- Entrega 142: la cotización con coma no convierte los precios de la OC (la devolución sí la acepta); los renglones de devolución al proveedor no se reconvierten al cambiar la moneda; sin aviso mientras falta la cotización; el efecto de recálculo lee `cab` entero con dos dependencias; la prueba estricta de saldo inicial podría pasar por azar sin el bloqueo.
+- Entrega 142: los renglones de devolución al proveedor no se reconvierten al cambiar la moneda; el efecto de recálculo lee `cab` entero con dos dependencias; la prueba estricta de saldo inicial podría pasar por azar sin el bloqueo.
+- Entrega 143: la etiqueta de cotización pendiente puede nombrar mal la moneda si ya se había convertido; cantidad y precio de los renglones siguen sin coma decimal; reabrir y cerrar una conciliación no toman el bloqueo de la cuenta; falta prueba de dos «deshacer» simultáneos; «1.050» sin coma se lee 1,05.
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
@@ -353,7 +351,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ---
 
-## 4. Ya resueltos (100 de los 231 menores)
+## 4. Ya resueltos (105 de los 231 menores)
 
 Las entregas de pulido resolvieron:
 - **E17:** bienes de uso, presupuestos, saldos a una fecha, flujo semanal y tablero.
@@ -371,6 +369,7 @@ Las entregas de pulido resolvieron:
 - **E140:** una factura en otra moneda que la orden de compra compara el precio en la moneda de la factura (vía pesos) y la web muestra el precio de la OC con su moneda y lo convierte al agregarlo.
 - **E141:** pruebas de anulación de una OP con su transferencia conciliada (conciliación abierta: se desvincula; período cerrado: 400), del re-endoso de un cheque antes del rechazo (vale el endoso de la OP vigente, aunque el anulado sea posterior) y del rechazo de un cheque en tránsito (400).
 - **E142:** una línea del banco en 0 no figura en el informe de conciliación y el cuadre se prueba contra el saldo según libros; el saldo inicial de vacaciones concurrente exige 200 y una sola fila; los precios traídos de una OC se recalculan al cambiar la moneda o la cotización de la factura (un precio editado no se pisa y la etiqueta lo advierte).
+- **E143:** se serializan las altas de conciliación y las importaciones de una misma cuenta, deshacer una importación contra una vinculación, y anular o cerrar una OC contra una recepción; la factura de proveedor acepta cotización e importes con coma decimal y avisa cuando falta la cotización.
 - **E132:** avisos de Ganancias con importes en formato argentino, la orden de pago en un lote lo dice también al modificarla, la pantalla de la orden se recarga cuando ya no es editable, la lista de pendientes usa la misma regla de lo libre que el control, y la nota de crédito o débito avisa que toma el vendedor del comprobante asociado.
 - **E131:** el mensaje de saldo disponible de la orden de pago muestra lo libre, una orden que ya no es borrador dice «solo borrador» aunque la versión sea vieja, una caja desactivada con efectivo se puede arquear, una fila adicional con participación 0 y sin vendedor se ignora, y prueba de las advertencias de stock al modificar un borrador (ya andaba).
 - **E130:** mensaje del vendedor inactivo con su nombre y qué hacer (también el habitual del cliente cuando hay vendedores adicionales), filas de vendedores adicionales sin vendedor que ya no se descartan en silencio, `exigirMoneda` dentro de la transacción de compras y una sola actualización de la fecha de modificación del presupuesto al guardar una línea.

@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { AuditoriaService } from '../auditoria/auditoria.service';
-import { fechaAR } from '../compras/comun';
+import { bloquear, fechaAR } from '../compras/comun';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../contexto/contexto';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
 import { AlcanceSucursalService } from '../tesoreria/sucursales/alcance.service';
@@ -75,6 +75,9 @@ export class ImportacionesService {
 
   importar(cuentaBancariaId: string, archivo: Buffer | undefined, nombre: string) {
     return this.tenant.transaccion(async (tx) => {
+      await this.formatos.cuenta(tx, cuentaBancariaId);
+      // E143: dos importaciones simultáneas de la misma cuenta se serializan, así la segunda ve las líneas de la primera
+      await bloquear(tx, 'CuentaBancaria', this.tenant.empresaId, [cuentaBancariaId]);
       const r = await this.interpretar(tx, cuentaBancariaId, archivo);
       if (r.errores.length) throw new BadRequestException({ statusCode: 400, message: 'El archivo tiene errores', errores: r.errores });
       const empresaId = this.tenant.empresaId;
@@ -100,7 +103,11 @@ export class ImportacionesService {
     return this.tenant.transaccion(async (tx) => {
       const imp = this.alcance.sucursalUsuario() ? null : await tx.importacionExtracto.findUnique({ where: { id } });
       if (!imp) throw new NotFoundException('Importación no encontrada');
-      if (imp.estado === 'DESHECHA') throw new BadRequestException('La importación ya fue deshecha');
+      // E143: se bloquean la cuenta y las líneas (vincular las bloquea antes de leerlas) y se relee el estado
+      await bloquear(tx, 'CuentaBancaria', this.tenant.empresaId, [imp.cuentaBancariaId]);
+      const ids = (await tx.lineaExtracto.findMany({ where: { importacionId: id }, select: { id: true } })).map((l) => l.id);
+      await bloquear(tx, 'LineaExtracto', this.tenant.empresaId, ids);
+      if ((await tx.importacionExtracto.findUniqueOrThrow({ where: { id } })).estado === 'DESHECHA') throw new BadRequestException('La importación ya fue deshecha');
       const cerrada = await tx.conciliacion.findFirst({ where: { cuentaBancariaId: imp.cuentaBancariaId, estado: 'CERRADA' }, orderBy: { hasta: 'desc' } });
       if (cerrada && (await tx.lineaExtracto.count({ where: { importacionId: id, fecha: { lte: cerrada.hasta } } })))
         throw new BadRequestException('La importación tiene líneas de un período ya conciliado y cerrado');

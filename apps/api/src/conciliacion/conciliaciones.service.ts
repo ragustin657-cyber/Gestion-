@@ -63,6 +63,8 @@ export class ConciliacionesService {
   crear(d: DatosConciliacion) {
     return this.tenant.transaccion(async (tx) => {
       await this.formatos.cuenta(tx, d.cuentaBancariaId);
+      // E143: serializa las altas de la misma cuenta (los controles de abierta y superposición leen antes de crear)
+      await bloquear(tx, 'CuentaBancaria', this.tenant.empresaId, [d.cuentaBancariaId]);
       if (await tx.conciliacion.findFirst({ where: { cuentaBancariaId: d.cuentaBancariaId, estado: 'ABIERTA' } }))
         throw new ConflictException('Ya hay una conciliación abierta para esta cuenta');
       const superpuesta = await tx.conciliacion.findFirst({ where: { cuentaBancariaId: d.cuentaBancariaId, desde: { lte: d.hasta }, hasta: { gte: d.desde } } });
