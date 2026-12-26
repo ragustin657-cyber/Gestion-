@@ -1,4 +1,5 @@
 import type { ReglaLista } from './dto';
+import { bloquear } from '../../compras/comun';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { MotivoPrecio } from '@prisma/client';
 import { hoyEn, ZONA_ARGENTINA } from '@gestion/shared';
@@ -301,6 +302,8 @@ export class PreciosService {
     return this.tenant.transaccion(async (tx) => {
       const lista = await this.lista(tx, listaId);
       if (lista.base !== 'COSTO') throw new BadRequestException('La lista no se calcula desde el costo');
+      // E144: dos guardados simultáneos de la misma lista se serializan
+      await bloquear(tx, 'ListaPrecios', this.tenant.empresaId, [listaId]);
       const ids = d.margenes.map((x) => x.rubroId);
       if (new Set(ids).size !== ids.length) throw new BadRequestException('Hay un rubro repetido');
       const activos = await tx.rubroArticulo.count({ where: { id: { in: ids }, activo: true } });

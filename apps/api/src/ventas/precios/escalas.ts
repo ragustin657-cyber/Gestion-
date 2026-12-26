@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { z } from 'zod';
 import type { TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { D, Dec } from '../../tesoreria/operaciones/tesoreria-comun';
+import { bloquear } from '../../compras/comun';
 
 const dosDecimales = (x: number) => Math.abs(Math.round(x * 100) - x * 100) < 1e-6;
 
@@ -21,6 +22,9 @@ export const formatoEscalas = (es: { desde: Dec; porcentaje: Dec }[]) =>
 export async function guardarEscalas(tx: TxEmpresa, empresaId: string, dueno: { rubroId: string } | { articuloId: string }, d: DatosEscalas) {
   const desdes = d.escalas.map((e) => new D(e.desde).toString());
   if (new Set(desdes).size !== desdes.length) throw new BadRequestException('Hay dos escalas con la misma cantidad');
+  // E144: dos guardados simultáneos del mismo dueño se serializan (borrar y crear no se mezclan ni chocan en el índice único)
+  if ('rubroId' in dueno) await bloquear(tx, 'RubroArticulo', empresaId, [dueno.rubroId]);
+  else await bloquear(tx, 'Articulo', empresaId, [dueno.articuloId]);
   await tx.escalaDescuento.deleteMany({ where: dueno });
   if (d.escalas.length) await tx.escalaDescuento.createMany({ data: d.escalas.map((e) => ({ empresaId, ...dueno, desde: e.desde, porcentaje: e.porcentaje })) });
   return formatoEscalas(await tx.escalaDescuento.findMany({ where: dueno }));
