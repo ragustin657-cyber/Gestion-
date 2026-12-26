@@ -11,7 +11,7 @@ import { articulosPorId, type ArticuloElegido } from '../articulos/SelectorArtic
 import { useAuth } from '../auth/AuthContext';
 import { useCuentasImputables } from '../abm/opciones';
 import { useMaestrosCompras } from './datos';
-import { etiquetaConvertida, formatoMoneda, hoy, numeroInterno, precioEnMonedaFactura, reconvertir } from './formato';
+import { etiquetaConvertida, formatoMoneda, hoy, numeroAR, numeroInterno, precioEnMonedaFactura, reconvertir } from './formato';
 import { bienParaApi, useRubros } from '../bienes-uso/comun';
 import { GrillaRenglones, muestraLotes, RenglonEditable, renglonVacio, totalesGrilla } from './GrillaRenglones';
 import { GuardarComprobante } from './GuardarComprobante';
@@ -43,7 +43,7 @@ const inicial = () => ({
   monedaCodigo: 'ARS', cotizacion: '', depositoId: '', destinoCreditoIva: '', percepcionIva: '', impuestosInternos: '', noGravado: '', exento: '', totalDeclarado: '',
   codigoAutorizacion: '', modoAutorizacion: 'CAE',
 });
-const n = (s: string) => (s === '' ? 0 : Number(s));
+const n = (s: string) => numeroAR(s);
 
 /** E69: código de autorización para la API (el ticket no lleva; vacío, sin código). */
 export function autorizacionParaApi(tipo: string, codigo: string, modo: string) {

@@ -11,7 +11,7 @@ import { useOperacion } from '../tesoreria/comun';
 import { usePuntosVenta } from '../ventas/comun';
 import { AccionesCot, cuerpoTraslado, etiquetaCot, SeccionTraslado, useTransportistas, type EstadoCot, type RemitoCot, type Traslado } from '../ventas/cot';
 import { useMaestrosCompras } from './datos';
-import { formatoMoneda, hoy } from './formato';
+import { formatoMoneda, hoy, numeroAR } from './formato';
 import type { RenglonEditable } from './GrillaRenglones';
 
 /** E60: devolución física al proveedor (remito R) y su consulta. */
@@ -25,7 +25,7 @@ export interface PendienteDevolucion { remitoRenglonId: string; remitoId: string
 /** Precio propuesto: el costo de salida (en pesos); en dólares, convertido con la cotización cargada (sin cotización, 0 para completar). */
 function precioPropuesto(costo: string, moneda: string, cotizacion: string) {
   if (moneda === 'ARS') return String(Number(costo));
-  const cot = Number(String(cotizacion).replace(',', '.'));
+  const cot = numeroAR(cotizacion);
   return cot > 0 ? String(Number((Number(costo) / cot).toFixed(4))) : '0';
 }
 

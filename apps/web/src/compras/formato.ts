@@ -44,11 +44,18 @@ export const ESTADOS_OC: Record<string, { etiqueta: string; color: string }> = {
  * E140: precio de un renglón de orden de compra llevado a la moneda de la factura (vía pesos).
  * null si la factura es en moneda extranjera y todavía no tiene cotización cargada.
  */
+/** E143: número escrito a mano, con coma decimal y punto de miles («1.050,5») o con punto decimal («1050.5»). Vacío es 0. */
+export function numeroAR(s: string | number): number {
+  const t = String(s).trim();
+  if (t === '') return 0;
+  return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
+}
+
 export function precioEnMonedaFactura(precio: string | number, oc: { monedaCodigo: string; cotizacion: string | number }, factura: { monedaCodigo: string; cotizacion: string | number }): string | null {
   if (oc.monedaCodigo === factura.monedaCodigo) return String(Number(precio));
-  const pesos = Number(precio) * (oc.monedaCodigo === 'ARS' ? 1 : Number(oc.cotizacion));
+  const pesos = Number(precio) * (oc.monedaCodigo === 'ARS' ? 1 : numeroAR(oc.cotizacion));
   if (factura.monedaCodigo === 'ARS') return String(Math.round(pesos * 10000) / 10000);
-  const cot = Number(factura.cotizacion);
+  const cot = numeroAR(factura.cotizacion);
   return cot > 0 ? String(Math.round((pesos / cot) * 10000) / 10000) : null;
 }
 
@@ -70,7 +77,11 @@ export function reconvertir<R extends { precioUnitario: string; etiqueta?: strin
       return etiqueta === r.etiqueta ? r : { ...r, etiqueta };
     }
     const precio = precioEnMonedaFactura(o.precio, o, factura);
-    if (precio === null) return r;
+    if (precio === null) {
+      // E143: sin cotización el precio sigue en la moneda de la orden, y la etiqueta lo avisa
+      const etiqueta = `${o.etiqueta} (precio en ${o.monedaCodigo}: cargue la cotización)`;
+      return etiqueta === r.etiqueta ? r : { ...r, etiqueta };
+    }
     const etiqueta = etiquetaConvertida(o, factura.monedaCodigo);
     if (precio === r.precioUnitario && etiqueta === r.etiqueta) return r;
     return { ...r, precioUnitario: precio, etiqueta, precioOrigen: { ...o, convertido: precio } };
