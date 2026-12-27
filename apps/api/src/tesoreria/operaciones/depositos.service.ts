@@ -13,7 +13,7 @@ import { AlcanceSucursalService } from '../sucursales/alcance.service';
 import { CarteraService, noDisponible } from './cartera.service';
 import { DatosDeposito } from './dto';
 import { liberarOVerificar } from '../../conciliacion/bloqueo';
-import { anularMovimientos, aPesos, D, hoy, MONEDA_DISTINTA, registrarMovimiento, SALDO_INSUFICIENTE, saldoCaja } from './tesoreria-comun';
+import { anularMovimientos, aPesos, D, hoy, MONEDA_DISTINTA, registrarMovimiento, SALDO_INSUFICIENTE, disponibleCaja } from './tesoreria-comun';
 
 const INCLUIR = { items: { orderBy: { tipo: 'asc' } } } satisfies Prisma.DepositoBancarioInclude;
 
@@ -68,7 +68,7 @@ export class DepositosService {
       if (caja.monedaCodigo !== cuenta.monedaCodigo || cheques.some((c) => c.monedaCodigo !== cuenta.monedaCodigo)) throw new BadRequestException(MONEDA_DISTINTA);
       for (const c of cheques) if (c.estado !== 'EN_CARTERA' || c.cajaId !== caja.id) throw noDisponible(c.numero);
       const efectivo = d.efectivo ? new D(d.efectivo.importe).toDecimalPlaces(2) : null;
-      if (efectivo && efectivo.gt(await saldoCaja(tx, caja.id))) throw new BadRequestException(SALDO_INSUFICIENTE);
+      if (efectivo && efectivo.gt(await disponibleCaja(tx, caja.id, d.fecha))) throw new BadRequestException(SALDO_INSUFICIENTE);
 
       const numero = await this.numeracion.siguiente(tx, 'DEP', 0);
       const usuario = this.cls.get<ContextoRequest>(CLAVE_CONTEXTO).usuarioId;

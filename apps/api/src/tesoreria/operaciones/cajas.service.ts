@@ -14,7 +14,7 @@ import { AlcanceSucursalService } from '../sucursales/alcance.service';
 import { DatosArqueo, DatosMovimientoCaja } from './dto';
 import { fechaAR } from '../../compras/comun';
 import { DESCRIPCIONES } from './consultas.service';
-import { aPesos, D, Dec, registrarMovimiento, SALDO_INSUFICIENTE, saldoCaja, ultimoCierre } from './tesoreria-comun';
+import { aPesos, D, Dec, registrarMovimiento, SALDO_INSUFICIENTE, saldoCaja, disponibleCaja, ultimoCierre } from './tesoreria-comun';
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const firmado = (m: { tipo: string; importe: Dec }) => (m.tipo === 'INGRESO' ? m.importe : m.importe.neg());
@@ -87,7 +87,7 @@ export class CajasService {
       await this.plan.verificarImputable(tx, d.cuentaContableId, 'cuentaContableId');
       await bloquear(tx, 'Caja', this.tenant.empresaId, [caja.id]);
       const importe = new D(d.importe).toDecimalPlaces(2);
-      if (d.tipo === 'EGRESO' && importe.gt(await saldoCaja(tx, caja.id))) throw new BadRequestException(SALDO_INSUFICIENTE);
+      if (d.tipo === 'EGRESO' && importe.gt(await disponibleCaja(tx, caja.id, d.fecha))) throw new BadRequestException(SALDO_INSUFICIENTE);
       const mov = await this.registrar(tx, caja, { ...d, importe });
       await this.auditoria.registrar(tx, { entidad: 'MovimientoCaja', entidadId: mov.id, accion: 'CREAR', datos: { numero: mov.numero, tipo: d.tipo, importe: importe.toString() } });
       return mov;

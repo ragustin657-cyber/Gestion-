@@ -77,6 +77,27 @@ async function saldo(tx: TxEmpresa, where: Prisma.MovimientoTesoreriaWhereInput)
 
 /** Efectivo de la caja: Σ INGRESO − Σ EGRESO no anulados (opcionalmente hasta una fecha). */
 export const saldoCaja = (tx: TxEmpresa, cajaId: string, hasta?: Date) => saldo(tx, { cajaId, fecha: hasta ? { lte: hasta } : undefined });
+
+/**
+ * E147: lo que puede salir de la caja con fecha `fecha` sin dejarla en negativo ese día ni ninguno posterior:
+ * el menor de los saldos acumulados desde esa fecha (incluido el de hoy).
+ */
+export async function disponibleCaja(tx: TxEmpresa, cajaId: string, fecha: Date): Promise<Dec> {
+  let saldo = await saldoCaja(tx, cajaId, fecha);
+  let minimo = saldo;
+  const g = await tx.movimientoTesoreria.groupBy({ by: ['fecha', 'tipo'], where: { cajaId, anulado: false, fecha: { gt: fecha } }, _sum: { importe: true }, orderBy: { fecha: 'asc' } });
+  const porDia = new Map<number, Dec>();
+  for (const x of g) {
+    const k = x.fecha.getTime();
+    const v = x._sum.importe ?? new D(0);
+    porDia.set(k, (porDia.get(k) ?? new D(0)).plus(x.tipo === 'INGRESO' ? v : v.neg()));
+  }
+  for (const k of [...porDia.keys()].sort((a, b) => a - b)) {
+    saldo = saldo.plus(porDia.get(k)!);
+    if (saldo.lt(minimo)) minimo = saldo;
+  }
+  return minimo;
+}
 export const saldoBanco = (tx: TxEmpresa, cuentaBancariaId: string, hasta?: Date) =>
   saldo(tx, { cuentaBancariaId, fecha: hasta ? { lte: hasta } : undefined });
 

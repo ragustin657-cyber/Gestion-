@@ -7,7 +7,7 @@ import { AsientosService } from '../contabilidad/asientos/asientos.service';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../contexto/contexto';
 import { NumeracionService } from '../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../prisma/tenant-prisma.service';
-import { anularMovimientos, hoy, registrarMovimiento, SALDO_INSUFICIENTE, saldoCaja } from '../tesoreria/operaciones/tesoreria-comun';
+import { anularMovimientos, hoy, registrarMovimiento, SALDO_INSUFICIENTE, disponibleCaja } from '../tesoreria/operaciones/tesoreria-comun';
 import { ContribucionesService } from './contribuciones.service';
 import { sumaAsignaciones } from './importes-recibo';
 
@@ -46,9 +46,9 @@ export class PagosSueldosService {
     const c = await tx.caja.findUnique({ where: { id: o.cajaId! } });
     if (!c || !c.activa) throw new BadRequestException('Caja inexistente');
     if (c.monedaCodigo !== 'ARS') throw new BadRequestException('La caja debe ser en pesos');
-    // Como el resto de Tesorería: caja bloqueada y saldo suficiente a la fecha del pago y hoy (un pago con fecha anterior no la deja en negativo)
+    // Como el resto de Tesorería: caja bloqueada y saldo suficiente desde la fecha del pago en adelante (E147: ningún día posterior queda en negativo)
     await bloquear(tx, 'Caja', this.tenant.empresaId, [c.id]);
-    const saldo = D.min(await saldoCaja(tx, c.id, fecha), await saldoCaja(tx, c.id));
+    const saldo = await disponibleCaja(tx, c.id, fecha);
     if (importe.gt(saldo)) throw new BadRequestException(SALDO_INSUFICIENTE);
     return { cuentaContableId: c.cuentaContableId };
   }

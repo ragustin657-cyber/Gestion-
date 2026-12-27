@@ -12,7 +12,7 @@ import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { AlcanceSucursalService } from '../sucursales/alcance.service';
 import { CarteraService, noDisponible } from './cartera.service';
 import { DatosRecepcion, DatosTraslado } from './dto';
-import { anularMovimientos, aPesos, D, hoy, MONEDA_DISTINTA, registrarMovimiento, SALDO_INSUFICIENTE, saldoCaja } from './tesoreria-comun';
+import { anularMovimientos, aPesos, D, hoy, MONEDA_DISTINTA, registrarMovimiento, SALDO_INSUFICIENTE, disponibleCaja } from './tesoreria-comun';
 
 const INCLUIR = { items: { orderBy: { tipo: 'asc' } } } satisfies Prisma.TrasladoInclude;
 
@@ -101,7 +101,7 @@ export class TrasladosService {
       if (cheques.length !== d.cheques.length) throw new NotFoundException('Cheque no encontrado');
       for (const c of cheques) if (c.estado !== 'EN_CARTERA' || c.cajaId !== origen.id) throw noDisponible(c.numero);
       const efectivo = d.efectivo ? new D(d.efectivo.importe).toDecimalPlaces(2) : null;
-      if (efectivo && efectivo.gt(await saldoCaja(tx, origen.id))) throw new BadRequestException(SALDO_INSUFICIENTE);
+      if (efectivo && efectivo.gt(await disponibleCaja(tx, origen.id, d.fecha))) throw new BadRequestException(SALDO_INSUFICIENTE);
 
       const numero = await this.numeracion.siguiente(tx, 'TRA', 0);
       const traslado = await tx.traslado.create({
