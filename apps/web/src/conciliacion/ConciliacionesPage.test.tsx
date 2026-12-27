@@ -35,4 +35,16 @@ describe('ConciliacionesPage (E148)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Nueva conciliación' }));
     expect(await screen.findByLabelText('Desde')).toHaveValue('');
   });
+
+  it('E149: con una conciliación abierta o la lista cargando no se puede crear otra', async () => {
+    montar([conc('c3', '2026-11-01', '2026-11-30', 'ABIERTA'), conc('c1', '2026-09-01', '2026-09-30', 'CERRADA'), conc('c2', '2026-10-01', '2026-10-31', 'CERRADA')]);
+    await screen.findByText('01/11/2026 al 30/11/2026');
+    expect(screen.getByRole('button', { name: 'Nueva conciliación' })).toBeDisabled();
+  });
+  it('E149: propone el día siguiente de la cerrada con mayor hasta aunque venga desordenada', async () => {
+    montar([conc('c1', '2026-09-01', '2026-09-30', 'CERRADA'), conc('c2', '2026-10-01', '2026-10-31', 'CERRADA')]);
+    await screen.findByText('01/10/2026 al 31/10/2026');
+    await userEvent.click(screen.getByRole('button', { name: 'Nueva conciliación' }));
+    expect(await screen.findByLabelText('Desde')).toHaveValue('2026-11-01');
+  });
 });

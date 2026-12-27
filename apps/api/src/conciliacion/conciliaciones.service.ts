@@ -70,7 +70,6 @@ export class ConciliacionesService {
       const superpuesta = await tx.conciliacion.findFirst({ where: { cuentaBancariaId: d.cuentaBancariaId, desde: { lte: d.hasta }, hasta: { gte: d.desde } } });
       if (superpuesta) throw new ConflictException(`El período se superpone con la conciliación del ${fechaAR(superpuesta.desde)} al ${fechaAR(superpuesta.hasta)}`);
       const anterior = await tx.conciliacion.findFirst({ where: { cuentaBancariaId: d.cuentaBancariaId, estado: 'CERRADA' }, orderBy: { hasta: 'desc' } });
-      if (anterior && d.desde <= anterior.hasta) throw new ConflictException('El período debe ser posterior a la última conciliación cerrada');
       // E148: sin huecos entre períodos (lo que cae en el hueco nunca se concilia y el saldo inicial propuesto no corresponde)
       if (anterior) {
         const siguiente = new Date(anterior.hasta.getTime() + 86400000);

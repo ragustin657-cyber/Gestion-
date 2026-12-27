@@ -86,7 +86,7 @@ export function ConciliacionesPage() {
         <Group align="flex-end">
           <Select label="Cuenta bancaria" w={340} data={opcionesCuentas(cuentas)} value={cuenta} onChange={setCuentaId} allowDeselect={false} />
           <Button variant="light" disabled={!cuenta} onClick={() => setImportando(true)}>Importar extracto</Button>
-          <Button disabled={!cuenta} onClick={() => { setDesde(siguienteDia(lista.data)); setNueva(true); }}>Nueva conciliación</Button>
+          <Button disabled={!cuenta || !lista.data || lista.data.some((c) => c.estado === 'ABIERTA')} onClick={() => { setDesde(siguienteDia(lista.data)); setNueva(true); }}>Nueva conciliación</Button>
         </Group>
         {op.alerta}
       </Paper>

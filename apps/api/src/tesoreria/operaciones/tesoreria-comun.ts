@@ -85,7 +85,7 @@ export const saldoCaja = (tx: TxEmpresa, cajaId: string, hasta?: Date) => saldo(
 export async function disponibleCaja(tx: TxEmpresa, cajaId: string, fecha: Date): Promise<Dec> {
   let saldo = await saldoCaja(tx, cajaId, fecha);
   let minimo = saldo;
-  const g = await tx.movimientoTesoreria.groupBy({ by: ['fecha', 'tipo'], where: { cajaId, anulado: false, fecha: { gt: fecha } }, _sum: { importe: true }, orderBy: { fecha: 'asc' } });
+  const g = await tx.movimientoTesoreria.groupBy({ by: ['fecha', 'tipo'], where: { cajaId, anulado: false, fecha: { gt: fecha } }, _sum: { importe: true } });
   const porDia = new Map<number, Dec>();
   for (const x of g) {
     const k = x.fecha.getTime();
