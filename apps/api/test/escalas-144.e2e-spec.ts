@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { crearApp, limpiarBase } from './helpers';
+import { crearApp, datosCompras, limpiarBase } from './helpers';
 import { prepararVentas } from './helpers-ventas';
 
 describe('guardados simultáneos de escalas y márgenes por rubro (E144)', () => {
@@ -38,6 +38,19 @@ describe('guardados simultáneos de escalas y márgenes por rubro (E144)', () =>
       expect(rs.map((r) => r.status)).toEqual([200, 200]);
       expect(await prisma.margenRubroLista.count({ where: { listaId: lista.id } })).toBeLessThanOrEqual(2);
       const final = (await v.http.get(`/api/ventas/listas/${lista.id}/margenes-rubro`)).body;
+      expect([JSON.stringify(rs[0].body), JSON.stringify(rs[1].body)]).toContain(JSON.stringify(final));
+    }
+  });
+
+  it('dos PUT de escalas del mismo artículo: los dos 200 y queda uno de los dos juegos completo (E145)', async () => {
+    const v = await prepararVentas(app, prisma);
+    const { articuloId } = await datosCompras(prisma, v.empresaId);
+    const a = { escalas: [{ desde: 12, porcentaje: 5 }, { desde: 48, porcentaje: 10 }] };
+    const b = { escalas: [{ desde: 12, porcentaje: 7 }, { desde: 24, porcentaje: 8 }, { desde: 96, porcentaje: 15 }] };
+    for (let i = 0; i < 4; i++) {
+      const rs = await Promise.all([v.http.put(`/api/articulos/${articuloId}/escalas`, a), v.http.put(`/api/articulos/${articuloId}/escalas`, b)]);
+      expect(rs.map((r) => r.status)).toEqual([200, 200]);
+      const final = (await v.http.get(`/api/articulos/${articuloId}/escalas`)).body;
       expect([JSON.stringify(rs[0].body), JSON.stringify(rs[1].body)]).toContain(JSON.stringify(final));
     }
   });

@@ -115,6 +115,9 @@ export class ComprobantesVentaService {
 
   /** Valida y calcula: letra, cuenta de cada renglón, importes y cotización. Lanza 400 con los mensajes de la spec. */
   async preparar(tx: TxEmpresa, entrada: DatosComprobanteVenta, id?: string, opciones: OpcionesComprobante = {}) {
+    // E144/E145: dos NC guardadas a la vez contra la misma factura se serializan (cada una ve la pendiente de la otra);
+    // el bloqueo va primero, antes de leer la factura y calcular percepciones con ella
+    if (entrada.tipo === 'NOTA_CREDITO' && entrada.comprobanteAsociadoId) await bloquear(tx, 'ComprobanteVenta', this.tenant.empresaId, [entrada.comprobanteAsociadoId]);
     // Revisión E58: una nota sigue a su factura asociada: es E solo si la factura es E, y sin datos de exportación toma los de la factura
     let d = entrada;
     if (d.tipo !== 'FACTURA' && d.comprobanteAsociadoId) {
@@ -170,8 +173,6 @@ export class ComprobantesVentaService {
     });
     const total = new D(calc.total).plus(perc.total).toFixed(2);
     if (d.tipo === 'NOTA_CREDITO') {
-      // E144: dos NC guardadas a la vez contra la misma factura se serializan (cada una ve la pendiente de la otra)
-      await bloquear(tx, 'ComprobanteVenta', this.tenant.empresaId, [d.comprobanteAsociadoId!]);
       const disponible = await this.saldoDisponibleNc(tx, d.comprobanteAsociadoId!, id);
       if (new D(total).gt(disponible)) throw new BadRequestException(await this.mensajeTopeNc(tx, d.comprobanteAsociadoId!, id));
     }

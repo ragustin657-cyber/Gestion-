@@ -112,9 +112,14 @@ export class AplicacionesService implements OnModuleInit {
   /** Al autorizar una NC con "aplicar a la factura asociada": la aplica por lo que permitan ambos saldos. */
   async aplicarNcAlAutorizar(tx: TxEmpresa, nc: ComprobanteVenta) {
     if (nc.tipo !== 'NOTA_CREDITO' || !nc.aplicarAAsociado || !nc.comprobanteAsociadoId) return;
-    const cred = await tx.movimientoCuentaCorriente.findFirst({ where: { origenTipo: 'VENTA', origenId: nc.id, anulado: false } });
-    const deb = await tx.movimientoCuentaCorriente.findFirst({ where: { origenTipo: 'VENTA', origenId: nc.comprobanteAsociadoId, anulado: false } });
-    if (!cred || !deb || !deb.saldo.gt(0)) return;
+    const mov = (origenId: string) => tx.movimientoCuentaCorriente.findFirst({ where: { origenTipo: 'VENTA', origenId, anulado: false } });
+    const [c0, d0] = [await mov(nc.id), await mov(nc.comprobanteAsociadoId)];
+    if (!c0 || !d0) return;
+    // E145: el mínimo se calcula con los saldos releídos bajo bloqueo (un recibo simultáneo pudo aplicar la factura)
+    await bloquear(tx, 'MovimientoCuentaCorriente', this.tenant.empresaId, [c0.id, d0.id]);
+    const cred = await tx.movimientoCuentaCorriente.findUniqueOrThrow({ where: { id: c0.id } });
+    const deb = await tx.movimientoCuentaCorriente.findUniqueOrThrow({ where: { id: d0.id } });
+    if (!deb.saldo.gt(0) || !cred.saldo.lt(0)) return;
     const importe = D.min(cred.saldo.neg(), deb.saldo);
     const { diferenciaCambio } = await this.aplicarEnTx(tx, { terceroId: nc.terceroId, fecha: nc.fecha, origenTipo: 'VENTA', origenId: nc.id, items: [{ creditoMovId: cred.id, debitoMovId: deb.id, importe }] });
     const renglones = await this.renglonesDiferencia(tx, diferenciaCambio);
