@@ -13,7 +13,7 @@ import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { AlcanceSucursalService } from '../sucursales/alcance.service';
 import { CarteraService } from './cartera.service';
 import { DatosIngreso } from './dto';
-import { anularMovimientos, aPesos, D, Dec, hoy, registrarMovimiento, saldoCaja } from './tesoreria-comun';
+import { anularMovimientos, aPesos, D, Dec, hoy, registrarMovimiento, disponibleCaja } from './tesoreria-comun';
 
 const INCLUIR = { efectivo: true, cheques: { orderBy: { creadoEn: 'asc' } }, transferencias: true } satisfies Prisma.IngresoValoresInclude;
 const YA_MOVIDOS = 'Hay valores de este ingreso que ya se movieron';
@@ -234,7 +234,7 @@ export class IngresosService {
     await bloquear(tx, 'CuponTarjeta', empresaId, ing.cupones.map((c) => c.id));
     // El efectivo del ingreso tiene que seguir en la caja
     const efectivo = ing.efectivo.reduce((s, e) => s.plus(e.importe), new D(0));
-    const sinEfectivo = efectivo.gt(0) && (await saldoCaja(tx, ing.cajaId)).lt(efectivo);
+    const sinEfectivo = efectivo.gt(0) && (await disponibleCaja(tx, ing.cajaId, ing.fecha)).lt(efectivo);
     const cheques = await tx.chequeTercero.findMany({ where: { ingresoId: id } });
     const transf = await tx.transferenciaRecibida.findMany({ where: { ingresoId: id } });
     // E115: un cupón con contracargo ya volvió a la cuenta del cliente; el cobro no se anula

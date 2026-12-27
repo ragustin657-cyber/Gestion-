@@ -13,7 +13,7 @@ import { AlcanceSucursalService } from '../sucursales/alcance.service';
 import { BancosService } from './bancos.service';
 import { DatosRendicion, DatosReposicion } from './dto';
 import {
-  anularMovimientos, aPesos, D, Dec, hoy, registrarMovimiento, SALDO_INSUFICIENTE, saldoCaja, verificarCajaAbierta,
+  anularMovimientos, aPesos, D, Dec, hoy, registrarMovimiento, SALDO_INSUFICIENTE, saldoCaja, disponibleCaja, verificarCajaAbierta,
 } from './tesoreria-comun';
 
 export const ORIGEN_RENDICION = 'RENDICION_FONDO';
@@ -118,7 +118,7 @@ export class FondosFijosService {
       if ([r.creadoPor, r.modificadoPor, r.presentadoPor].includes(u)) throw new BadRequestException('No puede aprobar una rendición que cargó, modificó o presentó');
       const caja = await this.fondo(tx, r.cajaId);
       await verificarCajaAbierta(tx, empresaId, caja.id, r.fecha);
-      if (r.total.gt(await saldoCaja(tx, caja.id))) throw new BadRequestException(SALDO_INSUFICIENTE);
+      if (r.total.gt(await disponibleCaja(tx, caja.id, r.fecha))) throw new BadRequestException(SALDO_INSUFICIENTE);
       const items = await tx.rendicionFondoRenglon.findMany({ where: { rendicionId: id }, orderBy: { orden: 'asc' } });
       const porCuenta = new Map<string, Dec>();
       for (const i of items) porCuenta.set(i.cuentaContableId, (porCuenta.get(i.cuentaContableId) ?? new D(0)).plus(i.importe));

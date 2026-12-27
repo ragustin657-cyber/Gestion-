@@ -12,7 +12,7 @@ import { NumeracionService } from '../../numeracion/numeracion.service';
 import { TenantPrisma, TxEmpresa } from '../../prisma/tenant-prisma.service';
 import { AlcanceSucursalService } from '../sucursales/alcance.service';
 import { DatosMovimientoBancario, DatosTransferenciaInterna } from './dto';
-import { aPesos, D, registrarMovimiento, SALDO_INSUFICIENTE, saldoCaja } from './tesoreria-comun';
+import { aPesos, D, registrarMovimiento, SALDO_INSUFICIENTE, disponibleCaja } from './tesoreria-comun';
 
 type Extremo = { tipo: 'BANCO'; cuenta: CuentaBancaria } | { tipo: 'CAJA'; caja: Caja };
 const moneda = (e: Extremo) => (e.tipo === 'BANCO' ? e.cuenta.monedaCodigo : e.caja.monedaCodigo);
@@ -123,7 +123,7 @@ export class BancosService {
       if (mOrigen === mDestino && !importeOrigen.eq(importeDestino))
         throw new BadRequestException({ statusCode: 400, message: 'En una transferencia en la misma moneda los importes deben ser iguales', campos: { importeDestino: 'Debe ser igual al importe de origen' } });
       await bloquear(tx, 'Caja', empresaId, [origen, destino].filter((e) => e.tipo === 'CAJA').map((e) => (e as { caja: Caja }).caja.id));
-      if (origen.tipo === 'CAJA' && importeOrigen.gt(await saldoCaja(tx, origen.caja.id))) throw new BadRequestException(SALDO_INSUFICIENTE);
+      if (origen.tipo === 'CAJA' && importeOrigen.gt(await disponibleCaja(tx, origen.caja.id, d.fecha))) throw new BadRequestException(SALDO_INSUFICIENTE);
 
       const numero = await this.numeracion.siguiente(tx, 'TIN', 0);
       // Cotización implícita (pesos por unidad de la moneda extranjera) cuando las monedas difieren
