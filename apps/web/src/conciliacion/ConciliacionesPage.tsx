@@ -55,6 +55,12 @@ function ImportarExtractoModal({ cuentaId, abierto, onCerrar, onListo }: { cuent
   );
 }
 
+/** E148: el período nuevo empieza al día siguiente de la última conciliación cerrada (vacío si no hay). */
+function siguienteDia(lista: Conciliacion[] | undefined): string {
+  const ultima = (lista ?? []).filter((c) => c.estado === 'CERRADA').sort((a, b) => b.hasta.localeCompare(a.hasta))[0];
+  return ultima ? new Date(new Date(ultima.hasta).getTime() + 86400000).toISOString().slice(0, 10) : '';
+}
+
 export function ConciliacionesPage() {
   const { puede } = useAuth();
   const navegar = useNavigate();
@@ -80,7 +86,7 @@ export function ConciliacionesPage() {
         <Group align="flex-end">
           <Select label="Cuenta bancaria" w={340} data={opcionesCuentas(cuentas)} value={cuenta} onChange={setCuentaId} allowDeselect={false} />
           <Button variant="light" disabled={!cuenta} onClick={() => setImportando(true)}>Importar extracto</Button>
-          <Button disabled={!cuenta} onClick={() => setNueva(true)}>Nueva conciliación</Button>
+          <Button disabled={!cuenta} onClick={() => { setDesde(siguienteDia(lista.data)); setNueva(true); }}>Nueva conciliación</Button>
         </Group>
         {op.alerta}
       </Paper>
