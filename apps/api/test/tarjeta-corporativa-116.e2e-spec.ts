@@ -145,4 +145,17 @@ describe('tarjeta corporativa (116)', () => {
     expect((await x.http.put(`/api/tesoreria/tarjetas-corporativas/${x.amex.id}`, { nombre: 'Amex 2', cuentaBancariaId: x.ars.id })).status).toBe(200);
     expect((await prisma.tarjetaCorporativa.findUniqueOrThrow({ where: { id: x.amex.id } })).activa).toBe(false);
   });
+  it('E151: la referencia de conciliación de una OP mixta es la del medio que movió el banco', async () => {
+    const x = await escenario();
+    const o = await x.op();
+    const p = await x.pagar(o, [
+      { tipo: 'TARJETA_CORPORATIVA', monedaCodigo: 'ARS', importe: 10000, tarjetaCorporativaId: x.amex.id, referencia: 'TC-777' },
+      { tipo: 'TRANSFERENCIA', monedaCodigo: 'ARS', importe: 8150, cuentaBancariaId: x.ars.id, referencia: 'TRF-123' },
+    ]);
+    expect(p.status).toBe(200);
+    const c = await x.http.post('/api/conciliacion/conciliaciones', { cuentaBancariaId: x.ars.id, desde: '2026-11-01', hasta: '2026-11-30', saldoFinal: 0 });
+    expect(c.status).toBe(201);
+    const det = (await x.http.get(`/api/conciliacion/conciliaciones/${c.body.id}`)).body as { movimientos: { origenTipo: string; referencia: string | null }[] };
+    expect(det.movimientos.filter((m) => m.origenTipo === 'OP').map((m) => m.referencia)).toEqual(['TRF-123']);
+  });
 });

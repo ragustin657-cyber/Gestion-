@@ -149,7 +149,14 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
         const siguiente = proximoEnvio(hoy, e.frecuencia, e.dia);
         const tomado = await this.prisma.envioProgramado.updateMany({ where: { id: e.id, activo: true, proximoEnvio: e.proximoEnvio }, data: { proximoEnvio: fecha(siguiente) } });
         if (tomado.count !== 1) continue;
-        if (!(await this.ejecutar(e, hoy))) enviados++;
+        // Registrado como en curso: «enviar ahora» no lo manda otra vez mientras sale
+        const corrida = this.ejecutar(e, hoy);
+        this.enCurso.set(e.id, corrida);
+        try {
+          if (!(await corrida)) enviados++;
+        } finally {
+          this.enCurso.delete(e.id);
+        }
       } catch (x) {
         this.log.error(`Envío ${e.id}: ${x instanceof Error ? x.message : String(x)}`);
       }
@@ -187,14 +194,20 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
     const cfg = await this.correo.requerida();
     const { clientes } = await this.agenda.agenda({});
     const ids = clientes.map((c) => c.terceroId);
+    const nombre = new Map(clientes.map((c) => [c.terceroId, c.cliente]));
     const enviados: { cliente: string }[] = [];
     const omitidos: { cliente: string; motivo: string }[] = [];
     for (let i = 0; i < ids.length; i += LOTE) {
       const r = await this.mailCobranzas.masivo(ids.slice(i, i + LOTE), true);
       enviados.push(...r.enviados);
-      omitidos.push(...r.omitidos);
+      // E151: los que masivo saltea tras la caída llegan sin nombre
+      omitidos.push(...r.omitidos.map((o) => ({ ...o, cliente: o.cliente || nombre.get(o.terceroId) || '' })));
       // E127: una tanda que no mandó nada y no pudo conectar (masivo marca sin conexión todo lo que sigue a la falla): las siguientes tampoco, se corta acá
-      if (!r.enviados.length && r.omitidos.some((o) => o.motivo === SIN_CONEXION)) break;
+      if (!r.enviados.length && r.omitidos.some((o) => o.motivo === SIN_CONEXION)) {
+        // E151: los clientes de las tandas no intentadas también figuran en el aviso
+        for (const id of ids.slice(i + LOTE)) omitidos.push({ cliente: nombre.get(id) ?? '', motivo: SIN_CONEXION });
+        break;
+      }
     }
     // Con el servidor caído tampoco sale el aviso: el error queda en el envío
     if (omitidos.some((o) => o.motivo === SIN_CONEXION) && !enviados.length) throw new BadRequestException(SIN_CONEXION);

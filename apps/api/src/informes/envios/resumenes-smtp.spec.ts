@@ -33,3 +33,25 @@ describe('resúmenes: tandas mezcladas (revisión E127)', () => {
     expect(masivo).toHaveBeenCalledTimes(3);
   });
 });
+
+describe('resúmenes: aviso tras el corte por correo caído (E151)', () => {
+  it('los clientes de las tandas no intentadas figuran en el aviso con su nombre', async () => {
+    const clientes = Array.from({ length: 120 }, (_, i) => ({ terceroId: `t${i}`, cliente: `Cliente ${i}` }));
+    let tanda = 0;
+    const masivo = jest.fn(async (ids: string[]) => (tanda++ === 0
+      ? { enviados: ids.map((id) => ({ cliente: id })), omitidos: [] }
+      : { enviados: [], omitidos: ids.map((id) => ({ terceroId: id, cliente: '', motivo: SIN_CONEXION })) }));
+    const enviar = jest.fn(async () => undefined);
+    const svc = new EnviosProgramadosService(
+      { db: { empresa: { findUniqueOrThrow: async () => ({ razonSocial: 'E' }) } } } as never, {} as never, {} as never, {} as never,
+      { requerida: async () => ({}), enviar } as never, {} as never,
+      { agenda: async () => ({ clientes }) } as never, { masivo } as never,
+    );
+    await (svc as unknown as { resumenes: (e: unknown) => Promise<void> }).resumenes({ id: 'e', empresaId: 'x', destinatarios: ['a@b.c'], nombre: 'R' });
+    expect(masivo).toHaveBeenCalledTimes(2);
+    const texto = (enviar.mock.calls[0] as unknown as [unknown, { texto: string }])[1].texto;
+    expect(texto).toContain('Omitidos: 70');
+    expect(texto).toContain(`- Cliente 60: ${SIN_CONEXION}`);
+    expect(texto).toContain(`- Cliente 119: ${SIN_CONEXION}`);
+  });
+});

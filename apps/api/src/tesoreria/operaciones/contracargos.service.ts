@@ -83,7 +83,11 @@ export class ContracargosService {
 
   /** Propuesta de costo financiero de una liquidación según los planes de cuotas (E115). */
   async propuesta(cuponIds: string[]) {
-    const cupones = cuponIds.length ? await this.tenant.db.cuponTarjeta.findMany({ where: { id: { in: cuponIds } } }) : [];
+    const ids = [...new Set(cuponIds)];
+    const sucursal = this.alcance.sucursalUsuario();
+    const cupones = ids.length ? await this.tenant.db.cuponTarjeta.findMany({ where: { id: { in: ids }, ...(sucursal ? { sucursalId: sucursal } : {}) } }) : [];
+    // Un usuario de sucursal no ve costos de cupones de otra
+    if (cupones.length !== ids.length) throw new NotFoundException('Cupón inexistente');
     const { costo, iva } = await costoFinancieroEsperado(this.tenant.db, cupones);
     return { costoFinanciero: costo.toFixed(2), ivaCostoFinanciero: iva.toFixed(2) };
   }

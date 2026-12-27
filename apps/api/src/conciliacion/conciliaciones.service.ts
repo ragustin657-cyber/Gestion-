@@ -88,7 +88,7 @@ export class ConciliacionesService {
   }
 
   /** Referencia de cada movimiento (boleta, número de cheque, referencia de transferencia o número de comprobante). */
-  private async referencias(tx: TxEmpresa, movs: { origenTipo: string; origenId: string }[]): Promise<Map<string, string | null>> {
+  private async referencias(tx: TxEmpresa, movs: Prisma.MovimientoTesoreriaGetPayload<object>[]): Promise<Map<string, string | null>> {
     const de = (t: string) => movs.filter((m) => m.origenTipo === t).map((m) => m.origenId);
     const r = new Map<string, string | null>();
     for (const x of await tx.depositoBancario.findMany({ where: { id: { in: de('DEPOSITO') } } })) r.set(x.id, x.boleta ?? String(x.numero));
@@ -97,9 +97,14 @@ export class ConciliacionesService {
     for (const x of await tx.chequeTercero.findMany({ where: { id: { in: de('RECHAZO_CHEQUE') } } })) r.set(x.id, x.numero);
     for (const x of await tx.movimientoBancario.findMany({ where: { id: { in: de('MOVIMIENTO_BANCARIO') } } })) r.set(x.id, String(x.numero));
     for (const x of await tx.transferenciaInterna.findMany({ where: { id: { in: de('TRANSFERENCIA_INTERNA') } } })) r.set(x.id, String(x.numero));
-    const ops = de('OP');
-    for (const m of await tx.ordenPagoMedio.findMany({ where: { ordenPagoId: { in: ops } } }))
-      if (!r.get(m.ordenPagoId)) r.set(m.ordenPagoId, m.chequeNumero ?? m.referencia ?? null);
+    // E151: en una OP mixta, la referencia es la del medio que movió esta cuenta (no la de la tarjeta corporativa ni la de un cheque diferido)
+    const opMovs = movs.filter((m) => m.origenTipo === 'OP');
+    const medios = opMovs.length ? await tx.ordenPagoMedio.findMany({ where: { ordenPagoId: { in: opMovs.map((m) => m.origenId) }, cuentaBancariaId: { not: null } } }) : [];
+    for (const mv of opMovs) {
+      const candidatos = medios.filter((x) => x.ordenPagoId === mv.origenId && x.cuentaBancariaId === mv.cuentaBancariaId && !(x.tipo === 'CHEQUE' && x.chequeFechaPago && x.chequeFechaPago > mv.fecha));
+      const m = candidatos.find((x) => x.importe.eq(mv.importe)) ?? candidatos[0];
+      r.set(mv.id, m ? (m.chequeNumero ?? m.referencia ?? null) : null);
+    }
     return r;
   }
 
@@ -107,7 +112,7 @@ export class ConciliacionesService {
     const refs = await this.referencias(tx, movs);
     return movs.map((m) => ({
       id: m.id, fecha: iso(m.fecha), tipo: m.tipo, origenTipo: m.origenTipo, origenId: m.origenId,
-      descripcion: DESCRIPCIONES[m.origenTipo] ?? m.origenTipo, referencia: refs.get(m.origenId) ?? null, importe: firmado(m).toString(),
+      descripcion: DESCRIPCIONES[m.origenTipo] ?? m.origenTipo, referencia: (m.origenTipo === 'OP' ? refs.get(m.id) : refs.get(m.origenId)) ?? null, importe: firmado(m).toString(),
     }));
   }
 
@@ -243,7 +248,7 @@ export class ConciliacionesService {
     const refs = await this.referencias(db, movs);
     return sugerir(
       lineas.map((l) => ({ id: l.id, fecha: l.fecha, importe: l.importe, referencia: [l.referencia, l.concepto].filter(Boolean).join(' ') })),
-      movs.map((m) => ({ id: m.id, fecha: m.fecha, importe: firmado(m), referencia: refs.get(m.origenId) ?? null })),
+      movs.map((m) => ({ id: m.id, fecha: m.fecha, importe: firmado(m), referencia: (m.origenTipo === 'OP' ? refs.get(m.id) : refs.get(m.origenId)) ?? null })),
       empresa.diasToleranciaConciliacion,
     );
   }
