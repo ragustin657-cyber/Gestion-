@@ -196,6 +196,8 @@ export class TarjetasService {
       await bloquear(tx, 'CuponTarjeta', this.tenant.empresaId, (await tx.cuponTarjeta.findMany({ where: { liquidacionId: id }, select: { id: true } })).map((c) => c.id));
       if (await tx.cuponTarjeta.count({ where: { liquidacionId: id, estado: 'CONTRACARGO' } })) throw new BadRequestException('Tiene cupones con contracargo');
       await this.verificarMeses(tx, l.fecha, await tx.liquidacionTarjetaImpuesto.findMany({ where: { liquidacionId: id } }));
+      // Bloquea los movimientos antes de mirar el vínculo: una conciliación en curso termina antes (E145)
+      await bloquear(tx, 'MovimientoTesoreria', this.tenant.empresaId, (await tx.movimientoTesoreria.findMany({ where: { origenTipo: ORIGEN_LIQUIDACION_TARJETA, origenId: id }, select: { id: true } })).map((m) => m.id));
       if (await tx.movimientoTesoreria.count({ where: { origenTipo: ORIGEN_LIQUIDACION_TARJETA, origenId: id, vinculoId: { not: null } } }))
         throw new BadRequestException('El movimiento bancario está conciliado: deshaga la conciliación antes de anular');
       const f = hoy();

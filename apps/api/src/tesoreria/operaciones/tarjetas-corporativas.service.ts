@@ -162,6 +162,8 @@ export class TarjetasCorporativasService {
       const r = await tx.resumenTarjetaCorporativa.findUnique({ where: { id } });
       if (!r) throw new NotFoundException('Resumen inexistente');
       if (r.estado === 'ANULADO') throw new BadRequestException('El resumen ya está anulado');
+      // Bloquea los movimientos antes de mirar el vínculo: una conciliación en curso termina antes (E145)
+      await bloquear(tx, 'MovimientoTesoreria', empresaId, (await tx.movimientoTesoreria.findMany({ where: { origenTipo: ORIGEN_RESUMEN_TARJETA_CORPORATIVA, origenId: id }, select: { id: true } })).map((m) => m.id));
       if (await tx.movimientoTesoreria.count({ where: { origenTipo: ORIGEN_RESUMEN_TARJETA_CORPORATIVA, origenId: id, vinculoId: { not: null } } }))
         throw new BadRequestException('El movimiento bancario está conciliado: deshaga la conciliación antes de anular');
       const f = hoy();
