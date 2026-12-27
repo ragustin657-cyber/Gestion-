@@ -91,7 +91,7 @@ export function FacturaProveedorPage() {
     impuestosInternos: String(n(cab.impuestosInternos)), noGravado: String(n(cab.noGravado)), exento: String(n(cab.exento)),
   };
   const tot = totalesGrilla(renglones, discrimina, extras);
-  const diferencia = cab.totalDeclarado === '' ? null : n(cab.totalDeclarado) - Number(tot.total);
+  const diferencia = cab.totalDeclarado === '' ? null : Number(cab.totalDeclarado) - Number(tot.total);
 
   async function abrirSelector(tipo: 'RECEPCION' | 'ORDEN_COMPRA' | 'DEVOLUCION') {
     setErrorSelector('');
@@ -148,7 +148,7 @@ export function FacturaProveedorPage() {
     terceroId: cab.terceroId, tipo: cab.tipo, letra: esTicket ? null : cab.letra || null, fce: !esTicket && cab.letra !== 'M' && fce, puntoVenta: n(cab.puntoVenta), numero: n(cab.numero),
     fechaEmision: cab.fechaEmision, fechaContable: cab.fechaContable || cab.fechaEmision, fechaVencimiento: cab.fechaVencimiento || null,
     monedaCodigo: cab.monedaCodigo, cotizacion: cab.monedaCodigo !== 'ARS' && cab.cotizacion ? n(cab.cotizacion) : null,
-    totalDeclarado: n(cab.totalDeclarado), percepcionIva: n(cab.percepcionIva), impuestosInternos: n(cab.impuestosInternos),
+    totalDeclarado: Number(cab.totalDeclarado || 0), percepcionIva: n(cab.percepcionIva), impuestosInternos: n(cab.impuestosInternos),
     noGravado: n(cab.noGravado), exento: n(cab.exento), depositoId: cab.depositoId || null, devuelveMercaderia: cab.tipo === 'NOTA_CREDITO' && devuelve, // Sin elegir: gravadas, o el de la factura asociada en una NC/ND (revisión E40)
     destinoCreditoIva: prorrateo && cab.destinoCreditoIva ? cab.destinoCreditoIva : undefined,
     ...autorizacionParaApi(cab.tipo, cab.codigoAutorizacion, cab.modoAutorizacion),
@@ -156,7 +156,7 @@ export function FacturaProveedorPage() {
     renglones: renglones.map((r) => ({
       ...((r.origen as Origen | undefined) ?? { origen: 'DIRECTO' }),
       articuloId: r.articuloId || null, descripcion: r.descripcion, cantidad: Number(r.cantidad), precioUnitario: Number(r.precioUnitario),
-      bonificacionPct: n(r.bonificacionPct), alicuotaIva: Number(r.alicuotaIva), centroCostoId: r.centroCostoId || null,
+      bonificacionPct: Number(r.bonificacionPct || 0), alicuotaIva: Number(r.alicuotaIva), centroCostoId: r.centroCostoId || null,
       cuentaContableId: r.origen ? null : r.cuentaContableId || null,
       ...(muestraLotes(r) && r.lotesRenglon ? lotesParaApi(r.lotesRenglon, cab.tipo === 'NOTA_CREDITO' && devuelve ? 'salida' : 'entrada') : {}),
       ...(!r.origen && r.cuentaContableId && rubros.some((x) => x.cuentaOrigenId === r.cuentaContableId) ? { bien: bienParaApi(r.bien ?? { descripcion: r.descripcion, vidaUtilMeses: '', valorResidual: '' }) } : {}),

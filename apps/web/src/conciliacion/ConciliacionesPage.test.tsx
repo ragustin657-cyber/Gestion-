@@ -47,4 +47,30 @@ describe('ConciliacionesPage (E148)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Nueva conciliación' }));
     expect(await screen.findByLabelText('Desde')).toHaveValue('2026-11-01');
   });
+
+  it('E150: con una conciliación abierta se explica por qué no se puede crear otra', async () => {
+    montar([conc('c3', '2026-11-01', '2026-11-30', 'ABIERTA')]);
+    expect(await screen.findByText('Hay una conciliación abierta: ciérrela para empezar otra.')).toBeInTheDocument();
+  });
+  it('E150: mientras la lista carga el botón está deshabilitado', async () => {
+    let soltar: () => void = () => {};
+    const espera = new Promise<void>((r) => { soltar = r; });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.includes('/conciliacion/conciliaciones')) await espera;
+      const cuerpo = url.includes('/tesoreria/cuentas-bancarias') ? [cuenta] : [];
+      return new Response(JSON.stringify(cuerpo), { status: 200 });
+    }));
+    render(
+      <MantineProvider>
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter><AuthProvider><ConciliacionesPage /></AuthProvider></MemoryRouter>
+        </QueryClientProvider>
+      </MantineProvider>,
+    );
+    await screen.findByDisplayValue(/Banco Nación/);
+    expect(screen.getByRole('button', { name: 'Nueva conciliación' })).toBeDisabled();
+    expect(screen.queryByText(/Hay una conciliación abierta/)).not.toBeInTheDocument();
+    soltar();
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Nueva conciliación' })).toBeEnabled());
+  });
 });

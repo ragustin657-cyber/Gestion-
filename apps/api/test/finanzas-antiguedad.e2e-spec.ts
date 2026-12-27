@@ -17,7 +17,7 @@ describe('finanzas: antigüedad a una fecha', () => {
     const p = await prepararPagos(app, prisma);
     await prisma.rol.updateMany({ where: { empresaId: p.empresaId }, data: { permisos: { push: 'informes.ver' } } });
     const fc = await facturaPendiente(p.http, prisma, { proveedorId: p.proveedorId, neto: 1000, fecha: '2026-09-01' });
-    const op = await p.opAprobada([{ movimientoId: fc.movimientoId, importe: 1210 }]);
+    const op = await p.opAprobada([{ movimientoId: fc.movimientoId, importe: 1210 }], { fecha: '2026-11-01' });
     expect((await p.pagar(op, [{ tipo: 'TRANSFERENCIA', monedaCodigo: 'ARS', importe: 1210, cuentaBancariaId: p.ars.id }], '2026-11-03')).status).toBe(200);
     const informe = async (fecha: string) => (await p.http.get(`/api/informes/antiguedad?tipo=proveedores&fecha=${fecha}`)).body;
     const compras = async (fecha: string) => (await p.http.get(`/api/compras/antiguedad-deuda?fecha=${fecha}`)).body;

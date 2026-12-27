@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, HttpException, Injectable, NotF
 import { Prisma } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
 import { AuditoriaService } from '../../auditoria/auditoria.service';
-import { bloquear, MODIFICADO } from '../../compras/comun';
+import { bloquear, fechaAR, MODIFICADO } from '../../compras/comun';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
 import { ErrorFormato } from '../../impuestos/formato/escritor';
 import { NumeracionService } from '../../numeracion/numeracion.service';
@@ -100,6 +100,8 @@ export class LotesPagoService {
         if (op.estado !== 'APROBADA') throw new BadRequestException(`La orden ${numeroOp(op.numero)} no está aprobada`);
         if (op.version !== pedida.version) throw new ConflictException(MODIFICADO);
         if (!op.tercero.cbu) throw new BadRequestException(`El proveedor ${op.tercero.razonSocial} no tiene CBU`);
+        // E150: lo que impediría confirmar se controla al generar (el banco ya habría pagado)
+        if (d.fechaPago < op.fecha) throw new BadRequestException(`La fecha de pago no puede ser anterior a la de la orden ${numeroOp(op.numero)} (${fechaAR(op.fecha)})`);
       }
 
       // Fecha de pago abierta en la conciliación y en la contabilidad: si no, el lote no se podría confirmar (revisión E65)

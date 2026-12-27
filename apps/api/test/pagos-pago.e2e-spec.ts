@@ -115,7 +115,7 @@ describe('pago de órdenes de pago', () => {
     const p = await preparar({ regimen: '94' });
     const f1 = await facturaPendiente(p.http, prisma, { proveedorId: p.proveedorId, neto: 50000 });
     const f2 = await facturaPendiente(p.http, prisma, { proveedorId: p.proveedorId, neto: 50000 });
-    const op1 = await p.opAprobada([{ movimientoId: f1.movimientoId, importe: 60500 }]);
+    const op1 = await p.opAprobada([{ movimientoId: f1.movimientoId, importe: 60500 }], { fecha: '2026-11-01' });
     const r1 = await p.pagar(op1, [{ tipo: 'TRANSFERENCIA', monedaCodigo: 'ARS', importe: 60500, cuentaBancariaId: p.ars.id }], '2026-11-02');
     expect(r1.body.totalRetenciones).toBe('0');
     const op2 = await p.opAprobada([{ movimientoId: f2.movimientoId, importe: 60500 }], { fecha: '2026-10-31' });

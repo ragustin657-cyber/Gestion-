@@ -156,6 +156,16 @@ describe('pagos masivos (E65)', () => {
       p.http.post('/api/pagos/lotes', { cuentaBancariaId: p.ars.id, fechaPago: '2026-11-20', ordenes: ordenes.map((o) => ({ id: o.id, version: o.version })), ...extra });
     const estado = async (id: string) => (await prisma.ordenPago.findUniqueOrThrow({ where: { id } })).estado;
 
+    it('E150: un lote no se genera con fecha de pago anterior a la de una orden', async () => {
+      const p = await armar();
+      const f = await facturaPendiente(p.http, prisma, { proveedorId: p.proveedorId, neto: 1000 });
+      const op = await p.opAprobada([{ movimientoId: f.movimientoId, importe: 1210 }], { fecha: '2026-11-25' });
+      const r = await generar(p, [op]);
+      expect([r.status, r.body.message]).toEqual([400, `La fecha de pago no puede ser anterior a la de la orden 0001-${String((await prisma.ordenPago.findUniqueOrThrow({ where: { id: op.id } })).numero).padStart(8, "0")} (25/11/2026)`]);
+      expect(await estado(op.id)).toBe('APROBADA');
+      expect((await generar(p, [op], { fechaPago: '2026-11-25' })).status).toBe(201);
+    });
+
     it('generar y confirmar con una rechazada', async () => {
       const p = await armar();
       const otro = await otroProveedor(p);

@@ -62,10 +62,10 @@ describe('finanzas: saldo pendiente a una fecha', () => {
   it('control a hoy: proveedores', async () => {
     const p = await prepararPagos(app, prisma);
     const f1 = await facturaPendiente(p.http, prisma, { proveedorId: p.proveedorId, neto: 10000 });
-    const op = await p.opAprobada([{ movimientoId: f1.movimientoId, importe: 5000 }]);
+    const op = await p.opAprobada([{ movimientoId: f1.movimientoId, importe: 5000 }], { fecha: '2026-11-01' });
     expect((await p.pagar(op, [{ tipo: 'TRANSFERENCIA', monedaCodigo: 'ARS', importe: 5000, cuentaBancariaId: p.ars.id }], '2026-11-03')).status).toBe(200);
     const f2 = await facturaPendiente(p.http, prisma, { proveedorId: p.proveedorId, neto: 2000 });
-    const op2 = await p.opAprobada([{ movimientoId: f2.movimientoId, importe: 2420 }]);
+    const op2 = await p.opAprobada([{ movimientoId: f2.movimientoId, importe: 2420 }], { fecha: '2026-11-01' });
     const pagada = (await p.pagar(op2, [{ tipo: 'TRANSFERENCIA', monedaCodigo: 'ARS', importe: 2420, cuentaBancariaId: p.ars.id }], '2026-11-04')).body;
     expect((await p.http.post(`/api/pagos/ordenes/${pagada.id}/anular`, { version: pagada.version, motivo: 'Error' })).status).toBe(200);
     await facturaPendiente(p.http, prisma, { proveedorId: p.proveedorId, neto: 100, moneda: 'USD', cotizacion: 1000 });

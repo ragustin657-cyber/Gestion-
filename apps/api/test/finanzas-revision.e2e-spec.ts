@@ -63,7 +63,7 @@ describe('finanzas: correcciones de la revisión', () => {
     const p = await prepararPagos(app, prisma);
     const fc = await facturaPendiente(p.http, prisma, { proveedorId: p.proveedorId, neto: 100, moneda: 'USD', cotizacion: 1000 });
     for (const [importe, fecha] of [[50, '2026-11-03'], [71, '2026-11-04']] as const) {
-      const op = await p.opAprobada([{ movimientoId: fc.movimientoId, importe }]);
+      const op = await p.opAprobada([{ movimientoId: fc.movimientoId, importe }], { fecha: '2026-11-01' });
       expect((await p.pagar(op, [{ tipo: 'EFECTIVO', monedaCodigo: 'USD', importe, cajaId: p.cajaUsd.id }], fecha)).status).toBe(200);
     }
     const tx = prisma as unknown as TxEmpresa;

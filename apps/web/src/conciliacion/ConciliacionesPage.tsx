@@ -88,6 +88,7 @@ export function ConciliacionesPage() {
           <Button variant="light" disabled={!cuenta} onClick={() => setImportando(true)}>Importar extracto</Button>
           <Button disabled={!cuenta || !lista.data || lista.data.some((c) => c.estado === 'ABIERTA')} onClick={() => { setDesde(siguienteDia(lista.data)); setNueva(true); }}>Nueva conciliación</Button>
         </Group>
+        {lista.data?.some((c) => c.estado === 'ABIERTA') && <Text size="sm" c="dimmed" mt="xs">Hay una conciliación abierta: ciérrela para empezar otra.</Text>}
         {op.alerta}
       </Paper>
       <Paper withBorder p="md" radius="md">

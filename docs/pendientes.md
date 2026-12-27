@@ -208,7 +208,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 - Fecha contable del despacho distinta de la oficialización; volver a cargar un despacho anulado con el mismo número.
 - Pruebas e2e del ajuste julio–junio y del no computable negativo (cubiertas por pruebas unitarias).
 
-## 3. Observaciones menores pendientes (111 de las 231)
+## 3. Observaciones menores pendientes (108 de las 231)
 
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
@@ -327,11 +327,10 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 140: la web redondea a 4 decimales y la API compara a 6 (precios unitarios ínfimos); faltan e2e de OC en dólares con factura en pesos, por recepción y con cotización de la tabla.
 - Entrega 141: la prueba de período cerrado no verifica la versión de la OP; el rechazo aceptado no prueba el día exacto del endoso; la línea del extracto se busca sin filtro; el cheque en tránsito no verifica que no se generen movimientos de cuenta corriente.
 - Entrega 142: los renglones de devolución al proveedor no se reconvierten al cambiar la moneda; el efecto de recálculo lee `cab` entero con dos dependencias; la prueba estricta de saldo inicial podría pasar por azar sin el bloqueo.
-- Entrega 143: en la grilla de renglones «1.050,5» (con punto de miles) no se lee; «1.050» sin coma se lee 1,05.
 - Entrega 145: las pruebas de anulación de tarjetas contra la conciliación no verifican el mensaje del perdedor; la prueba determinística de la NC depende de una espera fija.
-- Entrega 146: con moneda y sucursal a la vez el mensaje de la caja nombra solo la moneda; la prueba de carrera de cajas no cubre el 409 en forma determinística; un ingreso con efectivo contra un cambio de sucursal simultáneo queda numerado en la sucursal vieja.
+- Entrega 146: la prueba de carrera de cajas no cubre el 409 en forma determinística; un ingreso con efectivo contra un cambio de sucursal simultáneo queda numerado en la sucursal vieja.
 - Entrega 147: una caja con días ya negativos por datos anteriores rechaza egresos con fecha previa hasta cargar un ingreso (decisión: es lo correcto con esos datos).
-- Entrega 149: se puede pagar una orden de pago con fecha anterior a la de la orden; la prueba de rendición con fecha anterior no tiene el paso de aprobación exitosa; la prueba web de lista cargando no cubre ese caso; «Nueva conciliación» deshabilitado sin explicación cuando hay una abierta.
+- Entrega 150: una cotización escrita «1.125» (monedas tipo peso chileno) se lee 1125 sin mostrar el valor leído; si la lista de conciliaciones no carga, «Nueva conciliación» queda deshabilitado sin explicación.
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
@@ -349,7 +348,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ---
 
-## 4. Ya resueltos (117 de los 231 menores)
+## 4. Ya resueltos (120 de los 231 menores)
 
 Las entregas de pulido resolvieron:
 - **E17:** bienes de uso, presupuestos, saldos a una fecha, flujo semanal y tablero.
@@ -375,6 +374,7 @@ Las entregas de pulido resolvieron:
 - **E148:** los períodos de conciliación de una cuenta no dejan huecos: el nuevo empieza el día siguiente de la última cerrada, y la web lo propone.
 - **E149:** diferidos de E147 y E148: índice de movimientos por caja y fecha; pruebas de pago de OP, sueldos y rendición con fecha anterior; el período de conciliación anterior a la última cerrada recibe el mensaje con la fecha que corresponde; «Nueva conciliación» deshabilitado mientras carga la lista o con una abierta.
 - **E132:** avisos de Ganancias con importes en formato argentino, la orden de pago en un lote lo dice también al modificarla, la pantalla de la orden se recarga cuando ya no es editable, la lista de pendientes usa la misma regla de lo libre que el control, y la nota de crédito o débito avisa que toma el vendedor del comprobante asociado.
+- **E150:** diferidos de E143, E146 y E149: una orden de pago (o un lote) no se paga con fecha anterior a la de la orden; el mensaje de la caja nombra moneda y sucursal a la vez; la grilla de compras lee «1.050,5» y, al salir de un precio escrito, «1.050» como mil cincuenta; aviso de conciliación abierta; prueba de rendición aprobada tras corregir la fecha.
 - **E131:** el mensaje de saldo disponible de la orden de pago muestra lo libre, una orden que ya no es borrador dice «solo borrador» aunque la versión sea vieja, una caja desactivada con efectivo se puede arquear, una fila adicional con participación 0 y sin vendedor se ignora, y prueba de las advertencias de stock al modificar un borrador (ya andaba).
 - **E130:** mensaje del vendedor inactivo con su nombre y qué hacer (también el habitual del cliente cuando hay vendedores adicionales), filas de vendedores adicionales sin vendedor que ya no se descartan en silencio, `exigirMoneda` dentro de la transacción de compras y una sola actualización de la fecha de modificación del presupuesto al guardar una línea.
 - **E129:** edición de una orden de pago con control de versión (409 si otra persona la cambió), disponible del comprobante con signo (lo comprometido de más ya no habilita importes), y pruebas de vincular una línea o un movimiento de otra cuenta bancaria, de la tolerancia de conciliación mayor que 31 días, de destildar, editar y volver a tildar cupones y del pedido sin depósito con un artículo sin control de stock.
