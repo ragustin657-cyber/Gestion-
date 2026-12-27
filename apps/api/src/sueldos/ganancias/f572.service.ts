@@ -44,7 +44,7 @@ export class F572Service {
         const quien = `${e.apellido}, ${e.nombre}`;
         if (f.cuitAgente !== cuitEmpresa) { omitidos.push({ archivo: a.nombre, motivo: `El F.572 de ${quien} está dirigido a otro empleador (CUIT ${f.cuitAgente})` }); continue; }
         const actual = await db.f572.findUnique({ where: { empleadoId_anio: { empleadoId: e.id, anio: f.anio } } });
-        if (actual && actual.origen === 'IMPORTADO' && !actual.modificadoAMano && f.nroPresentacion <= actual.nroPresentacion) { omitidos.push({ archivo: a.nombre, motivo: `Presentación ${f.nroPresentacion} ya importada` }); continue; }
+        if (actual && actual.origen === 'IMPORTADO' && !actual.modificadoAMano && f.nroPresentacion <= actual.nroPresentacion) { omitidos.push({ archivo: a.nombre, motivo: `Presentación ${f.nroPresentacion || 'sin número'} ya importada` }); continue; }
         // E154: ni confirmando, una presentación más vieja reemplaza a la cargada (p. ej. corregida a mano)
         if (actual && f.nroPresentacion > 0 && f.nroPresentacion < actual.nroPresentacion) { omitidos.push({ archivo: a.nombre, motivo: `Presentación ${f.nroPresentacion} anterior a la ${actual.nroPresentacion} ya cargada` }); continue; }
         // Una corrección manual no se pisa sin confirmación
@@ -52,7 +52,8 @@ export class F572Service {
         // Las secciones 5 (beneficios) y 6 (ajustes) y las autorretenciones se cargan a mano y el XML no las trae: se conservan al reimportar (E103, E104, E106)
         const previos = (actual?.datos ?? {}) as Pick<DatosF572, 'beneficios' | 'ajustes' | 'autorretenciones'>;
         const nuevos = { ...f.datos, beneficios: f.datos.beneficios ?? previos.beneficios, ajustes: f.datos.ajustes ?? previos.ajustes, autorretenciones: f.datos.autorretenciones ?? previos.autorretenciones };
-        const datos = { nroPresentacion: f.nroPresentacion, fecha: f.fecha ? new Date(f.fecha) : null, origen: 'IMPORTADO', modificadoAMano: false, datos: json(nuevos) };
+        // E156: un XML sin número no borra el número cargado (sigue protegiendo el orden)
+        const datos = { nroPresentacion: f.nroPresentacion || actual?.nroPresentacion || 0, fecha: f.fecha ? new Date(f.fecha) : null, origen: 'IMPORTADO', modificadoAMano: false, datos: json(nuevos) };
         await db.f572.upsert({ where: { empleadoId_anio: { empleadoId: e.id, anio: f.anio } }, update: datos, create: { ...datos, empresaId: this.tenant.empresaId, empleadoId: e.id, anio: f.anio } });
         importados.push({ archivo: a.nombre, empleado: quien, avisos: f.avisos });
       } catch (err) {
