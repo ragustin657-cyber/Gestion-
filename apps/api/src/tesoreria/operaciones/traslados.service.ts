@@ -85,6 +85,8 @@ export class TrasladosService {
   enviar(d: DatosTraslado) {
     return this.tenant.transaccion(async (tx) => {
       const empresaId = this.tenant.empresaId;
+      // Revisión E146: las cajas se bloquean antes de leer su moneda (un cambio de moneda en curso termina antes)
+      await bloquear(tx, 'Caja', empresaId, [d.cajaOrigenId, d.cajaDestinoId]);
       const origen = await this.alcance.verificarCaja(tx, d.cajaOrigenId);
       const destino = await tx.caja.findUnique({ where: { id: d.cajaDestinoId } });
       if (!destino) throw new NotFoundException('Caja no encontrada');
@@ -94,7 +96,6 @@ export class TrasladosService {
       if (!d.cheques.length && !d.efectivo) throw new BadRequestException('Indique los valores a trasladar');
       if (new Set(d.cheques).size !== d.cheques.length) throw new BadRequestException('Hay cheques repetidos');
 
-      await bloquear(tx, 'Caja', empresaId, [origen.id, destino.id]);
       await bloquear(tx, 'ChequeTercero', empresaId, d.cheques);
       const cheques = await tx.chequeTercero.findMany({ where: { id: { in: d.cheques } } });
       if (cheques.length !== d.cheques.length) throw new NotFoundException('Cheque no encontrado');

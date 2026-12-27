@@ -74,6 +74,8 @@ export class IngresosService {
    */
   async crearEnTx(tx: TxEmpresa, d: DatosIngreso, o: { sinAsiento?: boolean; sinCuentaCorriente?: boolean } = {}) {
     const empresaId = this.tenant.empresaId;
+    // Revisión E146: la caja se bloquea antes de leer su moneda y sucursal (los cheques las copian)
+    await bloquear(tx, 'Caja', empresaId, [d.cajaId]);
     const caja = await this.alcance.verificarCaja(tx, d.cajaId);
     if (!caja.activa) throw new BadRequestException('La caja está inactiva');
     const cupones = d.cupones ?? [];
