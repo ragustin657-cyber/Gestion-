@@ -17,6 +17,13 @@ const numeroFc = (pv: number, n: number) => `${String(pv).padStart(5, '0')}-${St
 export const descripcionCompra = (c: { tipo: string; letra: string; puntoVenta: number; numero: number; numeroDespacho?: string | null }) =>
   c.numeroDespacho ? `Despacho ${c.numeroDespacho}` : `${ABREV[c.tipo as keyof typeof ABREV]} ${c.letra} ${numeroFc(c.puntoVenta, c.numero)}`.replace(/\s+/g, ' ');
 
+/** E152: período obligatorio y en orden (libros que, sin él, devolverían toda la historia). */
+export function periodoObligatorio(desde?: string, hasta?: string) {
+  const d = fechaQuery(desde), h = fechaQuery(hasta);
+  if (!d || !h) throw new BadRequestException('Indique las fechas desde y hasta');
+  if (d > h) throw new BadRequestException('La fecha desde no puede ser posterior a la fecha hasta');
+}
+
 /** Valida 'YYYY-MM-DD'; devuelve Date UTC o undefined si no viene. */
 export function fechaQuery(s: string | undefined, obligatoria = false): Date | undefined {
   if (!s) {
@@ -68,9 +75,20 @@ export class ConsultasComprasService {
     const comps = await this.tenant.db.comprobanteCompra.findMany({ where: { id: { in: movs.map((m) => m.origenId) } } });
     const ops = await this.tenant.db.ordenPago.findMany({ where: { id: { in: movs.filter((m) => m.origenTipo === 'ANTICIPO').map((m) => m.origenId) } } });
     // Pagos (aplicaciones de órdenes de pago) agrupados por OP, en pesos históricos
+    // E152: los pagos del período incluyen los de documentos anteriores al «desde»; lo anterior va al saldo inicial
+    const inicio = fechaQuery(desde);
+    const todos = await this.tenant.db.movimientoCuentaCorriente.findMany({ where: { terceroId, anulado: false, origenTipo: { notIn: ORIGENES_CLIENTE } }, select: { id: true, fecha: true, importePesos: true } });
     const aplicaciones = await this.tenant.db.aplicacionCuentaCorriente.findMany({
-      where: { anulada: false, origenTipo: 'OP', movimientoId: { in: movs.map((m) => m.id) }, fecha: { gte: fechaQuery(desde), lte: fechaQuery(hasta) } },
+      where: { anulada: false, origenTipo: 'OP', movimientoId: { in: todos.map((m) => m.id) }, fecha: { gte: inicio, lte: fechaQuery(hasta) } },
     });
+    let saldoInicial = new D(0);
+    if (inicio) {
+      for (const m of todos) if (m.fecha < inicio) saldoInicial = saldoInicial.plus(m.importePesos);
+      const previas = await this.tenant.db.aplicacionCuentaCorriente.aggregate({
+        where: { anulada: false, origenTipo: 'OP', movimientoId: { in: todos.map((m) => m.id) }, fecha: { lt: inicio } }, _sum: { importePesosHistorico: true },
+      });
+      saldoInicial = saldoInicial.minus(previas._sum.importePesosHistorico ?? 0);
+    }
     const opsPago = await this.tenant.db.ordenPago.findMany({ where: { id: { in: [...new Set(aplicaciones.map((a) => a.origenId))] } } });
     type Fila = { id: string; origenId: string; fecha: Date; fechaVencimiento: Date | null; comprobante: string; monedaCodigo: string; importe: Dec; importePesos: Dec; saldo: Dec | null; saldoPesos: Dec | null; orden: number };
     const filas: Fila[] = movs.map((m, i) => {
@@ -87,7 +105,7 @@ export class ConsultasComprasService {
       filas.push({ id: op.id, origenId: op.id, fecha: propias[0].fecha, fechaVencimiento: null, comprobante: `OP 0001-${String(op.numero).padStart(8, '0')}`, monedaCodigo: 'ARS', importe: pesos, importePesos: pesos, saldo: null, saldoPesos: null, orden: 1e9 });
     }
     filas.sort((a, b) => a.fecha.getTime() - b.fecha.getTime() || a.orden - b.orden);
-    let acumulado = new D(0);
+    let acumulado = saldoInicial;
     // E118: saldo por moneda (ARS y USD siempre, más las que tengan movimientos)
     const saldos: Record<string, Dec> = { ARS: new D(0), USD: new D(0), pesos: new D(0) };
     for (const m of movs) {
@@ -102,7 +120,7 @@ export class ConsultasComprasService {
         acumuladoPesos: f2(acumulado),
       };
     });
-    return { tercero, movimientos, saldos: Object.fromEntries(Object.entries(saldos).map(([k, v]) => [k, f2(v)])) };
+    return { tercero, saldoInicialPesos: f2(saldoInicial), movimientos, saldos: Object.fromEntries(Object.entries(saldos).map(([k, v]) => [k, f2(v)])) };
   }
 
   async antiguedadDeuda(fecha?: string) {
@@ -132,6 +150,7 @@ export class ConsultasComprasService {
   }
 
   async libroIva(desde?: string, hasta?: string): Promise<{ filas: FilaLibroIva[]; totales: Omit<FilaLibroIva, 'fechaContable' | 'tipo' | 'letra' | 'numero' | 'razonSocial' | 'cuit' | 'destino'>; notas: string[] }> {
+    periodoObligatorio(desde, hasta);
     const comps = await this.tenant.db.comprobanteCompra.findMany({
       where: { estado: 'CONFIRMADO', fechaContable: { gte: fechaQuery(desde, true), lte: fechaQuery(hasta, true) } },
       include: { ivas: true, percepcionesIibb: true, tercero: { select: { razonSocial: true, cuit: true } } },

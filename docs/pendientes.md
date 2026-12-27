@@ -208,7 +208,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 - Fecha contable del despacho distinta de la oficialización; volver a cargar un despacho anulado con el mismo número.
 - Pruebas e2e del ajuste julio–junio y del no computable negativo (cubiertas por pruebas unitarias).
 
-## 3. Observaciones menores pendientes (102 de las 231)
+## 3. Observaciones menores pendientes (99 de las 231)
 
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
@@ -242,9 +242,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - las filas en dólares pueden diferir en centavos del total en pesos;
   - las facturas anuladas desaparecen de su período original;
   - una factura en dólares con dos alícuotas puede diferir en 0,01 entre el libro y el mayor, y dar un aviso falso.
-- La cuenta corriente con fecha «desde»:
-  - no tiene saldo inicial y omite los pagos de documentos anteriores;
-  - para abrir las filas de órdenes de pago hace falta el permiso `op.ver`.
+- La cuenta corriente con fecha «desde»: para abrir las filas de órdenes de pago hace falta el permiso `op.ver`.
 - El rol Facturación de demos ya existentes no recibe `intereses.liquidar`. Solo el Administrador lo recibe por migración.
 - Un índice único parcial podría borrarse en una migración futura generada automáticamente.
 - La anulación de un ajuste se numera en el Diario antes que el ajuste.
@@ -309,9 +307,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 ### 3.7 Seguridad, validaciones y web común
 - El tiempo de respuesta del login permite averiguar qué emails existen (el límite de intentos existe desde la entrega 36).
 - Al agregar un email ya existente se muestra el nombre de ese usuario aunque sea de otra empresa.
-- La extensión multiempresa no cubre `updateManyAndReturn` ni las escrituras anidadas.
-- La web ignora la marca de superadmin, y los permisos quedan en caché hasta volver a elegir la empresa.
-- Los endpoints de libros sin «desde» y «hasta» devuelven toda la historia (el 500 en Excel y PDF quedó resuelto en la entrega 119).
+- La extensión multiempresa no cubre las escrituras anidadas.
 - Entrega 127: el formato de liquidación de tarjetas puede pisar lo editado si el modelo llega tarde; la prueba de Ganancias en cero acepta que no haya renglón.
 - La prueba de «cálculo acotado» de intereses verifica el resultado, no que la consulta esté acotada.
 - Libro de Sueldos (entrega 122): el cálculo de Ganancias abierto no se cierra al pasar a otra liquidación con el mismo empleado.
@@ -331,6 +327,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 147: una caja con días ya negativos por datos anteriores rechaza egresos con fecha previa hasta cargar un ingreso (decisión: es lo correcto con esos datos).
 - Entrega 150: una cotización escrita «1.125» (monedas tipo peso chileno) se lee 1125 sin mostrar el valor leído; si la lista de conciliaciones no carga, «Nueva conciliación» queda deshabilitado sin explicación.
 - Entrega 151: falta una prueba de la referencia de conciliación de una OP con cheque diferido y transferencia en la misma cuenta; la propuesta de costo financiero da 404 también a usuarios sin alcance que mandan un cupón inexistente (decisión).
+- Entrega 152: el Libro Diario en pantalla (paginado) sigue aceptando consultas sin período; los saldos por moneda de la cuenta corriente siguen siendo los de los comprobantes del período.
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
@@ -342,7 +339,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ---
 
-## 4. Ya resueltos (126 de los 231 menores)
+## 4. Ya resueltos (129 de los 231 menores)
 
 Las entregas de pulido resolvieron:
 - **E17:** bienes de uso, presupuestos, saldos a una fecha, flujo semanal y tablero.
@@ -370,6 +367,7 @@ Las entregas de pulido resolvieron:
 - **E132:** avisos de Ganancias con importes en formato argentino, la orden de pago en un lote lo dice también al modificarla, la pantalla de la orden se recarga cuando ya no es editable, la lista de pendientes usa la misma regla de lo libre que el control, y la nota de crédito o débito avisa que toma el vendedor del comprobante asociado.
 - **E150:** diferidos de E143, E146 y E149: una orden de pago (o un lote) no se paga con fecha anterior a la de la orden; el mensaje de la caja nombra moneda y sucursal a la vez; la grilla de compras lee «1.050,5» y, al salir de un precio escrito, «1.050» como mil cincuenta; aviso de conciliación abierta; prueba de rendición aprobada tras corregir la fecha.
 - **E151:** la propuesta de costo financiero de tarjetas respeta el alcance de sucursal; pruebas de liquidación con cupones de dos sucursales; «Enviar ahora» se rechaza mientras el programador manda los resúmenes; el aviso del correo caído lista a los clientes no intentados; la referencia de conciliación de una OP mixta sale del medio que movió el banco (y se quitó un pendiente ya resuelto en E145).
+- **E152:** el Libro Diario exportado y el libro IVA compras exigen «desde» y «hasta» en orden; la cuenta corriente de proveedores con «desde» trae saldo inicial (con fila en la web) e incluye los pagos del período de documentos anteriores; el botón Excel/PDF de las consultas contables muestra el error del servidor; se quitaron dos pendientes ya resueltos (superadmin en la web, `updateManyAndReturn`).
 - **E131:** el mensaje de saldo disponible de la orden de pago muestra lo libre, una orden que ya no es borrador dice «solo borrador» aunque la versión sea vieja, una caja desactivada con efectivo se puede arquear, una fila adicional con participación 0 y sin vendedor se ignora, y prueba de las advertencias de stock al modificar un borrador (ya andaba).
 - **E130:** mensaje del vendedor inactivo con su nombre y qué hacer (también el habitual del cliente cuando hay vendedores adicionales), filas de vendedores adicionales sin vendedor que ya no se descartan en silencio, `exigirMoneda` dentro de la transacción de compras y una sola actualización de la fecha de modificación del presupuesto al guardar una línea.
 - **E129:** edición de una orden de pago con control de versión (409 si otra persona la cambió), disponible del comprobante con signo (lo comprometido de más ya no habilita importes), y pruebas de vincular una línea o un movimiento de otra cuenta bancaria, de la tolerancia de conciliación mayor que 31 días, de destildar, editar y volver a tildar cupones y del pedido sin depósito con un artículo sin control de stock.
