@@ -1009,6 +1009,7 @@ model MovimientoTesoreria {
 
   @@index([empresaId, origenTipo, origenId])
   @@index([empresaId, cuentaBancariaId, fecha])
+  @@index([empresaId, cajaId, fecha])
   @@index([vinculoId])
 }
 

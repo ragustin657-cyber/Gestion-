@@ -30,4 +30,13 @@ describe('períodos de conciliación sin huecos (E148)', () => {
     await prisma.conciliacion.update({ where: { id: oct.id }, data: { estado: 'CERRADA' } });
     expect((await t.http.post(url, { cuentaBancariaId: t.usd.id, desde: '2026-12-10', hasta: '2026-12-31', saldoFinal: 0 })).status).toBe(201);
   });
+
+  it('un período anterior a la última cerrada recibe el mensaje con la fecha que corresponde (E149)', async () => {
+    const t = await prepararConciliacion(app, prisma);
+    const url = '/api/conciliacion/conciliaciones';
+    const oct = (await t.http.post(url, { cuentaBancariaId: t.ars.id, desde: '2026-10-01', hasta: '2026-10-31', saldoFinal: 0 })).body;
+    await prisma.conciliacion.update({ where: { id: oct.id }, data: { estado: 'CERRADA' } });
+    const sep = await t.http.post(url, { cuentaBancariaId: t.ars.id, desde: '2026-09-01', hasta: '2026-09-30', saldoFinal: 0 });
+    expect([sep.status, sep.body.message]).toEqual([409, 'El período debe empezar el 01/11/2026, al día siguiente de la última conciliación cerrada']);
+  });
 });
