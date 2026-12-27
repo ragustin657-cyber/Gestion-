@@ -208,7 +208,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 - Fecha contable del despacho distinta de la oficialización; volver a cargar un despacho anulado con el mismo número.
 - Pruebas e2e del ajuste julio–junio y del no computable negativo (cubiertas por pruebas unitarias).
 
-## 3. Observaciones menores pendientes (96 de las 231)
+## 3. Observaciones menores pendientes (95 de las 231)
 
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
@@ -235,7 +235,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - una factura en dólares con cotizaciones distintas;
   - generar el SIRE, anular la orden de pago y volver a generarlo;
   - una nota de crédito sin factura asociada, probada a nivel API.
-- El XML del F.572 pierde sin aviso parentescos desconocidos y períodos sin mes. Al confirmar, una presentación más vieja puede reemplazar a una corregida.
 
 ### 3.3 Contabilidad, ajuste por inflación y bienes de uso
 - Libro IVA:
@@ -337,7 +336,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ---
 
-## 4. Ya resueltos (132 de los 231 menores)
+## 4. Ya resueltos (133 de los 231 menores)
 
 Las entregas de pulido resolvieron:
 - **E17:** bienes de uso, presupuestos, saldos a una fecha, flujo semanal y tablero.
@@ -367,6 +366,7 @@ Las entregas de pulido resolvieron:
 - **E151:** la propuesta de costo financiero de tarjetas respeta el alcance de sucursal; pruebas de liquidación con cupones de dos sucursales; «Enviar ahora» se rechaza mientras el programador manda los resúmenes; el aviso del correo caído lista a los clientes no intentados; la referencia de conciliación de una OP mixta sale del medio que movió el banco (y se quitó un pendiente ya resuelto en E145).
 - **E152:** el Libro Diario exportado y el libro IVA compras exigen «desde» y «hasta» en orden; la cuenta corriente de proveedores con «desde» trae saldo inicial (con fila en la web) e incluye los pagos del período de documentos anteriores; el botón Excel/PDF de las consultas contables muestra el error del servidor; se quitaron dos pendientes ya resueltos (superadmin en la web, `updateManyAndReturn`).
 - **E153:** la demo ya creada recibe los permisos nuevos de sus roles al volver a sembrar (p. ej. `intereses.liquidar` para Facturación); en la cuenta corriente las órdenes de pago no se ofrecen para abrir sin `op.ver`; los libros IVA de Impuestos muestran el error al exportar; menores de E152 (período en orden en la cuenta corriente, pagos de documentos posteriores a «hasta», formato inválido del Diario, una sola validación de período); se quitó el pendiente del tiempo del login (resuelto en E36).
+- **E154:** el XML del F.572 avisa las cargas de familia con parentesco sin equivalente o meses inválidos y los períodos sin mes válido que descarta; una presentación anterior a la ya cargada se omite aunque se confirme.
 - **E131:** el mensaje de saldo disponible de la orden de pago muestra lo libre, una orden que ya no es borrador dice «solo borrador» aunque la versión sea vieja, una caja desactivada con efectivo se puede arquear, una fila adicional con participación 0 y sin vendedor se ignora, y prueba de las advertencias de stock al modificar un borrador (ya andaba).
 - **E130:** mensaje del vendedor inactivo con su nombre y qué hacer (también el habitual del cliente cuando hay vendedores adicionales), filas de vendedores adicionales sin vendedor que ya no se descartan en silencio, `exigirMoneda` dentro de la transacción de compras y una sola actualización de la fecha de modificación del presupuesto al guardar una línea.
 - **E129:** edición de una orden de pago con control de versión (409 si otra persona la cambió), disponible del comprobante con signo (lo comprometido de más ya no habilita importes), y pruebas de vincular una línea o un movimiento de otra cuenta bancaria, de la tolerancia de conciliación mayor que 31 días, de destildar, editar y volver a tildar cupones y del pedido sin depósito con un artículo sin control de stock.
