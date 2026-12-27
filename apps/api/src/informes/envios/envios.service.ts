@@ -130,7 +130,10 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
     if (this.enCurso.has(id)) throw new BadRequestException('El envío ya está en curso');
     // Los resúmenes pueden ser cientos de mails con pausa: salen en segundo plano y el resultado queda en el envío
     if (e.informe === 'RESUMENES_CUENTA') {
-      this.enCurso.set(id, this.ejecutar(e, hoyEn(ZONA_ARGENTINA)).catch(() => undefined).finally(() => this.enCurso.delete(id)));
+      const corrida: Promise<unknown> = this.ejecutar(e, hoyEn(ZONA_ARGENTINA)).catch(() => undefined).finally(() => {
+        if (this.enCurso.get(id) === corrida) this.enCurso.delete(id);
+      });
+      this.enCurso.set(id, corrida);
       return { enviado: false, enCurso: true };
     }
     const error = await this.ejecutar(e, hoyEn(ZONA_ARGENTINA));
@@ -146,10 +149,19 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
       // Una fila dañada no frena a las demás
       try {
         if (this.enCurso.has(e.id)) continue;
-        const siguiente = proximoEnvio(hoy, e.frecuencia, e.dia);
-        const tomado = await this.prisma.envioProgramado.updateMany({ where: { id: e.id, activo: true, proximoEnvio: e.proximoEnvio }, data: { proximoEnvio: fecha(siguiente) } });
-        if (tomado.count !== 1) continue;
-        if (!(await this.ejecutar(e, hoy))) enviados++;
+        // E151: se reserva antes de tomarlo (sin await en el medio): «enviar ahora» no lo manda otra vez mientras sale
+        let liberar!: () => void;
+        const reserva = new Promise<void>((ok) => (liberar = ok));
+        this.enCurso.set(e.id, reserva);
+        try {
+          const siguiente = proximoEnvio(hoy, e.frecuencia, e.dia);
+          const tomado = await this.prisma.envioProgramado.updateMany({ where: { id: e.id, activo: true, proximoEnvio: e.proximoEnvio }, data: { proximoEnvio: fecha(siguiente) } });
+          if (tomado.count !== 1) continue;
+          if (!(await this.ejecutar(e, hoy))) enviados++;
+        } finally {
+          if (this.enCurso.get(e.id) === reserva) this.enCurso.delete(e.id);
+          liberar();
+        }
       } catch (x) {
         this.log.error(`Envío ${e.id}: ${x instanceof Error ? x.message : String(x)}`);
       }
@@ -187,14 +199,20 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
     const cfg = await this.correo.requerida();
     const { clientes } = await this.agenda.agenda({});
     const ids = clientes.map((c) => c.terceroId);
+    const nombre = new Map(clientes.map((c) => [c.terceroId, c.cliente]));
     const enviados: { cliente: string }[] = [];
     const omitidos: { cliente: string; motivo: string }[] = [];
     for (let i = 0; i < ids.length; i += LOTE) {
       const r = await this.mailCobranzas.masivo(ids.slice(i, i + LOTE), true);
       enviados.push(...r.enviados);
-      omitidos.push(...r.omitidos);
+      // E151: los que masivo saltea tras la caída llegan sin nombre
+      omitidos.push(...r.omitidos.map((o) => ({ ...o, cliente: o.cliente || nombre.get(o.terceroId) || '' })));
       // E127: una tanda que no mandó nada y no pudo conectar (masivo marca sin conexión todo lo que sigue a la falla): las siguientes tampoco, se corta acá
-      if (!r.enviados.length && r.omitidos.some((o) => o.motivo === SIN_CONEXION)) break;
+      if (!r.enviados.length && r.omitidos.some((o) => o.motivo === SIN_CONEXION)) {
+        // E151: los clientes de las tandas no intentadas también figuran en el aviso
+        for (const id of ids.slice(i + LOTE)) omitidos.push({ cliente: nombre.get(id) ?? '', motivo: SIN_CONEXION });
+        break;
+      }
     }
     // Con el servidor caído tampoco sale el aviso: el error queda en el envío
     if (omitidos.some((o) => o.motivo === SIN_CONEXION) && !enviados.length) throw new BadRequestException(SIN_CONEXION);

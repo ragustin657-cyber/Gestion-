@@ -208,7 +208,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 - Fecha contable del despacho distinta de la oficialización; volver a cargar un despacho anulado con el mismo número.
 - Pruebas e2e del ajuste julio–junio y del no computable negativo (cubiertas por pruebas unitarias).
 
-## 3. Observaciones menores pendientes (108 de las 231)
+## 3. Observaciones menores pendientes (102 de las 231)
 
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
@@ -273,7 +273,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Los usuarios de una sucursal pueden acreditar transferencias recibidas de su sucursal.
 - El selector de endoso del pago de una orden lista todos los cheques en cartera visibles.
 - Entrega 125: la fecha del endoso para el rechazo podría salir del historial del cheque en vez de la orden de pago; la migración de vínculos reabre líneas huérfanas aunque su conciliación esté cerrada (datos ya inconsistentes).
-- Faltan pruebas de un usuario sin alcance con cupones de dos sucursales.
 - La e2e de intereses:
   - no cambia la tasa desde la pantalla;
   - no destilda a otros clientes en una base reutilizada;
@@ -331,24 +330,19 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 146: la prueba de carrera de cajas no cubre el 409 en forma determinística; un ingreso con efectivo contra un cambio de sucursal simultáneo queda numerado en la sucursal vieja.
 - Entrega 147: una caja con días ya negativos por datos anteriores rechaza egresos con fecha previa hasta cargar un ingreso (decisión: es lo correcto con esos datos).
 - Entrega 150: una cotización escrita «1.125» (monedas tipo peso chileno) se lee 1125 sin mostrar el valor leído; si la lista de conciliaciones no carga, «Nueva conciliación» queda deshabilitado sin explicación.
+- Entrega 151: falta una prueba de la referencia de conciliación de una OP con cheque diferido y transferencia en la misma cuenta; la propuesta de costo financiero da 404 también a usuarios sin alcance que mandan un cupón inexistente (decisión).
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
   - aviso de costo financiero ruidoso al importar tarjetas sin planes, y una consulta por grupo en la importación; se cargan todos los cupones de la tarjeta en cada análisis;
-  - la propuesta de costo financiero no respeta el alcance de sucursal;
-  - la referencia de conciliación de una orden de pago mixta puede tomar la del medio tarjeta;
-  - anular un resumen verifica la conciliación sin bloquearla;
   - faltan pruebas de mes cerrado, de aplicar un recibo al débito del contracargo y de anulación de orden de pago concurrente con un resumen.
-- Correo:
-  - posible superposición de corridas del programador de resúmenes;
-  - con el corte por correo caído (E127), los clientes de las tandas no intentadas no figuran en el aviso;
 - Monedas:
   - los lotes mezclan la cotización del documento a la fecha con la de la lista a hoy;
   - faltan pruebas del QR y del PDF en euros y de aplicaciones en una moneda deshabilitada.
 
 ---
 
-## 4. Ya resueltos (120 de los 231 menores)
+## 4. Ya resueltos (126 de los 231 menores)
 
 Las entregas de pulido resolvieron:
 - **E17:** bienes de uso, presupuestos, saldos a una fecha, flujo semanal y tablero.
@@ -375,6 +369,7 @@ Las entregas de pulido resolvieron:
 - **E149:** diferidos de E147 y E148: índice de movimientos por caja y fecha; pruebas de pago de OP, sueldos y rendición con fecha anterior; el período de conciliación anterior a la última cerrada recibe el mensaje con la fecha que corresponde; «Nueva conciliación» deshabilitado mientras carga la lista o con una abierta.
 - **E132:** avisos de Ganancias con importes en formato argentino, la orden de pago en un lote lo dice también al modificarla, la pantalla de la orden se recarga cuando ya no es editable, la lista de pendientes usa la misma regla de lo libre que el control, y la nota de crédito o débito avisa que toma el vendedor del comprobante asociado.
 - **E150:** diferidos de E143, E146 y E149: una orden de pago (o un lote) no se paga con fecha anterior a la de la orden; el mensaje de la caja nombra moneda y sucursal a la vez; la grilla de compras lee «1.050,5» y, al salir de un precio escrito, «1.050» como mil cincuenta; aviso de conciliación abierta; prueba de rendición aprobada tras corregir la fecha.
+- **E151:** la propuesta de costo financiero de tarjetas respeta el alcance de sucursal; pruebas de liquidación con cupones de dos sucursales; «Enviar ahora» se rechaza mientras el programador manda los resúmenes; el aviso del correo caído lista a los clientes no intentados; la referencia de conciliación de una OP mixta sale del medio que movió el banco (y se quitó un pendiente ya resuelto en E145).
 - **E131:** el mensaje de saldo disponible de la orden de pago muestra lo libre, una orden que ya no es borrador dice «solo borrador» aunque la versión sea vieja, una caja desactivada con efectivo se puede arquear, una fila adicional con participación 0 y sin vendedor se ignora, y prueba de las advertencias de stock al modificar un borrador (ya andaba).
 - **E130:** mensaje del vendedor inactivo con su nombre y qué hacer (también el habitual del cliente cuando hay vendedores adicionales), filas de vendedores adicionales sin vendedor que ya no se descartan en silencio, `exigirMoneda` dentro de la transacción de compras y una sola actualización de la fecha de modificación del presupuesto al guardar una línea.
 - **E129:** edición de una orden de pago con control de versión (409 si otra persona la cambió), disponible del comprobante con signo (lo comprometido de más ya no habilita importes), y pruebas de vincular una línea o un movimiento de otra cuenta bancaria, de la tolerancia de conciliación mayor que 31 días, de destildar, editar y volver a tildar cupones y del pedido sin depósito con un artículo sin control de stock.
