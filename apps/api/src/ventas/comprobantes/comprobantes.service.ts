@@ -170,6 +170,8 @@ export class ComprobantesVentaService {
     });
     const total = new D(calc.total).plus(perc.total).toFixed(2);
     if (d.tipo === 'NOTA_CREDITO') {
+      // E144: dos NC guardadas a la vez contra la misma factura se serializan (cada una ve la pendiente de la otra)
+      await bloquear(tx, 'ComprobanteVenta', this.tenant.empresaId, [d.comprobanteAsociadoId!]);
       const disponible = await this.saldoDisponibleNc(tx, d.comprobanteAsociadoId!, id);
       if (new D(total).gt(disponible)) throw new BadRequestException(await this.mensajeTopeNc(tx, d.comprobanteAsociadoId!, id));
     }

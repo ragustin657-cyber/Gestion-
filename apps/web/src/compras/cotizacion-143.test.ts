@@ -19,4 +19,13 @@ describe('cotización escrita con coma y aviso de cotización pendiente (E143)',
     const [c] = reconvertir([r], { monedaCodigo: 'USD', cotizacion: '1000' });
     expect([c.precioUnitario, c.etiqueta]).toEqual(['1', 'OC 0001-00000001 (precio convertido de ARS)']);
   });
+
+  it('si ya se había convertido y se borra la cotización, el precio vuelve al de la orden y la etiqueta dice su moneda (E144)', () => {
+    const o: PrecioOrigen = { precio: '1000', monedaCodigo: 'ARS', cotizacion: '1', convertido: '1000', etiqueta: 'OC 1' };
+    const usd = reconvertir([{ precioUnitario: '1000', etiqueta: 'OC 1', precioOrigen: o }], { monedaCodigo: 'USD', cotizacion: '1000' });
+    expect(usd[0].precioUnitario).toBe('1');
+    const [r] = reconvertir(usd, { monedaCodigo: 'EUR', cotizacion: '' });
+    expect([r.precioUnitario, r.etiqueta, r.precioOrigen.convertido]).toEqual(['1000', 'OC 1 (precio en ARS: cargue la cotización)', '1000']);
+    expect(reconvertir([r], { monedaCodigo: 'EUR', cotizacion: '1250' })[0].precioUnitario).toBe('0.8');
+  });
 });

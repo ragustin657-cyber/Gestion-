@@ -54,7 +54,46 @@ describe('concurrencia en conciliación (E143)', () => {
       expect([d.status < 300, v.status < 300].filter(Boolean)).toHaveLength(1);
       const vinculos = await prisma.vinculoConciliacion.count();
       const lineas = await prisma.lineaExtracto.count({ where: { importacionId: imp.body.id } });
-      expect(d.status < 300 ? [vinculos, lineas] : [vinculos, lineas]).toEqual(d.status < 300 ? [0, 0] : [1, 1]);
+      expect([vinculos, lineas]).toEqual(d.status < 300 ? [0, 0] : [1, 1]);
+    }
+  });
+
+  it('dos «deshacer» simultáneos de la misma importación: 200 y 400 (E144)', async () => {
+    const t = await prepararConciliacion(app, prisma);
+    const imp = await t.importar(t.csv(['11/10/2026;DEPOSITO;1;53.000,00']));
+    const rs = await Promise.all([1, 2].map(() => t.http.post(`/api/conciliacion/importaciones/${imp.body.id}/deshacer`, {})));
+    expect(rs.map((r) => r.status).sort()).toEqual([200, 400]);
+    expect(rs.find((r) => r.status === 400)!.body.message).toBe('La importación ya fue deshecha');
+  });
+
+  it('reabrir la última conciliación mientras se crea la siguiente: no quedan dos abiertas (E144)', async () => {
+    const t = await prepararConciliacion(app, prisma);
+    for (let i = 0; i < 3; i++) {
+      await prisma.conciliacion.deleteMany({});
+      const oct = (await t.http.post('/api/conciliacion/conciliaciones', { cuentaBancariaId: t.ars.id, desde: '2026-10-01', hasta: '2026-10-31', saldoFinal: 0 })).body;
+      const cerrar = await t.http.post(`/api/conciliacion/conciliaciones/${oct.id}/cerrar`, { version: oct.version });
+      if (cerrar.status !== 200) throw new Error(JSON.stringify(cerrar.body));
+      await Promise.all([
+        t.http.post(`/api/conciliacion/conciliaciones/${oct.id}/reabrir`, { motivo: 'Corrección' }),
+        t.http.post('/api/conciliacion/conciliaciones', { cuentaBancariaId: t.ars.id, desde: '2026-11-01', hasta: '2026-11-30', saldoFinal: 0 }),
+      ]);
+      expect(await prisma.conciliacion.count({ where: { estado: 'ABIERTA' } })).toBe(1);
+    }
+  });
+
+  it('cerrar una conciliación mientras se importa una línea de su período: no queda cerrada con líneas pendientes (E144)', async () => {
+    const t = await prepararConciliacion(app, prisma);
+    for (let i = 0; i < 3; i++) {
+      await prisma.conciliacion.deleteMany({});
+      await prisma.lineaExtracto.deleteMany({});
+      const oct = (await t.http.post('/api/conciliacion/conciliaciones', { cuentaBancariaId: t.ars.id, desde: '2026-10-01', hasta: '2026-10-31', saldoFinal: 0 })).body;
+      const [c] = await Promise.all([
+        t.http.post(`/api/conciliacion/conciliaciones/${oct.id}/cerrar`, { version: oct.version }),
+        t.importar(t.csv([`20/10/2026;GASTO;${i};-100,00`])),
+      ]);
+      const pendientesEnPeriodo = await prisma.lineaExtracto.count({ where: { estado: 'PENDIENTE', fecha: { lte: new Date('2026-10-31T00:00:00Z') } } });
+      if (c.status === 200) expect(pendientesEnPeriodo).toBe(0);
+      else expect(c.body.message).toBe('Hay 1 líneas del extracto sin conciliar');
     }
   });
 });

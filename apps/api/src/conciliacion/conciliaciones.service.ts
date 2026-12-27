@@ -290,6 +290,8 @@ export class ConciliacionesService {
     return this.tenant.transaccion(async (tx) => {
       const c = await this.abierta(tx, id);
       if (c.version !== version) throw new ConflictException(MODIFICADO);
+      // E144: con la cuenta bloqueada no entran ni salen líneas del extracto mientras se controla el cierre
+      await bloquear(tx, 'CuentaBancaria', this.tenant.empresaId, [c.cuentaBancariaId]);
       const r = await this.resumen(tx, c);
       if (r.lineasPendientes) throw new BadRequestException(`Hay ${r.lineasPendientes} líneas del extracto sin conciliar`);
       const dif = new D(r.diferencia);
@@ -313,6 +315,8 @@ export class ConciliacionesService {
       await bloquear(tx, 'Conciliacion', this.tenant.empresaId, [id]);
       const c = await tx.conciliacion.findUniqueOrThrow({ where: { id } });
       if (c.estado !== 'CERRADA') throw new BadRequestException('La conciliación no está cerrada');
+      // E144: serializa con el alta de la conciliación siguiente (la conciliación ya está bloqueada: mismo orden que cerrar)
+      await bloquear(tx, 'CuentaBancaria', this.tenant.empresaId, [c.cuentaBancariaId]);
       if (await tx.conciliacion.findFirst({ where: { cuentaBancariaId: c.cuentaBancariaId, id: { not: id }, OR: [{ estado: 'ABIERTA' }, { desde: { gt: c.hasta } }] } }))
         throw new BadRequestException('Solo se puede reabrir la última conciliación de la cuenta');
       const r = await tx.conciliacion.update({ where: { id }, data: { estado: 'ABIERTA', motivoReapertura: motivo, cerradaPor: null, cerradaEn: null, version: { increment: 1 } } });

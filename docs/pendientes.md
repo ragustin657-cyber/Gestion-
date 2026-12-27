@@ -208,7 +208,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 - Fecha contable del despacho distinta de la oficialización; volver a cargar un despacho anulado con el mismo número.
 - Pruebas e2e del ajuste julio–junio y del no computable negativo (cubiertas por pruebas unitarias).
 
-## 3. Observaciones menores pendientes (123 de las 231)
+## 3. Observaciones menores pendientes (117 de las 231)
 
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
@@ -299,11 +299,10 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Faltan pruebas:
   - las pruebas web del precio sugerido en el pedido;
   - dos pruebas de revisión que arman el caso con atajos (saldo cargado por base de datos, un cobro aplicado dos veces).
-- Notas de crédito pendientes de distintos puntos de venta contra la misma factura pueden pasar el control de límite en paralelo.
 - Una nota de crédito o débito de compra mayor que el valor del stock puede dejar valor y promedio negativos.
 
 - **Menores de las entregas 54 a 58 que quedaron fuera del pulido de la entrega 59:**
-  - concurrencia: dos guardados simultáneos de escalas o márgenes por rubro (P2002 o filas mezcladas); dos notas de crédito por devoluciones del mismo origen contra la misma factura pueden pasar el tope; el `Id` de WSFEX entre dos emisiones E simultáneas (1520);
+  - concurrencia: el `Id` de WSFEX entre dos emisiones E simultáneas (1520);
   - acreditación de devoluciones sin comparar con lo pendiente al autorizar; el payload de la devolución se arma quitando claves auxiliares;
   - la recuperación de una E compara con el CUIT país actual del cliente (guardar el enviado);
   - un timeout del COT puede haber otorgado el COT en ARBA y el reintento duplicarlo;
@@ -333,7 +332,8 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 140: la web redondea a 4 decimales y la API compara a 6 (precios unitarios ínfimos); faltan e2e de OC en dólares con factura en pesos, por recepción y con cotización de la tabla.
 - Entrega 141: la prueba de período cerrado no verifica la versión de la OP; el rechazo aceptado no prueba el día exacto del endoso; la línea del extracto se busca sin filtro; el cheque en tránsito no verifica que no se generen movimientos de cuenta corriente.
 - Entrega 142: los renglones de devolución al proveedor no se reconvierten al cambiar la moneda; el efecto de recálculo lee `cab` entero con dos dependencias; la prueba estricta de saldo inicial podría pasar por azar sin el bloqueo.
-- Entrega 143: la etiqueta de cotización pendiente puede nombrar mal la moneda si ya se había convertido; cantidad y precio de los renglones siguen sin coma decimal; reabrir y cerrar una conciliación no toman el bloqueo de la cuenta; falta prueba de dos «deshacer» simultáneos; «1.050» sin coma se lee 1,05.
+- Entrega 143: en la grilla de renglones «1.050,5» (con punto de miles) no se lee; «1.050» sin coma se lee 1,05.
+- Entrega 144: el bloqueo de la factura asociada en el guardado de una NC llega después del cálculo de percepciones (la emisión lo recalcula); falta la prueba de concurrencia de escalas de artículo.
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
@@ -351,7 +351,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ---
 
-## 4. Ya resueltos (105 de los 231 menores)
+## 4. Ya resueltos (111 de los 231 menores)
 
 Las entregas de pulido resolvieron:
 - **E17:** bienes de uso, presupuestos, saldos a una fecha, flujo semanal y tablero.
@@ -370,6 +370,7 @@ Las entregas de pulido resolvieron:
 - **E141:** pruebas de anulación de una OP con su transferencia conciliada (conciliación abierta: se desvincula; período cerrado: 400), del re-endoso de un cheque antes del rechazo (vale el endoso de la OP vigente, aunque el anulado sea posterior) y del rechazo de un cheque en tránsito (400).
 - **E142:** una línea del banco en 0 no figura en el informe de conciliación y el cuadre se prueba contra el saldo según libros; el saldo inicial de vacaciones concurrente exige 200 y una sola fila; los precios traídos de una OC se recalculan al cambiar la moneda o la cotización de la factura (un precio editado no se pisa y la etiqueta lo advierte).
 - **E143:** se serializan las altas de conciliación y las importaciones de una misma cuenta, deshacer una importación contra una vinculación, y anular o cerrar una OC contra una recepción; la factura de proveedor acepta cotización e importes con coma decimal y avisa cuando falta la cotización.
+- **E144:** se serializan los borradores de NC contra la misma factura (no superan juntos el saldo), los guardados de escalas y de márgenes por rubro, y el cierre o la reapertura de una conciliación contra el alta, la importación y el deshacer; sin cotización, el precio convertido vuelve al de la orden.
 - **E132:** avisos de Ganancias con importes en formato argentino, la orden de pago en un lote lo dice también al modificarla, la pantalla de la orden se recarga cuando ya no es editable, la lista de pendientes usa la misma regla de lo libre que el control, y la nota de crédito o débito avisa que toma el vendedor del comprobante asociado.
 - **E131:** el mensaje de saldo disponible de la orden de pago muestra lo libre, una orden que ya no es borrador dice «solo borrador» aunque la versión sea vieja, una caja desactivada con efectivo se puede arquear, una fila adicional con participación 0 y sin vendedor se ignora, y prueba de las advertencias de stock al modificar un borrador (ya andaba).
 - **E130:** mensaje del vendedor inactivo con su nombre y qué hacer (también el habitual del cliente cuando hay vendedores adicionales), filas de vendedores adicionales sin vendedor que ya no se descartan en silencio, `exigirMoneda` dentro de la transacción de compras y una sola actualización de la fecha de modificación del presupuesto al guardar una línea.
