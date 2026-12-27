@@ -2,7 +2,7 @@ import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { numeroAR } from './formato';
+import { numeroAR, precioEnMonedaFactura } from './formato';
 import { GrillaRenglones, RenglonEditable } from './GrillaRenglones';
 
 const base: RenglonEditable = { descripcion: 'Tornillos', cantidad: '1', precioUnitario: '0', bonificacionPct: '0', alicuotaIva: '21' };
@@ -41,5 +41,23 @@ describe('números con punto de miles (E150, diferido de E143)', () => {
     fireEvent.change(cantidad, { target: { value: '1.125' } });
     fireEvent.blur(cantidad);
     expect(ultimo().cantidad).toBe('1.125');
+  });
+
+  it('revisión E150: un precio puesto por el sistema («1.125», convertido) no cambia al pasar por el campo sin editarlo', () => {
+    const alCambiar = vi.fn();
+    function G() {
+      const [rs, setRs] = useState([{ ...base, precioUnitario: '1.125' }]);
+      return <GrillaRenglones renglones={rs} onChange={(r) => { setRs(r); alCambiar(r); }} discriminaIva centrosCosto={[]} />;
+    }
+    render(<MantineProvider><QueryClientProvider client={new QueryClient()}><G /></QueryClientProvider></MantineProvider>);
+    const precio = screen.getByLabelText('Precio unitario');
+    fireEvent.focus(precio);
+    fireEvent.blur(precio);
+    expect(alCambiar).not.toHaveBeenCalled();
+    expect(precio).toHaveValue('1.125');
+  });
+
+  it('revisión E150: la cotización de la orden (de la API, punto decimal) no se lee con punto de miles', () => {
+    expect(precioEnMonedaFactura('100', { monedaCodigo: 'BRL', cotizacion: '215.375' }, { monedaCodigo: 'ARS', cotizacion: '' })).toBe('21537.5');
   });
 });

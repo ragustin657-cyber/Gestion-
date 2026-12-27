@@ -96,7 +96,8 @@ export class PagoService {
     if (opciones.lote ? op.estado !== 'ENVIADA_BANCO' : op.estado !== 'APROBADA')
       throw new BadRequestException(opciones.lote ? 'La orden no está enviada al banco' : 'Solo se pueden pagar órdenes aprobadas');
     // E150: el pago no puede ser anterior a la orden (retenciones, saldo de caja y asientos quedarían antes del documento)
-    if (fechaPago < op.fecha) throw new BadRequestException(`La fecha de pago no puede ser anterior a la de la orden (${fechaAR(op.fecha)})`);
+    // En un lote la fecha se controló al generar: un lote generado antes de E150 se puede confirmar igual
+    if (!opciones.lote && fechaPago < op.fecha) throw new BadRequestException(`La fecha de pago no puede ser anterior a la de la orden (${fechaAR(op.fecha)})`);
     // E118: los medios en moneda extranjera usan la de la cotización de la orden (una sola)
     const extranjeras = [...new Set(medios.map((m) => m.monedaCodigo).filter((c) => c !== 'ARS'))];
     if (extranjeras.length > 1) throw new BadRequestException(UNA_EXTRANJERA);

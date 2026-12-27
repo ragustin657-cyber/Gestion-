@@ -4,7 +4,7 @@ import { SelectorArticulo, useArticulosPorId } from '../articulos/SelectorArticu
 import { ActionIcon, Button, Group, ScrollArea, Select, Stack, Table, Text, TextInput } from '@mantine/core';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { ALICUOTAS_IVA, calcularTotales, EntradaTotales, importeRenglon } from '@gestion/shared';
-import { Fragment } from 'react';
+import { Fragment, useRef } from 'react';
 import { Opcion } from '../abm/tipos';
 import { BienRenglon, CamposBien, Rubro } from '../bienes-uso/comun';
 import { decimalEscrito, formatoMoneda, milesAlSalir } from './formato';
@@ -78,6 +78,8 @@ export function GrillaRenglones({
   renglones, onChange, discriminaIva, centrosCosto, cuentas = [], mostrarCuenta, moneda = 'ARS', permitirAgregar = true, extrasTotales, rubros = [], lotes,
 }: PropsGrilla) {
   const rubroDe = (r: RenglonEditable) => (mostrarCuenta && r.cuentaContableId ? rubros.find((x) => x.cuentaOrigenId === r.cuentaContableId) : undefined);
+  // Revisión E150: la regla de miles al salir solo para precios escritos a mano (no los convertidos o guardados)
+  const precioEditado = useRef(new Set<number>());
   const cambiar = (i: number, cambios: Partial<RenglonEditable>) => onChange(renglones.map((r, j) => (j === i ? { ...r, ...cambios } : r)));
   // E66: datos de los artículos de los renglones, pedidos por id
   const articulos = useArticulosPorId(renglones.map((r) => r.articuloId));
@@ -124,8 +126,9 @@ export function GrillaRenglones({
                       <BotonLotes control={articulos[r.articuloId!]?.controlLote} modo={lotes.modo ?? 'entrada'} depositoId={lotes.depositoId} codigo={articulos[r.articuloId!]?.codigo ?? r.descripcion} articuloId={r.articuloId!} fecha={lotes.fecha} cantidad={Number(r.cantidad) || 0} valor={r.lotesRenglon ?? {}} onChange={(v) => cambiar(i, { lotesRenglon: v })} />
                     )}
                   </Table.Td>
-                  <Table.Td><TextInput size="xs" aria-label="Precio unitario" inputMode="decimal" value={r.precioUnitario} disabled={bloqueado(r, 'precioUnitario')} onChange={(e) => cambiar(i, { precioUnitario: limpiar(e.currentTarget.value) })}
-                    onBlur={() => { const v = milesAlSalir(r.precioUnitario); if (v !== r.precioUnitario) cambiar(i, { precioUnitario: v }); }} /></Table.Td>
+                  <Table.Td><TextInput size="xs" aria-label="Precio unitario" inputMode="decimal" value={r.precioUnitario} disabled={bloqueado(r, 'precioUnitario')} onFocus={() => precioEditado.current.delete(i)}
+                    onChange={(e) => { precioEditado.current.add(i); cambiar(i, { precioUnitario: limpiar(e.currentTarget.value) }); }}
+                    onBlur={() => { if (!precioEditado.current.delete(i)) return; const v = milesAlSalir(r.precioUnitario); if (v !== r.precioUnitario) cambiar(i, { precioUnitario: v }); }} /></Table.Td>
                   <Table.Td><TextInput size="xs" aria-label="Bonificación" inputMode="decimal" value={r.bonificacionPct} onChange={(e) => cambiar(i, { bonificacionPct: limpiar(e.currentTarget.value) })} /></Table.Td>
                   <Table.Td><Select size="xs" aria-label="Alícuota IVA" data={ALICUOTAS} value={String(Number(r.alicuotaIva))} onChange={(v) => v && cambiar(i, { alicuotaIva: v })} allowDeselect={false} /></Table.Td>
                   {mostrarCuenta && (

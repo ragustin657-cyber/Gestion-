@@ -65,7 +65,8 @@ export function numeroAR(s: string | number): number {
  */
 export function precioEnMonedaFactura(precio: string | number, oc: { monedaCodigo: string; cotizacion: string | number }, factura: { monedaCodigo: string; cotizacion: string | number }): string | null {
   if (oc.monedaCodigo === factura.monedaCodigo) return String(Number(precio));
-  const pesos = Number(precio) * (oc.monedaCodigo === 'ARS' ? 1 : numeroAR(oc.cotizacion));
+  // Revisión E150: la cotización de la orden viene de la API (punto decimal): sin la regla de miles («215.375» no es 215375)
+  const pesos = Number(precio) * (oc.monedaCodigo === 'ARS' ? 1 : Number(decimalEscrito(String(oc.cotizacion))));
   if (factura.monedaCodigo === 'ARS') return String(Math.round(pesos * 10000) / 10000);
   const cot = numeroAR(factura.cotizacion);
   return cot > 0 ? String(Math.round((pesos / cot) * 10000) / 10000) : null;
