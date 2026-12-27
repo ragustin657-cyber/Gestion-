@@ -325,6 +325,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 152: el Libro Diario en pantalla (paginado) sigue aceptando consultas sin período; los saldos por moneda de la cuenta corriente siguen siendo los de los comprobantes del período.
 - Entrega 153: la sincronización de roles de la demo vuelve a agregar un permiso que el administrador de la demo haya quitado a mano (solo en la empresa demo); el error del botón Excel/PDF de las consultas contables queda visible hasta el próximo clic; la cuenta corriente sigue cargando toda la historia del proveedor; el seed dice «no se modificó nada» aunque actualiza permisos; faltan pruebas de la fila «Anticipo» sin `op.ver` y de «hasta» con un pago posterior.
 - Entrega 155: el cálculo de Ganancias parpadea mientras carga la nueva liquidación.
+- Entrega 156: tras confirmar un F.572 sin número la pantalla sigue mostrando «presentación N» con la fecha y los datos del archivo sin número; un «hasta» como «12abc» o «3.5» se lee como número sin aviso; un número de presentación negativo se guarda tal cual.
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
