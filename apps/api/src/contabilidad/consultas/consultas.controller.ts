@@ -28,6 +28,8 @@ export class ConsultasContablesController {
   @Get('diario')
   async diario(@Query() q: Q, @Res({ passthrough: true }) res: Response) {
     // E152: el archivo no es paginado: sin período traería toda la historia
+    // E153: el formato se valida antes de leer nada; el período se pide solo para un archivo
+    if (q.formato && !['xlsx', 'pdf'].includes(q.formato)) throw new BadRequestException('Formato inválido: use xlsx o pdf');
     if (q.formato) periodoObligatorio(q.desde, q.hasta);
     const d = await this.consultas.diario(q, !!q.formato);
     return this.salida(q.formato, res, 'libro-diario', d, () => ({
