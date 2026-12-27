@@ -9,7 +9,7 @@ import { MODELOS_FORMATO } from '../conciliacion/modelos-formato';
 import { crearEjercicio, rangoEjercicio } from '../contabilidad/periodos/ejercicios';
 
 export const DEMO = {
-  email: 'admin@demo.com', password: 'admin1234', empresa: 'Demo S.A.',
+  email: 'admin@demo.com', password: 'admin1234', empresa: 'Demo S.A.', cuit: '30712345671',
   aprobador: 'aprobador@demo.com', passwordAprobador: 'aprobador1234',
   tesorero: 'tesorero@demo.com', passwordTesorero: 'tesorero1234',
   cajero: 'cajero.rosario@demo.com', passwordCajero: 'cajero1234',
@@ -63,7 +63,8 @@ const PRECIOS_MINORISTA: Record<string, number> = {
 
 /** Carga una empresa demo completa. Idempotente: si ya existe, no hace nada. */
 export async function sembrarDemo(prisma: PrismaClient): Promise<'creada' | 'existente'> {
-  const existente = await prisma.empresa.findFirst({ where: { razonSocial: DEMO.empresa } });
+  // Revisión E153: la demo se reconoce por nombre y CUIT, para no tocar una empresa real con el mismo nombre
+  const existente = await prisma.empresa.findFirst({ where: { razonSocial: DEMO.empresa, cuit: DEMO.cuit } });
   if (existente) {
     // E153: una demo creada antes de un permiso nuevo lo recibe en sus roles (solo agrega, nunca quita)
     for (const [nombre, permisos] of Object.entries(ROLES)) {
@@ -82,7 +83,7 @@ export async function sembrarDemo(prisma: PrismaClient): Promise<'creada' | 'exi
       }));
     const empresa = await tx.empresa.create({
       data: {
-        razonSocial: DEMO.empresa, cuit: '30712345671', condicionIva: 'RESPONSABLE_INSCRIPTO',
+        razonSocial: DEMO.empresa, cuit: DEMO.cuit, condicionIva: 'RESPONSABLE_INSCRIPTO',
         domicilio: 'Av. Corrientes 1234, CABA', agenteRetencionGanancias: true, jurisdiccionesIibb: ['901', '902'],
       },
     });

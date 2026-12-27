@@ -35,4 +35,12 @@ describe('seed demo existente (E153)', () => {
     await sembrarDemo(prisma);
     expect((await prisma.rol.findUniqueOrThrow({ where: { id: fact.id } })).permisos).toEqual(despues.permisos);
   });
+
+  it('revisión E153: una empresa real llamada «Demo S.A.» con otro CUIT no recibe los permisos', async () => {
+    await limpiarBase(prisma);
+    const real = await prisma.empresa.create({ data: { razonSocial: DEMO.empresa, cuit: '30700123452', condicionIva: 'RESPONSABLE_INSCRIPTO' } });
+    const rol = await prisma.rol.create({ data: { empresaId: real.id, nombre: 'Administrador', permisos: ['venta.ver'] } });
+    await sembrarDemo(prisma);
+    expect((await prisma.rol.findUniqueOrThrow({ where: { id: rol.id } })).permisos).toEqual(['venta.ver']);
+  });
 });

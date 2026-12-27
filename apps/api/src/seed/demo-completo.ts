@@ -64,7 +64,7 @@ export async function sembrarCompleto(app: INestApplicationContext): Promise<'cr
   const prisma = app.get(PrismaService);
   if ((await sembrarDemo(prisma)) === 'existente') return 'existente';
 
-  const empresa = await prisma.empresa.findFirstOrThrow({ where: { razonSocial: DEMO.empresa } });
+  const empresa = await prisma.empresa.findFirstOrThrow({ where: { razonSocial: DEMO.empresa, cuit: DEMO.cuit } });
   const admin = await prisma.usuario.findUniqueOrThrow({ where: { email: DEMO.email } });
   const cls = app.get(ClsService);
   const ctx: ContextoRequest = { usuarioId: admin.id, empresaId: empresa.id, permisos: TODOS_LOS_PERMISOS, superadmin: true, sucursalId: null };

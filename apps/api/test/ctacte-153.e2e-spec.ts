@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { ConsultasContablesService } from '../src/contabilidad/consultas/consultas.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { crearApp, facturaPendiente, limpiarBase, sesion } from './helpers';
 import { prepararPagos } from './helpers-pagos';
@@ -31,5 +32,10 @@ describe('cuenta corriente y libros: menores de E152 (E153)', () => {
     const { http } = await sesion(app, prisma, { superadmin: true });
     const r = await http.get('/api/contabilidad/diario?formato=csv');
     expect([r.status, r.body.message]).toEqual([400, 'Formato inválido: use xlsx o pdf']);
+    // Revisión E153: el rechazo llega antes de leer el Diario completo
+    const espia = jest.spyOn(app.get(ConsultasContablesService), 'diario');
+    expect((await http.get('/api/contabilidad/diario?formato=csv')).status).toBe(400);
+    expect(espia).not.toHaveBeenCalled();
+    espia.mockRestore();
   });
 });
