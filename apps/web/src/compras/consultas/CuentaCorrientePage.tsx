@@ -8,7 +8,7 @@ import { DetalleComprobante } from './DetalleComprobante';
 import { DetalleOrdenPago } from '../../pagos/DetalleOrdenPago';
 
 interface Movimiento { id: string; origenId: string; fecha: string; fechaVencimiento: string | null; comprobante: string; monedaCodigo: string; importe: string; importePesos: string; saldo: string | null; acumuladoPesos: string }
-interface CuentaCorriente { tercero: { razonSocial: string }; movimientos: Movimiento[]; saldos: { ARS: string; USD: string; pesos: string } & Record<string, string> }
+interface CuentaCorriente { tercero: { razonSocial: string }; saldoInicialPesos?: string; movimientos: Movimiento[]; saldos: { ARS: string; USD: string; pesos: string } & Record<string, string> }
 
 export function CuentaCorrientePage({ terceroIdInicial }: { terceroIdInicial?: string }) {
   const [terceroId, setTerceroId] = useState<string | null>(terceroIdInicial ?? null);
@@ -44,6 +44,10 @@ export function CuentaCorrientePage({ terceroIdInicial }: { terceroIdInicial?: s
                 <Table.Tr><Table.Th>Fecha</Table.Th><Table.Th>Comprobante</Table.Th><Table.Th>Vencimiento</Table.Th><Table.Th ta="right">Importe</Table.Th><Table.Th ta="right">En pesos</Table.Th><Table.Th ta="right">Acumulado</Table.Th></Table.Tr>
               </Table.Thead>
               <Table.Tbody>
+                {/* E152: con «desde», lo anterior al período entra como saldo inicial */}
+                {Number(q.data.saldoInicialPesos ?? 0) !== 0 && (
+                  <Table.Tr data-testid="saldo-inicial"><Table.Td colSpan={5}><Text size="sm" fw={600}>Saldo inicial</Text></Table.Td><Table.Td ta="right">{formatoMoneda(q.data.saldoInicialPesos!)}</Table.Td></Table.Tr>
+                )}
                 {q.data.movimientos.map((m) => (
                   <Table.Tr key={m.id}>
                     <Table.Td>{formatoFecha(m.fecha)}</Table.Td>

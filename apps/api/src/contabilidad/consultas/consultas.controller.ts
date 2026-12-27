@@ -2,6 +2,7 @@ import { BadRequestException, Controller, Get, Param, ParseUUIDPipe, Query, Res,
 import type { Response } from 'express';
 import { RequierePermiso } from '../../auth/requiere-permiso.decorator';
 import { fechaAR } from '../../compras/comun';
+import { periodoObligatorio } from '../../compras/consultas/consultas.service';
 import { ConsultasContablesService } from './consultas.service';
 import { Columna, Fila, tablaPdf, tablaXlsx } from './exportar';
 
@@ -26,6 +27,8 @@ export class ConsultasContablesController {
 
   @Get('diario')
   async diario(@Query() q: Q, @Res({ passthrough: true }) res: Response) {
+    // E152: el archivo no es paginado: sin período traería toda la historia
+    if (q.formato) periodoObligatorio(q.desde, q.hasta);
     const d = await this.consultas.diario(q, !!q.formato);
     return this.salida(q.formato, res, 'libro-diario', d, () => ({
       titulo: 'Libro Diario', subtitulo: `${q.desde ? f(q.desde) : ''} al ${q.hasta ? f(q.hasta) : ''}`,

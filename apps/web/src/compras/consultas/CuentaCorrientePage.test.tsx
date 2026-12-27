@@ -29,4 +29,33 @@ describe('CuentaCorrientePage', () => {
     expect(screen.getAllByText('$ 4.840,00').length).toBeGreaterThan(0);
     expect(screen.getByText('NC A 00001-00000011')).toBeInTheDocument();
   });
+
+  it('E152: con saldo inicial muestra la fila «Saldo inicial» antes de los movimientos', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      new Response(JSON.stringify(url.includes('/cuenta-corriente/') ? { ...respuesta, saldoInicialPesos: '1210.00' } : { items: [{ id: 'p1', razonSocial: 'Proveedor Uno' }], total: 1 }), { status: 200 })));
+    render(
+      <MantineProvider>
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter><AuthProvider><CuentaCorrientePage terceroIdInicial="p1" /></AuthProvider></MemoryRouter>
+        </QueryClientProvider>
+      </MantineProvider>,
+    );
+    const fila = await screen.findByTestId('saldo-inicial');
+    expect(fila).toHaveTextContent('Saldo inicial');
+    expect(fila).toHaveTextContent('$ 1.210,00');
+  });
+
+  it('E152: sin saldo inicial (cero) no agrega la fila', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      new Response(JSON.stringify(url.includes('/cuenta-corriente/') ? { ...respuesta, saldoInicialPesos: '0.00' } : { items: [{ id: 'p1', razonSocial: 'Proveedor Uno' }], total: 1 }), { status: 200 })));
+    render(
+      <MantineProvider>
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter><AuthProvider><CuentaCorrientePage terceroIdInicial="p1" /></AuthProvider></MemoryRouter>
+        </QueryClientProvider>
+      </MantineProvider>,
+    );
+    await screen.findByTestId('saldo-pesos');
+    expect(screen.queryByTestId('saldo-inicial')).toBeNull();
+  });
 });

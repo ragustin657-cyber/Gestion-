@@ -13,10 +13,14 @@ import { useCentrosCosto, useEjercicios, useTodasLasCuentas } from './comun';
 import { AsientoVista, DetalleAsiento, numeroAsiento } from './DetalleAsiento';
 
 function Exportar({ ruta, query, nombre }: { ruta: string; query: Record<string, string | undefined>; nombre: string }) {
+  // E152: el error del servidor (p. ej. falta el período) se muestra en vez de perderse
+  const [error, setError] = useState('');
+  const bajar = (formato: string) => { setError(''); descargar(ruta, { ...query, formato }, `${nombre}.${formato}`).catch((e: { mensaje?: string }) => setError(e.mensaje ?? 'No se pudo descargar el archivo')); };
   return (
     <Group gap="xs">
-      <Button variant="light" size="xs" leftSection={<IconDownload size={14} />} onClick={() => void descargar(ruta, { ...query, formato: 'xlsx' }, `${nombre}.xlsx`)}>Excel</Button>
-      <Button variant="light" size="xs" leftSection={<IconDownload size={14} />} onClick={() => void descargar(ruta, { ...query, formato: 'pdf' }, `${nombre}.pdf`)}>PDF</Button>
+      {error && <Text c="red" size="sm">{error}</Text>}
+      <Button variant="light" size="xs" leftSection={<IconDownload size={14} />} onClick={() => bajar('xlsx')}>Excel</Button>
+      <Button variant="light" size="xs" leftSection={<IconDownload size={14} />} onClick={() => bajar('pdf')}>PDF</Button>
     </Group>
   );
 }
