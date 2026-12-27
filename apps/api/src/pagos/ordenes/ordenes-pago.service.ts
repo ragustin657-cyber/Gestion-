@@ -4,7 +4,7 @@ import { ClsService } from 'nestjs-cls';
 import { baseSujeta } from '@gestion/shared';
 import { AuditoriaService } from '../../auditoria/auditoria.service';
 import { paginacion } from '../../comun/paginado';
-import { errorTransicion, MODIFICADO, ORIGENES_CLIENTE } from '../../compras/comun';
+import { bloquear, errorTransicion, MODIFICADO, ORIGENES_CLIENTE } from '../../compras/comun';
 import { libreDisponible, superaDisponible } from './disponible';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../../contexto/contexto';
 import { MonedasService } from '../../monedas/monedas.service';
@@ -121,6 +121,10 @@ export class OrdenesPagoService {
     if (!t || !t.esProveedor) throw new BadRequestException('El tercero no es un proveedor activo');
     if (new Set(d.imputaciones.map((i) => i.movimientoId)).size !== d.imputaciones.length)
       throw new BadRequestException('El comprobante figura más de una vez en la orden de pago');
+    // E146: dos órdenes guardadas a la vez sobre el mismo comprobante se serializan (la segunda ve lo comprometido por la primera).
+    // Orden de bloqueo como el pago: OrdenPago → Tercero → MovimientoCuentaCorriente
+    await bloquear(tx, 'Tercero', this.tenant.empresaId, [d.terceroId]);
+    await bloquear(tx, 'MovimientoCuentaCorriente', this.tenant.empresaId, d.imputaciones.map((i) => i.movimientoId));
     const movs = await tx.movimientoCuentaCorriente.findMany({ where: { id: { in: d.imputaciones.map((i) => i.movimientoId) } } });
     if (movs.some((m) => ORIGENES_CLIENTE.includes(m.origenTipo))) throw new BadRequestException('Solo se imputan comprobantes de proveedores');
     // E118: una sola moneda extranjera por orden (tiene una única cotización)
@@ -171,6 +175,8 @@ export class OrdenesPagoService {
 
   modificar(id: string, d: DatosOP) {
     return this.tenant.transaccion(async (tx) => {
+      // Revisión E146: la orden primero (OrdenPago → Tercero → MovimientoCuentaCorriente, como el pago)
+      await bloquear(tx, 'OrdenPago', this.tenant.empresaId, [id]);
       const actual = await this.obtener(id, tx);
       // E132: una orden en un lote de pago lo dice (antes que «solo borrador»)
       await this.verificarFueraDeLote(tx, id);

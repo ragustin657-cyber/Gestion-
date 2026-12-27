@@ -208,7 +208,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 - Fecha contable del despacho distinta de la oficialización; volver a cargar un despacho anulado con el mismo número.
 - Pruebas e2e del ajuste julio–junio y del no computable negativo (cubiertas por pruebas unitarias).
 
-## 3. Observaciones menores pendientes (115 de las 231)
+## 3. Observaciones menores pendientes (113 de las 231)
 
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
@@ -269,7 +269,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ### 3.4 Compras, pagos, tesorería y conciliación
 - Una transferencia recibida no se puede anular sin anular el ingreso completo.
-- Cajas (entrega 121): los controles de moneda y sucursal no toman bloqueo y no miran los traslados en tránsito.
 - El arrastre de proveedores al cambiar el código de un régimen de Ganancias sin retenciones no se audita por tercero.
 - Los usuarios de una sucursal pueden acreditar transferencias recibidas de su sucursal.
 - Los períodos de conciliación pueden quedar con huecos entre sí.
@@ -282,7 +281,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - si falla, saltea el grupo general.
 - Más decimales que la escala de la columna se guardan redondeados, mientras el importe usa el valor completo.
 - El control de sobregiro compara contra el total de hoy, no contra el saldo a la fecha del movimiento.
-- Se pueden crear dos órdenes de pago a la vez sobre el mismo saldo. La revalidación al pagar evita el impacto en dinero.
 - WSAA:
   - «ya posee un TA válido» bloquea los logins hasta que vence el ticket viejo, tras una respuesta perdida o una recarga de certificado;
   - el guardado del token no es atómico (posible 500).
@@ -332,7 +330,8 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 141: la prueba de período cerrado no verifica la versión de la OP; el rechazo aceptado no prueba el día exacto del endoso; la línea del extracto se busca sin filtro; el cheque en tránsito no verifica que no se generen movimientos de cuenta corriente.
 - Entrega 142: los renglones de devolución al proveedor no se reconvierten al cambiar la moneda; el efecto de recálculo lee `cab` entero con dos dependencias; la prueba estricta de saldo inicial podría pasar por azar sin el bloqueo.
 - Entrega 143: en la grilla de renglones «1.050,5» (con punto de miles) no se lee; «1.050» sin coma se lee 1,05.
-- Entrega 145: las pruebas de anulación de tarjetas contra la conciliación no verifican el mensaje del perdedor; la prueba determinística de la NC depende de una espera fija; faltan pruebas de escalas de un artículo ajeno y de una NC con asociado inexistente.
+- Entrega 145: las pruebas de anulación de tarjetas contra la conciliación no verifican el mensaje del perdedor; la prueba determinística de la NC depende de una espera fija.
+- Entrega 146: con moneda y sucursal a la vez el mensaje de la caja nombra solo la moneda; la prueba de carrera de cajas no cubre el 409 en forma determinística; un ingreso con efectivo contra un cambio de sucursal simultáneo queda numerado en la sucursal vieja.
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
@@ -350,7 +349,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ---
 
-## 4. Ya resueltos (113 de los 231 menores)
+## 4. Ya resueltos (115 de los 231 menores)
 
 Las entregas de pulido resolvieron:
 - **E17:** bienes de uso, presupuestos, saldos a una fecha, flujo semanal y tablero.
@@ -371,6 +370,7 @@ Las entregas de pulido resolvieron:
 - **E143:** se serializan las altas de conciliación y las importaciones de una misma cuenta, deshacer una importación contra una vinculación, y anular o cerrar una OC contra una recepción; la factura de proveedor acepta cotización e importes con coma decimal y avisa cuando falta la cotización.
 - **E144:** se serializan los borradores de NC contra la misma factura (no superan juntos el saldo), los guardados de escalas y de márgenes por rubro, y el cierre o la reapertura de una conciliación contra el alta, la importación y el deshacer; sin cotización, el precio convertido vuelve al de la orden.
 - **E145:** la anulación de resúmenes de tarjeta corporativa y de liquidaciones de tarjeta se serializa con la conciliación de su movimiento; la aplicación automática de una NC recalcula con saldos releídos bajo bloqueo (un cobro simultáneo ya no revierte la autorización); el bloqueo de la factura asociada pasa al principio del guardado de la NC y se prueba la concurrencia de escalas de artículo.
+- **E146:** dos órdenes de pago sobre el mismo comprobante se serializan (orden de bloqueo como el pago: orden → proveedor → cuenta corriente); una caja con traslados en tránsito no cambia de moneda ni de sucursal, el cambio bloquea la caja y los traslados, ingresos y movimientos releen su moneda con la caja bloqueada; pruebas de escalas de artículo inexistente y de NC con asociado inexistente.
 - **E132:** avisos de Ganancias con importes en formato argentino, la orden de pago en un lote lo dice también al modificarla, la pantalla de la orden se recarga cuando ya no es editable, la lista de pendientes usa la misma regla de lo libre que el control, y la nota de crédito o débito avisa que toma el vendedor del comprobante asociado.
 - **E131:** el mensaje de saldo disponible de la orden de pago muestra lo libre, una orden que ya no es borrador dice «solo borrador» aunque la versión sea vieja, una caja desactivada con efectivo se puede arquear, una fila adicional con participación 0 y sin vendedor se ignora, y prueba de las advertencias de stock al modificar un borrador (ya andaba).
 - **E130:** mensaje del vendedor inactivo con su nombre y qué hacer (también el habitual del cliente cuando hay vendedores adicionales), filas de vendedores adicionales sin vendedor que ya no se descartan en silencio, `exigirMoneda` dentro de la transacción de compras y una sola actualización de la fecha de modificación del presupuesto al guardar una línea.
