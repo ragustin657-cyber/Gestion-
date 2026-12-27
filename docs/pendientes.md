@@ -330,6 +330,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 146: la prueba de carrera de cajas no cubre el 409 en forma determinística; un ingreso con efectivo contra un cambio de sucursal simultáneo queda numerado en la sucursal vieja.
 - Entrega 147: una caja con días ya negativos por datos anteriores rechaza egresos con fecha previa hasta cargar un ingreso (decisión: es lo correcto con esos datos).
 - Entrega 150: una cotización escrita «1.125» (monedas tipo peso chileno) se lee 1125 sin mostrar el valor leído; si la lista de conciliaciones no carga, «Nueva conciliación» queda deshabilitado sin explicación.
+- Entrega 151: falta una prueba de la referencia de conciliación de una OP con cheque diferido y transferencia en la misma cuenta; la propuesta de costo financiero da 404 también a usuarios sin alcance que mandan un cupón inexistente (decisión).
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
