@@ -130,7 +130,10 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
     if (this.enCurso.has(id)) throw new BadRequestException('El envío ya está en curso');
     // Los resúmenes pueden ser cientos de mails con pausa: salen en segundo plano y el resultado queda en el envío
     if (e.informe === 'RESUMENES_CUENTA') {
-      this.enCurso.set(id, this.ejecutar(e, hoyEn(ZONA_ARGENTINA)).catch(() => undefined).finally(() => this.enCurso.delete(id)));
+      const corrida: Promise<unknown> = this.ejecutar(e, hoyEn(ZONA_ARGENTINA)).catch(() => undefined).finally(() => {
+        if (this.enCurso.get(id) === corrida) this.enCurso.delete(id);
+      });
+      this.enCurso.set(id, corrida);
       return { enviado: false, enCurso: true };
     }
     const error = await this.ejecutar(e, hoyEn(ZONA_ARGENTINA));
@@ -146,16 +149,18 @@ export class EnviosProgramadosService implements OnApplicationBootstrap, OnModul
       // Una fila dañada no frena a las demás
       try {
         if (this.enCurso.has(e.id)) continue;
-        const siguiente = proximoEnvio(hoy, e.frecuencia, e.dia);
-        const tomado = await this.prisma.envioProgramado.updateMany({ where: { id: e.id, activo: true, proximoEnvio: e.proximoEnvio }, data: { proximoEnvio: fecha(siguiente) } });
-        if (tomado.count !== 1) continue;
-        // Registrado como en curso: «enviar ahora» no lo manda otra vez mientras sale
-        const corrida = this.ejecutar(e, hoy);
-        this.enCurso.set(e.id, corrida);
+        // E151: se reserva antes de tomarlo (sin await en el medio): «enviar ahora» no lo manda otra vez mientras sale
+        let liberar!: () => void;
+        const reserva = new Promise<void>((ok) => (liberar = ok));
+        this.enCurso.set(e.id, reserva);
         try {
-          if (!(await corrida)) enviados++;
+          const siguiente = proximoEnvio(hoy, e.frecuencia, e.dia);
+          const tomado = await this.prisma.envioProgramado.updateMany({ where: { id: e.id, activo: true, proximoEnvio: e.proximoEnvio }, data: { proximoEnvio: fecha(siguiente) } });
+          if (tomado.count !== 1) continue;
+          if (!(await this.ejecutar(e, hoy))) enviados++;
         } finally {
-          this.enCurso.delete(e.id);
+          if (this.enCurso.get(e.id) === reserva) this.enCurso.delete(e.id);
+          liberar();
         }
       } catch (x) {
         this.log.error(`Envío ${e.id}: ${x instanceof Error ? x.message : String(x)}`);

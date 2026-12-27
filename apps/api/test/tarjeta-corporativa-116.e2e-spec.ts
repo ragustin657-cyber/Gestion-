@@ -158,4 +158,16 @@ describe('tarjeta corporativa (116)', () => {
     const det = (await x.http.get(`/api/conciliacion/conciliaciones/${c.body.id}`)).body as { movimientos: { origenTipo: string; referencia: string | null }[] };
     expect(det.movimientos.filter((m) => m.origenTipo === 'OP').map((m) => m.referencia)).toEqual(['TRF-123']);
   });
+  it('E151: dos transferencias del mismo importe a la misma cuenta muestran cada una su referencia', async () => {
+    const x = await escenario();
+    const o = await x.op();
+    const p = await x.pagar(o, [
+      { tipo: 'TRANSFERENCIA', monedaCodigo: 'ARS', importe: 9075, cuentaBancariaId: x.ars.id, referencia: 'TRF-A' },
+      { tipo: 'TRANSFERENCIA', monedaCodigo: 'ARS', importe: 9075, cuentaBancariaId: x.ars.id, referencia: 'TRF-B' },
+    ]);
+    expect(p.status).toBe(200);
+    const c = await x.http.post('/api/conciliacion/conciliaciones', { cuentaBancariaId: x.ars.id, desde: '2026-11-01', hasta: '2026-11-30', saldoFinal: 0 });
+    const det = (await x.http.get(`/api/conciliacion/conciliaciones/${c.body.id}`)).body as { movimientos: { origenTipo: string; referencia: string | null }[] };
+    expect(det.movimientos.filter((m) => m.origenTipo === 'OP').map((m) => m.referencia).sort()).toEqual(['TRF-A', 'TRF-B']);
+  });
 });

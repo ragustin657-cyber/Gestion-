@@ -98,11 +98,16 @@ export class ConciliacionesService {
     for (const x of await tx.movimientoBancario.findMany({ where: { id: { in: de('MOVIMIENTO_BANCARIO') } } })) r.set(x.id, String(x.numero));
     for (const x of await tx.transferenciaInterna.findMany({ where: { id: { in: de('TRANSFERENCIA_INTERNA') } } })) r.set(x.id, String(x.numero));
     // E151: en una OP mixta, la referencia es la del medio que movió esta cuenta (no la de la tarjeta corporativa ni la de un cheque diferido)
-    const opMovs = movs.filter((m) => m.origenTipo === 'OP');
-    const medios = opMovs.length ? await tx.ordenPagoMedio.findMany({ where: { ordenPagoId: { in: opMovs.map((m) => m.origenId) }, cuentaBancariaId: { not: null } } }) : [];
+    // Cada medio se asigna a un solo movimiento, en orden estable (dos transferencias iguales muestran cada una la suya)
+    const opMovs = movs.filter((m) => m.origenTipo === 'OP').sort((a, b) => a.creadoEn.getTime() - b.creadoEn.getTime() || a.id.localeCompare(b.id));
+    const medios = opMovs.length
+      ? await tx.ordenPagoMedio.findMany({ where: { ordenPagoId: { in: opMovs.map((m) => m.origenId) }, cuentaBancariaId: { not: null } }, orderBy: [{ referencia: 'asc' }, { chequeNumero: 'asc' }, { id: 'asc' }] })
+      : [];
+    const usados = new Set<string>();
     for (const mv of opMovs) {
-      const candidatos = medios.filter((x) => x.ordenPagoId === mv.origenId && x.cuentaBancariaId === mv.cuentaBancariaId && !(x.tipo === 'CHEQUE' && x.chequeFechaPago && x.chequeFechaPago > mv.fecha));
+      const candidatos = medios.filter((x) => !usados.has(x.id) && x.ordenPagoId === mv.origenId && x.cuentaBancariaId === mv.cuentaBancariaId && !(x.tipo === 'CHEQUE' && x.chequeFechaPago && x.chequeFechaPago > mv.fecha));
       const m = candidatos.find((x) => x.importe.eq(mv.importe)) ?? candidatos[0];
+      if (m) usados.add(m.id);
       r.set(mv.id, m ? (m.chequeNumero ?? m.referencia ?? null) : null);
     }
     return r;

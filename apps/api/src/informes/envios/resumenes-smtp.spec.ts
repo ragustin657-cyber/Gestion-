@@ -55,3 +55,26 @@ describe('resúmenes: aviso tras el corte por correo caído (E151)', () => {
     expect(texto).toContain(`- Cliente 119: ${SIN_CONEXION}`);
   });
 });
+
+describe('programador y «enviar ahora» (revisión E151)', () => {
+  it('«enviar ahora» mientras el programador toma el envío se rechaza y sale una sola vez', async () => {
+    const e = { id: 'e1', activo: true, informe: 'RESUMENES_CUENTA', proximoEnvio: new Date('2027-01-01T00:00:00Z'), frecuencia: 'MENSUAL', dia: 1 };
+    let soltar!: () => void;
+    const gate = new Promise<void>((ok) => (soltar = ok));
+    const prisma = { envioProgramado: { findMany: async () => [e], updateMany: async () => { await gate; return { count: 1 }; } } };
+    const tenant = { db: { envioProgramado: { findUnique: async () => e } } };
+    const svc = new EnviosProgramadosService(tenant as never, prisma as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
+    const ejecutar = jest.fn(async () => null);
+    (svc as unknown as { ejecutar: typeof ejecutar }).ejecutar = ejecutar;
+    const corrida = svc.procesarPendientes('2027-01-01');
+    await new Promise((ok) => setImmediate(ok));
+    await expect(svc.enviarAhora('e1')).rejects.toThrow('El envío ya está en curso');
+    soltar();
+    expect(await corrida).toEqual({ enviados: 1 });
+    expect(ejecutar).toHaveBeenCalledTimes(1);
+    // Terminada la corrida, el envío queda libre
+    await svc.enviarAhora('e1');
+    await svc.esperar('e1');
+    expect(ejecutar).toHaveBeenCalledTimes(2);
+  });
+});
