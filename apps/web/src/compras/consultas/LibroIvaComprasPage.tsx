@@ -31,7 +31,7 @@ export function LibroIvaComprasPage() {
       <Title order={3} mb="md">Libro IVA Compras</Title>
       <FiltroFechas desde={desde} hasta={hasta} onDesde={setDesde} onHasta={setHasta}>
         <Button variant="light" leftSection={<IconDownload size={16} />}
-          onClick={() => descargar('/compras/libro-iva', { desde, hasta, formato: 'xlsx' }, `libro-iva-compras-${desde}-${hasta}.xlsx`).catch((e) => setError(e.mensaje))}>
+          onClick={() => { setError(''); void descargar('/compras/libro-iva', { desde, hasta, formato: 'xlsx' }, `libro-iva-compras-${desde}-${hasta}.xlsx`).catch((e) => setError(e.mensaje)); }}>
           Exportar a Excel
         </Button>
       </FiltroFechas>

@@ -28,7 +28,8 @@ export class ConsultasContablesController {
   @Get('diario')
   async diario(@Query() q: Q, @Res({ passthrough: true }) res: Response) {
     // E152: el archivo no es paginado: sin período traería toda la historia
-    if (q.formato) periodoObligatorio(q.desde, q.hasta);
+    // E153: un formato inválido lo avisa salida(); el período se pide solo para un archivo válido
+    if (q.formato && ['xlsx', 'pdf'].includes(q.formato)) periodoObligatorio(q.desde, q.hasta);
     const d = await this.consultas.diario(q, !!q.formato);
     return this.salida(q.formato, res, 'libro-diario', d, () => ({
       titulo: 'Libro Diario', subtitulo: `${q.desde ? f(q.desde) : ''} al ${q.hasta ? f(q.hasta) : ''}`,

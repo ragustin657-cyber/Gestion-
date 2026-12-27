@@ -17,6 +17,8 @@ function LibroIva({ titulo, ruta, tercero, extra }: { titulo: string; ruta: stri
   const inicio = `${hoy().slice(0, 7)}-01`;
   const [desde, setDesde] = useState(inicio);
   const [hasta, setHasta] = useState(hoy());
+  const [error, setError] = useState(''); // E153: el error de exportar se muestra
+  const bajar = (formato: string) => { setError(''); descargar(ruta, { desde, hasta, formato }, `${ruta.split('/').pop()}-${desde}-${hasta}.${formato}`).catch((e: { mensaje?: string }) => setError(e.mensaje ?? 'No se pudo descargar el archivo')); };
   const q = useQuery({ queryKey: [ruta, desde, hasta], queryFn: () => api<Libro>(ruta, { query: { desde, hasta } }), enabled: !!desde && !!hasta });
   const usadas = ALICUOTAS.filter((a) => q.data?.totales.netoPorAlicuota[a] !== undefined);
   // E40: columna de destino del crédito solo si alguna compra no es para gravadas
@@ -28,9 +30,10 @@ function LibroIva({ titulo, ruta, tercero, extra }: { titulo: string; ruta: stri
       <Group align="flex-end" mb="md">
         <TextInput label="Desde" type="date" value={desde} onChange={(e) => setDesde(e.currentTarget.value)} />
         <TextInput label="Hasta" type="date" value={hasta} onChange={(e) => setHasta(e.currentTarget.value)} />
-        <Button variant="default" onClick={() => void descargar(ruta, { desde, hasta, formato: 'xlsx' }, `${ruta.split('/').pop()}-${desde}-${hasta}.xlsx`)}>Excel</Button>
-        <Button variant="default" onClick={() => void descargar(ruta, { desde, hasta, formato: 'pdf' }, `${ruta.split('/').pop()}-${desde}-${hasta}.pdf`)}>PDF</Button>
+        <Button variant="default" onClick={() => bajar('xlsx')}>Excel</Button>
+        <Button variant="default" onClick={() => bajar('pdf')}>PDF</Button>
       </Group>
+      {error && <Alert color="red" mb="sm">{error}</Alert>}
       {q.data?.advertencias.map((a) => <Alert key={a} color="yellow" mb="sm">{a}</Alert>)}
       {q.data?.notas?.map((a) => <Text key={a} size="xs" c="dimmed" mb="sm">{a}</Text>)}
       <ScrollArea>

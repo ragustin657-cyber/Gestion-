@@ -63,7 +63,16 @@ const PRECIOS_MINORISTA: Record<string, number> = {
 
 /** Carga una empresa demo completa. Idempotente: si ya existe, no hace nada. */
 export async function sembrarDemo(prisma: PrismaClient): Promise<'creada' | 'existente'> {
-  if (await prisma.empresa.findFirst({ where: { razonSocial: DEMO.empresa } })) return 'existente';
+  const existente = await prisma.empresa.findFirst({ where: { razonSocial: DEMO.empresa } });
+  if (existente) {
+    // E153: una demo creada antes de un permiso nuevo lo recibe en sus roles (solo agrega, nunca quita)
+    for (const [nombre, permisos] of Object.entries(ROLES)) {
+      const rol = await prisma.rol.findUnique({ where: { empresaId_nombre: { empresaId: existente.id, nombre } } });
+      const faltan = rol ? permisos.filter((x) => !rol.permisos.includes(x)) : [];
+      if (rol && faltan.length) await prisma.rol.update({ where: { id: rol.id }, data: { permisos: [...rol.permisos, ...faltan] } });
+    }
+    return 'existente';
+  }
 
   await prisma.$transaction(async (tx) => {
     const admin =

@@ -68,6 +68,8 @@ export class ConsultasComprasService {
   async cuentaCorriente(terceroId: string, desde?: string, hasta?: string) {
     const tercero = await this.tenant.db.tercero.findUnique({ where: { id: terceroId }, select: { id: true, razonSocial: true, cuit: true } });
     if (!tercero) throw new NotFoundException('Proveedor no encontrado');
+    // E153: período en orden cuando vienen las dos fechas
+    if (desde && hasta) periodoObligatorio(desde, hasta);
     const movs = await this.tenant.db.movimientoCuentaCorriente.findMany({
       where: { terceroId, anulado: false, origenTipo: { notIn: ORIGENES_CLIENTE }, fecha: { gte: fechaQuery(desde), lte: fechaQuery(hasta) } },
       orderBy: [{ fecha: 'asc' }, { creadoEn: 'asc' }],
@@ -77,7 +79,7 @@ export class ConsultasComprasService {
     // Pagos (aplicaciones de órdenes de pago) agrupados por OP, en pesos históricos
     // E152: los pagos del período incluyen los de documentos anteriores al «desde»; lo anterior va al saldo inicial
     const inicio = fechaQuery(desde);
-    const todos = await this.tenant.db.movimientoCuentaCorriente.findMany({ where: { terceroId, anulado: false, origenTipo: { notIn: ORIGENES_CLIENTE } }, select: { id: true, fecha: true, importePesos: true } });
+    const todos = await this.tenant.db.movimientoCuentaCorriente.findMany({ where: { terceroId, anulado: false, origenTipo: { notIn: ORIGENES_CLIENTE }, fecha: { lte: fechaQuery(hasta) } }, select: { id: true, fecha: true, importePesos: true } }); // E153: sin documentos posteriores a «hasta»
     const aplicaciones = await this.tenant.db.aplicacionCuentaCorriente.findMany({
       where: { anulada: false, origenTipo: 'OP', movimientoId: { in: todos.map((m) => m.id) }, fecha: { gte: inicio, lte: fechaQuery(hasta) } },
     });

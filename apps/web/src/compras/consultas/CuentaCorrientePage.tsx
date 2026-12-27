@@ -2,6 +2,7 @@ import { Alert, Group, Modal, Paper, ScrollArea, SimpleGrid, Table, Text, Title,
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, ErrorApi } from '../../api/cliente';
+import { useAuth } from '../../auth/AuthContext';
 import { formatoFecha, formatoMoneda } from '../formato';
 import { FiltroFechas, SelectProveedor } from './comun';
 import { DetalleComprobante } from './DetalleComprobante';
@@ -12,6 +13,7 @@ interface CuentaCorriente { tercero: { razonSocial: string }; saldoInicialPesos?
 
 export function CuentaCorrientePage({ terceroIdInicial }: { terceroIdInicial?: string }) {
   const [terceroId, setTerceroId] = useState<string | null>(terceroIdInicial ?? null);
+  const { puede } = useAuth(); // E153: abrir una orden de pago pide op.ver
   const [desde, setDesde] = useState('');
   const [hasta, setHasta] = useState('');
   const [abierto, setAbierto] = useState<{ id: string; tipo: 'FC' | 'OP' } | null>(null);
@@ -51,7 +53,7 @@ export function CuentaCorrientePage({ terceroIdInicial }: { terceroIdInicial?: s
                 {q.data.movimientos.map((m) => (
                   <Table.Tr key={m.id}>
                     <Table.Td>{formatoFecha(m.fecha)}</Table.Td>
-                    <Table.Td><UnstyledButton c="bordo" onClick={() => setAbierto({ id: m.origenId, tipo: m.comprobante.startsWith('OP ') || m.comprobante.startsWith('Anticipo') ? 'OP' : 'FC' })}>{m.comprobante}</UnstyledButton></Table.Td>
+                    <Table.Td>{(m.comprobante.startsWith('OP ') || m.comprobante.startsWith('Anticipo')) && !puede('op.ver') ? <Text size="sm">{m.comprobante}</Text> : <UnstyledButton c="bordo" onClick={() => setAbierto({ id: m.origenId, tipo: m.comprobante.startsWith('OP ') || m.comprobante.startsWith('Anticipo') ? 'OP' : 'FC' })}>{m.comprobante}</UnstyledButton>}</Table.Td>
                     <Table.Td>{formatoFecha(m.fechaVencimiento)}</Table.Td>
                     <Table.Td ta="right">{formatoMoneda(m.importe, m.monedaCodigo)}</Table.Td>
                     <Table.Td ta="right">{formatoMoneda(m.importePesos)}</Table.Td>
