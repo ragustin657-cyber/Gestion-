@@ -177,10 +177,16 @@ export function AccionesLibro({ estado, numeroLsd, onDescargar, onFijarNumero }:
   );
 }
 
+/** E122/E155: el cálculo de Ganancias se cierra al cambiar de recibo o de liquidación (aunque el empleado sea el mismo). */
+export function useVerGanancias(id: string, elegido: string | null) {
+  const [ver, setVer] = useState(false);
+  useEffect(() => { setVer(false); }, [id, elegido]);
+  return [ver, setVer] as const;
+}
+
 export function LiquidacionPage() {
   const { id = '' } = useParams();
   const { puede } = useAuth();
-  const [verGanancias, setVerGanancias] = useState(false);
   const navegar = useNavigate();
   const qc = useQueryClient();
   const op = useOperacion();
@@ -196,8 +202,7 @@ export function LiquidacionPage() {
   const origenes = [...opcionesCuentas(bancos).map((o) => ({ ...o, value: `b:${o.value}` })), ...opcionesCajas(cajas).map((o) => ({ ...o, value: `c:${o.value}` }))];
   const l = q.data;
   const recibo = l?.recibos.find((r) => r.empleadoId === elegido) ?? null;
-  // E122: el cálculo de Ganancias se cierra al cambiar de recibo
-  useEffect(() => { setVerGanancias(false); }, [elegido]);
+  const [verGanancias, setVerGanancias] = useVerGanancias(id, elegido);
   const observacionesQ = useQuery({ queryKey: ['/sueldos/liquidaciones/observaciones', id], queryFn: () => api<{ empleadoId: string; texto: string }[]>(`/sueldos/liquidaciones/${id}/observaciones`), enabled: !!elegido });
   // Remuneración de la categoría del empleado elegido (jornalizados, E97)
   const empleadosQ = useEmpleados(), conveniosQ = useConvenios();

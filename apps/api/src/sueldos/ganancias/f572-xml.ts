@@ -88,15 +88,16 @@ export function leerF572(xml: string): { cuil: string; cuitAgente: string; anio:
   // E154: lo que no se puede usar se avisa en vez de perderse en silencio
   const cargas = lista(p, m.cargas).map((c) => {
     const nombre = `${texto(c, m.carga.apellido)} ${texto(c, m.carga.nombre)}`.trim();
+    const quien = nombre || 'sin nombre';
     const codigo = texto(c, m.carga.parentesco);
     const parentesco = PARENTESCOS[codigo] ?? 'OTRO';
-    if (parentesco === 'OTRO') avisos.push(`Carga de familia ${nombre} con parentesco ${codigo || 'vacío'} sin equivalente: se guarda y no se deduce`);
+    if (parentesco === 'OTRO') avisos.push(`Carga de familia ${quien} con parentesco ${codigo || 'vacío'} sin equivalente: se guarda y no se deduce`);
     const vd = texto(c, m.carga.mesDesde), vh = texto(c, m.carga.mesHasta);
     let mesDesde = vd ? entero(c, m.carga.mesDesde) : 1, mesHasta = vh ? entero(c, m.carga.mesHasta) : 12;
     // Solo se corrige el mes inválido; un rango invertido queda como vino (no deduce)
-    if (!mesValido(mesDesde)) { avisos.push(`Carga de familia ${nombre} con mes desde inválido: se toma enero`); mesDesde = 1; }
-    if (!mesValido(mesHasta)) { avisos.push(`Carga de familia ${nombre} con mes hasta inválido: se toma diciembre`); mesHasta = 12; }
-    if (mesDesde > mesHasta) avisos.push(`Carga de familia ${nombre} con mes desde posterior al mes hasta: no se deduce`);
+    if (!mesValido(mesDesde)) { avisos.push(`Carga de familia ${quien} con mes desde inválido: se toma enero`); mesDesde = 1; }
+    if (!mesValido(mesHasta)) { avisos.push(`Carga de familia ${quien} con mes hasta inválido: se toma diciembre`); mesHasta = 12; }
+    if (mesDesde > mesHasta) avisos.push(`Carga de familia ${quien} con mes desde posterior al mes hasta: no se deduce`);
     return { parentesco, documento: texto(c, m.carga.nroDoc), nombre, mesDesde, mesHasta, porcentaje: entero(c, m.carga.porcentaje) === 50 ? 50 : 100 };
   });
   const otrosEmpleadores = lista(p, m.otros).map((o) => {
@@ -107,7 +108,7 @@ export function leerF572(xml: string): { cuil: string; cuitAgente: string; anio:
       retenido: importe(texto(x, m.otro.retenido) || 0),
     }));
     const meses = todos.filter((x) => mesValido(x.mes));
-    if (meses.length < todos.length) avisos.push(`Otro empleador ${cuit}: un período sin mes válido se descarta`);
+    if (meses.length < todos.length) avisos.push(`Otro empleador ${cuit || 'sin CUIT'}: un período sin mes válido se descarta`);
     return { cuit, nombre: texto(o, m.otro.nombre), meses };
   });
   const meses = (n: Nodo, quien: string) => {
