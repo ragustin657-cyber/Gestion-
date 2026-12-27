@@ -45,6 +45,8 @@ export class F572Service {
         if (f.cuitAgente !== cuitEmpresa) { omitidos.push({ archivo: a.nombre, motivo: `El F.572 de ${quien} está dirigido a otro empleador (CUIT ${f.cuitAgente})` }); continue; }
         const actual = await db.f572.findUnique({ where: { empleadoId_anio: { empleadoId: e.id, anio: f.anio } } });
         if (actual && actual.origen === 'IMPORTADO' && !actual.modificadoAMano && f.nroPresentacion <= actual.nroPresentacion) { omitidos.push({ archivo: a.nombre, motivo: `Presentación ${f.nroPresentacion} ya importada` }); continue; }
+        // E154: ni confirmando, una presentación más vieja reemplaza a la cargada (p. ej. corregida a mano)
+        if (actual && f.nroPresentacion < actual.nroPresentacion) { omitidos.push({ archivo: a.nombre, motivo: `Presentación ${f.nroPresentacion} anterior a la ${actual.nroPresentacion} ya cargada` }); continue; }
         // Una corrección manual no se pisa sin confirmación
         if (actual?.modificadoAMano && !confirmar) { pendientes.push({ archivo: a.nombre, empleado: quien }); continue; }
         // Las secciones 5 (beneficios) y 6 (ajustes) y las autorretenciones se cargan a mano y el XML no las trae: se conservan al reimportar (E103, E104, E106)

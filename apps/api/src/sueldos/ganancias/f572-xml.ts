@@ -85,47 +85,60 @@ export function leerF572(xml: string): { cuil: string; cuitAgente: string; anio:
   const cuitAgente = texto(p[m.agente] as Nodo, m.cuit).replace(/\D/g, '');
   if (!Number.isInteger(anio) || cuil.length !== 11) throw new ErrorF572('XML inválido');
   const avisos: string[] = [];
-  const cargas = lista(p, m.cargas).map((c) => ({
-    parentesco: PARENTESCOS[texto(c, m.carga.parentesco)] ?? 'OTRO', documento: texto(c, m.carga.nroDoc), nombre: `${texto(c, m.carga.apellido)} ${texto(c, m.carga.nombre)}`.trim(),
-    mesDesde: entero(c, m.carga.mesDesde) || 1, mesHasta: entero(c, m.carga.mesHasta) || 12, porcentaje: entero(c, m.carga.porcentaje) === 50 ? 50 : 100,
-  }));
-  const otrosEmpleadores = lista(p, m.otros).map((o) => ({
-    cuit: texto(o, m.otro.cuit).replace(/\D/g, ''), nombre: texto(o, m.otro.nombre),
-    meses: lista(o, m.otro.meses).map((x) => ({
+  // E154: lo que no se puede usar se avisa en vez de perderse en silencio
+  const cargas = lista(p, m.cargas).map((c) => {
+    const nombre = `${texto(c, m.carga.apellido)} ${texto(c, m.carga.nombre)}`.trim();
+    const codigo = texto(c, m.carga.parentesco);
+    const parentesco = PARENTESCOS[codigo] ?? 'OTRO';
+    if (parentesco === 'OTRO') avisos.push(`Carga de familia ${nombre} con parentesco ${codigo || 'vacío'} sin equivalente: se guarda y no se deduce`);
+    const vd = texto(c, m.carga.mesDesde), vh = texto(c, m.carga.mesHasta);
+    let mesDesde = vd ? entero(c, m.carga.mesDesde) : 1, mesHasta = vh ? entero(c, m.carga.mesHasta) : 12;
+    // Solo se corrige el mes inválido; un rango invertido queda como vino (no deduce)
+    if (!mesValido(mesDesde)) { avisos.push(`Carga de familia ${nombre} con mes desde inválido: se toma enero`); mesDesde = 1; }
+    if (!mesValido(mesHasta)) { avisos.push(`Carga de familia ${nombre} con mes hasta inválido: se toma diciembre`); mesHasta = 12; }
+    if (mesDesde > mesHasta) avisos.push(`Carga de familia ${nombre} con mes desde posterior al mes hasta: no se deduce`);
+    return { parentesco, documento: texto(c, m.carga.nroDoc), nombre, mesDesde, mesHasta, porcentaje: entero(c, m.carga.porcentaje) === 50 ? 50 : 100 };
+  });
+  const otrosEmpleadores = lista(p, m.otros).map((o) => {
+    const cuit = texto(o, m.otro.cuit).replace(/\D/g, '');
+    const todos = lista(o, m.otro.meses).map((x) => ({
       mes: entero(x, m.otro.mes), bruta: importe(texto(x, m.otro.bruta) || 0),
       aportes: importe(['obraSocial', 'seguridadSocial', 'sindicato'].reduce((s, k) => s + Number(texto(x, m.otro[k as 'obraSocial']) || 0), 0)),
       retenido: importe(texto(x, m.otro.retenido) || 0),
-    })).filter((x) => mesValido(x.mes)),
-  }));
+    }));
+    const meses = todos.filter((x) => mesValido(x.mes));
+    if (meses.length < todos.length) avisos.push(`Otro empleador ${cuit}: un período sin mes válido se descarta`);
+    return { cuit, nombre: texto(o, m.otro.nombre), meses };
+  });
+  const meses = (n: Nodo, quien: string) => {
+    const out: { mes: number; importe: string }[] = [];
+    let descartado = false, recortado = false;
+    for (const per of lista(n, m.deduccion.periodos)) {
+      const desde = entero(per, m.deduccion.desde);
+      const hasta = entero(per, m.deduccion.hasta) || desde;
+      const monto = importe(texto(per, m.deduccion.monto) || 0);
+      if (!Number.isInteger(desde) || !Number.isInteger(hasta) || desde > hasta) { descartado = true; continue; }
+      const antes = out.length;
+      let fuera = false;
+      for (let mes = desde; mes <= hasta; mes++) if (mesValido(mes)) out.push({ mes, importe: monto }); else fuera = true;
+      if (fuera) { if (out.length > antes) recortado = true; else descartado = true; }
+    }
+    if (descartado) avisos.push(`${quien}: un período sin mes válido se descarta`);
+    if (recortado) avisos.push(`${quien}: se descartan los meses fuera de 1 a 12`);
+    return out;
+  };
   const deducciones = lista(p, m.deducciones).map((d) => {
     const codigo = texto(d, m.deduccion.tipo);
     const prestador = texto(d, m.deduccion.prestador);
     const tipo = TIPOS_DEDUCCION[codigo] ?? 'OTRA';
     if (tipo === 'OTRA') avisos.push(`Deducción con código ${codigo} (${prestador || 'sin prestador'}) sin equivalente: se guarda y no se deduce`);
-    const meses: { mes: number; importe: string }[] = [];
-    for (const per of lista(d, m.deduccion.periodos)) {
-      const desde = entero(per, m.deduccion.desde);
-      const hasta = entero(per, m.deduccion.hasta) || desde;
-      const monto = importe(texto(per, m.deduccion.monto) || 0);
-      for (let mes = desde; mes <= hasta; mes++) if (mesValido(mes)) meses.push({ mes, importe: monto });
-    }
-    return { tipo, codigo, prestador, meses };
+    return { tipo, codigo, prestador, meses: meses(d, `Deducción con código ${codigo} (${prestador || 'sin prestador'})`) };
   });
-  const meses = (n: Nodo) => {
-    const out: { mes: number; importe: string }[] = [];
-    for (const per of lista(n, m.deduccion.periodos)) {
-      const desde = entero(per, m.deduccion.desde);
-      const hasta = entero(per, m.deduccion.hasta) || desde;
-      const monto = importe(texto(per, m.deduccion.monto) || 0);
-      for (let mes = desde; mes <= hasta; mes++) if (mesValido(mes)) out.push({ mes, importe: monto });
-    }
-    return out;
-  };
   const pagosACuenta = lista(p, m.pagos).map((x) => {
     const codigo = texto(x, m.deduccion.tipo);
     const tipo = CODIGOS_PAGO_A_CUENTA[codigo] ?? 'OTRO';
     if (tipo === 'OTRO') avisos.push(`Pago a cuenta con código ${codigo} sin equivalente: se guarda y no se computa`);
-    return { tipo, codigo, meses: meses(x) };
+    return { tipo, codigo, meses: meses(x, `Pago a cuenta con código ${codigo}`) };
   });
   const fecha = texto(p, m.fecha);
   return { cuil, cuitAgente, anio, nroPresentacion: entero(p, m.nroPresentacion) || 0, fecha: /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? fecha : null, datos: { cargas, otrosEmpleadores, deducciones, pagosACuenta }, avisos };
