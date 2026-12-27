@@ -20,7 +20,22 @@ describe('leerF572: avisos de datos que no se pueden usar (E154)', () => {
   it('meses de una carga fuera de 1 a 12: se toma el año completo y avisa', () => {
     const f = leerF572(xml([['<mesDesde>1</mesDesde><mesHasta>12</mesHasta>', '<mesDesde>0</mesDesde><mesHasta>13</mesHasta>']]));
     expect([f.datos.cargas[0].mesDesde, f.datos.cargas[0].mesHasta]).toEqual([1, 12]);
-    expect(f.avisos).toEqual(['Carga de familia GOMEZ ANA con meses inválidos: se toma de enero a diciembre']);
+    expect(f.avisos).toEqual([
+      'Carga de familia GOMEZ ANA con mes desde inválido: se toma enero',
+      'Carga de familia GOMEZ ANA con mes hasta inválido: se toma diciembre',
+    ]);
+  });
+
+  it('un solo mes inválido se corrige sin tocar el otro', () => {
+    const f = leerF572(xml([['<mesDesde>1</mesDesde><mesHasta>12</mesHasta>', '<mesDesde>0</mesDesde><mesHasta>6</mesHasta>']]));
+    expect([f.datos.cargas[0].mesDesde, f.datos.cargas[0].mesHasta]).toEqual([1, 6]);
+    expect(f.avisos).toEqual(['Carga de familia GOMEZ ANA con mes desde inválido: se toma enero']);
+  });
+
+  it('meses invertidos se conservan y avisan que no se deduce', () => {
+    const f = leerF572(xml([['<mesDesde>1</mesDesde><mesHasta>12</mesHasta>', '<mesDesde>8</mesDesde><mesHasta>3</mesHasta>']]));
+    expect([f.datos.cargas[0].mesDesde, f.datos.cargas[0].mesHasta]).toEqual([8, 3]);
+    expect(f.avisos).toEqual(['Carga de familia GOMEZ ANA con mes desde posterior al mes hasta: no se deduce']);
   });
 
   it('una carga sin meses toma el año completo sin aviso', () => {
@@ -44,6 +59,6 @@ describe('leerF572: avisos de datos que no se pueden usar (E154)', () => {
   it('un período con meses en parte fuera de rango avisa y conserva los válidos', () => {
     const f = leerF572(xml([['<periodo mesDesde="1" mesHasta="12"', '<periodo mesDesde="11" mesHasta="14"']]));
     expect(f.datos.deducciones[0].meses.map((m) => m.mes)).toEqual([11, 12]);
-    expect(f.avisos).toEqual(['Deducción con código 1 (PREPAGA SA): un período sin mes válido se descarta']);
+    expect(f.avisos).toEqual(['Deducción con código 1 (PREPAGA SA): se descartan los meses fuera de 1 a 12']);
   });
 });

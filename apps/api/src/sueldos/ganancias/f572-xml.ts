@@ -93,10 +93,10 @@ export function leerF572(xml: string): { cuil: string; cuitAgente: string; anio:
     if (parentesco === 'OTRO') avisos.push(`Carga de familia ${nombre} con parentesco ${codigo || 'vacío'} sin equivalente: se guarda y no se deduce`);
     const vd = texto(c, m.carga.mesDesde), vh = texto(c, m.carga.mesHasta);
     let mesDesde = vd ? entero(c, m.carga.mesDesde) : 1, mesHasta = vh ? entero(c, m.carga.mesHasta) : 12;
-    if (!mesValido(mesDesde) || !mesValido(mesHasta) || mesDesde > mesHasta) {
-      avisos.push(`Carga de familia ${nombre} con meses inválidos: se toma de enero a diciembre`);
-      mesDesde = 1; mesHasta = 12;
-    }
+    // Solo se corrige el mes inválido; un rango invertido queda como vino (no deduce)
+    if (!mesValido(mesDesde)) { avisos.push(`Carga de familia ${nombre} con mes desde inválido: se toma enero`); mesDesde = 1; }
+    if (!mesValido(mesHasta)) { avisos.push(`Carga de familia ${nombre} con mes hasta inválido: se toma diciembre`); mesHasta = 12; }
+    if (mesDesde > mesHasta) avisos.push(`Carga de familia ${nombre} con mes desde posterior al mes hasta: no se deduce`);
     return { parentesco, documento: texto(c, m.carga.nroDoc), nombre, mesDesde, mesHasta, porcentaje: entero(c, m.carga.porcentaje) === 50 ? 50 : 100 };
   });
   const otrosEmpleadores = lista(p, m.otros).map((o) => {
@@ -112,15 +112,19 @@ export function leerF572(xml: string): { cuil: string; cuitAgente: string; anio:
   });
   const meses = (n: Nodo, quien: string) => {
     const out: { mes: number; importe: string }[] = [];
-    let descartado = false;
+    let descartado = false, recortado = false;
     for (const per of lista(n, m.deduccion.periodos)) {
       const desde = entero(per, m.deduccion.desde);
       const hasta = entero(per, m.deduccion.hasta) || desde;
       const monto = importe(texto(per, m.deduccion.monto) || 0);
       if (!Number.isInteger(desde) || !Number.isInteger(hasta) || desde > hasta) { descartado = true; continue; }
-      for (let mes = desde; mes <= hasta; mes++) if (mesValido(mes)) out.push({ mes, importe: monto }); else descartado = true;
+      const antes = out.length;
+      let fuera = false;
+      for (let mes = desde; mes <= hasta; mes++) if (mesValido(mes)) out.push({ mes, importe: monto }); else fuera = true;
+      if (fuera) { if (out.length > antes) recortado = true; else descartado = true; }
     }
     if (descartado) avisos.push(`${quien}: un período sin mes válido se descarta`);
+    if (recortado) avisos.push(`${quien}: se descartan los meses fuera de 1 a 12`);
     return out;
   };
   const deducciones = lista(p, m.deducciones).map((d) => {
