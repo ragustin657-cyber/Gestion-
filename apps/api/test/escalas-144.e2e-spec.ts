@@ -54,4 +54,10 @@ describe('guardados simultáneos de escalas y márgenes por rubro (E144)', () =>
       expect([JSON.stringify(rs[0].body), JSON.stringify(rs[1].body)]).toContain(JSON.stringify(final));
     }
   });
+
+  it('escalas de un artículo inexistente: 404 (E146)', async () => {
+    const v = await prepararVentas(app, prisma);
+    const r = await v.http.put('/api/articulos/00000000-0000-4000-8000-000000000000/escalas', { escalas: [{ desde: 12, porcentaje: 5 }] });
+    expect(r.status).toBe(404);
+  });
 });

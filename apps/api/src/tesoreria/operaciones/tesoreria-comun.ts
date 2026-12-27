@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { hoyEn, ZONA_ARGENTINA } from '@gestion/shared';
 import { bloquear, fechaAR } from '../../compras/comun';
@@ -49,7 +49,12 @@ export async function verificarCajasDeMovimientos(tx: TxEmpresa, where: Prisma.M
 /** Registra un movimiento de tesorería (banco o caja). */
 export async function registrarMovimiento(tx: TxEmpresa, empresaId: string, m: DatosMovimiento): Promise<void> {
   if (m.cuentaBancariaId) await verificarFechaAbierta(tx, m.cuentaBancariaId, m.fecha);
-  if (m.cajaId) await verificarCajaAbierta(tx, empresaId, m.cajaId, m.fecha);
+  if (m.cajaId) {
+    await verificarCajaAbierta(tx, empresaId, m.cajaId, m.fecha);
+    // E146: releída con la caja bloqueada; si cambió de moneda mientras se cargaba la operación, no se registra
+    const caja = await tx.caja.findUniqueOrThrow({ where: { id: m.cajaId }, select: { monedaCodigo: true, nombre: true } });
+    if (caja.monedaCodigo !== m.monedaCodigo) throw new ConflictException(`La caja ${caja.nombre} cambió de moneda: vuelva a cargar la operación`);
+  }
   await tx.movimientoTesoreria.create({
     data: {
       empresaId, fecha: m.fecha, tipo: m.tipo, cuentaBancariaId: m.cuentaBancariaId ?? null, cajaId: m.cajaId ?? null,
