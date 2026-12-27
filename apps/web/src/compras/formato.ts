@@ -40,11 +40,23 @@ export const ESTADOS_OC: Record<string, { etiqueta: string; color: string }> = {
   ANULADA: { etiqueta: 'Anulada', color: 'red' },
 };
 
-/** E143: número escrito a mano, con coma decimal y punto de miles («1.050,5») o con punto decimal («1050.5»). Vacío es 0. */
+/** E150: «1.050» o «1.234.567» (grupos de tres tras un primer dígito distinto de cero, sin coma) es un número con punto de miles. */
+const SOLO_MILES = /^-?[1-9]\d{0,2}(\.\d{3})+$/;
+
+/**
+ * E150: texto escrito en un campo numérico, llevado a punto decimal mientras se escribe: con coma, los puntos son de miles
+ * («1.050,5» → «1050.5»); sin coma queda igual (el punto es decimal hasta salir del campo, ver `milesAlSalir`).
+ */
+export const decimalEscrito = (v: string) => (v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v);
+
+/** E150: al salir de un campo de importe, «1.050» se toma como mil cincuenta. */
+export const milesAlSalir = (v: string) => (SOLO_MILES.test(v.trim()) ? v.trim().replace(/\./g, '') : v);
+
+/** E143: número escrito a mano, con coma decimal y punto de miles («1.050,5») o con punto decimal («1050.5»). Vacío es 0. E150: «1.050» es mil cincuenta. */
 export function numeroAR(s: string | number): number {
   const t = String(s).trim();
   if (t === '') return 0;
-  return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
+  return Number(milesAlSalir(decimalEscrito(t)));
 }
 
 /**

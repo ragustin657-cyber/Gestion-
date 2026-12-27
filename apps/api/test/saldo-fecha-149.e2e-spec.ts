@@ -25,7 +25,7 @@ describe('saldo de caja desde la fecha en pagos y rendiciones (E149)', () => {
     await m('2026-11-04', 'EGRESO', 9950);
     await m('2026-11-10', 'INGRESO', 9950);
     const f = await facturaPendiente(p.http, prisma, { proveedorId: p.proveedorId, neto: 100, moneda: 'USD', cotizacion: 1000 });
-    const op = await p.opAprobada([{ movimientoId: f.movimientoId, importe: 121 }], { cotizacion: 1100 });
+    const op = await p.opAprobada([{ movimientoId: f.movimientoId, importe: 121 }], { cotizacion: 1100, fecha: '2026-11-01' });
     const medios = [{ tipo: 'EFECTIVO', monedaCodigo: 'USD', importe: 121, cajaId: p.cajaUsd.id }];
     // Hoy hay 10.000 y el 02/11 había 10.000, pero el 04/11 quedaría en -71
     const r = await p.pagar(op, medios, '2026-11-02');

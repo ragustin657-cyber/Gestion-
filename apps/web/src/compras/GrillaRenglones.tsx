@@ -7,7 +7,7 @@ import { ALICUOTAS_IVA, calcularTotales, EntradaTotales, importeRenglon } from '
 import { Fragment } from 'react';
 import { Opcion } from '../abm/tipos';
 import { BienRenglon, CamposBien, Rubro } from '../bienes-uso/comun';
-import { formatoMoneda } from './formato';
+import { decimalEscrito, formatoMoneda, milesAlSalir } from './formato';
 
 export interface RenglonEditable {
   articuloId?: string | null;
@@ -55,7 +55,8 @@ export function totalesGrilla(renglones: RenglonEditable[], discriminaIva: boole
 }
 
 const ALICUOTAS: Opcion[] = ALICUOTAS_IVA.map((a) => ({ value: String(a), label: `${String(a).replace('.', ',')} %` }));
-const limpiar = (v: string) => v.replace(',', '.');
+// E150: con coma, los puntos son de miles («1.050,5»); antes solo se cambiaba la coma («1.050.5», inválido)
+const limpiar = decimalEscrito;
 
 export interface PropsGrilla {
   renglones: RenglonEditable[];
@@ -123,7 +124,8 @@ export function GrillaRenglones({
                       <BotonLotes control={articulos[r.articuloId!]?.controlLote} modo={lotes.modo ?? 'entrada'} depositoId={lotes.depositoId} codigo={articulos[r.articuloId!]?.codigo ?? r.descripcion} articuloId={r.articuloId!} fecha={lotes.fecha} cantidad={Number(r.cantidad) || 0} valor={r.lotesRenglon ?? {}} onChange={(v) => cambiar(i, { lotesRenglon: v })} />
                     )}
                   </Table.Td>
-                  <Table.Td><TextInput size="xs" aria-label="Precio unitario" inputMode="decimal" value={r.precioUnitario} disabled={bloqueado(r, 'precioUnitario')} onChange={(e) => cambiar(i, { precioUnitario: limpiar(e.currentTarget.value) })} /></Table.Td>
+                  <Table.Td><TextInput size="xs" aria-label="Precio unitario" inputMode="decimal" value={r.precioUnitario} disabled={bloqueado(r, 'precioUnitario')} onChange={(e) => cambiar(i, { precioUnitario: limpiar(e.currentTarget.value) })}
+                    onBlur={() => { const v = milesAlSalir(r.precioUnitario); if (v !== r.precioUnitario) cambiar(i, { precioUnitario: v }); }} /></Table.Td>
                   <Table.Td><TextInput size="xs" aria-label="Bonificación" inputMode="decimal" value={r.bonificacionPct} onChange={(e) => cambiar(i, { bonificacionPct: limpiar(e.currentTarget.value) })} /></Table.Td>
                   <Table.Td><Select size="xs" aria-label="Alícuota IVA" data={ALICUOTAS} value={String(Number(r.alicuotaIva))} onChange={(v) => v && cambiar(i, { alicuotaIva: v })} allowDeselect={false} /></Table.Td>
                   {mostrarCuenta && (

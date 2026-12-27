@@ -156,7 +156,7 @@ export class TesoreriaMaestrosController {
       const cambiaMoneda = !!resto.monedaCodigo && resto.monedaCodigo !== actual.monedaCodigo;
       const cambiaSucursal = !!sucursalId && sucursalId !== actual.sucursalId;
       if ((cambiaMoneda || cambiaSucursal) && await tx.traslado.count({ where: { estado: 'ENVIADO', OR: [{ cajaOrigenId: id }, { cajaDestinoId: id }] } }))
-        throw new BadRequestException(`La caja tiene traslados en tránsito: no se puede cambiar ${cambiaMoneda ? 'la moneda' : 'de sucursal'}`);
+        throw new BadRequestException(`La caja tiene traslados en tránsito: no se puede cambiar ${cambiaMoneda && cambiaSucursal ? 'la moneda ni la sucursal' : cambiaMoneda ? 'la moneda' : 'de sucursal'}`);
       if (cambiaMoneda) {
         if (await tx.movimientoTesoreria.count({ where: { cajaId: id } }) || await tx.chequeTercero.count({ where: { cajaId: id } }))
           throw new BadRequestException('La caja tiene movimientos: no se puede cambiar la moneda');
