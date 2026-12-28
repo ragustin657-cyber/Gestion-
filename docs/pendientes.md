@@ -208,7 +208,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 - Fecha contable del despacho distinta de la oficialización; volver a cargar un despacho anulado con el mismo número.
 - Pruebas e2e del ajuste julio–junio y del no computable negativo (cubiertas por pruebas unitarias).
 
-## 3. Observaciones menores pendientes (93 de las 231)
+## 3. Observaciones menores pendientes (84 de las 231)
 
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
@@ -227,7 +227,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - el SICORE con tres liquidaciones el mismo día.
 
   Además, la prueba de dos «Calcular» simultáneos depende de cómo se intercalen.
-- El PDF de presupuesto tiene solapamiento al final de página, no repite el encabezado en la continuación y en el presupuesto B muestra precios netos.
 
 ### 3.2 Ganancias y retenciones
 - Retenciones de IVA y SUSS: una factura pagada en dos órdenes puede retener 0,01 más que pagada entera.
@@ -242,7 +241,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - las facturas anuladas desaparecen de su período original;
   - una factura en dólares con dos alícuotas puede diferir en 0,01 entre el libro y el mayor, y dar un aviso falso.
 - Un índice único parcial podría borrarse en una migración futura generada automáticamente.
-- La anulación de un ajuste se numera en el Diario antes que el ajuste.
 - Migraciones que asocian cuentas por código sin verificar el nombre:
   - RECPAM y resultados no asignados;
   - cuentas hijas bajo un 2.1.03 existente;
@@ -259,7 +257,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - El asiento de diferencia de cambio de la aplicación automática de una nota de crédito usa la fecha de la nota, no la corrida cuando su mes se cerró durante la emisión.
 - Un ajuste complementario del año N con ajustes en N+1 no se puede anular sin anular antes los de N+1.
 
-- Entrega 127: un «hasta» 28/02 y el «desde» 29/02 de un año bisiesto caen en el mismo 28/02 del año anterior (un día en dos comparativos); la moneda del comprobante aplicado en el recibo podría salir del movimiento de cuenta corriente.
+- Entrega 127: la moneda del comprobante aplicado en el recibo podría salir del movimiento de cuenta corriente.
 - Entrega 123: la cuenta raíz toma «monetaria» según el código, sin elegirla; faltan pruebas de la empresa administrada solo por superadmin y de la reactivación de un usuario.
 
 ### 3.4 Compras, pagos, tesorería y conciliación
@@ -320,12 +318,12 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 145: las pruebas de anulación de tarjetas contra la conciliación no verifican el mensaje del perdedor; la prueba determinística de la NC depende de una espera fija.
 - Entrega 146: la prueba de carrera de cajas no cubre el 409 en forma determinística; un ingreso con efectivo contra un cambio de sucursal simultáneo queda numerado en la sucursal vieja.
 - Entrega 147: una caja con días ya negativos por datos anteriores rechaza egresos con fecha previa hasta cargar un ingreso (decisión: es lo correcto con esos datos).
-- Entrega 150: una cotización escrita «1.125» (monedas tipo peso chileno) se lee 1125 sin mostrar el valor leído; si la lista de conciliaciones no carga, «Nueva conciliación» queda deshabilitado sin explicación.
+- Entrega 150: una cotización escrita «1.125» (monedas tipo peso chileno) se lee 1125 sin mostrar el valor leído.
 - Entrega 151: falta una prueba de la referencia de conciliación de una OP con cheque diferido y transferencia en la misma cuenta; la propuesta de costo financiero da 404 también a usuarios sin alcance que mandan un cupón inexistente (decisión).
 - Entrega 152: el Libro Diario en pantalla (paginado) sigue aceptando consultas sin período; los saldos por moneda de la cuenta corriente siguen siendo los de los comprobantes del período.
-- Entrega 153: la sincronización de roles de la demo vuelve a agregar un permiso que el administrador de la demo haya quitado a mano (solo en la empresa demo); el error del botón Excel/PDF de las consultas contables queda visible hasta el próximo clic; la cuenta corriente sigue cargando toda la historia del proveedor; el seed dice «no se modificó nada» aunque actualiza permisos; faltan pruebas de la fila «Anticipo» sin `op.ver` y de «hasta» con un pago posterior.
-- Entrega 155: el cálculo de Ganancias parpadea mientras carga la nueva liquidación.
-- Entrega 156: tras confirmar un F.572 sin número la pantalla sigue mostrando «presentación N» con la fecha y los datos del archivo sin número; un «hasta» como «12abc» o «3.5» se lee como número sin aviso; un número de presentación negativo se guarda tal cual.
+- Entrega 153: la sincronización de roles de la demo vuelve a agregar un permiso que el administrador de la demo haya quitado a mano (solo en la empresa demo); la cuenta corriente sigue cargando toda la historia del proveedor; faltan pruebas de la fila «Anticipo» sin `op.ver` y de «hasta» con un pago posterior.
+- Entrega 156: tras confirmar un F.572 sin número la pantalla sigue mostrando «presentación N» con la fecha y los datos del archivo sin número.
+- Entrega 157: un error de descarga que llega después de cambiar los filtros se muestra bajo los filtros nuevos; el error de la lista de conciliaciones se ve dos veces (texto y alerta).
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
@@ -337,7 +335,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ---
 
-## 4. Ya resueltos (135 de los 231 menores)
+## 4. Ya resueltos (144 de los 231 menores)
 
 Las entregas de pulido resolvieron:
 - **E17:** bienes de uso, presupuestos, saldos a una fecha, flujo semanal y tablero.
@@ -370,6 +368,7 @@ Las entregas de pulido resolvieron:
 - **E154:** el XML del F.572 avisa las cargas de familia con parentesco sin equivalente o meses inválidos y los períodos sin mes válido que descarta; una presentación anterior a la ya cargada se omite aunque se confirme.
 - **E155:** el cálculo de Ganancias abierto en la liquidación se cierra al pasar a otra liquidación con el mismo empleado; menores de E154 (un F.572 sin número de presentación no se omite por orden, avisos «sin nombre»/«sin CUIT», prueba de reimportar el mismo número sobre una corrección).
 - **E156:** un F.572 sin número de presentación no borra el número cargado (sigue protegiendo el orden) y se informa «sin número»; un período de deducción con «hasta» 0 o no numérico se descarta con aviso; prueba del archivo sin número contra una importada sin corregir.
+- **E157:** el error de exportar del Diario y de los libros IVA desaparece al cambiar el período; la conciliación bancaria explica por qué no deja crear una nueva si la lista no carga; el cálculo de Ganancias ya no parpadea al cambiar de liquidación; un comparativo con «desde» 29/02 empieza el 01/03 del año anterior; el F.572 rechaza números como «12abc» o «3.5» y presentaciones negativas; el seed informa los roles que actualizó; se quitaron dos pendientes ya resueltos (PDF del presupuesto y numeración de la anulación del ajuste, con prueba nueva).
 - **E131:** el mensaje de saldo disponible de la orden de pago muestra lo libre, una orden que ya no es borrador dice «solo borrador» aunque la versión sea vieja, una caja desactivada con efectivo se puede arquear, una fila adicional con participación 0 y sin vendedor se ignora, y prueba de las advertencias de stock al modificar un borrador (ya andaba).
 - **E130:** mensaje del vendedor inactivo con su nombre y qué hacer (también el habitual del cliente cuando hay vendedores adicionales), filas de vendedores adicionales sin vendedor que ya no se descartan en silencio, `exigirMoneda` dentro de la transacción de compras y una sola actualización de la fecha de modificación del presupuesto al guardar una línea.
 - **E129:** edición de una orden de pago con control de versión (409 si otra persona la cambió), disponible del comprobante con signo (lo comprometido de más ya no habilita importes), y pruebas de vincular una línea o un movimiento de otra cuenta bancaria, de la tolerancia de conciliación mayor que 31 días, de destildar, editar y volver a tildar cupones y del pedido sin depósito con un artículo sin control de stock.

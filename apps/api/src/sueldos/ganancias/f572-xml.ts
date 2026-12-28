@@ -61,7 +61,8 @@ const lista = (n: unknown, ruta: readonly string[]): Nodo[] => {
   return v === undefined || v === null || v === '' ? [] : Array.isArray(v) ? (v as Nodo[]) : [v as Nodo];
 };
 const texto = (n: Nodo | undefined, k: string) => (n?.[k] === undefined || n?.[k] === null ? '' : String(n[k]).trim());
-const entero = (n: Nodo | undefined, k: string) => Number.parseInt(texto(n, k), 10);
+// E157: entero estricto («12abc» o «3.5» no son números válidos)
+const entero = (n: Nodo | undefined, k: string) => { const t = texto(n, k); return /^-?\d+(\.0+)?$/.test(t) ? Number(t) : Number.NaN; }; // «50.00» o «3.0» son enteros
 const importe = (v: string | number) => {
   const x = Number(String(v).replace(',', '.'));
   if (!Number.isFinite(x) || x < 0) throw new ErrorF572('Importe inválido');
@@ -143,7 +144,9 @@ export function leerF572(xml: string): { cuil: string; cuitAgente: string; anio:
     return { tipo, codigo, meses: meses(x, `Pago a cuenta con código ${codigo}`) };
   });
   const fecha = texto(p, m.fecha);
-  return { cuil, cuitAgente, anio, nroPresentacion: entero(p, m.nroPresentacion) || 0, fecha: /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? fecha : null, datos: { cargas, otrosEmpleadores, deducciones, pagosACuenta }, avisos };
+  const nroLeido = entero(p, m.nroPresentacion) || 0;
+  if (nroLeido < 0) avisos.push(`Número de presentación ${nroLeido} inválido: se toma como sin número`);
+  return { cuil, cuitAgente, anio, nroPresentacion: Math.max(0, nroLeido), fecha: /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? fecha : null, datos: { cargas, otrosEmpleadores, deducciones, pagosACuenta }, avisos };
 }
 
 export const TIPOS_DEDUCCION_VALIDOS = Object.keys(NOMBRE_DEDUCCION) as TipoDeduccion[];

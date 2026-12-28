@@ -15,3 +15,18 @@ describe('cálculo de Ganancias abierto (E155)', () => {
     expect(result.current[0]).toBe(false);
   });
 });
+
+describe('cálculo de Ganancias sin parpadeo (E157)', () => {
+  it('ningún render muestra el cálculo abierto con la liquidación nueva', () => {
+    const vistos: [string, boolean][] = [];
+    const { result, rerender } = renderHook(({ id, e }: { id: string; e: string | null }) => {
+      const r = useVerGanancias(id, e);
+      vistos.push([id, r[0]]);
+      return r;
+    }, { initialProps: { id: 'l1', e: 'emp1' } });
+    act(() => result.current[1](true));
+    rerender({ id: 'l2', e: 'emp1' });
+    expect(vistos.filter(([id, ver]) => id === 'l2' && ver)).toEqual([]);
+    expect(result.current[0]).toBe(false);
+  });
+});

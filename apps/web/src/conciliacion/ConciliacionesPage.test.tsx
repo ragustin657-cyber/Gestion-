@@ -73,4 +73,20 @@ describe('ConciliacionesPage (E148)', () => {
     soltar();
     await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Nueva conciliación' })).toBeEnabled());
   });
+
+  it('E157: si la lista no carga, junto al botón se explica por qué está deshabilitado', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      url.includes('/conciliacion/conciliaciones')
+        ? new Response(JSON.stringify({ message: 'Error interno' }), { status: 500 })
+        : new Response(JSON.stringify(url.includes('/tesoreria/cuentas-bancarias') ? [cuenta] : []), { status: 200 })));
+    render(
+      <MantineProvider>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <MemoryRouter><AuthProvider><ConciliacionesPage /></AuthProvider></MemoryRouter>
+        </QueryClientProvider>
+      </MantineProvider>,
+    );
+    expect(await screen.findByText('No se pudo cargar la lista de conciliaciones: reintente')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Nueva conciliación' })).toBeDisabled();
+  });
 });

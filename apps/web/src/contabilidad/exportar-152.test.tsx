@@ -20,5 +20,8 @@ describe('Libro Diario: exportar (E152)', () => {
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Excel' }));
     expect(await screen.findByText('Indique las fechas desde y hasta')).toBeInTheDocument();
+    // E157: al cambiar el período el error viejo desaparece
+    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-01-01' } });
+    expect(screen.queryByText('Indique las fechas desde y hasta')).not.toBeInTheDocument();
   });
 });
