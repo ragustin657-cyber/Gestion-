@@ -5,6 +5,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { crearApp, limpiarBase } from './helpers';
 import { TABLA_PRUEBA } from './helpers-ganancias';
 import { prepararSueldos } from './helpers-sueldos';
+import { esperarBloqueados, pidDe } from './helpers-bloqueos';
 
 const D = (x: Prisma.Decimal.Value) => new Prisma.Decimal(x);
 interface Fila { empleadoId: string; impuesto: string; retenido: string; pagosACuenta: string; saldo: string }
@@ -180,17 +181,30 @@ describe('ganancias: liquidación anual', () => {
     expect((r.body.empleados as Fila[])[0].saldo).toBe(calculada.saldo);
   });
 
+  /** E165: con el bloqueo tomado, los dos «Calcular» quedan esperando y corren uno detrás del otro, sin depender del intercalado. */
+  const dosCalcularEnCola = async (x: Awaited<ReturnType<typeof escenario>>, bloqueo: (tx: Prisma.TransactionClient) => Promise<unknown>) => {
+    let rs!: Promise<{ status: number }[]>;
+    await prisma.$transaction(async (tx) => {
+      await bloqueo(tx);
+      rs = Promise.all([Promise.resolve(x.calcular()), Promise.resolve(x.calcular())]);
+      await esperarBloqueados(prisma, await pidDe(tx), 2, (n) => `Solo ${n} de los 2 «Calcular» esperan el bloqueo de la anual`);
+    }, { timeout: 15000 });
+    return rs;
+  };
+
   it('calcular simultáneo no da error', async () => {
     const x = await escenario();
-    const rs = await Promise.all([x.calcular(), x.calcular()]);
+    const rs = await dosCalcularEnCola(x, (tx) => tx.$queryRaw`SELECT id FROM "ConfiguracionSueldos" WHERE "empresaId" = ${x.empresaId}::uuid FOR UPDATE`);
     expect(rs.map((r) => r.status)).toEqual([201, 201]);
+    expect(await prisma.liquidacionAnualGanancias.count({ where: { empresaId: x.empresaId, anio: 2025 } })).toBe(1);
   });
 
   it('calcular simultáneo sin configuración de sueldos', async () => {
     const x = await escenario();
     await prisma.configuracionSueldos.deleteMany({ where: { empresaId: x.empresaId } });
-    const rs = await Promise.all([x.calcular(), x.calcular()]);
+    const rs = await dosCalcularEnCola(x, (tx) => tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`ganancias-anual:${x.empresaId}`}))::text`);
     expect(rs.map((r) => r.status)).toEqual([201, 201]);
+    expect(await prisma.liquidacionAnualGanancias.count({ where: { empresaId: x.empresaId, anio: 2025 } })).toBe(1);
   });
 
   it('pasar a descuento por API lo desmarca exento', async () => {

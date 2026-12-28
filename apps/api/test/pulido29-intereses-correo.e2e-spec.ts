@@ -4,6 +4,7 @@ import { TransporteCorreo, TransporteMemoria } from '../src/correo/transporte';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { esquemaComprobanteVenta } from '../src/ventas/comprobantes/dto';
 import { AgendaCobranzasService } from '../src/ventas/cobranzas/agenda.service';
+import { InteresesCalculoService } from '../src/ventas/intereses/calculo.service';
 import { crearApp, limpiarBase } from './helpers';
 import { prepararVentas } from './helpers-ventas';
 
@@ -56,7 +57,25 @@ describe('pulido E29: intereses y correo', () => {
     await x.recibo(pagada1, 1210, '2026-10-15');
     await x.recibo(pagada2, 1210, '2026-10-15');
     await x.recibo(tarde, 1210, '2026-11-03');
-    expect((await x.renglones()).sort()).toEqual([pendiente.id, tarde.id].sort());
+    // E165: además del resultado, la consulta de movimientos deudores no trae las facturas ya cobradas en el mes
+    const servicio = app.get(InteresesCalculoService);
+    const original = servicio.calcular.bind(servicio);
+    const leidos: string[] = [];
+    const espia = jest.spyOn(servicio, 'calcular').mockImplementation((tx, anio, mes) => original(new Proxy(tx, {
+      get: (t, k) => (k !== 'movimientoCuentaCorriente' ? Reflect.get(t, k) : {
+        findMany: async (a: object) => {
+          const rs = await t.movimientoCuentaCorriente.findMany(a);
+          leidos.push(...rs.map((m: { origenId: string }) => m.origenId));
+          return rs;
+        },
+      }),
+    }), anio, mes));
+    try {
+      expect((await x.renglones()).sort()).toEqual([pendiente.id, tarde.id].sort());
+    } finally {
+      espia.mockRestore();
+    }
+    expect(leidos.sort()).toEqual([pendiente.id, tarde.id].sort());
   });
 
   it('configuraciones simultáneas', async () => {

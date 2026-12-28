@@ -2,6 +2,7 @@ import { ConflictException, INestApplication } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { esperarBloqueados, pidDe } from './helpers-bloqueos';
 import type { TxEmpresa } from '../src/prisma/tenant-prisma.service';
 import { registrarMovimiento } from '../src/tesoreria/operaciones/tesoreria-comun';
 import { crearApp, limpiarBase } from './helpers';
@@ -55,12 +56,7 @@ describe('moneda y sucursal de una caja con traslados o movimientos en curso (E1
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Caja" WHERE id = ${nueva.id}::uuid FOR UPDATE`;
       cobro = Promise.resolve(t.http.post('/api/tesoreria/ingresos', { fecha: '2026-11-05', cajaId: nueva.id, origen: 'CLIENTE', terceroId: t.clienteId, concepto: 'Cobro', efectivo: { importe: 100 } }));
-      for (let i = 0; ; i++) {
-        const [{ n }] = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`;
-        if (n > 0) break;
-        if (i > 200) throw new Error('El cobro nunca esperó el bloqueo de la caja');
-        await new Promise((ok) => setTimeout(ok, 25));
-      }
+      await esperarBloqueados(prisma, await pidDe(tx), 1, () => 'El cobro nunca esperó el bloqueo de la caja');
       await tx.caja.update({ where: { id: nueva.id }, data: { monedaCodigo: 'USD' } });
     }, { timeout: 15000 });
     expect((await cobro).status).toBe(201);
@@ -68,7 +64,7 @@ describe('moneda y sucursal de una caja con traslados o movimientos en curso (E1
     expect(movs.map((m) => [m.monedaCodigo, m.importe.toString()])).toEqual([['USD', '100']]);
   });
 
-  it('E164: un movimiento cargado en otra moneda que la caja (releída con el bloqueo) da 409 y no se registra', async () => {
+  it('E164: un movimiento cargado en otra moneda que la de la caja da 409 y no se registra', async () => {
     const t = await prepararTesoreria(app, prisma);
     const nueva = await cajaNueva(t);
     const intento = prisma.$transaction((tx) => registrarMovimiento(tx as unknown as TxEmpresa, t.empresaId, {

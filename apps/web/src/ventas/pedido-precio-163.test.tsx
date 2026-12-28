@@ -12,15 +12,23 @@ const pedido = (id: string, monedaCodigo: string, cotizacion: string | null) => 
   renglones: [{ id: 'r1', articuloId: null, descripcion: 'Texto libre', cantidad: '1', precioUnitario: '10', alicuota: '21', cantidadEntregada: '0', cantidadFacturada: '0', pendienteEntregar: '1', pendienteFacturar: '1' }],
 });
 let precios: URLSearchParams[] = [];
+let preciosLeidos = 0;
+/** E165: cuenta las respuestas de precio cuyo cuerpo ya leyó la página (no solo pedidas). */
+const contarLectura = (r: Response) => {
+  const texto = r.text.bind(r);
+  r.text = async () => { const t = await texto(); preciosLeidos++; return t; };
+  return r;
+};
 
 function servir(precio: string | null) {
   precios = [];
+  preciosLeidos = 0;
   vi.stubGlobal('fetch', vi.fn(async (u: string) => {
     const p = new URL(String(u), 'http://x');
     const json = (d: unknown) => new Response(JSON.stringify(d), { status: 200 });
     if (p.pathname === '/api/terceros') return json({ items: [CLIENTE], total: 1 });
     if (p.pathname.startsWith('/api/articulos')) return json({ items: [ARTICULO], total: 1 });
-    if (p.pathname === '/api/ventas/precio') { precios.push(p.searchParams); return json({ precio }); }
+    if (p.pathname === '/api/ventas/precio') { precios.push(p.searchParams); return contarLectura(json({ precio })); }
     if (p.pathname === '/api/ventas/bonificacion') return json({ bonificacionPct: null });
     if (p.pathname === '/api/ventas/datos') return json({ condicionIva: 'RESPONSABLE_INSCRIPTO', razonSocial: 'E', puntosVenta: [] });
     if (p.pathname === '/api/ventas/pedidos/p1') return json(pedido('p1', 'ARS', null));
@@ -62,7 +70,9 @@ describe('precio sugerido en el pedido (web, E163)', () => {
     envolver('/ventas/pedido?id=p1');
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Cliente' })).toHaveValue('Zapatería Lejana'));
     await elegirArticulo();
-    await waitFor(() => expect(precios).toHaveLength(1));
+    // E165: verifica después de que la página procesó la respuesta, no apenas la pidió
+    await waitFor(() => expect(preciosLeidos).toBe(1));
+    await new Promise((r) => setTimeout(r, 0));
     expect(screen.getByLabelText('Precio unitario')).toHaveValue('');
     expect(screen.getByLabelText('Descripción')).toHaveValue('Agua');
   });

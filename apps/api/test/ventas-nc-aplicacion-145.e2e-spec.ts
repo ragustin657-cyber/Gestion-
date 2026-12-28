@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { esperarBloqueados, pidDe } from './helpers-bloqueos';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { crearApp, limpiarBase } from './helpers';
 import { prepararVentas } from './helpers-ventas';
@@ -48,12 +49,7 @@ describe('aplicación automática de una NC con una aplicación simultánea (E14
       await tx.$queryRaw`SELECT id FROM "MovimientoCuentaCorriente" WHERE id = ${deb.id}::uuid FOR UPDATE`;
       liberar();
       // E163: en vez de una espera fija, espera a que la emisión quede bloqueada detrás de este recibo
-      for (let i = 0; ; i++) {
-        const [{ n }] = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`;
-        if (n > 0) break;
-        if (i > 200) throw new Error('La emisión nunca quedó bloqueada');
-        await new Promise((ok) => setTimeout(ok, 25));
-      }
+      await esperarBloqueados(prisma, await pidDe(tx), 1, () => 'La emisión nunca quedó bloqueada');
       await tx.movimientoCuentaCorriente.update({ where: { id: deb.id }, data: { saldo: 210, saldoPesos: 210 } });
     }, { timeout: 10000 });
     await bloqueado;
