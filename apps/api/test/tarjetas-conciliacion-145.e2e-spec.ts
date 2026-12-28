@@ -33,9 +33,15 @@ describe('anular resúmenes y liquidaciones de tarjeta mientras se concilia (E14
         t.http.post(`/api/tesoreria/resumenes-tarjeta-corporativa/${r.body.id}/anular`, { motivo: 'Mal cargado' }),
         t.http.post(`/api/conciliacion/conciliaciones/${c.id}/vinculos`, { lineas: [linea.id], movimientos: [mov.id] }),
       ]);
-      expect([a.status < 300, v.status < 300].filter(Boolean)).toHaveLength(1);
       const final = await prisma.movimientoTesoreria.findUniqueOrThrow({ where: { id: mov.id } });
-      expect(final.anulado && final.vinculoId !== null).toBe(false);
+      // E163: el perdedor dice por qué; el estado final es el del ganador
+      if (a.status < 300) {
+        expect([a.status, v.status, v.body.message]).toEqual([201, 400, 'El movimiento no pertenece a esta conciliación']);
+        expect([final.anulado, final.vinculoId]).toEqual([true, null]);
+      } else {
+        expect([a.status, a.body.message, v.status]).toEqual([400, 'El movimiento bancario está conciliado: deshaga la conciliación antes de anular', 201]);
+        expect([final.anulado, final.vinculoId !== null]).toEqual([false, true]);
+      }
     }
   });
 
@@ -56,9 +62,15 @@ describe('anular resúmenes y liquidaciones de tarjeta mientras se concilia (E14
         t.http.post(`/api/tesoreria/liquidaciones-tarjeta/${l.body.id}/anular`, { motivo: 'Mal cargada' }),
         t.http.post(`/api/conciliacion/conciliaciones/${c.id}/vinculos`, { lineas: [linea.id], movimientos: [mov.id] }),
       ]);
-      expect([a.status < 300, v.status < 300].filter(Boolean)).toHaveLength(1);
       const final = await prisma.movimientoTesoreria.findUniqueOrThrow({ where: { id: mov.id } });
-      expect(final.anulado && final.vinculoId !== null).toBe(false);
+      // E163: el perdedor dice por qué; el estado final es el del ganador
+      if (a.status < 300) {
+        expect([a.status, v.status, v.body.message]).toEqual([201, 400, 'El movimiento no pertenece a esta conciliación']);
+        expect([final.anulado, final.vinculoId]).toEqual([true, null]);
+      } else {
+        expect([a.status, a.body.message, v.status]).toEqual([400, 'El movimiento bancario está conciliado: deshaga la conciliación antes de anular', 201]);
+        expect([final.anulado, final.vinculoId !== null]).toEqual([false, true]);
+      }
     }
   });
 });

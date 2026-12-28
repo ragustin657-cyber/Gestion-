@@ -47,12 +47,19 @@ describe('aplicación automática de una NC con una aplicación simultánea (E14
     const recibo = prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "MovimientoCuentaCorriente" WHERE id = ${deb.id}::uuid FOR UPDATE`;
       liberar();
-      await new Promise((ok) => setTimeout(ok, 1500));
+      // E163: en vez de una espera fija, espera a que la emisión quede bloqueada detrás de este recibo
+      for (let i = 0; ; i++) {
+        const [{ n }] = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`;
+        if (n > 0) break;
+        if (i > 200) throw new Error('La emisión nunca quedó bloqueada');
+        await new Promise((ok) => setTimeout(ok, 25));
+      }
       await tx.movimientoCuentaCorriente.update({ where: { id: deb.id }, data: { saldo: 210, saldoPesos: 210 } });
     }, { timeout: 10000 });
     await bloqueado;
-    const e = await v.http.post(`/api/ventas/comprobantes/${nc.body.id}/emitir`, {});
+    const emision = Promise.resolve(v.http.post(`/api/ventas/comprobantes/${nc.body.id}/emitir`, {}));
     await recibo;
+    const e = await emision;
     expect([e.status, e.body.estado, e.body.message]).toEqual([201, 'AUTORIZADO', undefined]);
     expect(Number((await prisma.movimientoCuentaCorriente.findUniqueOrThrow({ where: { id: deb.id } })).saldo)).toBe(0);
     expect(Number((await v.movDe(nc.body.id)).saldo)).toBe(-395);
