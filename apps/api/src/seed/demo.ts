@@ -61,8 +61,15 @@ const PRECIOS_MINORISTA: Record<string, number> = {
   'SRV-FLETE': 25000, 'SRV-SOPORTE': 350000, 'SRV-ELEC': 18000, 'LIB-CONT': 12000,
 };
 
-/** Carga una empresa demo completa. Idempotente: si ya existe, no hace nada. */
-export async function sembrarDemo(prisma: PrismaClient): Promise<'creada' | 'existente'> {
+/** E157: mensaje final del seed según lo que hizo. */
+export function mensajeSeed(r: 'creada' | 'existente', rolesActualizados: number): string {
+  if (r === 'creada') return `Empresa demo creada. Ingresá con ${DEMO.email} / ${DEMO.password} (aprobador: ${DEMO.aprobador} / ${DEMO.passwordAprobador})`;
+  if (!rolesActualizados) return 'La empresa demo ya existía; no se modificó nada.';
+  return `La empresa demo ya existía; se agregaron permisos nuevos a ${rolesActualizados} ${rolesActualizados === 1 ? 'rol' : 'roles'}.`;
+}
+
+/** Carga una empresa demo completa. Idempotente: si ya existe, solo agrega a sus roles los permisos nuevos (contados en `informe`). */
+export async function sembrarDemo(prisma: PrismaClient, informe?: { rolesActualizados: number }): Promise<'creada' | 'existente'> {
   // Revisión E153: la demo se reconoce por nombre y CUIT, para no tocar una empresa real con el mismo nombre
   const existente = await prisma.empresa.findFirst({ where: { razonSocial: DEMO.empresa, cuit: DEMO.cuit } });
   if (existente) {
@@ -70,7 +77,10 @@ export async function sembrarDemo(prisma: PrismaClient): Promise<'creada' | 'exi
     for (const [nombre, permisos] of Object.entries(ROLES)) {
       const rol = await prisma.rol.findUnique({ where: { empresaId_nombre: { empresaId: existente.id, nombre } } });
       const faltan = rol ? permisos.filter((x) => !rol.permisos.includes(x)) : [];
-      if (rol && faltan.length) await prisma.rol.update({ where: { id: rol.id }, data: { permisos: [...rol.permisos, ...faltan] } });
+      if (rol && faltan.length) {
+        await prisma.rol.update({ where: { id: rol.id }, data: { permisos: [...rol.permisos, ...faltan] } });
+        if (informe) informe.rolesActualizados++;
+      }
     }
     return 'existente';
   }

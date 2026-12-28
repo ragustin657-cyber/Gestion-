@@ -1,7 +1,7 @@
 import { LETRA_DESTINO } from '../compras/destino-iva';
 import { Alert, Button, Group, Paper, ScrollArea, Table, Text, TextInput, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, descargar } from '../api/cliente';
 import { formatoFecha, formatoMoneda, hoy } from '../compras/formato';
 
@@ -18,6 +18,7 @@ function LibroIva({ titulo, ruta, tercero, extra }: { titulo: string; ruta: stri
   const [desde, setDesde] = useState(inicio);
   const [hasta, setHasta] = useState(hoy());
   const [error, setError] = useState(''); // E153: el error de exportar se muestra
+  useEffect(() => { setError(''); }, [desde, hasta]); // E157: no queda visible al cambiar el período
   const bajar = (formato: string) => { setError(''); descargar(ruta, { desde, hasta, formato }, `${ruta.split('/').pop()}-${desde}-${hasta}.${formato}`).catch((e: { mensaje?: string }) => setError(e.mensaje ?? 'No se pudo descargar el archivo')); };
   const q = useQuery({ queryKey: [ruta, desde, hasta], queryFn: () => api<Libro>(ruta, { query: { desde, hasta } }), enabled: !!desde && !!hasta });
   const usadas = ALICUOTAS.filter((a) => q.data?.totales.netoPorAlicuota[a] !== undefined);

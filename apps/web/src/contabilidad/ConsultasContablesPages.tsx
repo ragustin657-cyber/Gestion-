@@ -1,7 +1,7 @@
 import { Anchor, Badge, Button, Group, Modal, Paper, ScrollArea, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconDownload } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, descargar } from '../api/cliente';
 import { useAuth } from '../auth/AuthContext';
@@ -15,6 +15,9 @@ import { AsientoVista, DetalleAsiento, numeroAsiento } from './DetalleAsiento';
 function Exportar({ ruta, query, nombre }: { ruta: string; query: Record<string, string | undefined>; nombre: string }) {
   // E152: el error del servidor (p. ej. falta el período) se muestra en vez de perderse
   const [error, setError] = useState('');
+  // E157: el error de una descarga anterior no queda visible al cambiar los filtros
+  const clave = JSON.stringify(query);
+  useEffect(() => { setError(''); }, [clave]);
   const bajar = (formato: string) => { setError(''); descargar(ruta, { ...query, formato }, `${nombre}.${formato}`).catch((e: { mensaje?: string }) => setError(e.mensaje ?? 'No se pudo descargar el archivo')); };
   return (
     <Group gap="xs">

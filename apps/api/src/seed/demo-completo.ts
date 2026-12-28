@@ -60,9 +60,9 @@ const enDias = (n: number) => {
 };
 
 /** Empresa demo completa: maestros (sembrarDemo) + circuito de compras cargado con los servicios reales. */
-export async function sembrarCompleto(app: INestApplicationContext): Promise<'creada' | 'existente'> {
+export async function sembrarCompleto(app: INestApplicationContext, informe?: { rolesActualizados: number }): Promise<'creada' | 'existente'> {
   const prisma = app.get(PrismaService);
-  if ((await sembrarDemo(prisma)) === 'existente') return 'existente';
+  if ((await sembrarDemo(prisma, informe)) === 'existente') return 'existente';
 
   const empresa = await prisma.empresa.findFirstOrThrow({ where: { razonSocial: DEMO.empresa, cuit: DEMO.cuit } });
   const admin = await prisma.usuario.findUniqueOrThrow({ where: { email: DEMO.email } });

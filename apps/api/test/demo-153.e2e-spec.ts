@@ -2,7 +2,7 @@ import { INestApplicationContext } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { DEMO, sembrarDemo } from '../src/seed/demo';
+import { DEMO, mensajeSeed, sembrarDemo } from '../src/seed/demo';
 import { limpiarBase } from './helpers';
 
 describe('seed demo existente (E153)', () => {
@@ -25,14 +25,18 @@ describe('seed demo existente (E153)', () => {
     const otra = await prisma.empresa.create({ data: { razonSocial: 'Otra S.A.', cuit: '30712345674', condicionIva: 'RESPONSABLE_INSCRIPTO' } });
     const ajeno = await prisma.rol.create({ data: { empresaId: otra.id, nombre: 'Facturación', permisos: ['venta.ver'] } });
 
-    expect(await sembrarDemo(prisma)).toBe('existente');
+    const informe = { rolesActualizados: 0 };
+    expect(await sembrarDemo(prisma, informe)).toBe('existente');
+    expect(informe.rolesActualizados).toBe(1); // E157: el seed informa qué actualizó
     const despues = await prisma.rol.findUniqueOrThrow({ where: { id: fact.id } });
     expect(despues.permisos).toContain('intereses.liquidar');
     expect(despues.permisos).toContain('cobranzas.gestionar');
     expect(new Set(despues.permisos).size).toBe(despues.permisos.length);
     expect((await prisma.rol.findUniqueOrThrow({ where: { id: ajeno.id } })).permisos).toEqual(['venta.ver']);
     // Idempotente: una segunda corrida no cambia nada
-    await sembrarDemo(prisma);
+    const otraVez = { rolesActualizados: 0 };
+    await sembrarDemo(prisma, otraVez);
+    expect(otraVez.rolesActualizados).toBe(0);
     expect((await prisma.rol.findUniqueOrThrow({ where: { id: fact.id } })).permisos).toEqual(despues.permisos);
   });
 
@@ -42,5 +46,12 @@ describe('seed demo existente (E153)', () => {
     const rol = await prisma.rol.create({ data: { empresaId: real.id, nombre: 'Administrador', permisos: ['venta.ver'] } });
     await sembrarDemo(prisma);
     expect((await prisma.rol.findUniqueOrThrow({ where: { id: rol.id } })).permisos).toEqual(['venta.ver']);
+  });
+
+  it('E157: el mensaje del seed dice si actualizó permisos', () => {
+    expect(mensajeSeed('existente', 0)).toBe('La empresa demo ya existía; no se modificó nada.');
+    expect(mensajeSeed('existente', 2)).toBe('La empresa demo ya existía; se agregaron permisos nuevos a 2 roles.');
+    expect(mensajeSeed('existente', 1)).toBe('La empresa demo ya existía; se agregaron permisos nuevos a 1 rol.');
+    expect(mensajeSeed('creada', 0)).toContain('Empresa demo creada.');
   });
 });

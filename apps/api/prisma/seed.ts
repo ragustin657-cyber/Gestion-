@@ -1,6 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../src/app.module';
-import { DEMO } from '../src/seed/demo';
+import { mensajeSeed } from '../src/seed/demo';
 import { sembrarCompleto } from '../src/seed/demo-completo';
 
 async function main() {
@@ -11,10 +11,9 @@ async function main() {
   }
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error'] });
   try {
-    const r = await sembrarCompleto(app);
-    console.log(r === 'creada'
-      ? `Empresa demo creada. Ingresá con ${DEMO.email} / ${DEMO.password} (aprobador: ${DEMO.aprobador} / ${DEMO.passwordAprobador})`
-      : 'La empresa demo ya existía; no se modificó nada.');
+    const informe = { rolesActualizados: 0 };
+    const r = await sembrarCompleto(app, informe);
+    console.log(mensajeSeed(r, informe.rolesActualizados));
   } finally {
     await app.close();
   }

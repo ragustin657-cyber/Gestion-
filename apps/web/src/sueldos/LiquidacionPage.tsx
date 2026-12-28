@@ -180,7 +180,14 @@ export function AccionesLibro({ estado, numeroLsd, onDescargar, onFijarNumero }:
 /** E122/E155: el cálculo de Ganancias se cierra al cambiar de recibo o de liquidación (aunque el empleado sea el mismo). */
 export function useVerGanancias(id: string, elegido: string | null) {
   const [ver, setVer] = useState(false);
-  useEffect(() => { setVer(false); }, [id, elegido]);
+  // E157: se cierra en el mismo render en que cambia (con un efecto, un render mostraba el cálculo con la liquidación nueva)
+  const clave = `${id}|${elegido ?? ''}`;
+  const [previa, setPrevia] = useState(clave);
+  if (previa !== clave) {
+    setPrevia(clave);
+    setVer(false);
+    return [false, setVer] as const;
+  }
   return [ver, setVer] as const;
 }
 
