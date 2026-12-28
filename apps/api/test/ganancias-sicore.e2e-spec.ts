@@ -81,12 +81,11 @@ describe('ganancias: retenciones de empleados en el SICORE', () => {
     for (let i = 0; i < 3; i++) expect(Number((await x.lineas()).ls[0].slice(12, 28))).toBe(numero + 1);
   });
 
-  it('E160: tres liquidaciones con la misma fecha de pago: la de mayor número, aunque se haya creado antes', async () => {
+  it('E160: tres liquidaciones con la misma fecha de pago: la de mayor número', async () => {
     const x = await escenario();
     const { id: _l, numero, ...datosLiq } = x.liq;
     const { id: _r, renglones: _rs, ...datosRecibo } = x.recibo;
     const c560 = await prisma.concepto.findFirstOrThrow({ where: { empresaId: x.empresaId, codigo: '560' } });
-    // La de mayor número se crea primero
     for (const [n, importe, tipo] of [[numero + 2, 2000, 'SAC'], [numero + 1, 1000, 'QUINCENA']] as const) {
       const l = await prisma.liquidacion.create({ data: { ...datosLiq, numero: n, tipo } as Prisma.LiquidacionUncheckedCreateInput });
       const r = await prisma.reciboSueldo.create({ data: { ...datosRecibo, liquidacionId: l.id } as Prisma.ReciboSueldoUncheckedCreateInput });
