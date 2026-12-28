@@ -98,6 +98,18 @@ describe('SIRE: anulaciones de retenciones ya presentadas (E43)', () => {
     expect((await x.lineas('SIRE_SUSS', '202611')).ls).toEqual([]);
   });
 
+  it('E160: generar el SIRE, anular la orden de pago el mismo mes y volver a generarlo', async () => {
+    const x = await escenario();
+    expect((await x.lineas('SIRE_IVA', '202611')).ls).toHaveLength(1);
+    expect((await x.lineas('SIRE_SUSS', '202611')).ls).toHaveLength(1);
+    expect((await x.anular()).status).toBe(200);
+    const iva = await x.lineas('SIRE_IVA', '202611');
+    expect([iva.g.status, iva.g.body.registros, iva.ls]).toEqual([201, 0, []]);
+    const suss = await x.lineas('SIRE_SUSS', '202611');
+    expect([suss.g.status, suss.g.body.registros, suss.ls]).toEqual([201, 0, []]);
+    expect((await x.lineas('SIRE_IVA_ANULACIONES', '202611')).ls).toEqual([]);
+  });
+
   it('anuladas antes de esta entrega (sin fecha de anulación): no se informan', async () => {
     const x = await escenario();
     await pagadaEnOctubre(x);

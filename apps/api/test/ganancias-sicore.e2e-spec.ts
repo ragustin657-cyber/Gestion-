@@ -81,6 +81,24 @@ describe('ganancias: retenciones de empleados en el SICORE', () => {
     for (let i = 0; i < 3; i++) expect(Number((await x.lineas()).ls[0].slice(12, 28))).toBe(numero + 1);
   });
 
+  it('E160: tres liquidaciones con la misma fecha de pago: la de mayor número', async () => {
+    const x = await escenario();
+    const { id: _l, numero, ...datosLiq } = x.liq;
+    const { id: _r, renglones: _rs, ...datosRecibo } = x.recibo;
+    const c560 = await prisma.concepto.findFirstOrThrow({ where: { empresaId: x.empresaId, codigo: '560' } });
+    for (const [n, importe, tipo] of [[numero + 2, 2000, 'SAC'], [numero + 1, 1000, 'QUINCENA']] as const) {
+      const l = await prisma.liquidacion.create({ data: { ...datosLiq, numero: n, tipo } as Prisma.LiquidacionUncheckedCreateInput });
+      const r = await prisma.reciboSueldo.create({ data: { ...datosRecibo, liquidacionId: l.id } as Prisma.ReciboSueldoUncheckedCreateInput });
+      await prisma.reciboSueldoRenglon.create({ data: { empresaId: x.empresaId, reciboId: r.id, conceptoId: c560.id, codigo: '560', nombre: 'x', clase: 'DESCUENTO', importe, orden: 999 } });
+    }
+    for (let i = 0; i < 3; i++) {
+      const { g, ls } = await x.lineas();
+      expect(g.registros).toBe(1);
+      expect(Number(ls[0].slice(12, 28))).toBe(numero + 2);
+      expect(ls[0].slice(79, 93)).toBe(sicore(x.ret.plus(3000)));
+    }
+  });
+
   it('devolución resta y ajuste anual suma', async () => {
     const x = await escenario();
     const c560 = await prisma.concepto.findFirstOrThrow({ where: { empresaId: x.empresaId, codigo: '560' } });

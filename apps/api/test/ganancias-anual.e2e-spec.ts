@@ -117,6 +117,48 @@ describe('ganancias: liquidación anual', () => {
     expect(fila.aviso).toBe('Su final ya está cerrada: el saldo se retiene o devuelve fuera del sistema');
   });
 
+  it('E160: el distracto con saldo y final cerrada no lleva aviso', async () => {
+    const x = await escenario(1);
+    const [conDistracto] = x.otros;
+    await x.http.put(`/api/sueldos/ganancias/acumulado/${conDistracto.id}/2025`, { bruta: 0, aportes: 0, retenido: 500000 });
+    jest.setSystemTime(new Date('2026-02-20T15:00:00Z'));
+    const f = (await x.http.post('/api/sueldos/egresos', { empleadoId: conDistracto.id, causa: 'RENUNCIA', fechaEgreso: '2026-02-15', preavisoOtorgado: true, fechaPago: '2026-02-20' })).body as { id: string };
+    await x.cerrar(f.id);
+    // Aunque su final no lleve el renglón del ajuste de 2025 (la anual del distracto se liquidó en la final)
+    await prisma.reciboSueldoRenglon.deleteMany({ where: { anioAjusteGanancias: 2025, recibo: { liquidacionId: f.id } } });
+    jest.setSystemTime(new Date('2026-11-06T15:00:00Z'));
+    const filas = (await x.calcular()).body.empleados as (Fila & { aviso: string | null; distracto: boolean })[];
+    const fila = filas.find((y) => y.empleadoId === conDistracto.id)!;
+    expect(fila.distracto).toBe(true);
+    expect(fila.saldo).not.toBe('0.00');
+    expect(fila.aviso).toBeNull();
+  });
+
+  it('E160: reabrir y volver a cerrar la anual con la final de abril cerrada', async () => {
+    const x = await escenario(1);
+    const [abril] = x.otros;
+    await x.http.put(`/api/sueldos/ganancias/acumulado/${abril.id}/2025`, { bruta: 0, aportes: 0, retenido: 500000 });
+    jest.setSystemTime(new Date('2026-04-05T15:00:00Z'));
+    const f = (await x.http.post('/api/sueldos/egresos', { empleadoId: abril.id, causa: 'RENUNCIA', fechaEgreso: '2026-03-20', preavisoOtorgado: true, fechaPago: '2026-04-05' })).body as { id: string };
+    await x.cerrar(f.id);
+    jest.setSystemTime(new Date('2026-11-06T15:00:00Z'));
+    await x.calcular();
+    const aviso = 'Su final ya está cerrada: el saldo se retiene o devuelve fuera del sistema';
+    const primera = await x.http.post('/api/sueldos/ganancias/anual/2025/cerrar');
+    expect(primera.status).toBe(201);
+    const filaDe = (b: { empleados: (Fila & { aviso: string | null })[] }) => b.empleados.find((y) => y.empleadoId === abril.id)!;
+    const antes = filaDe(primera.body);
+    expect(antes.aviso).toBe(aviso);
+    const reabierta = await x.http.post('/api/sueldos/ganancias/anual/2025/reabrir');
+    expect([reabierta.status, reabierta.body.estado]).toEqual([201, 'BORRADOR']);
+    const segunda = await x.http.post('/api/sueldos/ganancias/anual/2025/cerrar');
+    expect([segunda.status, segunda.body.estado]).toEqual([201, 'CERRADA']);
+    const despues = filaDe(segunda.body);
+    expect([despues.aviso, despues.saldo, despues.impuesto]).toEqual([aviso, antes.saldo, antes.impuesto]);
+    // La final de abril no recibió renglones del ajuste de 2025
+    expect(await prisma.reciboSueldoRenglon.count({ where: { anioAjusteGanancias: 2025, recibo: { liquidacionId: f.id } } })).toBe(0);
+  });
+
   it('cerrar desde el 1/4', async () => {
     const x = await escenario();
     await x.calcular();

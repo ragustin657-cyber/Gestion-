@@ -1,7 +1,7 @@
 import { Anchor, Badge, Button, Group, Modal, Paper, ScrollArea, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconDownload } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, descargar } from '../api/cliente';
 import { useAuth } from '../auth/AuthContext';
@@ -20,7 +20,13 @@ function Exportar({ ruta, query, nombre }: { ruta: string; query: Record<string,
   // revisión E159: un error de otros filtros se descarta (no reaparece al volver a ellos)
   if (fallo && fallo.clave !== clave) setFallo(null);
   const error = fallo?.clave === clave ? fallo.mensaje : '';
-  const bajar = (formato: string) => { setFallo(null); descargar(ruta, { ...query, formato }, `${nombre}.${formato}`).catch((e: { mensaje?: string }) => setFallo({ clave, mensaje: e.mensaje ?? 'No se pudo descargar el archivo' })); };
+  // E160: con dos descargas superpuestas solo cuenta el resultado de la última
+  const ultima = useRef(0);
+  const bajar = (formato: string) => {
+    setFallo(null);
+    const n = ++ultima.current;
+    descargar(ruta, { ...query, formato }, `${nombre}.${formato}`).catch((e: { mensaje?: string }) => { if (n === ultima.current) setFallo({ clave, mensaje: e.mensaje ?? 'No se pudo descargar el archivo' }); });
+  };
   return (
     <Group gap="xs">
       {error && <Text c="red" size="sm">{error}</Text>}
