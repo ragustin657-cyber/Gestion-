@@ -60,14 +60,17 @@ describe('multimoneda (118)', () => {
     const v = await prepararVentas(app, prisma);
     await conEuro(v.http);
     const fc = await v.factura({ monedaCodigo: 'EUR' });
-    const { mov } = await v.cobro(1815000, '2026-11-05');
-    await v.http.put('/api/monedas/EUR', { habilitada: false });
-    await v.http.post('/api/cotizaciones', { monedaCodigo: 'EUR', fecha: '2026-11-05', valor: 1500 });
+    // 1.210 euros a 1.600 (la cotización cargada con el euro ya deshabilitado) = 1.936.000 pesos
+    const { mov } = await v.cobro(1936000, '2026-11-05');
+    expect((await v.http.put('/api/monedas/EUR', { habilitada: false })).status).toBe(200);
+    expect((await v.http.post('/api/cotizaciones', { monedaCodigo: 'EUR', fecha: '2026-11-05', valor: 1600 })).status).toBe(201);
     const deb = await v.movDe(fc.id);
     const ap = await v.http.post('/api/ventas/aplicaciones', { terceroId: v.clienteRI.id, fecha: '2026-11-05', items: [{ creditoMovId: mov.id, debitoMovId: deb.id, importe: 1210 }] });
     expect(ap.status).toBe(201);
     const cc = (await v.http.get(`/api/ventas/clientes/${v.clienteRI.id}/cuenta-corriente`)).body;
     expect(cc.saldos.EUR).toBe('0.00');
+    // El cobro se consumió entero: la aplicación tomó la cotización de 1.600 (con 1.500 sobrarían 121.000)
+    expect((await prisma.movimientoCuentaCorriente.findUniqueOrThrow({ where: { id: mov.id } })).saldo.toString()).toBe('0');
   });
 
   it('lista de precios en euros desde un comprobante en dólares: conversión vía pesos', async () => {
