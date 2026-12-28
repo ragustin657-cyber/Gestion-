@@ -208,7 +208,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 - Fecha contable del despacho distinta de la oficialización; volver a cargar un despacho anulado con el mismo número.
 - Pruebas e2e del ajuste julio–junio y del no computable negativo (cubiertas por pruebas unitarias).
 
-## 3. Observaciones menores pendientes (68 de las 231)
+## 3. Observaciones menores pendientes (69 de las 231)
 
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
@@ -313,6 +313,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 152: el Libro Diario en pantalla (paginado) sigue aceptando consultas sin período; los saldos por moneda de la cuenta corriente siguen siendo los de los comprobantes del período.
 - Entrega 153: la sincronización de roles de la demo vuelve a agregar un permiso que el administrador de la demo haya quitado a mano (solo en la empresa demo); la cuenta corriente sigue cargando toda la historia del proveedor.
 - Entrega 159: un F.572 importado sin número antes de la E159 sigue diciendo «presentación N».
+- Entrega 160: la prueba del distracto sin aviso no distingue cuál de sus dos condiciones actúa; las pruebas de reabrir la anual y del SIRE regenerado no se verificaron rompiendo el código.
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
