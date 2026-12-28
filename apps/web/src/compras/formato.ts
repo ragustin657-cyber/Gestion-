@@ -52,6 +52,9 @@ export const decimalEscrito = (v: string) => (v.includes(',') ? v.replace(/\./g,
 /** E150: al salir de un campo de importe, «1.050» se toma como mil cincuenta. */
 export const milesAlSalir = (v: string) => (SOLO_MILES.test(v.trim()) ? v.trim().replace(/\./g, '') : v);
 
+/** Revisión E159: una cotización en moneda extranjera escrita de forma que no se puede leer (no se guarda: el API tomaría la del día). */
+export const cotizacionIlegible = (moneda: string, cotizacion: string) => moneda !== 'ARS' && !!cotizacion.trim() && Number.isNaN(numeroAR(cotizacion));
+
 /** E158: si un valor con punto se toma como miles («1.125» es mil ciento veinticinco), el texto que lo aclara. */
 export function lecturaCotizacion(v: string): string | null {
   if (v.trim() && Number.isNaN(numeroAR(v))) return 'Cotización inválida: escríbala como 1250,50 o 1250.50'; // E159

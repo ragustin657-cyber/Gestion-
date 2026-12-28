@@ -30,12 +30,13 @@ describe('F.572 sin número: lo que se informa (E159)', () => {
     await importar(f572({ nro: 5 }));
     expect((await ver()).sinNumero).toBe(false);
     const g = await ver();
-    await s.http.put(`/api/sueldos/ganancias/f572/${e.id}/2026`, { datos: { ...g.datos, deducciones: [] } });
+    expect((await s.http.put(`/api/sueldos/ganancias/f572/${e.id}/2026`, { datos: { ...g.datos, deducciones: [] } })).status).toBe(200);
     await importar(sinNumero, true);
     const v = await ver();
     expect([v.nroPresentacion, v.sinNumero, 'presentacionSinNumero' in v.datos]).toEqual([5, true, false]);
-    await s.http.put(`/api/sueldos/ganancias/f572/${e.id}/2026`, { datos: { ...v.datos, deducciones: [] } });
-    expect((await ver()).sinNumero).toBe(true);
+    // revisión E159: ni un cliente que manda la marca la controla; la corrección a mano la conserva
+    const put = await s.http.put(`/api/sueldos/ganancias/f572/${e.id}/2026`, { datos: { ...v.datos, deducciones: [], presentacionSinNumero: false } });
+    expect([put.status, put.body.modificadoAMano, put.body.sinNumero]).toEqual([200, true, true]);
     await importar(f572({ nro: 6 }), true);
     expect([(await ver()).nroPresentacion, (await ver()).sinNumero]).toEqual([6, false]);
   });

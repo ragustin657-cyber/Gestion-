@@ -19,6 +19,8 @@ function LibroIva({ titulo, ruta, tercero, extra }: { titulo: string; ruta: stri
   const [hasta, setHasta] = useState(hoy());
   // E153/E157/E159: el error de exportar se muestra solo para el período con el que se pidió
   const [fallo, setFallo] = useState<{ periodo: string; mensaje: string } | null>(null);
+  // revisión E159: un error de otro período se descarta (no reaparece al volver a él)
+  if (fallo && fallo.periodo !== `${desde}|${hasta}`) setFallo(null);
   const error = fallo?.periodo === `${desde}|${hasta}` ? fallo.mensaje : '';
   const bajar = (formato: string) => { setFallo(null); const periodo = `${desde}|${hasta}`; descargar(ruta, { desde, hasta, formato }, `${ruta.split('/').pop()}-${desde}-${hasta}.${formato}`).catch((e: { mensaje?: string }) => setFallo({ periodo, mensaje: e.mensaje ?? 'No se pudo descargar el archivo' })); };
   const q = useQuery({ queryKey: [ruta, desde, hasta], queryFn: () => api<Libro>(ruta, { query: { desde, hasta } }), enabled: !!desde && !!hasta });

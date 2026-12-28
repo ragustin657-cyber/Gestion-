@@ -14,3 +14,13 @@ describe('compras: menores de la E158 (E159)', () => {
     expect(reconvertir([r], { monedaCodigo: 'USD', cotizacion: '1250' })[0].etiqueta).toBe('Devolución R 0001-00000003 (precio editado)');
   });
 });
+
+describe('cotización ilegible: no se guarda (revisión E159)', () => {
+  it('solo en moneda extranjera y con texto que no se puede leer', async () => {
+    const { cotizacionIlegible } = await import('./formato');
+    expect(cotizacionIlegible('USD', '1.125.5')).toBe(true);
+    expect(cotizacionIlegible('USD', '1.250,50')).toBe(false);
+    expect(cotizacionIlegible('USD', '')).toBe(false);
+    expect(cotizacionIlegible('ARS', 'abc')).toBe(false);
+  });
+});

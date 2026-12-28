@@ -17,6 +17,8 @@ function Exportar({ ruta, query, nombre }: { ruta: string; query: Record<string,
   // E157/E159: el error queda atado a los filtros con los que se pidió: no se ve bajo otros (ni si llega tarde)
   const clave = JSON.stringify(query);
   const [fallo, setFallo] = useState<{ clave: string; mensaje: string } | null>(null);
+  // revisión E159: un error de otros filtros se descarta (no reaparece al volver a ellos)
+  if (fallo && fallo.clave !== clave) setFallo(null);
   const error = fallo?.clave === clave ? fallo.mensaje : '';
   const bajar = (formato: string) => { setFallo(null); descargar(ruta, { ...query, formato }, `${nombre}.${formato}`).catch((e: { mensaje?: string }) => setFallo({ clave, mensaje: e.mensaje ?? 'No se pudo descargar el archivo' })); };
   return (
