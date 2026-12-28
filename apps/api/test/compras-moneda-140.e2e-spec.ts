@@ -57,4 +57,54 @@ describe('facturas de proveedor en otra moneda que la orden de compra (E140)', (
     const p = (await http.get(`/api/compras/recepciones/pendientes-facturar?terceroId=${proveedorId}`)).body;
     expect(p[0]).toMatchObject({ monedaCodigo: 'ARS', cotizacion: '1' });
   });
+
+  const cotizacionUsd = (empresaId: string, fecha: string, valor: number) => prisma.cotizacion.upsert({
+    where: { empresaId_monedaCodigo_fecha: { empresaId, monedaCodigo: 'USD', fecha: new Date(`${fecha}T00:00:00Z`) } },
+    create: { empresaId, monedaCodigo: 'USD', fecha: new Date(`${fecha}T00:00:00Z`), valor }, update: { valor },
+  });
+
+  it('E164: OC en dólares y factura en pesos: el precio de la OC se lleva a pesos con la cotización de la orden', async () => {
+    const s = await sesionConPlan(app, prisma);
+    const d = await datosCompras(prisma, s.empresaId);
+    await cotizacionUsd(s.empresaId, '2026-11-05', 1000);
+    const oc = await ocAprobada(s.http, prisma, s.empresaId, d, 10, 2, 'USD');
+    expect((await prisma.ordenCompra.findUniqueOrThrow({ where: { id: oc.id } })).cotizacion.toString()).toBe('1000');
+    const fc = (precio: number) => ({
+      terceroId: d.proveedorId, tipo: 'FACTURA', letra: 'A', puntoVenta: 1, numero: ++numero, fechaEmision: '2026-11-07', fechaContable: '2026-11-07',
+      monedaCodigo: 'ARS', totalDeclarado: Math.round(2 * precio * 121) / 100,
+      renglones: [{ origen: 'ORDEN_COMPRA', ordenCompraRenglonId: oc.renglones[0].id, descripcion: 'x', cantidad: 2, precioUnitario: precio, alicuotaIva: 21 }],
+    });
+    const caro = await s.http.post('/api/compras/comprobantes', fc(3000));
+    expect(caro.status).toBe(422);
+    expect(caro.body.diferencias[0]).toMatchObject({ tipo: 'PRECIO', esperado: '2000', facturado: '3000', diferenciaPct: '50.00' });
+    const ok = await s.http.post('/api/compras/comprobantes', fc(2000));
+    expect([ok.status, ok.body.diferencias]).toEqual([201, undefined]);
+  });
+
+  it('E164: factura en dólares desde la recepción de una OC en pesos: compara en dólares', async () => {
+    const { http, proveedorId, oc, fc } = await preparar();
+    const rec = await http.post('/api/compras/recepciones', { terceroId: proveedorId, fecha: '2026-11-06', remitoNumero: '1-164', renglones: [{ ordenCompraRenglonId: oc.renglones[0].id, cantidad: 2 }] });
+    expect(rec.status).toBe(201);
+    const irId = (await prisma.informeRecepcionRenglon.findFirstOrThrow({ where: { informeRecepcionId: rec.body.id } })).id;
+    const datos = (precio: number) => fc({
+      monedaCodigo: 'USD', cotizacion: 1000, totalDeclarado: Math.round(2 * precio * 121) / 100,
+      renglones: [{ origen: 'RECEPCION', informeRecepcionRenglonId: irId, descripcion: 'x', cantidad: 2, precioUnitario: precio, alicuotaIva: 21 }],
+    });
+    const caro = await http.post('/api/compras/comprobantes', datos(1.5));
+    expect(caro.status).toBe(422);
+    expect(caro.body.diferencias[0]).toMatchObject({ tipo: 'PRECIO', esperado: '1', facturado: '1.5', diferenciaPct: '50.00' });
+    const ok = await http.post('/api/compras/comprobantes', datos(1));
+    expect([ok.status, ok.body.diferencias]).toEqual([201, undefined]);
+  });
+
+  it('E164: factura en dólares sin cotización: el precio de la OC en pesos se convierte con la cotización de la tabla a la fecha de emisión', async () => {
+    const { http, empresaId, oc, fc } = await preparar();
+    await cotizacionUsd(empresaId, '2026-11-07', 1250);
+    const r = await http.post('/api/compras/comprobantes', fc({
+      monedaCodigo: 'USD', cotizacion: null, totalDeclarado: 1.94,
+      renglones: [{ origen: 'ORDEN_COMPRA', ordenCompraRenglonId: oc.renglones[0].id, descripcion: 'x', cantidad: 2, precioUnitario: 0.8, alicuotaIva: 21 }],
+    }));
+    expect([r.status, r.body.diferencias]).toEqual([201, undefined]);
+    expect((await prisma.comprobanteCompra.findUniqueOrThrow({ where: { id: r.body.id } })).cotizacion.toString()).toBe('1250');
+  });
 });
