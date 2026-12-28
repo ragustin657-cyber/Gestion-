@@ -52,6 +52,11 @@ export const decimalEscrito = (v: string) => (v.includes(',') ? v.replace(/\./g,
 /** E150: al salir de un campo de importe, «1.050» se toma como mil cincuenta. */
 export const milesAlSalir = (v: string) => (SOLO_MILES.test(v.trim()) ? v.trim().replace(/\./g, '') : v);
 
+/** E158: si un valor con punto se toma como miles («1.125» es mil ciento veinticinco), el texto que lo aclara. */
+export function lecturaCotizacion(v: string): string | null {
+  return SOLO_MILES.test(v.trim()) ? `Se toma ${numeroAR(v).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 6 })}` : null;
+}
+
 /** E143: número escrito a mano, con coma decimal y punto de miles («1.050,5») o con punto decimal («1050.5»). Vacío es 0. E150: «1.050» es mil cincuenta. */
 export function numeroAR(s: string | number): number {
   const t = String(s).trim();

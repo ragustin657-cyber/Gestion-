@@ -30,10 +30,15 @@ function precioPropuesto(costo: string, moneda: string, cotizacion: string) {
 }
 
 /** Renglón de la nota de crédito que acredita una devolución: lo pendiente al costo de salida (editable). */
-export const renglonDeDevolucionProveedor = (p: PendienteDevolucion, cantidad: string, alicuotaIva: string, moneda = 'ARS', cotizacion = ''): RenglonEditable => ({
-  articuloId: p.articuloId, descripcion: p.descripcion, cantidad, precioUnitario: precioPropuesto(p.costoUnitario, moneda, cotizacion), bonificacionPct: '0', alicuotaIva,
-  soloLectura: ['articuloId'], origen: { origen: 'DEVOLUCION', remitoRenglonId: p.remitoRenglonId }, etiqueta: `Devolución ${p.numero}`,
-});
+export const renglonDeDevolucionProveedor = (p: PendienteDevolucion, cantidad: string, alicuotaIva: string, moneda = 'ARS', cotizacion = ''): RenglonEditable => {
+  const precio = precioPropuesto(p.costoUnitario, moneda, cotizacion);
+  return {
+    articuloId: p.articuloId, descripcion: p.descripcion, cantidad, precioUnitario: precio, bonificacionPct: '0', alicuotaIva,
+    soloLectura: ['articuloId'], origen: { origen: 'DEVOLUCION', remitoRenglonId: p.remitoRenglonId }, etiqueta: `Devolución ${p.numero}`,
+    // E158: el costo (en pesos) sigue a la moneda y la cotización de la nota, como los precios de una OC (E142)
+    precioOrigen: { precio: String(Number(p.costoUnitario)), monedaCodigo: 'ARS', cotizacion: '1', convertido: precio, etiqueta: `Devolución ${p.numero}` },
+  };
+};
 
 export interface DevolucionProveedor extends RemitoCot {
   numeroTexto: string; fecha: string; proveedor: string; situacion: SituacionDevolucion; cot: string | null; cotEstado: EstadoCot;
