@@ -208,7 +208,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 - Fecha contable del despacho distinta de la oficialización; volver a cargar un despacho anulado con el mismo número.
 - Pruebas e2e del ajuste julio–junio y del no computable negativo (cubiertas por pruebas unitarias).
 
-## 3. Observaciones menores pendientes (74 de las 231)
+## 3. Observaciones menores pendientes (68 de las 231)
 
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
@@ -221,19 +221,11 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Si la mensual se borra entre el bloqueo y la lectura, sale un 500.
 - El GET de un borrador puede devolver «Borrador» si esperó a un cierre en curso.
 - *'descuenta'* se interpreta distinto en el código ARCA por defecto, el cálculo y la migración para valores no booleanos.
-- Faltan pruebas:
-  - reabrir y volver a cerrar la anual con la final de abril;
-  - que el distracto no muestre aviso;
-  - el SICORE con tres liquidaciones el mismo día.
-
-  Además, la prueba de dos «Calcular» simultáneos depende de cómo se intercalen.
+- La prueba de dos «Calcular» simultáneos depende de cómo se intercalen.
 
 ### 3.2 Ganancias y retenciones
 - Retenciones de IVA y SUSS: una factura pagada en dos órdenes puede retener 0,01 más que pagada entera.
-- Faltan pruebas:
-  - una factura en dólares con cotizaciones distintas;
-  - generar el SIRE, anular la orden de pago y volver a generarlo;
-  - una nota de crédito sin factura asociada, probada a nivel API.
+- Falta una prueba de una factura en dólares con cotizaciones distintas.
 
 ### 3.3 Contabilidad, ajuste por inflación y bienes de uso
 - Libro IVA:
@@ -320,7 +312,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 151: falta una prueba de la referencia de conciliación de una OP con cheque diferido y transferencia en la misma cuenta; la propuesta de costo financiero da 404 también a usuarios sin alcance que mandan un cupón inexistente (decisión).
 - Entrega 152: el Libro Diario en pantalla (paginado) sigue aceptando consultas sin período; los saldos por moneda de la cuenta corriente siguen siendo los de los comprobantes del período.
 - Entrega 153: la sincronización de roles de la demo vuelve a agregar un permiso que el administrador de la demo haya quitado a mano (solo en la empresa demo); la cuenta corriente sigue cargando toda la historia del proveedor.
-- Entrega 159: dos descargas superpuestas con los mismos filtros pueden mostrar el error de la primera; un F.572 importado sin número antes de la E159 sigue diciendo «presentación N».
+- Entrega 159: un F.572 importado sin número antes de la E159 sigue diciendo «presentación N».
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:
@@ -332,7 +324,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ---
 
-## 4. Ya resueltos (156 de los 231 menores)
+## 4. Ya resueltos (162 de los 231 menores)
 
 Las entregas de pulido resolvieron:
 - **E17:** bienes de uso, presupuestos, saldos a una fecha, flujo semanal y tablero.
@@ -367,6 +359,7 @@ Las entregas de pulido resolvieron:
 - **E156:** un F.572 sin número de presentación no borra el número cargado (sigue protegiendo el orden) y se informa «sin número»; un período de deducción con «hasta» 0 o no numérico se descarta con aviso; prueba del archivo sin número contra una importada sin corregir.
 - **E157:** el error de exportar del Diario y de los libros IVA desaparece al cambiar el período; la conciliación bancaria explica por qué no deja crear una nueva si la lista no carga; el cálculo de Ganancias ya no parpadea al cambiar de liquidación; un comparativo con «desde» 29/02 empieza el 01/03 del año anterior; el F.572 rechaza números como «12abc» o «3.5» y presentaciones negativas; el seed informa los roles que actualizó; se quitaron dos pendientes ya resueltos (PDF del presupuesto y numeración de la anulación del ajuste, con prueba nueva).
 - **E158:** los renglones de devolución al proveedor de la nota de crédito se reconvierten al cambiar la moneda o la cotización (sin pisar un precio editado); la cotización escrita con punto de miles muestra el valor leído; el formato de liquidación de tarjetas ya no pisa lo editado cuando los modelos llegan tarde; pruebas de la fila «Anticipo» sin `op.ver`, de Ganancias en cero (sin renglón y hoja en cero), de la empresa administrada solo por superadmin y de la reactivación de un usuario; la e2e de Ganancias ya no falla a fin de diciembre (el pago de la final caía en el año siguiente).
+- **E160:** con dos descargas superpuestas del Diario, el Mayor o los libros IVA solo cuenta la última (el error de una anterior no se muestra), y pruebas del distracto sin aviso en la anual, de reabrir y volver a cerrar la anual con la final de abril, del SICORE con tres liquidaciones el mismo día, de generar el SIRE, anular la orden de pago y volver a generarlo, y de una nota de crédito sin factura asociada en las retenciones de IVA y SUSS.
 - **E159:** el error de exportar del Diario, el Mayor y los libros IVA queda atado a los filtros con que se pidió (no aparece si llega tarde); el error de la lista de conciliaciones se ve una sola vez, con el detalle; un F.572 sin número confirmado se informa «presentación sin número» (también tras corregirlo a mano); una cotización ilegible se marca en rojo y no deja guardar; la devolución con precio editado no habla de «la orden»; el recálculo de precios de la factura depende solo de la moneda y la cotización; prueba de la cuenta corriente con un pago posterior a «hasta».
 - **E131:** el mensaje de saldo disponible de la orden de pago muestra lo libre, una orden que ya no es borrador dice «solo borrador» aunque la versión sea vieja, una caja desactivada con efectivo se puede arquear, una fila adicional con participación 0 y sin vendedor se ignora, y prueba de las advertencias de stock al modificar un borrador (ya andaba).
 - **E130:** mensaje del vendedor inactivo con su nombre y qué hacer (también el habitual del cliente cuando hay vendedores adicionales), filas de vendedores adicionales sin vendedor que ya no se descartan en silencio, `exigirMoneda` dentro de la transacción de compras y una sola actualización de la fecha de modificación del presupuesto al guardar una línea.

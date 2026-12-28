@@ -1,7 +1,7 @@
 import { LETRA_DESTINO } from '../compras/destino-iva';
 import { Alert, Button, Group, Paper, ScrollArea, Table, Text, TextInput, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api, descargar } from '../api/cliente';
 import { formatoFecha, formatoMoneda, hoy } from '../compras/formato';
 
@@ -22,7 +22,14 @@ function LibroIva({ titulo, ruta, tercero, extra }: { titulo: string; ruta: stri
   // revisión E159: un error de otro período se descarta (no reaparece al volver a él)
   if (fallo && fallo.periodo !== `${desde}|${hasta}`) setFallo(null);
   const error = fallo?.periodo === `${desde}|${hasta}` ? fallo.mensaje : '';
-  const bajar = (formato: string) => { setFallo(null); const periodo = `${desde}|${hasta}`; descargar(ruta, { desde, hasta, formato }, `${ruta.split('/').pop()}-${desde}-${hasta}.${formato}`).catch((e: { mensaje?: string }) => setFallo({ periodo, mensaje: e.mensaje ?? 'No se pudo descargar el archivo' })); };
+  // E160: con dos descargas superpuestas solo cuenta el resultado de la última
+  const ultima = useRef(0);
+  const bajar = (formato: string) => {
+    setFallo(null);
+    const periodo = `${desde}|${hasta}`;
+    const n = ++ultima.current;
+    descargar(ruta, { desde, hasta, formato }, `${ruta.split('/').pop()}-${desde}-${hasta}.${formato}`).catch((e: { mensaje?: string }) => { if (n === ultima.current) setFallo({ periodo, mensaje: e.mensaje ?? 'No se pudo descargar el archivo' }); });
+  };
   const q = useQuery({ queryKey: [ruta, desde, hasta], queryFn: () => api<Libro>(ruta, { query: { desde, hasta } }), enabled: !!desde && !!hasta });
   const usadas = ALICUOTAS.filter((a) => q.data?.totales.netoPorAlicuota[a] !== undefined);
   // E40: columna de destino del crédito solo si alguna compra no es para gravadas

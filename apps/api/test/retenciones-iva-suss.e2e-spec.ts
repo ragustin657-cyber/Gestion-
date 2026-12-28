@@ -109,6 +109,21 @@ describe('retenciones de IVA y SUSS', () => {
     expect(D(op.netoPagar).gt(0)).toBe(true);
   });
 
+  it('E160: nota de crédito sin factura asociada: reduce lo pagado de cada factura en proporción', async () => {
+    const x = await escenario();
+    const a = await x.comprobante({ neto: 100000 });
+    const b = await x.comprobante({ neto: 50000 });
+    const nc = await x.comprobante({ neto: 30000, tipo: 'NOTA_CREDITO' });
+    const { op, rets } = await x.retenciones([
+      { movimientoId: a.movimientoId, importe: a.total }, { movimientoId: b.movimientoId, importe: b.total }, { movimientoId: nc.movimientoId, importe: Number(nc.saldo) },
+    ]);
+    // La NC (30.000 + IVA) se reparte 2:1: se pagan 80.000 + IVA de A y 40.000 + IVA de B
+    const de = (imp: string, c: string) => D(rets.find((r) => r.impuesto === imp && r.comprobanteCompraId === c)!.importe).toFixed(2);
+    expect([de('IVA', a.id), de('IVA', b.id), de('SUSS', a.id), de('SUSS', b.id)]).toEqual(['8400.00', '4200.00', '4800.00', '2400.00']);
+    expect(rets.filter((r) => ['IVA', 'SUSS'].includes(r.impuesto) && r.comprobanteCompraId === nc.id)).toEqual([]);
+    expect(D(op.netoPagar).toFixed(2)).toBe(D(a.total + b.total - 36300 - 8400 - 4200 - 4800 - 2400).minus(rets.filter((r) => !['IVA', 'SUSS'].includes(r.impuesto)).reduce((t, r) => t.plus(r.importe), D(0))).toFixed(2));
+  });
+
   it('pago parcial en dos OP', async () => {
     const x = await escenario();
     const a = await x.comprobante({ neto: 100000 });
