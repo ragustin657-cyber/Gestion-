@@ -122,12 +122,13 @@ export function FormatoLiquidacionModal({ tarjetaId, onCerrar }: { tarjetaId: st
   const [iniciada, setIniciada] = useState<string | null>(null);
   useEffect(() => {
     if (!tarjetaId) { if (iniciada) setIniciada(null); return; }
-    if (!actual.isSuccess || iniciada === tarjetaId) return;
+    // revisión E158: se espera la consulta en curso, así un formato del caché no le gana al recién leído
+    if (!actual.isSuccess || actual.isFetching || iniciada === tarjetaId) return;
     if (actual.data && Object.keys(actual.data).length) setF(formatoDesdeModelo(actual.data));
     else if (consultaModelos.isFetched) setF(formatoDesdeModelo({ ...(consultaModelos.data?.PRISMA ?? {}) }));
     else return;
     setIniciada(tarjetaId);
-  }, [actual.isSuccess, actual.data, consultaModelos.isFetched, consultaModelos.data, iniciada, tarjetaId]);
+  }, [actual.isSuccess, actual.isFetching, actual.data, consultaModelos.isFetched, consultaModelos.data, iniciada, tarjetaId]);
   const campo = (k: string) => String(f[k] ?? '');
   const guardar = async () => {
     const body = { ...f, filaInicio: Number(f.filaInicio ?? 2), separador: f.tipoArchivo === 'CSV' ? f.separador : null };

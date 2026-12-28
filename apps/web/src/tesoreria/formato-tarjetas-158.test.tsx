@@ -48,3 +48,19 @@ describe('formato de liquidación de tarjetas: reabrir (E158)', () => {
     expect(await screen.findByDisplayValue('3')).toBeInTheDocument();
   });
 });
+
+describe('formato de liquidación de tarjetas: datos del caché (revisión E158)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('al reabrir, el formato que trae la consulta nueva reemplaza al del caché', async () => {
+    let cupon = '3';
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => String(url).includes('modelos') ? json({}) : json({ tipoArchivo: 'XLSX', columnaCupon: cupon })));
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const vista = (id: string | null) => <MantineProvider><QueryClientProvider client={qc}><FormatoLiquidacionModal tarjetaId={id} onCerrar={() => {}} /></QueryClientProvider></MantineProvider>;
+    const { rerender } = render(vista('t1'));
+    expect(await screen.findByDisplayValue('3')).toBeInTheDocument();
+    rerender(vista(null));
+    cupon = '6'; // p. ej. guardado desde otra pestaña
+    rerender(vista('t1'));
+    expect(await screen.findByDisplayValue('6')).toBeInTheDocument();
+  });
+});

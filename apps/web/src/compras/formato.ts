@@ -78,7 +78,8 @@ export function precioEnMonedaFactura(precio: string | number, oc: { monedaCodig
 }
 
 /** Precio de un renglón traído de una OC o recepción, en su moneda de origen (E142). `convertido` es el último precio calculado. */
-export interface PrecioOrigen { precio: string; monedaCodigo: string; cotizacion: string; convertido: string; etiqueta: string }
+/** `sinCotizacionCero` (revisión E158, devoluciones): sin cotización el precio queda en 0 en vez de volver al de origen. */
+export interface PrecioOrigen { precio: string; monedaCodigo: string; cotizacion: string; convertido: string; etiqueta: string; sinCotizacionCero?: boolean }
 
 export function etiquetaConvertida(o: PrecioOrigen, monedaFactura: string): string {
   return o.etiqueta + (o.monedaCodigo !== monedaFactura ? ` (precio convertido de ${o.monedaCodigo})` : '');
@@ -95,6 +96,10 @@ export function reconvertir<R extends { precioUnitario: string; etiqueta?: strin
       return etiqueta === r.etiqueta ? r : { ...r, etiqueta };
     }
     const precio = precioEnMonedaFactura(o.precio, o, factura);
+    if (precio === null && o.sinCotizacionCero) {
+      const etiqueta = `${o.etiqueta} (cargue la cotización)`;
+      return etiqueta === r.etiqueta && r.precioUnitario === '0' ? r : { ...r, etiqueta, precioUnitario: '0', precioOrigen: { ...o, convertido: '0' } };
+    }
     if (precio === null) {
       // E143: sin cotización el precio sigue en la moneda de la orden, y la etiqueta lo avisa
       // E144: el precio vuelve al de la orden, así la etiqueta dice la moneda en que está

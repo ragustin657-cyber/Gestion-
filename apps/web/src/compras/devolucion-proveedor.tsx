@@ -36,7 +36,7 @@ export const renglonDeDevolucionProveedor = (p: PendienteDevolucion, cantidad: s
     articuloId: p.articuloId, descripcion: p.descripcion, cantidad, precioUnitario: precio, bonificacionPct: '0', alicuotaIva,
     soloLectura: ['articuloId'], origen: { origen: 'DEVOLUCION', remitoRenglonId: p.remitoRenglonId }, etiqueta: `Devolución ${p.numero}`,
     // E158: el costo (en pesos) sigue a la moneda y la cotización de la nota, como los precios de una OC (E142)
-    precioOrigen: { precio: String(Number(p.costoUnitario)), monedaCodigo: 'ARS', cotizacion: '1', convertido: precio, etiqueta: `Devolución ${p.numero}` },
+    precioOrigen: { precio: String(Number(p.costoUnitario)), monedaCodigo: 'ARS', cotizacion: '1', convertido: precio, etiqueta: `Devolución ${p.numero}`, sinCotizacionCero: true },
   };
 };
 

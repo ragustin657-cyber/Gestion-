@@ -15,6 +15,16 @@ describe('devoluciones en la nota de crédito siguen a la moneda (E158)', () => 
     expect([enPesos.precioUnitario, enPesos.etiqueta]).toEqual(['100000', 'Devolución R 0001-00000003']);
   });
 
+  it('revisión: si después se borra la cotización, el precio vuelve a 0 (no al costo en pesos)', () => {
+    const [conCot] = reconvertir([renglonDeDevolucionProveedor(p, '3', '21', 'USD', '1000')], { monedaCodigo: 'USD', cotizacion: '1000' });
+    const [sinCot] = reconvertir([conCot], { monedaCodigo: 'USD', cotizacion: '' });
+    expect([sinCot.precioUnitario, sinCot.etiqueta]).toEqual(['0', 'Devolución R 0001-00000003 (cargue la cotización)']);
+    const [eur] = reconvertir([sinCot], { monedaCodigo: 'EUR', cotizacion: '' });
+    expect(eur.precioUnitario).toBe('0');
+    const [deNuevo] = reconvertir([eur], { monedaCodigo: 'EUR', cotizacion: '1250' });
+    expect(deNuevo.precioUnitario).toBe('80');
+  });
+
   it('un precio editado a mano no se pisa', () => {
     const r = { ...renglonDeDevolucionProveedor(p, '3', '21', 'USD', '1000'), precioUnitario: '95' };
     expect(reconvertir([r], { monedaCodigo: 'USD', cotizacion: '1250' })[0].precioUnitario).toBe('95');

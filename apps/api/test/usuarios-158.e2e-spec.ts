@@ -14,7 +14,7 @@ describe('usuarios: administradores (E158)', () => {
   afterAll(async () => app.close());
 
   it('una empresa administrada solo por un superadmin admite cambiar y desactivar a sus usuarios', async () => {
-    const s = await sesion(app, prisma, { superadmin: true });
+    const s = await sesion(app, prisma, { superadmin: true, permisos: ['rol.administrar', 'usuario.administrar'] });
     const otro = await otroUsuario(app, prisma, s.empresa.id, []);
     const rolSin = await prisma.rol.create({ data: { empresaId: s.empresa.id, nombre: 'Sin admin', permisos: [] } });
     // nadie que no sea superadmin administraba antes: el cambio no deja «sin administradores» lo que ya no tenía

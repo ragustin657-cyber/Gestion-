@@ -19,7 +19,7 @@ describe('devolución al proveedor (web, E60)', () => {
     expect(r).toEqual({
       articuloId: 'a1', descripcion: 'Tornillos', cantidad: '2', precioUnitario: '100.5', bonificacionPct: '0', alicuotaIva: '21',
       soloLectura: ['articuloId'], origen: { origen: 'DEVOLUCION', remitoRenglonId: 'rr1' }, etiqueta: 'Devolución R 0001-00000003',
-      precioOrigen: { precio: '100.5', monedaCodigo: 'ARS', cotizacion: '1', convertido: '100.5', etiqueta: 'Devolución R 0001-00000003' },
+      precioOrigen: { precio: '100.5', monedaCodigo: 'ARS', cotizacion: '1', convertido: '100.5', etiqueta: 'Devolución R 0001-00000003', sinCotizacionCero: true },
     });
   });
 
