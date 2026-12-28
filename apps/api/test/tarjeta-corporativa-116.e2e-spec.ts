@@ -125,6 +125,32 @@ describe('tarjeta corporativa (116)', () => {
     expect(await x.saldoBanco(x.ars.id)).toBe(-18150);
   });
 
+  it('E162: anular la OP y pagar un resumen con su consumo en paralelo: gana uno solo', async () => {
+    for (let i = 0; i < 4; i++) {
+      await limpiarBase(prisma);
+      const x = await escenario();
+      const o = await x.op();
+      const p = await x.pagar(o, [{ tipo: 'TARJETA_CORPORATIVA', monedaCodigo: 'ARS', importe: 18150, tarjetaCorporativaId: x.amex.id }]);
+      expect(p.status).toBe(200);
+      const [c] = (await x.http.get(`/api/tesoreria/tarjetas-corporativas/${x.amex.id}/consumos`).query({ pendientes: 'true' })).body as { id: string }[];
+      const [an, rs] = await Promise.all([
+        x.http.post(`/api/pagos/ordenes/${p.body.id}/anular`, { version: p.body.version, motivo: 'Error' }),
+        x.http.post('/api/tesoreria/resumenes-tarjeta-corporativa', { tarjetaId: x.amex.id, fechaCierre: '2026-11-20', fechaPago: '2026-11-25', consumoIds: [c.id], cargos: 0, ivaCargos: 0 }),
+      ]);
+      const consumo = await prisma.consumoTarjetaCorporativa.findUniqueOrThrow({ where: { id: c.id } });
+      const orden = await prisma.ordenPago.findUniqueOrThrow({ where: { id: p.body.id } });
+      if (an.status === 200) {
+        expect([rs.status, rs.body.message]).toEqual([400, 'Un consumo ya está en otro resumen o fue anulado']);
+        expect([consumo.anulado, consumo.resumenId, orden.estado]).toEqual([true, null, 'ANULADA']);
+        expect(await x.saldoBanco(x.ars.id)).toBe(0);
+      } else {
+        expect([an.status, an.body.message, rs.status]).toEqual([400, 'El consumo con tarjeta corporativa de esta orden ya está en un resumen pagado', 201]);
+        expect([consumo.anulado, consumo.resumenId, orden.estado]).toEqual([false, rs.body.id, 'PAGADA']);
+        expect(await x.saldoBanco(x.ars.id)).toBe(-18150);
+      }
+    }
+  });
+
   it('revisión E120: el medio de tarjeta corporativa no guarda la caja ni la cuenta que mande el cliente', async () => {
     const x = await escenario();
     const o = await x.op();
@@ -158,6 +184,23 @@ describe('tarjeta corporativa (116)', () => {
     const det = (await x.http.get(`/api/conciliacion/conciliaciones/${c.body.id}`)).body as { movimientos: { origenTipo: string; referencia: string | null }[] };
     expect(det.movimientos.filter((m) => m.origenTipo === 'OP').map((m) => m.referencia)).toEqual(['TRF-123']);
   });
+  it('E162: OP con cheque diferido y transferencia del mismo importe en la misma cuenta: la OP muestra la transferencia y el débito, el cheque', async () => {
+    const x = await escenario();
+    const echeq = (await x.http.post('/api/tesoreria/chequeras', { cuentaBancariaId: x.ars.id, tipo: 'ECHEQ' })).body as { id: string };
+    const o = await x.op();
+    const p = await x.pagar(o, [
+      { tipo: 'CHEQUE', monedaCodigo: 'ARS', importe: 9075, chequeraId: echeq.id, chequeNumero: 'A-1', chequeFechaPago: '2026-12-15', referencia: 'A-CHQ' },
+      { tipo: 'TRANSFERENCIA', monedaCodigo: 'ARS', importe: 9075, cuentaBancariaId: x.ars.id, referencia: 'TRF-9' },
+    ]);
+    expect(p.status).toBe(200);
+    const cheque = await prisma.chequePropio.findFirstOrThrow({ where: { ordenPagoId: o.id } });
+    expect((await x.http.post('/api/tesoreria/cheques-propios/debitar', { fecha: '2026-12-15', cheques: [cheque.id] })).status).toBe(200);
+    const c = await x.http.post('/api/conciliacion/conciliaciones', { cuentaBancariaId: x.ars.id, desde: '2026-11-01', hasta: '2026-12-31', saldoFinal: 0 });
+    expect(c.status).toBe(201);
+    const movs = ((await x.http.get(`/api/conciliacion/conciliaciones/${c.body.id}`)).body as { movimientos: { origenTipo: string; referencia: string | null }[] }).movimientos;
+    expect(movs.map((m) => [m.origenTipo, m.referencia]).sort()).toEqual([['DEBITO_CHEQUE', 'A-1'], ['OP', 'TRF-9']]);
+  });
+
   it('E151: dos transferencias del mismo importe a la misma cuenta muestran cada una su referencia', async () => {
     const x = await escenario();
     const o = await x.op();

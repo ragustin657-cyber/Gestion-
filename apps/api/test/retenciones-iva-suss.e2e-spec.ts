@@ -260,6 +260,21 @@ describe('retenciones de IVA y SUSS', () => {
     expect(rets.filter((r) => r.impuesto === 'IVA')).toHaveLength(1);
   });
 
+  it('E162: factura en dólares pagada a otra cotización: la base usa la de la OP y el mínimo, la de la factura', async () => {
+    const x = await escenario();
+    const a = await x.comprobante({ neto: 100, moneda: 'USD', cotizacion: 1000 });
+    const op = await x.opAprobada([{ movimientoId: a.movimientoId, importe: a.total }], { cotizacion: 1200 });
+    const rets = (await prisma.ordenPagoRetencion.findMany({ where: { ordenPagoId: op.id } })) as unknown as Ret[];
+    // IVA USD 21 × 1.200 = 25.200, 50 % = 12.600; SUSS 6 % de USD 100 × 1.200 = 7.200
+    expect(D(rets.find((r) => r.impuesto === 'IVA')!.importe).toFixed(2)).toBe('12600.00');
+    expect(D(rets.find((r) => r.impuesto === 'SUSS')!.importe).toFixed(2)).toBe('7200.00');
+    // Mínimo de 130.000: la factura vale 121.000 a su cotización (aunque a la de la OP serían 145.200): no retiene IVA
+    await prisma.regimenIva.update({ where: { id: x.iva.id }, data: { minimoComprobante: 130000 } });
+    const b = await x.comprobante({ neto: 100, moneda: 'USD', cotizacion: 1000 });
+    const op2 = await x.opAprobada([{ movimientoId: b.movimientoId, importe: b.total }], { cotizacion: 1200 });
+    expect(await prisma.ordenPagoRetencion.count({ where: { ordenPagoId: op2.id, impuesto: 'IVA' } })).toBe(0);
+  });
+
   it('factura en dólares: el SIRE informa el total en pesos de la factura', async () => {
     const x = await escenario();
     const a = await x.comprobante({ neto: 100, moneda: 'USD', cotizacion: 1000 });
