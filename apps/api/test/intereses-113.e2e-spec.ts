@@ -148,9 +148,11 @@ describe('intereses: tasas, compuesto y cheques (113)', () => {
   it('E163: un grupo con factura vencida y cheque rechazado asocia la nota a la factura vencida más vieja del grupo', async () => {
     const x = await escenario({ chequesRechazados: true });
     const vieja = await x.factura({ fecha: '2026-09-01', fechaVencimiento: '2026-09-15' });
+    // E165: otra factura vencida del grupo, más nueva: la nota no se asocia a ella
+    const otraVencida = await x.factura({ fecha: '2026-09-20', fechaVencimiento: '2026-09-30' });
     const { ch } = await conChequeRechazado(x);
     await x.factura({ fecha: '2026-10-20', fechaVencimiento: '2026-11-30' });
-    expect((await x.calcular()).map((r) => r.comprobanteId).sort()).toEqual([ch.id, vieja.id].sort());
+    expect((await x.calcular()).map((r) => r.comprobanteId).sort()).toEqual([ch.id, vieja.id, otraVencida.id].sort());
     const l = await x.http.post('/api/ventas/intereses', { anio: 2026, mes: 10 });
     expect(l.status).toBe(201);
     expect(l.body.notas.map((n: { estado: string }) => n.estado)).toEqual(['AUTORIZADO']);

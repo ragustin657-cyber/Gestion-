@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { esperarBloqueados, pidDe } from './helpers-bloqueos';
 import { crearApp, limpiarBase } from './helpers';
 import { prepararSueldos } from './helpers-sueldos';
 
@@ -75,12 +76,7 @@ describe('pulido 22: importes y validaciones', () => {
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Empleado" WHERE id = ${x.e.id}::uuid FOR UPDATE`;
       pedidos = Promise.all([1, 2, 3].map((d) => Promise.resolve(x.http.put('/api/sueldos/vacaciones/saldo-inicial', { empleadoId: x.e.id, anio: 2025, dias: d }))));
-      for (let i = 0; ; i++) {
-        const [{ n }] = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`;
-        if (n >= 3) break;
-        if (i > 200) throw new Error(`Solo ${n} de los 3 PUT esperan el bloqueo del empleado`);
-        await new Promise((ok) => setTimeout(ok, 25));
-      }
+      await esperarBloqueados(prisma, await pidDe(tx), 3, (n) => `Solo ${n} de los 3 PUT esperan el bloqueo del empleado`);
     }, { timeout: 15000 });
     const rs = await pedidos;
     expect(rs.map((y) => y.status)).toEqual([200, 200, 200]);
