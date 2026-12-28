@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { ArcaSimulado } from '../src/arca/arca-simulado';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { crearApp, limpiarBase, otroUsuario } from './helpers';
 import { prepararVentas } from './helpers-ventas';
@@ -92,5 +93,53 @@ describe('cobranzas: cobradores y control de crédito (112)', () => {
     const l = await v.http.post('/api/ventas/intereses', { anio: 2026, mes: 10 });
     expect(l.status).toBe(201);
     expect(l.body.notas.map((n: { estado: string; mensaje?: string }) => [n.estado, n.mensaje])).toEqual([['AUTORIZADO', undefined]]);
+  });
+
+  it('E162: un anticipo suelto resta de la deuda y el mensaje lo muestra como saldo a favor', async () => {
+    const v = await prepararVentas(app, prisma);
+    const nombre = (await prisma.tercero.findUniqueOrThrow({ where: { id: v.clienteRI.id } })).razonSocial;
+    await v.cobro(300);
+    expect((await v.http.patch(`/api/terceros/${v.clienteRI.id}`, { limiteCredito: 500 })).status).toBe(200);
+    const r = await v.http.post('/api/ventas/comprobantes', { ...v.datos(), emitir: true });
+    expect([r.status, r.body.message]).toEqual([400, `Supera el límite de crédito de ${nombre}: saldo a favor $300,00 − este comprobante $1.210,00 = deuda $910,00 (límite $500,00)`]);
+    // Con límite 1.000 entra (−300 + 1.210 = 910); la siguiente ya no (910 + 1.210)
+    expect((await v.http.patch(`/api/terceros/${v.clienteRI.id}`, { limiteCredito: 1000 })).status).toBe(200);
+    const borrador = await prisma.comprobanteVenta.findFirstOrThrow({ where: { empresaId: v.empresaId } });
+    expect((await v.http.post(`/api/ventas/comprobantes/${borrador.id}/emitir`, {})).body.estado).toBe('AUTORIZADO');
+    const r2 = await v.http.post('/api/ventas/comprobantes', { ...v.datos(), emitir: true });
+    expect([r2.status, r2.body.message]).toEqual([400, `Supera el límite de crédito de ${nombre}: deuda $910,00 + este comprobante $1.210,00 = $2.120,00 (límite $1.000,00)`]);
+  });
+
+  it('E162: la deuda y el comprobante en dólares cuentan en pesos a su cotización', async () => {
+    const v = await prepararVentas(app, prisma);
+    const nombre = (await prisma.tercero.findUniqueOrThrow({ where: { id: v.clienteRI.id } })).razonSocial;
+    expect((await v.http.patch(`/api/terceros/${v.clienteRI.id}`, { limiteCredito: 100500 })).status).toBe(200);
+    const usd = (precio: number, cotizacion: number) => v.datos({ monedaCodigo: 'USD', cotizacion, renglones: [{ descripcion: 'Servicio', cantidad: 1, precioUnitario: precio, alicuota: 'EXENTO' }] });
+    const fc = await v.http.post('/api/ventas/comprobantes', { ...usd(100, 1000), emitir: true });
+    expect([fc.status, fc.body.estado]).toEqual([201, 'AUTORIZADO']);
+    const r = await v.http.post('/api/ventas/comprobantes', { ...usd(1, 1100), emitir: true });
+    expect([r.status, r.body.message]).toEqual([400, `Supera el límite de crédito de ${nombre}: deuda $100.000,00 + este comprobante $1.100,00 = $101.100,00 (límite $100.500,00)`]);
+  });
+
+  it('E162: una nota de débito común sí se controla contra el límite', async () => {
+    const v = await prepararVentas(app, prisma);
+    const nombre = (await prisma.tercero.findUniqueOrThrow({ where: { id: v.clienteRI.id } })).razonSocial;
+    expect((await v.http.patch(`/api/terceros/${v.clienteRI.id}`, { limiteCredito: 2000 })).status).toBe(200);
+    const fc = await v.factura();
+    const nd = await v.http.post('/api/ventas/comprobantes', { ...v.datos({ tipo: 'NOTA_DEBITO', comprobanteAsociadoId: fc.id }), emitir: true });
+    expect([nd.status, nd.body.message]).toEqual([400, `Supera el límite de crédito de ${nombre}: deuda $1.210,00 + este comprobante $1.210,00 = $2.420,00 (límite $2.000,00)`]);
+  });
+
+  it('E162: el reintento de una emisión con número reservado no vuelve a controlar el crédito', async () => {
+    const v = await prepararVentas(app, prisma);
+    expect((await v.http.patch(`/api/terceros/${v.clienteRI.id}`, { limiteCredito: 2000 })).status).toBe(200);
+    const fc = (await v.http.post('/api/ventas/comprobantes', v.datos())).body;
+    ArcaSimulado.forzarFalla(v.empresaId, 'SIN_CONEXION');
+    expect((await v.http.post(`/api/ventas/comprobantes/${fc.id}/emitir`, {})).status).toBe(502);
+    expect(await prisma.comprobanteVenta.findUniqueOrThrow({ where: { id: fc.id } })).toMatchObject({ estado: 'PENDIENTE_CAE', numeroReservado: 1 });
+    // El número ya puede estar autorizado en ARCA: bajar el límite no impide resolverlo
+    expect((await v.http.patch(`/api/terceros/${v.clienteRI.id}`, { limiteCredito: 100, diasMoraBloqueo: 0 })).status).toBe(200);
+    const ok = await v.http.post(`/api/ventas/comprobantes/${fc.id}/emitir`, {});
+    expect([ok.status, ok.body.estado, ok.body.numero]).toEqual([201, 'AUTORIZADO', 1]);
   });
 });

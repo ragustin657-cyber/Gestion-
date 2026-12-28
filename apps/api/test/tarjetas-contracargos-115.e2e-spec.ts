@@ -83,6 +83,36 @@ describe('tarjetas: contracargos y cuotas (115)', () => {
     }
   });
 
+  it('E162: un contracargo con fecha en un mes cerrado no deja nada; en un mes abierto se registra', async () => {
+    const x = await escenario();
+    await prisma.periodoContable.updateMany({ where: { empresaId: x.empresaId, anio: 2026, mes: 11 }, data: { estado: 'CERRADO' } });
+    const r = await x.contracargo('1001');
+    expect([r.status, r.body.message]).toEqual([400, 'El período 11/2026 está cerrado']);
+    expect((await x.cupon('1001')).estado).toBe('PENDIENTE');
+    expect(await prisma.contracargoTarjeta.count()).toBe(0);
+    expect(await prisma.movimientoCuentaCorriente.count({ where: { origenTipo: 'CONTRACARGO_TARJETA_CLIENTE' } })).toBe(0);
+    const ok = await x.contracargo('1001', { fecha: '2026-12-02' });
+    expect(ok.status).toBe(201);
+    expect((await x.cupon('1001')).estado).toBe('CONTRACARGO');
+  });
+
+  it('E162: un recibo posterior se aplica al débito del contracargo y lo cancela', async () => {
+    const x = await escenario();
+    expect((await x.contracargo('1003')).status).toBe(201);
+    const debito = await prisma.movimientoCuentaCorriente.findFirstOrThrow({ where: { origenTipo: 'CONTRACARGO_TARJETA_CLIENTE' } });
+    const ing = await x.ingresar({ efectivo: 30000 });
+    const credito = await prisma.movimientoCuentaCorriente.findFirstOrThrow({ where: { origenTipo: 'COBRO', origenId: ing.id } });
+    const ap = await x.http.post('/api/ventas/aplicaciones', { terceroId: x.clienteId, fecha: '2026-11-12', items: [{ creditoMovId: credito.id, debitoMovId: debito.id, importe: 30000 }] });
+    expect(ap.status).toBe(201);
+    const saldo = async (id: string) => (await prisma.movimientoCuentaCorriente.findUniqueOrThrow({ where: { id } })).saldo.toFixed(2);
+    expect([await saldo(debito.id), await saldo(credito.id)]).toEqual(['0.00', '0.00']);
+    const pend = (await x.http.get(`/api/ventas/clientes/${x.clienteId}/pendientes`)).body as { debitos: { descripcion: string }[] };
+    expect(pend.debitos.map((d) => d.descripcion)).not.toContain('Contracargo Visa crédito cupón 1003');
+    // Deshacer la aplicación vuelve a dejar el contracargo adeudado
+    expect((await x.http.post(`/api/ventas/aplicaciones/${ap.body.id}/anular`, {})).status).toBe(200);
+    expect(await saldo(debito.id)).toBe('30000.00');
+  });
+
   it('cupón de un ingreso sin cliente', async () => {
     const x = await escenario();
     const ing = await x.http.post('/api/tesoreria/ingresos', {
