@@ -42,6 +42,8 @@ describe('traslados de valores', () => {
     expect(r.status).toBe(400);
     expect(r.body.message).toBe('Solo se pueden rechazar cheques depositados, acreditados o endosados');
     expect((await prisma.chequeTercero.findUniqueOrThrow({ where: { id: chequeId } })).estado).toBe('EN_TRANSITO');
+    // E161: ni movimientos de cuenta corriente del rechazo
+    expect(await prisma.movimientoCuentaCorriente.count({ where: { origenId: chequeId } })).toBe(0);
   });
 
   it('recepción total en CEN', async () => {
