@@ -86,7 +86,9 @@ describe('ConciliacionesPage (E148)', () => {
         </QueryClientProvider>
       </MantineProvider>,
     );
-    expect(await screen.findByText('No se pudo cargar la lista de conciliaciones: reintente')).toBeInTheDocument();
+    expect(await screen.findByText('No se pudo cargar la lista de conciliaciones (Error interno): reintente')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Nueva conciliación' })).toBeDisabled();
+    // E159: el error se ve una sola vez (no también como alerta aparte)
+    expect(screen.queryByText('Error interno')).toBeNull();
   });
 });

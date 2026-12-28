@@ -2,10 +2,10 @@ import { Alert, Badge, Button, FileInput, Group, Modal, Paper, ScrollArea, Selec
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, descargar, subirArchivo } from '../api/cliente';
+import { api, descargar, ErrorApi, subirArchivo } from '../api/cliente';
 import { useAuth } from '../auth/AuthContext';
 import { formatoFecha, formatoMoneda } from '../compras/formato';
-import { errorConsulta, numero, opcionesCuentas, useCuentasBancarias, useOperacion } from '../tesoreria/comun';
+import { numero, opcionesCuentas, useCuentasBancarias, useOperacion } from '../tesoreria/comun';
 import { Conciliacion } from './tipos';
 
 export const ACEPTA_EXTRACTO = '.csv,.txt,.xlsx,.pdf';
@@ -88,13 +88,12 @@ export function ConciliacionesPage() {
           <Button variant="light" disabled={!cuenta} onClick={() => setImportando(true)}>Importar extracto</Button>
           <Button disabled={!cuenta || !lista.data || lista.data.some((c) => c.estado === 'ABIERTA')} onClick={() => { setDesde(siguienteDia(lista.data)); setNueva(true); }}>Nueva conciliación</Button>
         </Group>
-        {lista.isError && <Text size="sm" c="red" mt="xs">No se pudo cargar la lista de conciliaciones: reintente</Text>}
+        {lista.isError && <Text size="sm" c="red" mt="xs">{`No se pudo cargar la lista de conciliaciones${lista.error instanceof ErrorApi ? ` (${lista.error.mensaje})` : ''}: reintente`}</Text>}
         {lista.data?.some((c) => c.estado === 'ABIERTA') && <Text size="sm" c="dimmed" mt="xs">Hay una conciliación abierta: ciérrela para empezar otra.</Text>}
         {op.alerta}
       </Paper>
       <Paper withBorder p="md" radius="md">
         <Title order={4} mb="sm">Conciliaciones</Title>
-        {errorConsulta(lista.error)}
         <Table withTableBorder striped highlightOnHover>
           <Table.Thead><Table.Tr><Table.Th>Período</Table.Th><Table.Th ta="right">Saldo inicial</Table.Th><Table.Th ta="right">Saldo final</Table.Th><Table.Th>Estado</Table.Th><Table.Th /></Table.Tr></Table.Thead>
           <Table.Tbody>

@@ -70,7 +70,9 @@ export function FacturaProveedorPage() {
   const [iibb, setIibb] = useState<{ jurisdiccion: string; importe: string }[]>([]);
   const [renglones, setRenglones] = useState<RenglonEditable[]>([]);
   // E142: los precios traídos de una OC siguen a la moneda y la cotización de la factura
-  useEffect(() => setRenglones((rs) => reconvertir(rs, cab)), [cab.monedaCodigo, cab.cotizacion]);
+  // E159: el efecto lee solo la moneda y la cotización (sus dependencias), no la cabecera entera
+  const { monedaCodigo: monedaCab, cotizacion: cotizacionCab } = cab;
+  useEffect(() => setRenglones((rs) => reconvertir(rs, { monedaCodigo: monedaCab, cotizacion: cotizacionCab })), [monedaCab, cotizacionCab]);
   const rubros = useRubros().data ?? [];
   const [selector, setSelector] = useState<'RECEPCION' | 'ORDEN_COMPRA' | 'DEVOLUCION' | null>(null);
   const [pendientes, setPendientes] = useState<(PendienteIR | PendienteOC)[]>([]);
