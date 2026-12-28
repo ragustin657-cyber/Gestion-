@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { unAnioAntes } from '../contabilidad/estados/fechas';
+import { periodoAnioAntes, unAnioAntes } from '../contabilidad/estados/fechas';
 
 type Dec = Prisma.Decimal;
 const D = Prisma.Decimal;
@@ -47,5 +47,5 @@ export function periodoAnterior(desde: Date, hasta: Date): { desde: Date; hasta:
 }
 
 export function anioAnterior(desde: Date, hasta: Date): { desde: Date; hasta: Date } {
-  return { desde: unAnioAntes(desde, { desde: true }), hasta: unAnioAntes(hasta) };
+  return periodoAnioAntes(desde, hasta);
 }

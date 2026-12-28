@@ -1,4 +1,4 @@
-import { unAnioAntes } from './fechas';
+import { periodoAnioAntes, unAnioAntes } from './fechas';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import type { CuentaContable, Ejercicio } from '@prisma/client';
 import { hoyEn, ZONA_ARGENTINA } from '@gestion/shared';
@@ -110,7 +110,7 @@ export class EstadosService {
     const actual = await this.resultadosEn(db, ej, desde, hasta, nivel);
     const anterior = await db.ejercicio.findFirst({ where: { numero: ej.numero - 1 } });
     let comparativo: (Awaited<ReturnType<EstadosService['resultadosEn']>> & { coeficiente?: string }) | null =
-      anterior ? await this.resultadosEn(db, anterior, unAnioAntes(desde, { desde: true }), unAnioAntes(hasta), nivel) : null;
+      anterior ? await (async () => { const p = periodoAnioAntes(desde, hasta); return this.resultadosEn(db, anterior, p.desde, p.hasta, nivel); })() : null;
     if (comparativo && q.comparativoReexpresado === 'true') {
       const k = await this.coeficiente(db, hasta, unAnioAntes(hasta));
       comparativo = {

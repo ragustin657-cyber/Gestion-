@@ -62,7 +62,7 @@ const lista = (n: unknown, ruta: readonly string[]): Nodo[] => {
 };
 const texto = (n: Nodo | undefined, k: string) => (n?.[k] === undefined || n?.[k] === null ? '' : String(n[k]).trim());
 // E157: entero estricto («12abc» o «3.5» no son números válidos)
-const entero = (n: Nodo | undefined, k: string) => { const t = texto(n, k); return /^-?\d+$/.test(t) ? Number(t) : Number.NaN; };
+const entero = (n: Nodo | undefined, k: string) => { const t = texto(n, k); return /^-?\d+(\.0+)?$/.test(t) ? Number(t) : Number.NaN; }; // «50.00» o «3.0» son enteros
 const importe = (v: string | number) => {
   const x = Number(String(v).replace(',', '.'));
   if (!Number.isFinite(x) || x < 0) throw new ErrorF572('Importe inválido');

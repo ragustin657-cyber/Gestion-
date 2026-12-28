@@ -323,6 +323,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 152: el Libro Diario en pantalla (paginado) sigue aceptando consultas sin período; los saldos por moneda de la cuenta corriente siguen siendo los de los comprobantes del período.
 - Entrega 153: la sincronización de roles de la demo vuelve a agregar un permiso que el administrador de la demo haya quitado a mano (solo en la empresa demo); la cuenta corriente sigue cargando toda la historia del proveedor; faltan pruebas de la fila «Anticipo» sin `op.ver` y de «hasta» con un pago posterior.
 - Entrega 156: tras confirmar un F.572 sin número la pantalla sigue mostrando «presentación N» con la fecha y los datos del archivo sin número.
+- Entrega 157: un error de descarga que llega después de cambiar los filtros se muestra bajo los filtros nuevos; el error de la lista de conciliaciones se ve dos veces (texto y alerta).
 - Cobradores y crédito: faltan pruebas de anticipo suelto, deuda en dólares, nota de débito y reintento de emisión.
 - Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas:

@@ -36,4 +36,12 @@ describe('leerF572: números estrictos (E157)', () => {
     expect(f.nroPresentacion).toBe(0);
     expect(f.avisos).toEqual(['Número de presentación -3 inválido: se toma como sin número']);
   });
+
+  it('revisión E157: enteros con decimales en cero («50.00», «3.0») se aceptan', () => {
+    const f = leerF572(xml([['<porcentajeDeduccion>100</porcentajeDeduccion>', '<porcentajeDeduccion>50.00</porcentajeDeduccion>'], ['<periodo mesDesde="1" mesHasta="12"', '<periodo mesDesde="3" mesHasta="4.0"']]));
+    expect(f.datos.cargas[0].porcentaje).toBe(50);
+    expect(f.datos.deducciones[0].meses.map((m) => m.mes)).toEqual([3, 4]);
+    expect(f.avisos).toEqual([]);
+  });
 });
+
