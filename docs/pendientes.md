@@ -208,7 +208,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 - Fecha contable del despacho distinta de la oficialización; volver a cargar un despacho anulado con el mismo número.
 - Pruebas e2e del ajuste julio–junio y del no computable negativo (cubiertas por pruebas unitarias).
 
-## 3. Observaciones menores pendientes (60 de las 231)
+## 3. Observaciones menores pendientes (58 de las 231)
 
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
@@ -274,9 +274,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - en meses viejos la lista de «posteriores» puede ser grande.
 - En el PDF de la factura B, los importes por renglón usan el IVA de cada renglón y pueden diferir en centavos del total.
 - Facturar una recepción en partes puede dejar centavos en «Mercadería recibida a facturar».
-- Faltan pruebas:
-  - las pruebas web del precio sugerido en el pedido;
-  - dos pruebas de revisión que arman el caso con atajos (saldo cargado por base de datos, un cobro aplicado dos veces).
+- Faltan dos pruebas de revisión que arman el caso con atajos (saldo cargado por base de datos, un cobro aplicado dos veces).
 - Una nota de crédito o débito de compra mayor que el valor del stock puede dejar valor y promedio negativos.
 
 - **Menores de las entregas 54 a 58 que quedaron fuera del pulido de la entrega 59:**
@@ -304,7 +302,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 139: la prueba del informe de conciliación usa débitos negativos que no llegan (el paso a absoluto es defensivo); falta una e2e con líneas del banco pendientes.
 - Entrega 140: la web redondea a 4 decimales y la API compara a 6 (precios unitarios ínfimos); faltan e2e de OC en dólares con factura en pesos, por recepción y con cotización de la tabla.
 - Entrega 142: la prueba estricta de saldo inicial podría pasar por azar sin el bloqueo.
-- Entrega 145: las pruebas de anulación de tarjetas contra la conciliación no verifican el mensaje del perdedor; la prueba determinística de la NC depende de una espera fija.
 - Entrega 146: la prueba de carrera de cajas no cubre el 409 en forma determinística; un ingreso con efectivo contra un cambio de sucursal simultáneo queda numerado en la sucursal vieja.
 - Entrega 147: una caja con días ya negativos por datos anteriores rechaza egresos con fecha previa hasta cargar un ingreso (decisión: es lo correcto con esos datos).
 - Entrega 151: la propuesta de costo financiero da 404 también a usuarios sin alcance que mandan un cupón inexistente (decisión).
@@ -312,14 +309,14 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 153: la sincronización de roles de la demo vuelve a agregar un permiso que el administrador de la demo haya quitado a mano (solo en la empresa demo); la cuenta corriente sigue cargando toda la historia del proveedor.
 - Entrega 159: un F.572 importado sin número antes de la E159 sigue diciendo «presentación N».
 - Entrega 161: la prueba del PDF en euros lee solo el texto en cadenas hexadecimales (fallaría sin aviso claro si pdfkit cambia).
+- Entrega 163: la prueba del grupo mixto de intereses tiene una sola factura vencida (no distingue la más vieja dentro del grupo); la prueba web «sin precio» verifica antes de procesar la respuesta; la espera por bloqueo de la NC cuenta cualquier sesión de la base.
 - Entrega 162: el contracargo en mes cerrado se prueba con un cupón pendiente (no con uno liquidado); la prueba del recibo al contracargo usa un cobro de Tesorería; la concurrencia OP/resumen casi siempre la gana el resumen.
-- Intereses: faltan e2e de pago parcial posterior de un cheque, cliente sin intereses con cheque, grupo sin factura y asociada de grupo mixto.
 - Tarjetas: aviso de costo financiero ruidoso al importar tarjetas sin planes, y una consulta por grupo en la importación; se cargan todos los cupones de la tarjeta en cada análisis.
 - Monedas: los lotes mezclan la cotización del documento a la fecha con la de la lista a hoy.
 
 ---
 
-## 4. Ya resueltos (171 de los 231 menores)
+## 4. Ya resueltos (173 de los 231 menores)
 
 Las entregas de pulido resolvieron:
 - **E17:** bienes de uso, presupuestos, saldos a una fecha, flujo semanal y tablero.
@@ -354,6 +351,7 @@ Las entregas de pulido resolvieron:
 - **E156:** un F.572 sin número de presentación no borra el número cargado (sigue protegiendo el orden) y se informa «sin número»; un período de deducción con «hasta» 0 o no numérico se descarta con aviso; prueba del archivo sin número contra una importada sin corregir.
 - **E157:** el error de exportar del Diario y de los libros IVA desaparece al cambiar el período; la conciliación bancaria explica por qué no deja crear una nueva si la lista no carga; el cálculo de Ganancias ya no parpadea al cambiar de liquidación; un comparativo con «desde» 29/02 empieza el 01/03 del año anterior; el F.572 rechaza números como «12abc» o «3.5» y presentaciones negativas; el seed informa los roles que actualizó; se quitaron dos pendientes ya resueltos (PDF del presupuesto y numeración de la anulación del ajuste, con prueba nueva).
 - **E158:** los renglones de devolución al proveedor de la nota de crédito se reconvierten al cambiar la moneda o la cotización (sin pisar un precio editado); la cotización escrita con punto de miles muestra el valor leído; el formato de liquidación de tarjetas ya no pisa lo editado cuando los modelos llegan tarde; pruebas de la fila «Anticipo» sin `op.ver`, de Ganancias en cero (sin renglón y hoja en cero), de la empresa administrada solo por superadmin y de la reactivación de un usuario; la e2e de Ganancias ya no falla a fin de diciembre (el pago de la final caía en el año siguiente).
+- **E163:** pruebas de intereses de cheques rechazados (pagos parciales antes y después del cierre, cliente sin intereses, grupo sin factura para asociar, grupo mixto), mensajes del perdedor y estado final al anular tarjetas mientras se concilia, espera por bloqueo en vez de fija en la prueba de la NC, y pruebas web del precio sugerido en el pedido.
 - **E162:** pruebas del control de crédito (anticipo suelto como saldo a favor, deuda y comprobante en dólares en pesos, nota de débito común, reintento sin nuevo control), del contracargo (mes cerrado, recibo posterior aplicado al débito), de anular la OP y pagar el resumen en paralelo, de la referencia de conciliación con cheque diferido y transferencia, y de retenciones de IVA y SUSS de una factura en dólares pagada a otra cotización.
 - **E161:** pruebas reforzadas de la anulación de órdenes de pago y cheques (versión de la OP en período cerrado, rechazo el mismo día del endoso, línea del extracto por cuenta, cheque en tránsito sin cuenta corriente), verificación rompiendo el código de las pruebas de reabrir la anual y del SIRE regenerado (la doble condición del distracto es redundante por construcción: una fila por empleado y anual), y pruebas del PDF y el QR de una factura en euros y de aplicar un cobro con el euro deshabilitado.
 - **E160:** con dos descargas superpuestas del Diario, el Mayor, el balance de sumas y saldos o los libros IVA solo cuenta la última (el error de una anterior no se muestra), y pruebas del distracto sin aviso en la anual, de reabrir y volver a cerrar la anual con la final de abril, del SICORE con tres liquidaciones el mismo día, de generar el SIRE, anular la orden de pago y volver a generarlo, y de una nota de crédito sin factura asociada en las retenciones de IVA y SUSS.
