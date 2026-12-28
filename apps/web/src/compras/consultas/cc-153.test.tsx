@@ -42,4 +42,15 @@ describe('CuentaCorrientePage: órdenes de pago y op.ver (E153)', () => {
     montar(['fc.ver', 'op.ver']);
     expect(await screen.findByRole('button', { name: 'OP 0001-00000007' })).toBeInTheDocument();
   });
+
+  it('E158: sin op.ver un anticipo tampoco se ofrece para abrir', async () => {
+    respuesta.movimientos.push({ id: 'a1', origenId: 'o2', fecha: '2026-11-09', fechaVencimiento: null, comprobante: 'Anticipo OP 0001-00000008', monedaCodigo: 'ARS', importe: '-500.00', importePesos: '-500.00', saldo: '-500.00', saldoPesos: '-500.00', acumuladoPesos: '-500.00' });
+    try {
+      montar(['fc.ver']);
+      expect(await screen.findByText('Anticipo OP 0001-00000008')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Anticipo OP 0001-00000008' })).toBeNull();
+    } finally {
+      respuesta.movimientos.pop();
+    }
+  });
 });

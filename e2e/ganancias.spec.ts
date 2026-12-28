@@ -54,7 +54,9 @@ test('ganancias: el contador carga la tabla, importa el F.572 y ve la retención
   await expect(page.getByText(/F\.572 presentación 1/)).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Dar de baja' }).click();
   const baja = page.getByRole('dialog', { name: /Dar de baja/ });
-  await baja.getByLabel('Fecha de egreso').fill(hoy());
+  // E158: Ganancias va por fecha de pago; a fin de diciembre el pago de la final cae en enero (otro año, sin tabla ni F.572)
+  const egreso = hoy().slice(5) > '12-15' ? `${hoy().slice(0, 4)}-12-15` : hoy();
+  await baja.getByLabel('Fecha de egreso').fill(egreso);
   await baja.getByRole('button', { name: 'Dar de baja' }).click();
   await expect(page.getByRole('heading', { name: /Final .* Paz, Elena/ })).toBeVisible();
   await page.getByRole('cell', { name: 'Paz, Elena' }).click();

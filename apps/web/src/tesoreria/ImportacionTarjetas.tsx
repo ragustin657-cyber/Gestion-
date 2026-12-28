@@ -114,10 +114,21 @@ export function formatoDesdeModelo(m: Formato & { nombre?: unknown }): Formato {
 /** Formato del archivo de liquidación de una tarjeta, con modelos por procesadora. */
 export function FormatoLiquidacionModal({ tarjetaId, onCerrar }: { tarjetaId: string | null; onCerrar: () => void }) {
   const op = useOperacion();
-  const modelos = useQuery({ queryKey: ['/tesoreria/tarjetas/modelos-liquidacion'], queryFn: () => api<Record<string, Formato & { nombre: string }>>('/tesoreria/tarjetas/modelos-liquidacion') }).data ?? {};
+  const consultaModelos = useQuery({ queryKey: ['/tesoreria/tarjetas/modelos-liquidacion'], queryFn: () => api<Record<string, Formato & { nombre: string }>>('/tesoreria/tarjetas/modelos-liquidacion') });
+  const modelos = consultaModelos.data ?? {};
   const actual = useQuery({ queryKey: ['/tesoreria/tarjetas/formato', tarjetaId], enabled: !!tarjetaId, queryFn: () => consultaOpcional<Formato>(`/tesoreria/tarjetas/${tarjetaId}/formato-liquidacion`) });
   const [f, setF] = useState<Formato>({});
-  useEffect(() => { if (actual.isSuccess) setF(actual.data && Object.keys(actual.data).length ? formatoDesdeModelo(actual.data) : formatoDesdeModelo({ ...(modelos.PRISMA ?? {}) })); }, [actual.isSuccess, actual.data, modelos.PRISMA]);
+  // E158: el formulario se inicializa una sola vez por tarjeta; si los modelos llegan después no pisan lo editado
+  const [iniciada, setIniciada] = useState<string | null>(null);
+  useEffect(() => {
+    if (!tarjetaId) { if (iniciada) setIniciada(null); return; }
+    // revisión E158: se espera la consulta en curso, así un formato del caché no le gana al recién leído
+    if (!actual.isSuccess || actual.isFetching || iniciada === tarjetaId) return;
+    if (actual.data && Object.keys(actual.data).length) setF(formatoDesdeModelo(actual.data));
+    else if (consultaModelos.isFetched) setF(formatoDesdeModelo({ ...(consultaModelos.data?.PRISMA ?? {}) }));
+    else return;
+    setIniciada(tarjetaId);
+  }, [actual.isSuccess, actual.isFetching, actual.data, consultaModelos.isFetched, consultaModelos.data, iniciada, tarjetaId]);
   const campo = (k: string) => String(f[k] ?? '');
   const guardar = async () => {
     const body = { ...f, filaInicio: Number(f.filaInicio ?? 2), separador: f.tipoArchivo === 'CSV' ? f.separador : null };

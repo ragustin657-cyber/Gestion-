@@ -73,8 +73,9 @@ describe('ganancias: retención en la liquidación', () => {
     await x.escala('Vendedor B', '2026-11', 100000);
     await prisma.concepto.updateMany({ where: { empresaId: x.empresaId, codigo: '560' }, data: { cuentaContableId: null } });
     const l = await x.crear('MENSUAL', 2026, 11);
-    const g = x.ganancias(await x.recibo(l.id));
-    expect(g === undefined || D(g.importe).isZero()).toBe(true);
+    const recibo = await x.recibo(l.id);
+    // E158: sin impuesto no hay renglón de Ganancias, y la hoja queda en cero
+    expect([x.ganancias(recibo), recibo.hojaGanancias!.importe]).toEqual([undefined, '0.00']);
     const r = await x.cerrar(l.id);
     expect([r.status, r.body.message]).toEqual([201, undefined]);
   });

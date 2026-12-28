@@ -52,6 +52,11 @@ export const decimalEscrito = (v: string) => (v.includes(',') ? v.replace(/\./g,
 /** E150: al salir de un campo de importe, «1.050» se toma como mil cincuenta. */
 export const milesAlSalir = (v: string) => (SOLO_MILES.test(v.trim()) ? v.trim().replace(/\./g, '') : v);
 
+/** E158: si un valor con punto se toma como miles («1.125» es mil ciento veinticinco), el texto que lo aclara. */
+export function lecturaCotizacion(v: string): string | null {
+  return SOLO_MILES.test(v.trim()) ? `Se toma ${numeroAR(v).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 6 })}` : null;
+}
+
 /** E143: número escrito a mano, con coma decimal y punto de miles («1.050,5») o con punto decimal («1050.5»). Vacío es 0. E150: «1.050» es mil cincuenta. */
 export function numeroAR(s: string | number): number {
   const t = String(s).trim();
@@ -73,7 +78,8 @@ export function precioEnMonedaFactura(precio: string | number, oc: { monedaCodig
 }
 
 /** Precio de un renglón traído de una OC o recepción, en su moneda de origen (E142). `convertido` es el último precio calculado. */
-export interface PrecioOrigen { precio: string; monedaCodigo: string; cotizacion: string; convertido: string; etiqueta: string }
+/** `sinCotizacionCero` (revisión E158, devoluciones): sin cotización el precio queda en 0 en vez de volver al de origen. */
+export interface PrecioOrigen { precio: string; monedaCodigo: string; cotizacion: string; convertido: string; etiqueta: string; sinCotizacionCero?: boolean }
 
 export function etiquetaConvertida(o: PrecioOrigen, monedaFactura: string): string {
   return o.etiqueta + (o.monedaCodigo !== monedaFactura ? ` (precio convertido de ${o.monedaCodigo})` : '');
@@ -90,6 +96,10 @@ export function reconvertir<R extends { precioUnitario: string; etiqueta?: strin
       return etiqueta === r.etiqueta ? r : { ...r, etiqueta };
     }
     const precio = precioEnMonedaFactura(o.precio, o, factura);
+    if (precio === null && o.sinCotizacionCero) {
+      const etiqueta = `${o.etiqueta} (cargue la cotización)`;
+      return etiqueta === r.etiqueta && r.precioUnitario === '0' ? r : { ...r, etiqueta, precioUnitario: '0', precioOrigen: { ...o, convertido: '0' } };
+    }
     if (precio === null) {
       // E143: sin cotización el precio sigue en la moneda de la orden, y la etiqueta lo avisa
       // E144: el precio vuelve al de la orden, así la etiqueta dice la moneda en que está
