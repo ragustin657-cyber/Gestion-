@@ -116,7 +116,8 @@ export function leerF572(xml: string): { cuil: string; cuitAgente: string; anio:
     let descartado = false, recortado = false;
     for (const per of lista(n, m.deduccion.periodos)) {
       const desde = entero(per, m.deduccion.desde);
-      const hasta = entero(per, m.deduccion.hasta) || desde;
+      // E156: sin «hasta» es un solo mes; un «hasta» 0 o no numérico es inválido
+      const hasta = texto(per, m.deduccion.hasta) ? entero(per, m.deduccion.hasta) : desde;
       const monto = importe(texto(per, m.deduccion.monto) || 0);
       if (!Number.isInteger(desde) || !Number.isInteger(hasta) || desde > hasta) { descartado = true; continue; }
       const antes = out.length;
