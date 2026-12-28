@@ -1,4 +1,6 @@
 import { INestApplication } from '@nestjs/common';
+import QRCode from 'qrcode';
+import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { crearApp, facturaPendiente, limpiarBase } from './helpers';
 import { prepararPagos } from './helpers-pagos';
@@ -31,6 +33,41 @@ describe('multimoneda (118)', () => {
     expect(arca.moneda).toBe('060');
     const cc = (await v.http.get(`/api/ventas/clientes/${v.clienteRI.id}/cuenta-corriente`)).body;
     expect(cc.saldos).toMatchObject({ ARS: '0.00', USD: '0.00', EUR: '1210.00' });
+  });
+
+  it('E161: PDF y QR de una factura en euros', async () => {
+    const v = await prepararVentas(app, prisma);
+    await conEuro(v.http);
+    const fc = await v.factura({ monedaCodigo: 'EUR' });
+    const qr = jest.spyOn(QRCode, 'toBuffer');
+    try {
+      const r = await request(app.getHttpServer()).get(`/api/ventas/comprobantes/${fc.id}/pdf`).set('Authorization', `Bearer ${v.token}`).buffer(true)
+        .parse((res, cb) => { const p: Buffer[] = []; res.on('data', (c: Buffer) => p.push(c)); res.on('end', () => cb(null, Buffer.concat(p))); });
+      expect(r.status).toBe(200);
+      const texto = [...(r.body as Buffer).toString('latin1').matchAll(/\[([^\]]*)\]\s*TJ/g)]
+        .map((m) => Buffer.from([...m[1].matchAll(/<([0-9a-fA-F]*)>/g)].map((x) => x[1]).join(''), 'hex').toString('latin1')).join('');
+      expect(texto).toContain('Moneda: Euros');
+      expect(texto).toContain('Cotización: 1.500,00');
+      const url = String(qr.mock.calls[0][0]);
+      const datos = JSON.parse(Buffer.from(url.split('?p=')[1], 'base64').toString());
+      expect([datos.moneda, datos.ctz, datos.importe]).toEqual(['060', 1500, 1210]);
+    } finally {
+      qr.mockRestore();
+    }
+  });
+
+  it('E161: con el euro deshabilitado se sigue aplicando un cobro a una factura en euros', async () => {
+    const v = await prepararVentas(app, prisma);
+    await conEuro(v.http);
+    const fc = await v.factura({ monedaCodigo: 'EUR' });
+    const { mov } = await v.cobro(1815000, '2026-11-05');
+    await v.http.put('/api/monedas/EUR', { habilitada: false });
+    await v.http.post('/api/cotizaciones', { monedaCodigo: 'EUR', fecha: '2026-11-05', valor: 1500 });
+    const deb = await v.movDe(fc.id);
+    const ap = await v.http.post('/api/ventas/aplicaciones', { terceroId: v.clienteRI.id, fecha: '2026-11-05', items: [{ creditoMovId: mov.id, debitoMovId: deb.id, importe: 1210 }] });
+    expect(ap.status).toBe(201);
+    const cc = (await v.http.get(`/api/ventas/clientes/${v.clienteRI.id}/cuenta-corriente`)).body;
+    expect(cc.saldos.EUR).toBe('0.00');
   });
 
   it('lista de precios en euros desde un comprobante en dólares: conversión vía pesos', async () => {

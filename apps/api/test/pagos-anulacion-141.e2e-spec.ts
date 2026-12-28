@@ -49,11 +49,11 @@ describe('anulación de órdenes de pago y cheques endosados (E141)', () => {
   }
 
   it('anular una OP con su transferencia conciliada en una conciliación abierta la desvincula', async () => {
-    const { pagada, anular, movId } = await conciliada();
+    const { t, pagada, anular, movId } = await conciliada();
     const r = await anular(pagada);
     expect([r.status, r.body.estado]).toEqual([200, 'ANULADA']);
     expect(await prisma.movimientoTesoreria.findUniqueOrThrow({ where: { id: movId } })).toMatchObject({ anulado: true, vinculoId: null });
-    expect((await prisma.lineaExtracto.findFirstOrThrow()).estado).toBe('PENDIENTE');
+    expect((await prisma.lineaExtracto.findFirstOrThrow({ where: { cuentaBancariaId: t.ars.id } })).estado).toBe('PENDIENTE');
   });
 
   it('no se anula una OP con su transferencia conciliada en un período cerrado', async () => {
@@ -62,10 +62,11 @@ describe('anulación de órdenes de pago y cheques endosados (E141)', () => {
     expect(cerrar.status).toBe(200);
     const r = await anular(pagada);
     expect([r.status, r.body.message]).toEqual([400, 'El movimiento está conciliado en la conciliación del período 01/11/2026–30/11/2026: reábrala para anularlo']);
-    expect(await prisma.ordenPago.findUniqueOrThrow({ where: { id: pagada.id } })).toMatchObject({ estado: 'PAGADA' });
+    // E161: el rechazo no toca la OP (ni su versión)
+    expect(await prisma.ordenPago.findUniqueOrThrow({ where: { id: pagada.id } })).toMatchObject({ estado: 'PAGADA', version: pagada.version });
     expect(await prisma.movimientoTesoreria.findUniqueOrThrow({ where: { id: movId } })).toMatchObject({ anulado: false });
     expect((await prisma.movimientoTesoreria.findUniqueOrThrow({ where: { id: movId } })).vinculoId).not.toBeNull();
-    expect((await prisma.lineaExtracto.findFirstOrThrow()).estado).not.toBe('PENDIENTE');
+    expect((await prisma.lineaExtracto.findFirstOrThrow({ where: { cuentaBancariaId: t.ars.id } })).estado).not.toBe('PENDIENTE');
   });
 
   it('endosar un cheque, anular la OP y volver a endosarlo: el rechazo toma el último endoso', async () => {
@@ -76,7 +77,8 @@ describe('anulación de órdenes de pago y cheques endosados (E141)', () => {
     const segunda = await pagar(await nuevaOp(), '2026-11-18', [{ tipo: 'CHEQUE_TERCERO', chequeId }, transferencia(10500)]);
     const antes = await t.http.post(`/api/tesoreria/cheques/${chequeId}/rechazar`, { fecha: '2026-11-16', motivo: 'x' });
     expect([antes.status, antes.body.message]).toEqual([400, 'La fecha de rechazo no puede ser anterior al endoso del cheque']);
-    const r = await t.http.post(`/api/tesoreria/cheques/${chequeId}/rechazar`, { fecha: '2026-11-20', motivo: 'Informado por el proveedor' });
+    // E161: el mismo día del último endoso se acepta
+    const r = await t.http.post(`/api/tesoreria/cheques/${chequeId}/rechazar`, { fecha: '2026-11-18', motivo: 'Informado por el proveedor' });
     expect([r.status, r.body.estado]).toEqual([200, 'RECHAZADO']);
     const movs = await prisma.movimientoCuentaCorriente.findMany({ where: { origenTipo: { in: ['CHEQUE_RECHAZADO', 'CHEQUE_RECHAZADO_CLIENTE'] }, origenId: chequeId } });
     expect(movs.map((m) => [m.terceroId, m.importe.toString()]).sort()).toEqual([[t.clienteId, '50000'], [t.proveedorId, '50000']].sort());
