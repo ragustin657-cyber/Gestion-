@@ -305,6 +305,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 153: la sincronización de roles de la demo vuelve a agregar un permiso que el administrador de la demo haya quitado a mano (solo en la empresa demo); la cuenta corriente sigue cargando toda la historia del proveedor.
 - Entrega 159: un F.572 importado sin número antes de la E159 sigue diciendo «presentación N».
 - Entrega 161: la prueba del PDF en euros lee solo el texto en cadenas hexadecimales (fallaría sin aviso claro si pdfkit cambia).
+- Entrega 165: la prueba del grupo mixto de intereses no detecta quitar el ordenamiento por fecha; los «Calcular» en cola dependen del timeout de 5 s de la transacción; la prueba del helper de bloqueos puede colgar si el titular falla antes de avisar.
 - Entrega 162: el contracargo en mes cerrado se prueba con un cupón pendiente (no con uno liquidado); la prueba del recibo al contracargo usa un cobro de Tesorería; la concurrencia OP/resumen casi siempre la gana el resumen.
 - Tarjetas: aviso de costo financiero ruidoso al importar tarjetas sin planes, y una consulta por grupo en la importación; se cargan todos los cupones de la tarjeta en cada análisis.
 - Monedas: los lotes mezclan la cotización del documento a la fecha con la de la lista a hoy.

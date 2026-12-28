@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { ZodError } from 'zod';
 import { TransporteCorreo, TransporteMemoria } from '../src/correo/transporte';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -63,9 +64,10 @@ describe('pulido E29: intereses y correo', () => {
     const leidos: string[] = [];
     const espia = jest.spyOn(servicio, 'calcular').mockImplementation((tx, anio, mes) => original(new Proxy(tx, {
       get: (t, k) => (k !== 'movimientoCuentaCorriente' ? Reflect.get(t, k) : {
-        findMany: async (a: object) => {
+        findMany: async (a: Prisma.MovimientoCuentaCorrienteFindManyArgs) => {
           const rs = await t.movimientoCuentaCorriente.findMany(a);
-          leidos.push(...rs.map((m: { origenId: string }) => m.origenId));
+          // Solo la consulta de movimientos deudores (filtra por origen); la de créditos posteriores no cuenta
+          if (a.where?.origenTipo) leidos.push(...rs.map((m: { origenId: string }) => m.origenId));
           return rs;
         },
       }),
@@ -75,7 +77,7 @@ describe('pulido E29: intereses y correo', () => {
     } finally {
       espia.mockRestore();
     }
-    expect(leidos.sort()).toEqual([pendiente.id, tarde.id].sort());
+    expect(leidos.sort()).toStrictEqual([pendiente.id, tarde.id].sort());
   });
 
   it('configuraciones simultáneas', async () => {

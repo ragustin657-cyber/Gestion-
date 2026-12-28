@@ -70,6 +70,8 @@ describe('facturas de proveedor en otra moneda que la orden de compra (E140)', (
     await cotizacionUsd(s.empresaId, '2026-11-05', 1100);
     const oc = await ocAprobada(s.http, prisma, s.empresaId, d, 10, 2, 'USD');
     expect((await prisma.ordenCompra.findUniqueOrThrow({ where: { id: oc.id } })).cotizacion.toString()).toBe('1100');
+    // E165: después de aprobada la OC cambia la cotización de la tabla: la factura sigue usando la de la orden
+    await cotizacionUsd(s.empresaId, '2026-11-06', 1300);
     const fc = (precio: number) => ({
       terceroId: d.proveedorId, tipo: 'FACTURA', letra: 'A', puntoVenta: 1, numero: ++numero, fechaEmision: '2026-11-07', fechaContable: '2026-11-07',
       monedaCodigo: 'ARS', totalDeclarado: Math.round(2 * precio * 121) / 100,
