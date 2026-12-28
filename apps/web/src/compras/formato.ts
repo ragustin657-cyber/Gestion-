@@ -52,8 +52,12 @@ export const decimalEscrito = (v: string) => (v.includes(',') ? v.replace(/\./g,
 /** E150: al salir de un campo de importe, «1.050» se toma como mil cincuenta. */
 export const milesAlSalir = (v: string) => (SOLO_MILES.test(v.trim()) ? v.trim().replace(/\./g, '') : v);
 
+/** Revisión E159: una cotización en moneda extranjera escrita de forma que no se puede leer (no se guarda: el API tomaría la del día). */
+export const cotizacionIlegible = (moneda: string, cotizacion: string) => moneda !== 'ARS' && !!cotizacion.trim() && Number.isNaN(numeroAR(cotizacion));
+
 /** E158: si un valor con punto se toma como miles («1.125» es mil ciento veinticinco), el texto que lo aclara. */
 export function lecturaCotizacion(v: string): string | null {
+  if (v.trim() && Number.isNaN(numeroAR(v))) return 'Cotización inválida: escríbala como 1250,50 o 1250.50'; // E159
   return SOLO_MILES.test(v.trim()) ? `Se toma ${numeroAR(v).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 6 })}` : null;
 }
 
@@ -92,7 +96,8 @@ export function reconvertir<R extends { precioUnitario: string; etiqueta?: strin
     if (!o) return r;
     if (r.precioUnitario !== o.convertido) {
       // Precio editado a mano: no se pisa, pero la etiqueta avisa si la OC está en otra moneda (revisión E142)
-      const etiqueta = o.etiqueta + (o.monedaCodigo !== factura.monedaCodigo ? ` (precio editado; la orden está en ${o.monedaCodigo})` : '');
+      // E159: una devolución (costo en pesos) no es una orden
+      const etiqueta = o.etiqueta + (o.monedaCodigo !== factura.monedaCodigo ? (o.sinCotizacionCero ? ' (precio editado)' : ` (precio editado; la orden está en ${o.monedaCodigo})`) : '');
       return etiqueta === r.etiqueta ? r : { ...r, etiqueta };
     }
     const precio = precioEnMonedaFactura(o.precio, o, factura);

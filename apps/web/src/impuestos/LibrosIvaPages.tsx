@@ -1,7 +1,7 @@
 import { LETRA_DESTINO } from '../compras/destino-iva';
 import { Alert, Button, Group, Paper, ScrollArea, Table, Text, TextInput, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api, descargar } from '../api/cliente';
 import { formatoFecha, formatoMoneda, hoy } from '../compras/formato';
 
@@ -17,9 +17,12 @@ function LibroIva({ titulo, ruta, tercero, extra }: { titulo: string; ruta: stri
   const inicio = `${hoy().slice(0, 7)}-01`;
   const [desde, setDesde] = useState(inicio);
   const [hasta, setHasta] = useState(hoy());
-  const [error, setError] = useState(''); // E153: el error de exportar se muestra
-  useEffect(() => { setError(''); }, [desde, hasta]); // E157: no queda visible al cambiar el período
-  const bajar = (formato: string) => { setError(''); descargar(ruta, { desde, hasta, formato }, `${ruta.split('/').pop()}-${desde}-${hasta}.${formato}`).catch((e: { mensaje?: string }) => setError(e.mensaje ?? 'No se pudo descargar el archivo')); };
+  // E153/E157/E159: el error de exportar se muestra solo para el período con el que se pidió
+  const [fallo, setFallo] = useState<{ periodo: string; mensaje: string } | null>(null);
+  // revisión E159: un error de otro período se descarta (no reaparece al volver a él)
+  if (fallo && fallo.periodo !== `${desde}|${hasta}`) setFallo(null);
+  const error = fallo?.periodo === `${desde}|${hasta}` ? fallo.mensaje : '';
+  const bajar = (formato: string) => { setFallo(null); const periodo = `${desde}|${hasta}`; descargar(ruta, { desde, hasta, formato }, `${ruta.split('/').pop()}-${desde}-${hasta}.${formato}`).catch((e: { mensaje?: string }) => setFallo({ periodo, mensaje: e.mensaje ?? 'No se pudo descargar el archivo' })); };
   const q = useQuery({ queryKey: [ruta, desde, hasta], queryFn: () => api<Libro>(ruta, { query: { desde, hasta } }), enabled: !!desde && !!hasta });
   const usadas = ALICUOTAS.filter((a) => q.data?.totales.netoPorAlicuota[a] !== undefined);
   // E40: columna de destino del crédito solo si alguna compra no es para gravadas

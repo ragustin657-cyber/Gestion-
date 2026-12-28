@@ -11,7 +11,7 @@ import { articulosPorId, type ArticuloElegido } from '../articulos/SelectorArtic
 import { useAuth } from '../auth/AuthContext';
 import { useCuentasImputables } from '../abm/opciones';
 import { useMaestrosCompras } from './datos';
-import { etiquetaConvertida, formatoMoneda, hoy, lecturaCotizacion, numeroAR, numeroInterno, precioEnMonedaFactura, reconvertir } from './formato';
+import { cotizacionIlegible, etiquetaConvertida, formatoMoneda, hoy, lecturaCotizacion, numeroAR, numeroInterno, precioEnMonedaFactura, reconvertir } from './formato';
 import { bienParaApi, useRubros } from '../bienes-uso/comun';
 import { GrillaRenglones, muestraLotes, RenglonEditable, renglonVacio, totalesGrilla } from './GrillaRenglones';
 import { GuardarComprobante } from './GuardarComprobante';
@@ -70,7 +70,9 @@ export function FacturaProveedorPage() {
   const [iibb, setIibb] = useState<{ jurisdiccion: string; importe: string }[]>([]);
   const [renglones, setRenglones] = useState<RenglonEditable[]>([]);
   // E142: los precios traídos de una OC siguen a la moneda y la cotización de la factura
-  useEffect(() => setRenglones((rs) => reconvertir(rs, cab)), [cab.monedaCodigo, cab.cotizacion]);
+  // E159: el efecto lee solo la moneda y la cotización (sus dependencias), no la cabecera entera
+  const { monedaCodigo: monedaCab, cotizacion: cotizacionCab } = cab;
+  useEffect(() => setRenglones((rs) => reconvertir(rs, { monedaCodigo: monedaCab, cotizacion: cotizacionCab })), [monedaCab, cotizacionCab]);
   const rubros = useRubros().data ?? [];
   const [selector, setSelector] = useState<'RECEPCION' | 'ORDEN_COMPRA' | 'DEVOLUCION' | null>(null);
   const [pendientes, setPendientes] = useState<(PendienteIR | PendienteOC)[]>([]);
@@ -197,7 +199,7 @@ export function FacturaProveedorPage() {
           <Select label="Depósito" clearable description="Para artículos con stock comprados sin recepción" data={m.depositos} value={cab.depositoId || null} onChange={(v) => setCab({ ...cab, depositoId: v ?? '' })} />
           <Group grow gap="xs" align="flex-end">
             <Select label="Moneda" data={monedas} value={cab.monedaCodigo} allowDeselect={false} onChange={(v) => setCab({ ...cab, monedaCodigo: v ?? 'ARS' })} />
-            {cab.monedaCodigo !== 'ARS' && <TextInput label="Cotización" placeholder="Del día" inputMode="decimal" description={lecturaCotizacion(cab.cotizacion) ?? undefined} {...campo('cotizacion')} />}
+            {cab.monedaCodigo !== 'ARS' && <TextInput label="Cotización" placeholder="Del día" inputMode="decimal" {...(cotizacionIlegible(cab.monedaCodigo, cab.cotizacion) ? { error: lecturaCotizacion(cab.cotizacion) } : { description: lecturaCotizacion(cab.cotizacion) ?? undefined })} {...campo('cotizacion')} />}
           </Group>
         </SimpleGrid>
 
@@ -250,7 +252,7 @@ export function FacturaProveedorPage() {
         </Group>
         <GuardarComprobante<{ numeroInterno: number; advertencias?: string[]; verificacionArca?: string | null; verificacionDetalle?: string | null }>
           cuerpo={cuerpo}
-          deshabilitado={!cab.terceroId || !renglones.length}
+          deshabilitado={!cab.terceroId || !renglones.length || cotizacionIlegible(cab.monedaCodigo, cab.cotizacion)}
           onExito={(r) => {
             for (const a of avisosAltaComprobante(r)) notifications.show({ ...a, autoClose: a.color === 'orange' ? false : undefined });
             setCab({ ...inicial(), terceroId: cab.terceroId, fechaEmision: cab.fechaEmision });

@@ -310,7 +310,9 @@ export function EditorAjustes({ ajustes, onChange }: { ajustes: AjustesWeb; onCh
     </Stack>
   );
 }
-interface F572Web { nroPresentacion: number; origen: string; modificadoAMano: boolean; datos: DatosF572Web }
+interface F572Web { nroPresentacion: number; sinNumero?: boolean; origen: string; modificadoAMano: boolean; datos: DatosF572Web }
+/** E159: de qué presentación salen los datos; la importada sin número no se informa con el último número cargado. */
+export const textoPresentacion = (f: Pick<F572Web, 'origen' | 'nroPresentacion' | 'sinNumero'>) => (f.origen === 'IMPORTADO' ? `presentación ${f.sinNumero || !f.nroPresentacion ? 'sin número' : f.nroPresentacion}` : 'cargado a mano');
 
 const PARENTESCOS = [{ value: 'CONYUGE', label: 'Cónyuge o conviviente' }, { value: 'HIJO', label: 'Hijo' }, { value: 'HIJO_INCAPACITADO', label: 'Hijo incapacitado' }, { value: 'OTRO', label: 'Otro (no se deduce)' }];
 export const TIPOS_DEDUCCION = [
@@ -362,7 +364,7 @@ export function GananciasEmpleado({ empleadoId, editable }: { empleadoId: string
       </Group>
       {errorConsulta(f.error)}
       {f.isSuccess && !datos && <Text size="sm" c="dimmed">Sin F.572 del año: se computan solo la ganancia no imponible, la deducción especial y los aportes.</Text>}
-      {datos && <Text size="sm">{`F.572 ${f.data!.origen === 'IMPORTADO' ? `presentación ${f.data!.nroPresentacion}` : 'cargado a mano'}${f.data!.modificadoAMano ? ' (corregido a mano)' : ''}: ${datos.cargas.length} carga(s) de familia, ${datos.deducciones.length} deducción(es), ${datos.otrosEmpleadores.length} otro(s) empleador(es), ${(datos.pagosACuenta ?? []).length} pago(s) a cuenta, ${(datos.autorretenciones ?? []).length} autorretención(es), ${(datos.ajustes?.retroactivos.length ?? 0) + (datos.ajustes?.sgr.length ?? 0)} ajuste(s)${datos.beneficios?.jubilado ? ', jubilado' : ''}${datos.beneficios?.zonaPatagonica ? ', zona patagónica' : ''}${datos.beneficios?.cautelar ? ', medida cautelar' : ''}`}</Text>}
+      {datos && <Text size="sm">{`F.572 ${textoPresentacion(f.data!)}${f.data!.modificadoAMano ? ' (corregido a mano)' : ''}: ${datos.cargas.length} carga(s) de familia, ${datos.deducciones.length} deducción(es), ${datos.otrosEmpleadores.length} otro(s) empleador(es), ${(datos.pagosACuenta ?? []).length} pago(s) a cuenta, ${(datos.autorretenciones ?? []).length} autorretención(es), ${(datos.ajustes?.retroactivos.length ?? 0) + (datos.ajustes?.sgr.length ?? 0)} ajuste(s)${datos.beneficios?.jubilado ? ', jubilado' : ''}${datos.beneficios?.zonaPatagonica ? ', zona patagónica' : ''}${datos.beneficios?.cautelar ? ', medida cautelar' : ''}`}</Text>}
       {datos?.deducciones.map((d, i) => <Text key={i} size="xs" c="dimmed">{`${TIPOS_DEDUCCION.find((t) => t.value === d.tipo)?.label ?? d.tipo}${d.prestador ? ` (${d.prestador})` : ''}: ${formatoMoneda(total(d.meses))}`}</Text>)}
       <Group gap="xs" align="end">
         <Text size="sm">{`Acumulado previo (fuera del sistema): bruto ${formatoMoneda(a.data?.bruta)}, aportes ${formatoMoneda(a.data?.aportes)}, retenido ${formatoMoneda(a.data?.retenido)}`}</Text>

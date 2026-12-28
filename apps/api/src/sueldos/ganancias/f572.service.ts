@@ -53,7 +53,7 @@ export class F572Service {
         const previos = (actual?.datos ?? {}) as Pick<DatosF572, 'beneficios' | 'ajustes' | 'autorretenciones'>;
         const nuevos = { ...f.datos, beneficios: f.datos.beneficios ?? previos.beneficios, ajustes: f.datos.ajustes ?? previos.ajustes, autorretenciones: f.datos.autorretenciones ?? previos.autorretenciones };
         // E156: un XML sin número no borra el número cargado (sigue protegiendo el orden)
-        const datos = { nroPresentacion: f.nroPresentacion || actual?.nroPresentacion || 0, fecha: f.fecha ? new Date(f.fecha) : null, origen: 'IMPORTADO', modificadoAMano: false, datos: json(nuevos) };
+        const datos = { nroPresentacion: f.nroPresentacion || actual?.nroPresentacion || 0, fecha: f.fecha ? new Date(f.fecha) : null, origen: 'IMPORTADO', modificadoAMano: false, datos: json(f.nroPresentacion ? nuevos : { ...nuevos, presentacionSinNumero: true }) };
         await db.f572.upsert({ where: { empleadoId_anio: { empleadoId: e.id, anio: f.anio } }, update: datos, create: { ...datos, empresaId: this.tenant.empresaId, empleadoId: e.id, anio: f.anio } });
         importados.push({ archivo: a.nombre, empleado: quien, avisos: f.avisos });
       } catch (err) {
@@ -71,15 +71,21 @@ export class F572Service {
   async ver(empleadoId: string, anio: number) {
     await this.empleado(empleadoId);
     const f = await this.tenant.db.f572.findUnique({ where: { empleadoId_anio: { empleadoId, anio } } });
-    return f ? { anio, nroPresentacion: f.nroPresentacion, fecha: f.fecha?.toISOString().slice(0, 10) ?? null, origen: f.origen, modificadoAMano: f.modificadoAMano, datos: f.datos as unknown as DatosF572 } : null;
+    if (!f) return null;
+    // E159: la última presentación importada no tenía número (nroPresentacion es el último número cargado, que sigue protegiendo el orden)
+    const { presentacionSinNumero, ...datos } = f.datos as unknown as DatosF572;
+    return { anio, nroPresentacion: f.nroPresentacion, sinNumero: f.origen === 'IMPORTADO' && !!presentacionSinNumero, fecha: f.fecha?.toISOString().slice(0, 10) ?? null, origen: f.origen, modificadoAMano: f.modificadoAMano, datos: datos as DatosF572 };
   }
 
   async guardar(empleadoId: string, anio: number, datos: DatosF572) {
     await this.empleado(empleadoId);
     for (const c of datos.cargas) if (c.mesDesde > c.mesHasta) throw new BadRequestException('El mes desde de una carga de familia no puede ser posterior al mes hasta');
+    // E159: corregir a mano no cambia qué presentación se importó
+    const previa = await this.tenant.db.f572.findUnique({ where: { empleadoId_anio: { empleadoId, anio } } });
+    const sinNumero = !!(previa?.datos as { presentacionSinNumero?: boolean } | undefined)?.presentacionSinNumero;
     await this.tenant.db.f572.upsert({
       where: { empleadoId_anio: { empleadoId, anio } },
-      update: { datos: json(datos), modificadoAMano: true },
+      update: { datos: json(sinNumero ? { ...datos, presentacionSinNumero: true } : datos), modificadoAMano: true },
       create: { empresaId: this.tenant.empresaId, empleadoId, anio, origen: 'MANUAL', modificadoAMano: true, datos: json(datos) },
     });
     return this.ver(empleadoId, anio);

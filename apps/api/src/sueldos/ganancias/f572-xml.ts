@@ -15,6 +15,8 @@ export interface DatosF572 {
   ajustes?: AjustesF572;
   /** Impuesto autorretenido por el trabajador con VEP (RG ARCA 5683/25, E106): mes del pago e importe; se carga a mano. */
   autorretenciones?: { mes: number; importe: string }[];
+  /** E159: marca interna (no se expone en la vista): la última presentación importada no tenía número. */
+  presentacionSinNumero?: boolean;
 }
 export interface AjustesF572 {
   retroactivos: { cuit: string; nombre: string; mes: number; gravado: string; exento: string; aportes: string }[];
