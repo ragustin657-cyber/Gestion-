@@ -96,4 +96,64 @@ describe('intereses: tasas, compuesto y cheques (113)', () => {
     // Ya liquidado: no vuelve a salir en el mes
     expect(await x.calcular()).toEqual([]);
   });
+
+  /** Factura de octubre cobrada con un cheque de 1.210 rechazado el 15/10 (E163). */
+  const conChequeRechazado = async (x: Awaited<ReturnType<typeof escenario>>) => {
+    const fc = await x.factura({ fecha: '2026-10-01', fechaVencimiento: '2026-10-10' });
+    const banco = (await x.http.post('/api/tesoreria/bancos', { nombre: 'Banco Nación' })).body;
+    const cuenta = (await x.http.post('/api/tesoreria/cuentas-bancarias', { bancoId: banco.id, numero: '1', monedaCodigo: 'ARS', cuentaContableId: await x.cuenta('1.1.01.002') })).body as { id: string };
+    const cheque = { tipo: 'FISICO', banco: 'Galicia', numero: '88001', libradorNombre: 'Librador SA', libradorCuit: '30500010912', fechaEmision: '2026-10-05', fechaPago: '2026-10-12', importe: 1210 };
+    const rec = await x.http.post('/api/ventas/recibos', { terceroId: x.clienteRI.id, fecha: '2026-10-05', puntoVentaId: x.puntoVenta.id, cajaId: x.caja.id, efectivo: null, cheques: [cheque], transferencias: [], retenciones: [], aplicaciones: [{ comprobanteId: fc.id, importe: 1210 }] });
+    if (rec.status !== 201) throw new Error(JSON.stringify(rec.body));
+    const ch = await prisma.chequeTercero.findFirstOrThrow({ where: { empresaId: x.empresaId, numero: '88001' } });
+    expect((await x.http.post('/api/tesoreria/depositos', { fecha: '2026-10-13', cajaId: x.caja.id, cuentaBancariaId: cuenta.id, cheques: [ch.id] })).status).toBe(201);
+    expect((await x.http.post(`/api/tesoreria/cheques/${ch.id}/rechazar`, { fecha: '2026-10-15', motivo: 'Sin fondos' })).status).toBe(200);
+    const mov = await prisma.movimientoCuentaCorriente.findFirstOrThrow({ where: { origenTipo: 'CHEQUE_RECHAZADO_CLIENTE', origenId: ch.id } });
+    return { fc, ch, mov };
+  };
+
+  it('E163: pagos parciales del cheque rechazado: lo cobrado en el mes resta, lo cobrado después no', async () => {
+    const x = await escenario({ chequesRechazados: true });
+    const { ch, mov } = await conChequeRechazado(x);
+    const aplicar = async (importe: number, fecha: string) => {
+      const { mov: credito } = await x.cobro(importe, fecha);
+      const r = await x.http.post('/api/ventas/aplicaciones', { terceroId: x.clienteRI.id, fecha, items: [{ creditoMovId: credito.id, debitoMovId: mov.id, importe }] });
+      expect(r.status).toBe(201);
+    };
+    await aplicar(300, '2026-10-20');
+    await aplicar(500, '2026-11-05');
+    // Saldo al 31/10: 1.210 − 300 = 910 (los 500 de noviembre vuelven a sumar); 910 × 5 % × 16 / 30 = 24,27
+    const [r] = await x.calcular();
+    expect([r.comprobanteId, r.saldo, r.dias, r.interes]).toEqual([ch.id, '910.00', 16, '24.27']);
+  });
+
+  it('E163: un cliente sin intereses no liquida su cheque rechazado', async () => {
+    const x = await escenario({ chequesRechazados: true });
+    await conChequeRechazado(x);
+    expect((await x.calcular()).length).toBe(1);
+    await prisma.tercero.update({ where: { id: x.clienteRI.id }, data: { sinIntereses: true } });
+    expect(await x.calcular()).toEqual([]);
+  });
+
+  it('E163: un grupo de solo cheques sin una factura común para asociar no se liquida y nombra al cliente', async () => {
+    const x = await escenario({ chequesRechazados: true });
+    const { fc } = await conChequeRechazado(x);
+    await prisma.comprobanteVenta.update({ where: { id: fc.id }, data: { fce: true } });
+    const nombre = (await prisma.tercero.findUniqueOrThrow({ where: { id: x.clienteRI.id } })).razonSocial;
+    const l = await x.http.post('/api/ventas/intereses', { anio: 2026, mes: 10 });
+    expect([l.status, l.body.message]).toEqual([400, `${nombre}: No hay una factura para asociar la nota de débito`]);
+    expect(await prisma.liquidacionIntereses.count()).toBe(0);
+  });
+
+  it('E163: un grupo con factura vencida y cheque rechazado asocia la nota a la factura vencida más vieja del grupo', async () => {
+    const x = await escenario({ chequesRechazados: true });
+    const vieja = await x.factura({ fecha: '2026-09-01', fechaVencimiento: '2026-09-15' });
+    const { ch } = await conChequeRechazado(x);
+    await x.factura({ fecha: '2026-10-20', fechaVencimiento: '2026-11-30' });
+    expect((await x.calcular()).map((r) => r.comprobanteId).sort()).toEqual([ch.id, vieja.id].sort());
+    const l = await x.http.post('/api/ventas/intereses', { anio: 2026, mes: 10 });
+    expect(l.status).toBe(201);
+    expect(l.body.notas.map((n: { estado: string }) => n.estado)).toEqual(['AUTORIZADO']);
+    expect((await prisma.comprobanteVenta.findUniqueOrThrow({ where: { id: l.body.notas[0].id } })).comprobanteAsociadoId).toBe(vieja.id);
+  });
 });
