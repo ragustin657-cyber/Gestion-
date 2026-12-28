@@ -70,7 +70,19 @@ describe('pulido 22: importes y validaciones', () => {
     const x = await escenario();
     const r = await x.http.put('/api/sueldos/vacaciones/saldo-inicial', { empleadoId: x.e.id, anio: 2020, dias: 5 });
     expect([r.status, r.body.message]).toEqual([400, 'El año es anterior al ingreso del empleado']);
-    const rs = await Promise.all([1, 2, 3].map((d) => x.http.put('/api/sueldos/vacaciones/saldo-inicial', { empleadoId: x.e.id, anio: 2025, dias: d })));
+    // E164: determinística: con el empleado bloqueado, los tres PUT tienen que quedar esperando su bloqueo antes de leer
+    let pedidos!: Promise<{ status: number }[]>;
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Empleado" WHERE id = ${x.e.id}::uuid FOR UPDATE`;
+      pedidos = Promise.all([1, 2, 3].map((d) => Promise.resolve(x.http.put('/api/sueldos/vacaciones/saldo-inicial', { empleadoId: x.e.id, anio: 2025, dias: d }))));
+      for (let i = 0; ; i++) {
+        const [{ n }] = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`;
+        if (n >= 3) break;
+        if (i > 200) throw new Error(`Solo ${n} de los 3 PUT esperan el bloqueo del empleado`);
+        await new Promise((ok) => setTimeout(ok, 25));
+      }
+    }, { timeout: 15000 });
+    const rs = await pedidos;
     expect(rs.map((y) => y.status)).toEqual([200, 200, 200]);
     expect(await prisma.vacacionSaldoInicial.count({ where: { empleadoId: x.e.id, anio: 2025 } })).toBe(1);
   });

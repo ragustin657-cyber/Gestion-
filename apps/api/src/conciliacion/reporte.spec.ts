@@ -8,7 +8,7 @@ const datos = (o: Partial<DatosReporte> = {}): DatosReporte => ({
 
 describe('reporte de conciliación (E139)', () => {
   it('separa los movimientos del banco pendientes en créditos y débitos, con importes sin signo y el sentido en el título', () => {
-    const s = secciones(datos({ debitosNoDebitados: [it_('-50')], lineasPendientes: [it_('300'), it_('-120.5'), it_('20')] }));
+    const s = secciones(datos({ debitosNoDebitados: [it_('50')], lineasPendientes: [it_('300'), it_('-120.5'), it_('20')] }));
     expect(s.map((x) => [x.titulo, x.importe])).toEqual([
       ['Saldo según extracto', '1000'],
       ['(+) Créditos registrados no acreditados por el banco', 0],
@@ -23,9 +23,15 @@ describe('reporte de conciliación (E139)', () => {
   });
 
   it('las secciones cuadran: extracto + créditos − débitos − créditos del banco + débitos del banco = libros', () => {
-    const s = secciones(datos({ saldoExtracto: '1000', creditosNoAcreditados: [it_('200')], debitosNoDebitados: [it_('-50')], lineasPendientes: [it_('300'), it_('-120.5')], saldoLibros: '970.5' }));
+    const s = secciones(datos({ saldoExtracto: '1000', creditosNoAcreditados: [it_('200')], debitosNoDebitados: [it_('50')], lineasPendientes: [it_('300'), it_('-120.5')], saldoLibros: '970.5' }));
     const v = s.map((x) => Number(x.importe));
     expect(Math.round((v[0] + v[1] - v[2] - v[3] + v[4]) * 100) / 100).toBe(v[5]);
+  });
+
+  it('un débito no debitado guardado con signo negativo se muestra sin signo y resta igual (E164)', () => {
+    const s = secciones(datos({ debitosNoDebitados: [it_('-50')] }));
+    expect(s[2].importe).toBe(50);
+    expect(s[2].items!.map((x) => x.importe)).toEqual(['50']);
   });
 
   it('una línea del banco en 0 no figura en ninguna sección (E142)', () => {

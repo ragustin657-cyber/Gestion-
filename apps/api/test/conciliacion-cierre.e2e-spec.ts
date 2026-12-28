@@ -135,5 +135,40 @@ describe('cierre, bloqueo y reapertura de conciliaciones', () => {
     expect(textos).toContain('Saldo según extracto');
     expect((await e.t.http.get(`${e.url}/reporte?formato=doc`)).status).toBe(400);
   });
-});
 
+  it('E164: reporte con líneas del banco pendientes: créditos y débitos del banco en su sección, sin signo, y las secciones cuadran', async () => {
+    const t = await prepararConciliacion(app, prisma);
+    const ing = await t.http.post('/api/tesoreria/ingresos', {
+      fecha: '2026-10-05', cajaId: t.cajaCen.id, origen: 'CLIENTE', terceroId: t.clienteId, concepto: 'Cobro', cheques: [t.cheque(53000)], transferencias: [],
+    });
+    expect((await t.http.post('/api/tesoreria/depositos', { fecha: '2026-10-11', cajaId: t.cajaCen.id, cuentaBancariaId: t.ars.id, boleta: '0045', cheques: [ing.body.cheques[0].id] })).status).toBe(201);
+    expect((await t.http.post('/api/tesoreria/movimientos-bancarios', { fecha: '2026-10-20', cuentaBancariaId: t.ars.id, tipo: 'GASTO', cuentaContableId: await t.cuenta('5.2.02'), concepto: 'Comisión', importe: 1200 })).status).toBe(201);
+    // El extracto no trae ni el depósito ni el gasto, y trae un crédito y un débito que no están en los libros
+    await t.importar(t.csv(['15/10/2026;CREDITO INTERESES;;300,00', '16/10/2026;IMP LEY 25413;;-120,50']));
+    // Libros 51.800 = extracto + 53.000 − 1.200 − 300 + 120,50 → extracto 179,50
+    const c = (await t.http.post('/api/conciliacion/conciliaciones', { cuentaBancariaId: t.ars.id, desde: '2026-10-01', hasta: '2026-10-31', saldoFinal: 179.5 })).body as { id: string };
+    const url = `/api/conciliacion/conciliaciones/${c.id}`;
+    const j = (await t.http.get(`${url}/reporte?formato=json`)).body;
+    expect(j).toMatchObject({ saldoExtracto: '179.5', saldoLibros: '51800', diferencia: '0' });
+    expect(j.lineasPendientes.map((l: { importe: string; descripcion: string }) => [l.descripcion, l.importe])).toEqual([['CREDITO INTERESES', '300'], ['IMP LEY 25413', '-120.5']]);
+    const xlsx = await t.http.get(`${url}/reporte?formato=xlsx`).buffer(true).parse((res, cb) => {
+      const partes: Buffer[] = [];
+      res.on('data', (x: Buffer) => partes.push(x));
+      res.on('end', () => cb(null, Buffer.concat(partes)));
+    });
+    const ExcelJS = (await import('exceljs')).default;
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(xlsx.body as unknown as ArrayBuffer);
+    const filas: [string, number][] = [];
+    wb.worksheets[0].eachRow((r, n) => { if (n > 3) filas.push([String(r.getCell(1).value ?? '').trim(), Number(r.getCell(4).value)]); });
+    expect(filas).toEqual([
+      ['Saldo según extracto', 179.5],
+      ['(+) Créditos registrados no acreditados por el banco', 53000], ['Depósito', 53000],
+      ['(−) Débitos registrados no debitados por el banco', 1200], ['Movimiento bancario', 1200],
+      ['(−) Créditos del banco pendientes de registrar', 300], ['CREDITO INTERESES', 300],
+      ['(+) Débitos del banco pendientes de registrar', 120.5], ['IMP LEY 25413', 120.5],
+      ['Saldo según libros', 51800],
+      ['Diferencia', 0],
+    ]);
+  });
+});
