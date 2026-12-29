@@ -96,6 +96,25 @@ describe('tarjetas: contracargos y cuotas (115)', () => {
     expect((await x.cupon('1001')).estado).toBe('CONTRACARGO');
   });
 
+  it('E166: el contracargo de un cupón liquidado con fecha en un mes cerrado no debita el banco ni toca el cupón', async () => {
+    const x = await escenario();
+    const c = await x.cupon('1002');
+    const l = await x.http.post('/api/tesoreria/liquidaciones-tarjeta', { tarjetaId: x.visa.id, fecha: '2026-11-06', cuponIds: [c.id], arancel: 0, ivaArancel: 0, impuestos: [], neto: 50000 });
+    expect(l.status).toBe(201);
+    const estado = (await x.cupon('1002')).estado;
+    await prisma.periodoContable.updateMany({ where: { empresaId: x.empresaId, anio: 2026, mes: 11 }, data: { estado: 'CERRADO' } });
+    const r = await x.contracargo('1002', { fecha: '2026-11-12' });
+    expect([r.status, r.body.message]).toEqual([400, 'El período 11/2026 está cerrado']);
+    expect((await x.cupon('1002')).estado).toBe(estado);
+    expect(await prisma.contracargoTarjeta.count()).toBe(0);
+    expect(await prisma.movimientoTesoreria.count({ where: { origenTipo: 'CONTRACARGO_TARJETA' } })).toBe(0);
+    expect(await prisma.movimientoCuentaCorriente.count({ where: { origenTipo: 'CONTRACARGO_TARJETA_CLIENTE' } })).toBe(0);
+    // En un mes abierto el mismo contracargo sí debita el banco
+    const ok = await x.contracargo('1002', { fecha: '2026-12-02' });
+    expect(ok.status).toBe(201);
+    expect(await prisma.movimientoTesoreria.count({ where: { origenTipo: 'CONTRACARGO_TARJETA' } })).toBe(1);
+  });
+
   it('E162: un recibo posterior se aplica al débito del contracargo y lo cancela', async () => {
     const x = await escenario();
     expect((await x.contracargo('1003')).status).toBe(201);
@@ -111,6 +130,27 @@ describe('tarjetas: contracargos y cuotas (115)', () => {
     // Deshacer la aplicación vuelve a dejar el contracargo adeudado
     expect((await x.http.post(`/api/ventas/aplicaciones/${ap.body.id}/anular`, {})).status).toBe(200);
     expect(await saldo(debito.id)).toBe('30000.00');
+  });
+
+  it('E166: un recibo de ventas (no un cobro de Tesorería) se aplica al débito del contracargo y lo cancela', async () => {
+    const x = await escenario();
+    expect((await x.contracargo('1003')).status).toBe(201);
+    const debito = await prisma.movimientoCuentaCorriente.findFirstOrThrow({ where: { origenTipo: 'CONTRACARGO_TARJETA_CLIENTE' } });
+    const pv = (await x.http.post('/api/empresas/actual/puntos-venta', { numero: 1, descripcion: 'Electrónico' })).body as { id: string };
+    const rec = await x.http.post('/api/ventas/recibos', { terceroId: x.clienteId, fecha: '2026-11-12', puntoVentaId: pv.id, cajaId: x.cajaCen.id, efectivo: { importe: 30000 }, cheques: [], transferencias: [], retenciones: [], aplicaciones: [] });
+    expect(rec.status).toBe(201);
+    const credito = await prisma.movimientoCuentaCorriente.findFirstOrThrow({ where: { origenTipo: 'RECIBO', origenId: rec.body.id } });
+    const ap = await x.http.post('/api/ventas/aplicaciones', { terceroId: x.clienteId, fecha: '2026-11-12', items: [{ creditoMovId: credito.id, debitoMovId: debito.id, importe: 30000 }] });
+    expect(ap.status).toBe(201);
+    const saldo = async (id: string) => (await prisma.movimientoCuentaCorriente.findUniqueOrThrow({ where: { id } })).saldo.toFixed(2);
+    expect([await saldo(debito.id), await saldo(credito.id)]).toEqual(['0.00', '0.00']);
+    // El recibo aplicado no se anula; deshecha la aplicación, el contracargo vuelve a quedar adeudado y el recibo se anula
+    const an = await x.http.post(`/api/ventas/recibos/${rec.body.id}/anular`, { motivo: 'Error' });
+    expect([an.status, an.body.message]).toEqual([400, 'El saldo del recibo fue aplicado: deshaga primero la aplicación']);
+    expect((await x.http.post(`/api/ventas/aplicaciones/${ap.body.id}/anular`, {})).status).toBe(200);
+    expect(await saldo(debito.id)).toBe('30000.00');
+    expect((await x.http.post(`/api/ventas/recibos/${rec.body.id}/anular`, { motivo: 'Error' })).status).toBe(200);
+    expect(await prisma.movimientoCuentaCorriente.count({ where: { origenTipo: 'RECIBO', origenId: rec.body.id, anulado: false } })).toBe(0);
   });
 
   it('cupón de un ingreso sin cliente', async () => {

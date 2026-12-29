@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { esperarBloqueados, pidDe } from './helpers-bloqueos';
 import { crearApp, facturaPendiente, limpiarBase } from './helpers';
 import { prepararTesoreria } from './helpers-tesoreria';
 
@@ -125,30 +126,51 @@ describe('tarjeta corporativa (116)', () => {
     expect(await x.saldoBanco(x.ars.id)).toBe(-18150);
   });
 
-  it('E162: anular la OP y pagar un resumen con su consumo en paralelo: gana uno solo', async () => {
-    for (let i = 0; i < 4; i++) {
-      await limpiarBase(prisma);
-      const x = await escenario();
-      const o = await x.op();
-      const p = await x.pagar(o, [{ tipo: 'TARJETA_CORPORATIVA', monedaCodigo: 'ARS', importe: 18150, tarjetaCorporativaId: x.amex.id }]);
-      expect(p.status).toBe(200);
-      const [c] = (await x.http.get(`/api/tesoreria/tarjetas-corporativas/${x.amex.id}/consumos`).query({ pendientes: 'true' })).body as { id: string }[];
-      const [an, rs] = await Promise.all([
-        x.http.post(`/api/pagos/ordenes/${p.body.id}/anular`, { version: p.body.version, motivo: 'Error' }),
-        x.http.post('/api/tesoreria/resumenes-tarjeta-corporativa', { tarjetaId: x.amex.id, fechaCierre: '2026-11-20', fechaPago: '2026-11-25', consumoIds: [c.id], cargos: 0, ivaCargos: 0 }),
-      ]);
-      const consumo = await prisma.consumoTarjetaCorporativa.findUniqueOrThrow({ where: { id: c.id } });
-      const orden = await prisma.ordenPago.findUniqueOrThrow({ where: { id: p.body.id } });
-      if (an.status === 200) {
-        expect([rs.status, rs.body.message]).toEqual([400, 'Un consumo ya está en otro resumen o fue anulado']);
-        expect([consumo.anulado, consumo.resumenId, orden.estado]).toEqual([true, null, 'ANULADA']);
-        expect(await x.saldoBanco(x.ars.id)).toBe(0);
-      } else {
-        expect([an.status, an.body.message, rs.status]).toEqual([400, 'El consumo con tarjeta corporativa de esta orden ya está en un resumen pagado', 201]);
-        expect([consumo.anulado, consumo.resumenId, orden.estado]).toEqual([false, rs.body.id, 'PAGADA']);
-        expect(await x.saldoBanco(x.ars.id)).toBe(-18150);
-      }
+  /** E166: carrera determinística: con el consumo bloqueado, el primero en quedar en cola es el que gana. */
+  const carreraOpResumen = async (primero: 'anular' | 'resumen') => {
+    const x = await escenario();
+    const o = await x.op();
+    const p = await x.pagar(o, [{ tipo: 'TARJETA_CORPORATIVA', monedaCodigo: 'ARS', importe: 18150, tarjetaCorporativaId: x.amex.id }]);
+    expect(p.status).toBe(200);
+    const [c] = (await x.http.get(`/api/tesoreria/tarjetas-corporativas/${x.amex.id}/consumos`).query({ pendientes: 'true' })).body as { id: string }[];
+    const anular = () => Promise.resolve(x.http.post(`/api/pagos/ordenes/${p.body.id}/anular`, { version: p.body.version, motivo: 'Error' }));
+    const resumen = () => Promise.resolve(x.http.post('/api/tesoreria/resumenes-tarjeta-corporativa', { tarjetaId: x.amex.id, fechaCierre: '2026-11-20', fechaPago: '2026-11-25', consumoIds: [c.id], cargos: 0, ivaCargos: 0 }));
+    let an: ReturnType<typeof anular> | undefined;
+    let rs: ReturnType<typeof resumen> | undefined;
+    const enCola = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "ConsumoTarjetaCorporativa" WHERE id = ${c.id}::uuid FOR UPDATE`;
+      const pid = await pidDe(tx);
+      if (primero === 'anular') an = anular(); else rs = resumen();
+      await esperarBloqueados(prisma, pid, 1, () => `La primera operación (${primero}) nunca esperó el bloqueo del consumo`);
+      if (primero === 'anular') rs = resumen(); else an = anular();
+      await esperarBloqueados(prisma, pid, 2, (n) => `Solo ${n} de las 2 operaciones esperan el bloqueo del consumo`);
+    }, { timeout: 15000 });
+    try {
+      await enCola;
+    } catch (e) {
+      await Promise.allSettled([an, rs]);
+      throw e;
     }
+    const [ra, rr] = await Promise.all([an!, rs!]);
+    return { x, c, p, ra, rr };
+  };
+
+  it('E166: la anulación de la OP llega primero al consumo: el resumen lo encuentra anulado', async () => {
+    const { x, c, p, ra, rr } = await carreraOpResumen('anular');
+    expect(ra.status).toBe(200);
+    expect([rr.status, rr.body.message]).toEqual([400, 'Un consumo ya está en otro resumen o fue anulado']);
+    const consumo = await prisma.consumoTarjetaCorporativa.findUniqueOrThrow({ where: { id: c.id } });
+    expect([consumo.anulado, consumo.resumenId, (await prisma.ordenPago.findUniqueOrThrow({ where: { id: p.body.id } })).estado]).toEqual([true, null, 'ANULADA']);
+    expect(await x.saldoBanco(x.ars.id)).toBe(0);
+  });
+
+  it('E166: el resumen llega primero al consumo: la anulación de la OP se rechaza', async () => {
+    const { x, c, p, ra, rr } = await carreraOpResumen('resumen');
+    expect(rr.status).toBe(201);
+    expect([ra.status, ra.body.message]).toEqual([400, 'El consumo con tarjeta corporativa de esta orden ya está en un resumen pagado']);
+    const consumo = await prisma.consumoTarjetaCorporativa.findUniqueOrThrow({ where: { id: c.id } });
+    expect([consumo.anulado, consumo.resumenId, (await prisma.ordenPago.findUniqueOrThrow({ where: { id: p.body.id } })).estado]).toEqual([false, rr.body.id, 'PAGADA']);
+    expect(await x.saldoBanco(x.ars.id)).toBe(-18150);
   });
 
   it('revisión E120: el medio de tarjeta corporativa no guarda la caja ni la cuenta que mande el cliente', async () => {

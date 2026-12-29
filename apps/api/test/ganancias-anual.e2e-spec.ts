@@ -183,13 +183,19 @@ describe('ganancias: liquidación anual', () => {
 
   /** E165: con el bloqueo tomado, los dos «Calcular» quedan esperando y corren uno detrás del otro, sin depender del intercalado. */
   const dosCalcularEnCola = async (x: Awaited<ReturnType<typeof escenario>>, bloqueo: (tx: Prisma.TransactionClient) => Promise<unknown>) => {
-    let rs!: Promise<{ status: number }[]>;
-    await prisma.$transaction(async (tx) => {
-      await bloqueo(tx);
-      rs = Promise.all([Promise.resolve(x.calcular()), Promise.resolve(x.calcular())]);
-      await esperarBloqueados(prisma, await pidDe(tx), 2, (n) => `Solo ${n} de los 2 «Calcular» esperan el bloqueo de la anual`);
-    }, { timeout: 15000 });
-    return rs;
+    let rs: Promise<{ status: number }[]> | undefined;
+    try {
+      await prisma.$transaction(async (tx) => {
+        await bloqueo(tx);
+        rs = Promise.all([Promise.resolve(x.calcular()), Promise.resolve(x.calcular())]);
+        await esperarBloqueados(prisma, await pidDe(tx), 2, (n) => `Solo ${n} de los 2 «Calcular» esperan el bloqueo de la anual`);
+      }, { timeout: 15000 });
+    } catch (e) {
+      // E166: si la espera falla, los pedidos terminan antes de seguir con la próxima prueba
+      await Promise.allSettled([rs]);
+      throw e;
+    }
+    return rs!;
   };
 
   it('calcular simultáneo no da error', async () => {
