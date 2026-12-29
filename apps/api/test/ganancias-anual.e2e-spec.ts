@@ -5,7 +5,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { crearApp, limpiarBase } from './helpers';
 import { TABLA_PRUEBA } from './helpers-ganancias';
 import { prepararSueldos } from './helpers-sueldos';
-import { esperarBloqueados, pidDe } from './helpers-bloqueos';
+import { enEspera, esperarBloqueados, pidDe } from './helpers-bloqueos';
 
 const D = (x: Prisma.Decimal.Value) => new Prisma.Decimal(x);
 interface Fila { empleadoId: string; impuesto: string; retenido: string; pagosACuenta: string; saldo: string }
@@ -187,7 +187,7 @@ describe('ganancias: liquidación anual', () => {
     try {
       await prisma.$transaction(async (tx) => {
         await bloqueo(tx);
-        rs = Promise.all([Promise.resolve(x.calcular()), Promise.resolve(x.calcular())]);
+        rs = enEspera(Promise.all([enEspera(x.calcular()), enEspera(x.calcular())]));
         await esperarBloqueados(prisma, await pidDe(tx), 2, (n) => `Solo ${n} de los 2 «Calcular» esperan el bloqueo de la anual`);
       }, { timeout: 15000 });
     } catch (e) {

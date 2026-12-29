@@ -4,7 +4,7 @@ import { ClienteConstatacion } from './cliente-constatacion';
 import type { ClienteFex } from './wsfex';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import type { ConfigArca } from '@prisma/client';
-import { AmbienteArca } from '@prisma/client';
+import { AmbienteArca, Prisma } from '@prisma/client';
 import { formatearCuit, normalizarCuit } from '@gestion/shared';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { fechaAR } from '../compras/comun';
@@ -137,13 +137,7 @@ export class ConfigArcaService {
       ambiente, cuit: normalizarCuit(empresa.cuit), crt, key,
       tokens: {
         leer: () => db.tokenArca.findFirst({ where: filtro }),
-        // Un solo upsert: dos logins a la vez no chocan con el índice único
-        guardar: async (t) => {
-          await db.tokenArca.upsert({
-            where: { empresaId_ambiente_servicio: { empresaId: this.tenant.empresaId, ...filtro } },
-            create: { empresaId: this.tenant.empresaId, ...filtro, ...t }, update: t,
-          });
-        },
+        guardar: (t) => guardarTokenArca(db, this.tenant.empresaId, filtro, t),
         borrar: async () => { await db.tokenArca.deleteMany({ where: filtro }); },
       },
     };
@@ -157,4 +151,12 @@ export class ConfigArcaService {
       return { ok: false, detalle: (e as Error).message };
     }
   }
+}
+
+/** Guarda el ticket de acceso de un servicio: dos logins a la vez no chocan con el índice único. */
+export async function guardarTokenArca(db: { tokenArca: { upsert(a: Prisma.TokenArcaUpsertArgs): Promise<unknown> } }, empresaId: string, filtro: { ambiente: string; servicio: string }, t: { token: string; sign: string; vence: Date }) {
+  await db.tokenArca.upsert({
+    where: { empresaId_ambiente_servicio: { empresaId, ambiente: filtro.ambiente as AmbienteArca, servicio: filtro.servicio } },
+    create: { empresaId, ambiente: filtro.ambiente as AmbienteArca, servicio: filtro.servicio, ...t }, update: t,
+  });
 }

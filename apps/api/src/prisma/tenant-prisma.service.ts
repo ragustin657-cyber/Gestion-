@@ -10,7 +10,8 @@ const CON_WHERE = new Set([
   'count', 'aggregate', 'groupBy', 'update', 'updateMany', 'updateManyAndReturn', 'delete', 'deleteMany',
 ]);
 
-function extender(prisma: PrismaService, empresaActual: () => string) {
+/** Cliente filtrado por la empresa que devuelve `empresaActual` (exportado para pruebas, E167). */
+export function extender(prisma: PrismaService, empresaActual: () => string) {
   return prisma.$extends({
     query: {
       $allModels: {

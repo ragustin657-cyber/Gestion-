@@ -101,11 +101,12 @@ describe('tarjetas: contracargos y cuotas (115)', () => {
     const c = await x.cupon('1002');
     const l = await x.http.post('/api/tesoreria/liquidaciones-tarjeta', { tarjetaId: x.visa.id, fecha: '2026-11-06', cuponIds: [c.id], arancel: 0, ivaArancel: 0, impuestos: [], neto: 50000 });
     expect(l.status).toBe(201);
-    const estado = (await x.cupon('1002')).estado;
+    // E167: precondición explícita: el cupón está liquidado
+    expect((await x.cupon('1002')).estado).toBe('LIQUIDADO');
     await prisma.periodoContable.updateMany({ where: { empresaId: x.empresaId, anio: 2026, mes: 11 }, data: { estado: 'CERRADO' } });
     const r = await x.contracargo('1002', { fecha: '2026-11-12' });
     expect([r.status, r.body.message]).toEqual([400, 'El período 11/2026 está cerrado']);
-    expect((await x.cupon('1002')).estado).toBe(estado);
+    expect((await x.cupon('1002')).estado).toBe('LIQUIDADO');
     expect(await prisma.contracargoTarjeta.count()).toBe(0);
     expect(await prisma.movimientoTesoreria.count({ where: { origenTipo: 'CONTRACARGO_TARJETA' } })).toBe(0);
     expect(await prisma.movimientoCuentaCorriente.count({ where: { origenTipo: 'CONTRACARGO_TARJETA_CLIENTE' } })).toBe(0);
