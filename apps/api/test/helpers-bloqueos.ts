@@ -29,3 +29,13 @@ export async function esperarBloqueados(prisma: ConRaw, titular: number, n: numb
     await new Promise((ok) => setTimeout(ok, 25));
   }
 }
+
+/**
+ * Lanza un pedido que va a quedar esperando un bloqueo: lo marca como manejado para que un rechazo
+ * mientras espera no sea un «rechazo sin manejar», y lo devuelve para esperarlo después (E167).
+ */
+export function enEspera<T>(p: PromiseLike<T>): Promise<T> {
+  const q = Promise.resolve(p);
+  q.catch(() => undefined);
+  return q;
+}

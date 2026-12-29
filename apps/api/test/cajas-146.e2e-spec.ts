@@ -2,7 +2,7 @@ import { ConflictException, INestApplication } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { esperarBloqueados, pidDe } from './helpers-bloqueos';
+import { enEspera, esperarBloqueados, pidDe } from './helpers-bloqueos';
 import type { TxEmpresa } from '../src/prisma/tenant-prisma.service';
 import { registrarMovimiento } from '../src/tesoreria/operaciones/tesoreria-comun';
 import { crearApp, limpiarBase } from './helpers';
@@ -55,7 +55,7 @@ describe('moneda y sucursal de una caja con traslados o movimientos en curso (E1
     let cobro!: Promise<{ status: number; body: { message?: string } }>;
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Caja" WHERE id = ${nueva.id}::uuid FOR UPDATE`;
-      cobro = Promise.resolve(t.http.post('/api/tesoreria/ingresos', { fecha: '2026-11-05', cajaId: nueva.id, origen: 'CLIENTE', terceroId: t.clienteId, concepto: 'Cobro', efectivo: { importe: 100 } }));
+      cobro = enEspera(t.http.post('/api/tesoreria/ingresos', { fecha: '2026-11-05', cajaId: nueva.id, origen: 'CLIENTE', terceroId: t.clienteId, concepto: 'Cobro', efectivo: { importe: 100 } }));
       await esperarBloqueados(prisma, await pidDe(tx), 1, () => 'El cobro nunca esperó el bloqueo de la caja');
       await tx.caja.update({ where: { id: nueva.id }, data: { monedaCodigo: 'USD' } });
     }, { timeout: 15000 });

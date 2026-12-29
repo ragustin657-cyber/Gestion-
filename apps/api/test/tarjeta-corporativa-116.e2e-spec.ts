@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { esperarBloqueados, pidDe } from './helpers-bloqueos';
+import { enEspera, esperarBloqueados, pidDe } from './helpers-bloqueos';
 import { crearApp, facturaPendiente, limpiarBase } from './helpers';
 import { prepararTesoreria } from './helpers-tesoreria';
 
@@ -133,8 +133,8 @@ describe('tarjeta corporativa (116)', () => {
     const p = await x.pagar(o, [{ tipo: 'TARJETA_CORPORATIVA', monedaCodigo: 'ARS', importe: 18150, tarjetaCorporativaId: x.amex.id }]);
     expect(p.status).toBe(200);
     const [c] = (await x.http.get(`/api/tesoreria/tarjetas-corporativas/${x.amex.id}/consumos`).query({ pendientes: 'true' })).body as { id: string }[];
-    const anular = () => Promise.resolve(x.http.post(`/api/pagos/ordenes/${p.body.id}/anular`, { version: p.body.version, motivo: 'Error' }));
-    const resumen = () => Promise.resolve(x.http.post('/api/tesoreria/resumenes-tarjeta-corporativa', { tarjetaId: x.amex.id, fechaCierre: '2026-11-20', fechaPago: '2026-11-25', consumoIds: [c.id], cargos: 0, ivaCargos: 0 }));
+    const anular = () => enEspera(x.http.post(`/api/pagos/ordenes/${p.body.id}/anular`, { version: p.body.version, motivo: 'Error' }));
+    const resumen = () => enEspera(x.http.post('/api/tesoreria/resumenes-tarjeta-corporativa', { tarjetaId: x.amex.id, fechaCierre: '2026-11-20', fechaPago: '2026-11-25', consumoIds: [c.id], cargos: 0, ivaCargos: 0 }));
     let an: ReturnType<typeof anular> | undefined;
     let rs: ReturnType<typeof resumen> | undefined;
     const enCola = prisma.$transaction(async (tx) => {

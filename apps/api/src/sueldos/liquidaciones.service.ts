@@ -291,8 +291,8 @@ export class LiquidacionesService {
   }
 
   async obtener(id: string, tx: TxEmpresa = this.tenant.db) {
-    const l = await this.liquidacion(tx, id);
-    const { errores, aviso } = l.estado === 'BORRADOR' ? await this.estadoBorrador(tx, l) : { errores: [], aviso: undefined };
+    const leida = await this.liquidacion(tx, id);
+    const { errores, aviso, actual: l } = leida.estado === 'BORRADOR' ? await this.estadoBorrador(tx, leida) : { errores: [], aviso: undefined, actual: leida };
     const recibos = await tx.reciboSueldo.findMany({ where: { liquidacionId: id }, include: { renglones: { orderBy: { orden: 'asc' } } }, orderBy: { legajo: 'asc' } });
     const novedades = await tx.novedad.findMany({ where: { liquidacionId: id } });
     const pagados = await this.pagos.recibosPagados(tx, id);
@@ -321,10 +321,11 @@ export class LiquidacionesService {
   private async estadoBorrador(tx: TxEmpresa, l: Liquidacion) {
     // El cálculo es idempotente: recalcular al consultar mantiene el borrador al día (escalas o empleados nuevos)
     // Dos consultas simultáneas se serializan con el bloqueo de la liquidación (E22 §2.5); si se cerró mientras tanto, no se toca
-    const recalcular = async (t: TxEmpresa) => {
+    // E167: devuelve también la liquidación leída con el bloqueo (si esperó a un cierre, ya no es borrador; si la borraron, 404)
+    const recalcular = async (t: TxEmpresa): Promise<{ errores: { empleadoId: string; mensaje: string }[]; aviso?: string; actual: Liquidacion }> => {
       await this.bloquear(t, l.id);
-      const actual = await t.liquidacion.findUniqueOrThrow({ where: { id: l.id } });
-      return actual.estado === 'BORRADOR' ? this.calcular(t, actual) : { errores: [], aviso: undefined };
+      const actual = await this.liquidacion(t, l.id);
+      return { ...(actual.estado === 'BORRADOR' ? await this.calcular(t, actual) : { errores: [], aviso: undefined }), actual };
     };
     return this.tenant.db === tx ? this.tenant.transaccion(recalcular) : recalcular(tx);
   }
