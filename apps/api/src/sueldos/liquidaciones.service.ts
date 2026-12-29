@@ -290,7 +290,14 @@ export class LiquidacionesService {
     return { errores, ...(aviso ? { aviso } : {}) };
   }
 
-  async obtener(id: string, tx: TxEmpresa = this.tenant.db) {
+  async obtener(id: string, tx: TxEmpresa = this.tenant.db): Promise<Awaited<ReturnType<LiquidacionesService['obtenerEn']>>> {
+    // E168: el borrador se recalcula y se lee en la misma transacción, con la liquidación bloqueada hasta el final
+    // (un cierre que llega mientras se leen recibos y contribuciones espera, en vez de dejar el encabezado en borrador)
+    if (tx === this.tenant.db && (await this.liquidacion(tx, id)).estado === 'BORRADOR') return this.tenant.transaccion((t) => this.obtenerEn(id, t));
+    return this.obtenerEn(id, tx);
+  }
+
+  private async obtenerEn(id: string, tx: TxEmpresa) {
     const leida = await this.liquidacion(tx, id);
     const { errores, aviso, actual: l } = leida.estado === 'BORRADOR' ? await this.estadoBorrador(tx, leida) : { errores: [], aviso: undefined, actual: leida };
     const recibos = await tx.reciboSueldo.findMany({ where: { liquidacionId: id }, include: { renglones: { orderBy: { orden: 'asc' } } }, orderBy: { legajo: 'asc' } });

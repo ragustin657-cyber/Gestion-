@@ -154,9 +154,9 @@ export class ConfigArcaService {
 }
 
 /** Guarda el ticket de acceso de un servicio: dos logins a la vez no chocan con el índice único. */
-export async function guardarTokenArca(db: { tokenArca: { upsert(a: Prisma.TokenArcaUpsertArgs): Promise<unknown> } }, empresaId: string, filtro: { ambiente: string; servicio: string }, t: { token: string; sign: string; vence: Date }) {
+export async function guardarTokenArca(db: { tokenArca: { upsert(a: Prisma.TokenArcaUpsertArgs): Promise<unknown> } }, empresaId: string, filtro: { ambiente: AmbienteArca; servicio: string }, t: { token: string; sign: string; vence: Date }) {
   await db.tokenArca.upsert({
-    where: { empresaId_ambiente_servicio: { empresaId, ambiente: filtro.ambiente as AmbienteArca, servicio: filtro.servicio } },
-    create: { empresaId, ambiente: filtro.ambiente as AmbienteArca, servicio: filtro.servicio, ...t }, update: t,
+    where: { empresaId_ambiente_servicio: { empresaId, ambiente: filtro.ambiente, servicio: filtro.servicio } },
+    create: { empresaId, ambiente: filtro.ambiente, servicio: filtro.servicio, ...t }, update: t,
   });
 }
