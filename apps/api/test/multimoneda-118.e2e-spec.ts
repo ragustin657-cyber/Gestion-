@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import QRCode from 'qrcode';
 import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { textosPdf } from '../src/conciliacion/interprete';
 import { crearApp, facturaPendiente, limpiarBase } from './helpers';
 import { prepararPagos } from './helpers-pagos';
 import { prepararVentas } from './helpers-ventas';
@@ -44,8 +45,10 @@ describe('multimoneda (118)', () => {
       const r = await request(app.getHttpServer()).get(`/api/ventas/comprobantes/${fc.id}/pdf`).set('Authorization', `Bearer ${v.token}`).buffer(true)
         .parse((res, cb) => { const p: Buffer[] = []; res.on('data', (c: Buffer) => p.push(c)); res.on('end', () => cb(null, Buffer.concat(p))); });
       expect(r.status).toBe(200);
-      const texto = [...(r.body as Buffer).toString('latin1').matchAll(/\[([^\]]*)\]\s*TJ/g)]
-        .map((m) => Buffer.from([...m[1].matchAll(/<([0-9a-fA-F]*)>/g)].map((x) => x[1]).join(''), 'hex').toString('latin1')).join('');
+      // E166: el texto se lee con el mismo intérprete de PDF de la app, no buscando cadenas hexadecimales
+      const lineas = (await textosPdf(r.body as Buffer)).flat().map((t) => t.t);
+      expect(lineas.length).toBeGreaterThan(0);
+      const texto = lineas.join(' ');
       expect(texto).toContain('Moneda: Euros');
       expect(texto).toContain('Cotización: 1.500,00');
       const url = String(qr.mock.calls[0][0]);

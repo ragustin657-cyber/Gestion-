@@ -13,13 +13,14 @@ describe('esperas por bloqueo (helper de pruebas)', () => {
     let soltarA!: () => void;
     let soltarB!: () => void;
     const pids: Record<string, number> = {};
-    const listo = (k: 'a' | 'b', tx: PrismaClient, sel: number) => new Promise<void>((ok) => {
-      void tx.$transaction(async (t) => {
+    // E166: si el titular falla antes de avisar, la prueba falla con su error en vez de colgarse
+    const listo = (k: 'a' | 'b', tx: PrismaClient, sel: number) => new Promise<void>((ok, mal) => {
+      tx.$transaction(async (t) => {
         await t.$queryRawUnsafe(`SELECT id FROM "_prueba_bloqueo" WHERE id = ${sel} FOR UPDATE`);
         pids[k] = await pidDe(t);
         ok();
         await new Promise<void>((fin) => (k === 'a' ? (soltarA = fin) : (soltarB = fin)));
-      }, { timeout: 20000 });
+      }, { timeout: 20000 }).catch(mal);
     });
     await listo('a', a, 1);
     await listo('b', b, 2);
