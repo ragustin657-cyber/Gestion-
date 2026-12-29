@@ -208,7 +208,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 - Fecha contable del despacho distinta de la oficialización; volver a cargar un despacho anulado con el mismo número.
 - Pruebas e2e del ajuste julio–junio y del no computable negativo (cubiertas por pruebas unitarias).
 
-## 3. Observaciones menores pendientes (45 de las 231)
+## 3. Observaciones menores pendientes (39 de las 231)
 
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
@@ -218,8 +218,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - El aviso de final ya cerrada en la anual mira solo las finales pagadas en el año siguiente.
 - La marca de exento de Ganancias de un concepto se aplica también a recibos ya cerrados.
 - Mover un período de vacaciones entre meses bloquea en dos tandas: hay un posible bloqueo mutuo con una edición inversa (un 500 y reintento).
-- Si la mensual se borra entre el bloqueo y la lectura, sale un 500.
-- El GET de un borrador puede devolver «Borrador» si esperó a un cierre en curso.
 - *'descuenta'* se interpreta distinto en el código ARCA por defecto, el cálculo y la migración para valores no booleanos.
 
 ### 3.2 Ganancias y retenciones
@@ -261,9 +259,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - no destilda a otros clientes en una base reutilizada;
   - si falla, saltea el grupo general.
 - Más decimales que la escala de la columna se guardan redondeados, mientras el importe usa el valor completo.
-- WSAA:
-  - «ya posee un TA válido» bloquea los logins hasta que vence el ticket viejo, tras una respuesta perdida o una recarga de certificado;
-  - el guardado del token no es atómico (posible 500).
+- WSAA: «ya posee un TA válido» bloquea los logins hasta que vence el ticket viejo, tras una respuesta perdida o una recarga de certificado (limitación de ARCA; el mensaje lo explica).
 
 ### 3.5 Ventas, stock y precios
 - El costo de un remito facturado en partes redondea por parte (±1 centavo contra el Mayor).
@@ -304,14 +300,13 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 152: el Libro Diario en pantalla (paginado) sigue aceptando consultas sin período; los saldos por moneda de la cuenta corriente siguen siendo los de los comprobantes del período.
 - Entrega 153: la sincronización de roles de la demo vuelve a agregar un permiso que el administrador de la demo haya quitado a mano (solo en la empresa demo); la cuenta corriente sigue cargando toda la historia del proveedor.
 - Entrega 159: un F.572 importado sin número antes de la E159 sigue diciendo «presentación N».
-- Entrega 166: en la prueba del helper de bloqueos, un fallo del titular después de avisar se pierde; los pedidos de las carreras no tienen manejador hasta que termina la transacción que bloquea; el contracargo liquidado en mes cerrado compara el estado capturado en vez de «LIQUIDADO».
 - Entrega 165: la prueba del grupo mixto de intereses no detecta quitar el ordenamiento por fecha; los «Calcular» en cola dependen del timeout de 5 s de la transacción.
 - Tarjetas: aviso de costo financiero ruidoso al importar tarjetas sin planes, y una consulta por grupo en la importación; se cargan todos los cupones de la tarjeta en cada análisis.
 - Monedas: los lotes mezclan la cotización del documento a la fecha con la de la lista a hoy.
 
 ---
 
-## 4. Ya resueltos (186 de los 231 menores)
+## 4. Ya resueltos (192 de los 231 menores)
 
 Las entregas de pulido resolvieron:
 - **E17:** bienes de uso, presupuestos, saldos a una fecha, flujo semanal y tablero.
@@ -346,6 +341,7 @@ Las entregas de pulido resolvieron:
 - **E156:** un F.572 sin número de presentación no borra el número cargado (sigue protegiendo el orden) y se informa «sin número»; un período de deducción con «hasta» 0 o no numérico se descarta con aviso; prueba del archivo sin número contra una importada sin corregir.
 - **E157:** el error de exportar del Diario y de los libros IVA desaparece al cambiar el período; la conciliación bancaria explica por qué no deja crear una nueva si la lista no carga; el cálculo de Ganancias ya no parpadea al cambiar de liquidación; un comparativo con «desde» 29/02 empieza el 01/03 del año anterior; el F.572 rechaza números como «12abc» o «3.5» y presentaciones negativas; el seed informa los roles que actualizó; se quitaron dos pendientes ya resueltos (PDF del presupuesto y numeración de la anulación del ajuste, con prueba nueva).
 - **E158:** los renglones de devolución al proveedor de la nota de crédito se reconvierten al cambiar la moneda o la cotización (sin pisar un precio editado); la cotización escrita con punto de miles muestra el valor leído; el formato de liquidación de tarjetas ya no pisa lo editado cuando los modelos llegan tarde; pruebas de la fila «Anticipo» sin `op.ver`, de Ganancias en cero (sin renglón y hoja en cero), de la empresa administrada solo por superadmin y de la reactivación de un usuario; la e2e de Ganancias ya no falla a fin de diciembre (el pago de la final caía en el año siguiente).
+- **E167:** la consulta de una liquidación en borrador que esperó el bloqueo responde lo que encontró al conseguirlo (cerrada si se cerró mientras tanto, 404 «Liquidación inexistente» si se borró), prueba de guardados simultáneos del ticket de ARCA con el cliente de la app (ya era seguro), y pruebas de bloqueo que esperan a todos sus titulares y no dejan rechazos sin manejar.
 - **E166:** carrera «anular OP / pagar resumen» en dos pruebas determinísticas (una por orden), contracargo de un cupón liquidado en mes cerrado, recibo de ventas aplicado al contracargo, PDF en euros leído con el intérprete de PDF de la app, y pruebas de concurrencia que no quedan colgadas ni dejan pedidos vivos si fallan.
 - **E165:** las esperas por bloqueo de las pruebas cuentan solo las sesiones detrás del bloqueo de la prueba (helper con prueba propia), los dos «Calcular» de la anual quedan en cola en forma determinística, la prueba de cálculo acotado verifica la consulta, y minors de E163 y E164 (cotización propia de la OC, fecha contable distinta, grupo mixto con dos vencidas, prueba web «sin precio» tras leer la respuesta, título de la prueba 409).
 - **E164:** e2e del informe de conciliación con líneas del banco pendientes (débitos y créditos sin signo, Excel incluido), OC en dólares facturada en pesos, factura en dólares por recepción y con cotización de la tabla, saldo inicial de vacaciones con espera determinística del bloqueo, moneda de la caja releída bajo bloqueo y 409 de cambio de moneda, pool de conexiones fijo en las pruebas.
