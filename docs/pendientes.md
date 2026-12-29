@@ -300,6 +300,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 152: el Libro Diario en pantalla (paginado) sigue aceptando consultas sin período; los saldos por moneda de la cuenta corriente siguen siendo los de los comprobantes del período.
 - Entrega 153: la sincronización de roles de la demo vuelve a agregar un permiso que el administrador de la demo haya quitado a mano (solo en la empresa demo); la cuenta corriente sigue cargando toda la historia del proveedor.
 - Entrega 159: un F.572 importado sin número antes de la E159 sigue diciendo «presentación N».
+- Entrega 167: la consulta de un borrador lee recibos y contribuciones después del recálculo sin bloqueo (un cierre en ese hueco deja el encabezado en borrador con recibos numerados); `guardarTokenArca` toma el ambiente como texto; en algunas pruebas de bloqueo los caminos de error dejan pedidos o rechazos sueltos; la prueba del ticket de ARCA no limpia su empresa.
 - Entrega 165: la prueba del grupo mixto de intereses no detecta quitar el ordenamiento por fecha; los «Calcular» en cola dependen del timeout de 5 s de la transacción.
 - Tarjetas: aviso de costo financiero ruidoso al importar tarjetas sin planes, y una consulta por grupo en la importación; se cargan todos los cupones de la tarjeta en cada análisis.
 - Monedas: los lotes mezclan la cotización del documento a la fecha con la de la lista a hoy.
