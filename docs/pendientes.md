@@ -242,7 +242,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - El asiento de diferencia de cambio de la aplicación automática de una nota de crédito usa la fecha de la nota, no la corrida cuando su mes se cerró durante la emisión.
 - Un ajuste complementario del año N con ajustes en N+1 no se puede anular sin anular antes los de N+1.
 
-- Entrega 127: la moneda del comprobante aplicado en el recibo podría salir del movimiento de cuenta corriente.
+- Entrega 127: la moneda del comprobante aplicado en el recibo podría salir del movimiento de cuenta corriente (decisión E179: el recibo solo aplica comprobantes de venta, con la misma moneda que su movimiento).
 - Entrega 123: la cuenta raíz toma «monetaria» según el código, sin elegirla.
 
 ### 3.4 Compras, pagos, tesorería y conciliación
@@ -292,9 +292,8 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 178: la prueba de la carrera entre reabrir el ejercicio y cerrar enero puede no afirmar nada si en sus 4 vueltas siempre gana la reapertura; el atajo del COT a la cotización de hoy supone una sola lista (una moneda) por cliente.
 - Entrega 170: en el informe de ventas, una parte facturada por encima de lo remitido toma costo 0 (decisión E177: no salió mercadería); el centavo del redondeo puede pasar de parte si después se autoriza una factura con fecha anterior.
 - Entrega 169: con un depósito de cantidad negativa y valor positivo (datos inconsistentes), el resto de una baja de costo puede dejar negativo el último depósito; con importes negativos, el reparto por cantidad puede dar una última parte apenas positiva.
-- Entrega 168: dos consultas del mismo borrador se esperan durante toda la lectura y juntas pueden pasar el timeout de 5 s; un reabrir justo después de leer «cerrada» vuelve a la lectura sin bloqueo; lecturas extra de la liquidación; la prueba detecta el bloqueo de forma genérica.
+- Entrega 168: un reabrir justo después de leer «cerrada» vuelve a la lectura sin bloqueo; lecturas extra de la liquidación; la prueba detecta el bloqueo de forma genérica.
 - Entrega 167: en algunas pruebas de bloqueo los caminos de error dejan pedidos o rechazos sueltos.
-- Entrega 165: los «Calcular» en cola dependen del timeout de 5 s de la transacción.
 
 ---
 
@@ -333,6 +332,7 @@ Las entregas de pulido resolvieron:
 - **E156:** un F.572 sin número de presentación no borra el número cargado (sigue protegiendo el orden) y se informa «sin número»; un período de deducción con «hasta» 0 o no numérico se descarta con aviso; prueba del archivo sin número contra una importada sin corregir.
 - **E157:** el error de exportar del Diario y de los libros IVA desaparece al cambiar el período; la conciliación bancaria explica por qué no deja crear una nueva si la lista no carga; el cálculo de Ganancias ya no parpadea al cambiar de liquidación; un comparativo con «desde» 29/02 empieza el 01/03 del año anterior; el F.572 rechaza números como «12abc» o «3.5» y presentaciones negativas; el seed informa los roles que actualizó; se quitaron dos pendientes ya resueltos (PDF del presupuesto y numeración de la anulación del ajuste, con prueba nueva).
 - **E158:** los renglones de devolución al proveedor de la nota de crédito se reconvierten al cambiar la moneda o la cotización (sin pisar un precio editado); la cotización escrita con punto de miles muestra el valor leído; el formato de liquidación de tarjetas ya no pisa lo editado cuando los modelos llegan tarde; pruebas de la fila «Anticipo» sin `op.ver`, de Ganancias en cero (sin renglón y hoja en cero), de la empresa administrada solo por superadmin y de la reactivación de un usuario; la e2e de Ganancias ya no falla a fin de diciembre (el pago de la final caía en el año siguiente).
+- **E179:** las transacciones de liquidaciones de sueldos toleran cálculos y esperas largas (60 s): dos consultas del mismo borrador o varios «Calcular» en cola ya no vencen a los 5 s; decisión sobre la moneda de lo aplicado en el PDF del recibo (E127).
 - **E178:** el precio convertido de compras se escribe desde el entero exacto (sin perder dígitos grandes); la cotización mal escrita marca el campo en pedido y comprobante de venta; el COT sin cotización a la fecha del remito ya no la busca en cada renglón; la prueba intermitente de la carrera entre reabrir el ejercicio y cerrar enero controla lo que importa; regresión del ingreso contra el cambio de sucursal (E146, ya resuelto); decisión sobre el F.572 viejo sin número (E159).
 - **E177:** un solo aviso por motivo del precio sugerido; con la cotización mal escrita la web no pide el precio; el precio convertido de compras se redondea desde el texto (empates con precios grandes); el COT de un remito sin pedido anterior a la primera cotización usa la de hoy en vez de declarar 0.
 - **E176:** el importe del COT de un remito sin pedido convierte con la cotización de la fecha del remito; la web avisa por qué el precio sugerido queda vacío; el precio convertido de compras se redondea en la web con aritmética exacta, como la API; la cantidad de los lotes de compras rechaza el infinito; pruebas del comprobante en pesos con lista en USD a una fecha y de la fecha inválida.
