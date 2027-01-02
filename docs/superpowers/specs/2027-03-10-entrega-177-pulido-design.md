@@ -9,7 +9,7 @@ Menores de la revisión de la E176.
 - **COT:** en un remito sin pedido, si no hay cotización de la moneda de la lista a la fecha del remito (es anterior a la primera), el importe usa la de hoy. Antes declaraba 0 sin avisar.
 
 ## Enfoques
-- COT: se descartó rechazar el remito o dejar 0 con un aviso. La cotización disponible más cercana da un importe razonable para ARBA, y el usuario puede corregirlo en el traslado.
+- COT: se descartó rechazar el remito o dejar 0 con un aviso. La última cotización hasta hoy da un importe razonable para ARBA, y el usuario puede corregirlo en el traslado.
 
 ## Decisión
 - E170: la parte facturada por encima de lo remitido no tiene costo de stock, porque no salió mercadería. Queda con costo 0.
