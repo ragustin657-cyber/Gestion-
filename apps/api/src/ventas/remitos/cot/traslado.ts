@@ -36,6 +36,7 @@ export function estadoCot(origen: string | null | undefined, destino: string | n
 /** Importe declarado sin IVA en pesos (spec §3). E176: sin pedido, la lista en otra moneda se convierte a la fecha del remito. */
 async function importeDeclarado(tx: TxEmpresa, precios: PreciosService, terceroId: string, fecha: Date, renglones: { cantidad: Dec; articuloId: string | null; pedidoRenglonId: string | null; remitoRenglonOrigenId: string | null }[]): Promise<Dec> {
   let total = new D(0);
+  let conFecha = true; // E178: si a la fecha del remito falta la cotización, los demás renglones van directo a la de hoy
   for (const r of renglones) {
     let prId = r.pedidoRenglonId;
     if (!prId && r.remitoRenglonOrigenId) prId = (await tx.remitoRenglon.findUnique({ where: { id: r.remitoRenglonOrigenId } }))?.pedidoRenglonId ?? null;
@@ -43,9 +44,10 @@ async function importeDeclarado(tx: TxEmpresa, precios: PreciosService, terceroI
     let precio: Dec | null = null;
     if (pr) precio = new D(pr.precioUnitario).times(new D(1).minus(new D(pr.bonificacionPct).div(100))).times(pr.pedido.monedaCodigo === 'ARS' ? 1 : pr.pedido.cotizacion);
     else if (r.articuloId) {
-      const s = await precios.sugerido(tx, { terceroId, articuloId: r.articuloId, monedaCodigo: 'ARS', cotizacion: null, fecha })
+      const hoy = () => precios.sugerido(tx, { terceroId, articuloId: r.articuloId!, monedaCodigo: 'ARS', cotizacion: null });
+      const s = await (conFecha ? precios.sugerido(tx, { terceroId, articuloId: r.articuloId, monedaCodigo: 'ARS', cotizacion: null, fecha })
         // E177: sin cotización a la fecha del remito (anterior a la primera), la de hoy antes que declarar 0
-        .catch(() => precios.sugerido(tx, { terceroId, articuloId: r.articuloId!, monedaCodigo: 'ARS', cotizacion: null }))
+        .catch(async () => { const h = await hoy(); conFecha = false; return h; }) : hoy())
         .catch(() => ({ precio: null }));
       if (s.precio) precio = new D(s.precio);
     }

@@ -106,8 +106,12 @@ describe('contabilidad: correcciones de la revisión final', () => {
         s.http.post(`/api/contabilidad/periodos/${sig.periodos[0].id}/cerrar`, {}),
       ]);
       const enero = await prisma.periodoContable.findUniqueOrThrow({ where: { id: sig.periodos[0].id } });
-      const e = await prisma.ejercicio.findUniqueOrThrow({ where: { id: ej.id } });
-      expect(enero.estado === 'CERRADO' && e.estado === 'ABIERTO').toBe(false);
+      // E178: reabrir antes y cerrar enero después es un orden válido; lo que no puede pasar es que enero
+      // quede cerrado con números de asientos que después se borraron (la apertura)
+      if (enero.estado !== 'CERRADO') continue;
+      const cierre = await prisma.auditoria.findFirstOrThrow({ where: { entidad: 'PeriodoContable', entidadId: enero.id, accion: 'MODIFICAR' }, orderBy: { fecha: 'desc' } });
+      const numerados = await prisma.asiento.count({ where: { ejercicioId: sig.id, fecha: { gte: enero.desde, lte: enero.hasta }, numeroDefinitivo: { not: null } } });
+      expect(numerados).toBe((cierre.datos as { numerados: number }).numerados);
     }
   });
 });

@@ -18,10 +18,15 @@ export function vistaPreviaAumento(precios: { codigo: string; precio: string }[]
   return precios.slice(0, 5).map((p) => ({ codigo: p.codigo, antes: String(Number(p.precio)), despues: aumentar(Number(p.precio), porcentaje, redondeo) }));
 }
 
+/** E178: una cotización escrita que no es un número (el campo se marca y no se pide precio). */
+export function cotizacionInvalida(c?: string): boolean {
+  return !!c?.trim() && !Number.isFinite(Number(c));
+}
+
 /** Precio sugerido por la lista del cliente, en la moneda del comprobante (null si no hay). */
 export async function precioSugerido(q: { terceroId: string | null; articuloId: string; monedaCodigo: string; cotizacion?: string; fecha?: string }): Promise<string | null> {
   if (!q.terceroId) return null;
-  if (q.cotizacion && !Number.isFinite(Number(q.cotizacion))) return null; // E177: cotización mal escrita: no se pide (la API diría «Valor inválido»)
+  if (cotizacionInvalida(q.cotizacion)) return null; // E177: cotización mal escrita: no se pide (la API diría «Valor inválido»)
   try {
     const r = await api<{ precio: string | null }>('/ventas/precio', { query: { terceroId: q.terceroId, articuloId: q.articuloId, monedaCodigo: q.monedaCodigo, cotizacion: q.cotizacion || undefined, fecha: q.fecha || undefined } }); // E175: la cotización que falte, a la fecha del comprobante
     return r.precio;

@@ -95,6 +95,8 @@ describe('precio sugerido en el pedido (web, E163)', () => {
     await elegirArticulo();
     await new Promise((r) => setTimeout(r, 50));
     expect(precios).toEqual([]);
+    // E178: el campo queda marcado
+    expect(screen.getByText('Número inválido')).toBeInTheDocument();
   });
 
   it('sin cliente no pide precio', async () => {
