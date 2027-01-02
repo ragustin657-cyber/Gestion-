@@ -75,10 +75,22 @@ export function numeroAR(s: string | number): number {
 export function precioEnMonedaFactura(precio: string | number, oc: { monedaCodigo: string; cotizacion: string | number }, factura: { monedaCodigo: string; cotizacion: string | number }): string | null {
   if (oc.monedaCodigo === factura.monedaCodigo) return String(Number(precio));
   // Revisión E150: la cotización de la orden viene de la API (punto decimal): sin la regla de miles («215.375» no es 215375)
-  const pesos = Number(precio) * (oc.monedaCodigo === 'ARS' ? 1 : Number(decimalEscrito(String(oc.cotizacion))));
-  if (factura.monedaCodigo === 'ARS') return String(Math.round(pesos * 10000) / 10000);
+  const cotOc = oc.monedaCodigo === 'ARS' ? 1 : Number(decimalEscrito(String(oc.cotizacion)));
+  if (factura.monedaCodigo === 'ARS') return productoCociente4(Number(precio), cotOc, 1);
   const cot = numeroAR(factura.cotizacion);
-  return cot > 0 ? String(Math.round((pesos / cot) * 10000) / 10000) : null;
+  return cot > 0 ? productoCociente4(Number(precio), cotOc, cot) : null;
+}
+
+/** E176: a × b ÷ c redondeado a 4 decimales (mitad hacia arriba) en aritmética exacta, como el decimal de la API. */
+function productoCociente4(a: number, b: number, c: number): string {
+  // Cada número se toma con 10 decimales (lo que el usuario escribió, sin el error de la coma flotante)
+  const e = (n: number) => BigInt(n.toFixed(10).replace('.', ''));
+  const num = e(a) * e(b);
+  const den = e(c) * 1_000_000n; // (a·1e10)(b·1e10) ÷ (c·1e10) = resultado·1e10 → ÷1e6 para 4 decimales
+  const neg = (num < 0n) !== (den < 0n);
+  const abs = (x: bigint) => (x < 0n ? -x : x);
+  const q = (2n * abs(num) + abs(den)) / (2n * abs(den));
+  return String(Number(neg ? -q : q) / 10000);
 }
 
 /** Precio de un renglón traído de una OC o recepción, en su moneda de origen (E142). `convertido` es el último precio calculado. */

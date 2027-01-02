@@ -48,7 +48,7 @@ export const esquemaComprobante = z
           bien: esquemaBienRenglon.nullish(),
           // E61: lotes o números de serie de la compra directa
           // E61b: en la NC con la casilla, lotes existentes por id (salida)
-          lotes: z.array(z.object({ codigo: z.string().trim().min(1, 'Indique el lote').max(60).nullish(), loteId: z.string().uuid('Valor inválido').nullish(), vencimiento: zFecha.nullish(), cantidad: z.number().transform(a4).pipe(z.number().positive('La cantidad debe ser mayor que cero')) })).nullish(), // E174: 4 decimales, como el renglón
+          lotes: z.array(z.object({ codigo: z.string().trim().min(1, 'Indique el lote').max(60).nullish(), loteId: z.string().uuid('Valor inválido').nullish(), vencimiento: zFecha.nullish(), cantidad: z.number().finite('Número inválido').transform(a4).pipe(z.number().positive('La cantidad debe ser mayor que cero')) })).nullish(), // E174: 4 decimales, como el renglón
           series: zSeries,
         }),
       )
