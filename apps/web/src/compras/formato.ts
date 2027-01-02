@@ -99,7 +99,10 @@ function productoCociente4(x: string | number, y: string | number, z: string | n
   const neg = (num < 0n) !== (den < 0n);
   const abs = (v: bigint) => (v < 0n ? -v : v);
   const q = (2n * abs(num) + abs(den)) / (2n * abs(den));
-  return String(Number(neg ? -q : q) / 10000);
+  // E178: el texto sale del entero exacto (con Number se perdían dígitos por encima de unos 9e11)
+  const t = q.toString().padStart(5, '0');
+  const dec = t.slice(-4).replace(/0+$/, '');
+  return `${neg && q !== 0n ? '-' : ''}${t.slice(0, -4)}${dec ? `.${dec}` : ''}`;
 }
 
 /** Precio de un renglón traído de una OC o recepción, en su moneda de origen (E142). `convertido` es el último precio calculado. */

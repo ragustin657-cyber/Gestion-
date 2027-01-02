@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { PreciosService } from '../src/ventas/precios/precios.service';
 import { ArbaCotSimulado } from '../src/ventas/remitos/cot/cliente-cot';
 import { crearApp, limpiarBase } from './helpers';
 import { prepararPedidos } from './helpers-pedidos';
@@ -128,6 +129,25 @@ describe('COT de ARBA (E57)', () => {
       expect((await x.http.post('/api/cotizaciones', { monedaCodigo: 'USD', fecha: '2026-11-06', valor: 1100 })).status).toBe(201);
       const r = await x.remito([{ articuloId: art.id, descripcion: 'Producto', cantidad: 10 }]);
       expect([r.status, r.body.importeDeclarado]).toEqual([201, '22000']);
+    });
+
+    it('E178: sin cotización a la fecha del remito, no la vuelve a buscar en cada renglón', async () => {
+      const x = await escenario();
+      await x.activar();
+      await x.depositoEn('B');
+      await x.entregaEn('B');
+      const art = await x.articuloArba();
+      const l = await x.http.post('/api/ventas/listas', { nombre: 'Exportación', monedaCodigo: 'USD', porDefecto: true });
+      expect((await x.http.put(`/api/ventas/listas/${l.body.id}/precios/${art.id}`, { precio: 2 })).status).toBe(200);
+      expect((await x.http.post('/api/cotizaciones', { monedaCodigo: 'USD', fecha: '2026-11-06', valor: 1100 })).status).toBe(201);
+      const espia = jest.spyOn(app.get(PreciosService), 'sugerido');
+      try {
+        const r = await x.remito([1, 2, 3].map((c) => ({ articuloId: art.id, descripcion: 'Producto', cantidad: c })));
+        expect([r.status, r.body.importeDeclarado]).toEqual([201, '13200']);
+        expect(espia.mock.calls.filter(([, q]) => q.fecha).length).toBe(1);
+      } finally {
+        espia.mockRestore();
+      }
     });
 
     it('devolución: el origen es el cliente y el destino el depósito', async () => {

@@ -10,7 +10,7 @@ import { api, ErrorApi } from '../api/cliente';
 import { articulosPorId } from '../articulos/SelectorArticulo';
 import { useAuth } from '../auth/AuthContext';
 import { formatoMoneda, hoy } from '../compras/formato';
-import { accionesComprobante, NOMBRE_TIPO, numero, numeroVenta, TIPOS_VENTA, useEmpresa, useOperacionVentas, usePuntosVenta, type ComprobanteVenta, type TipoVenta } from './comun';
+import { accionesComprobante, cotizacionMalEscrita, NOMBRE_TIPO, numero, numeroVenta, TIPOS_VENTA, useEmpresa, useOperacionVentas, usePuntosVenta, type ComprobanteVenta, type TipoVenta } from './comun';
 import { EstadoEmision } from './EstadoEmision';
 import { TablaPendientes, type Pendiente } from './PedidosRemitosPages';
 import { convertirPrecio, precioSugerido, bonificacionSugerida } from './precios';
@@ -378,7 +378,7 @@ export function ComprobanteVentaPage() {
           <Select label="Depósito" w={180} clearable placeholder="El del punto de venta" data={depositos} value={depositoId} onChange={setDepositoId} disabled={!editable} />
           <Select label="Moneda" w={110} allowDeselect={false} value={moneda} onChange={(v) => setMoneda(v ?? 'ARS')} data={monedas} disabled={!editable} />
           {tipo === 'FACTURA' && <SelectorVendedor vendedores={vendedores} value={vendedor === undefined ? propuesto : vendedor} onChange={setVendedor} disabled={!editable} />}
-          {moneda !== 'ARS' && <TextInput label="Cotización" w={120} inputMode="decimal" placeholder="Del día" value={cotizacion} onChange={(e) => setCotizacion(e.currentTarget.value)} disabled={!editable} />}
+          {moneda !== 'ARS' && <TextInput label="Cotización" w={120} error={cotizacionMalEscrita(cotizacion) ? 'Número inválido' : undefined} inputMode="decimal" placeholder="Del día" value={cotizacion} onChange={(e) => setCotizacion(e.currentTarget.value)} disabled={!editable} />}
         </Group>
         {tipo === 'FACTURA' && <EditorVendedoresAdicionales vendedores={vendedores} principalId={vendedor === undefined ? propuesto : vendedor} value={adicionales} onChange={setAdicionales} disabled={!editable} />}
         {concepto !== 'PRODUCTOS' && (

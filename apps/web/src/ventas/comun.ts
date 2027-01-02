@@ -70,6 +70,9 @@ export function useOperacionVentas() {
 
 export const numero = (s: string) => (s.trim() === '' ? NaN : Number(s.replace(/\./g, (m, i, t: string) => (t.includes(',') ? '' : m)).replace(',', '.')));
 
+/** Revisión E178: el campo Cotización se marca solo si lo escrito no se puede leer (acepta coma decimal y miles, como al guardar). */
+export const cotizacionMalEscrita = (s: string) => s.trim() !== '' && !Number.isFinite(numero(s));
+
 /** Qué se puede hacer con un comprobante: uno con una emisión sin confirmar solo se reintenta (el reintento la resuelve). */
 export function accionesComprobante(c: { estado: string; numeroReservado: number | null }) {
   const abierto = c.estado !== 'AUTORIZADO';
