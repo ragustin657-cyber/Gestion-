@@ -1,3 +1,4 @@
+import { TIEMPO_SUELDOS } from './tiempo';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ClaseSolicitud, EstadoSolicitud, SolicitudAusencia, TipoLicencia } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
@@ -99,7 +100,7 @@ export class SolicitudesService {
         estado: 'APROBADA', resueltoPor: this.usuarioId, resueltoEn: new Date(), ...(s.clase === 'VACACIONES' ? { vacacionPeriodoId: r.id } : { licenciaId: r.id }),
       } });
       return { id, avisos: r.avisos };
-    });
+    }, TIEMPO_SUELDOS);
   }
 
   rechazar(id: string, motivo: string) {

@@ -1,3 +1,4 @@
+import { TIEMPO_SUELDOS } from './tiempo';
 import { pesosAR } from '../comun/importe';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -103,7 +104,7 @@ export class PagosSueldosService {
       });
       await tx.pagoSueldos.update({ where: { id: pago.id }, data: { asientoId: a.id } });
       return { id: pago.id, numero: pago.numero, importe: importe.toFixed(2) };
-    });
+    }, TIEMPO_SUELDOS);
   }
 
   /** "Pago de sueldos N° X - MM/AAAA[ SAC]" o, para una final, "Pago de sueldos N° X - Final MM/AAAA - Apellido, Nombre". */
@@ -229,7 +230,7 @@ export class PagosSueldosService {
       });
       await tx.pagoCargasSociales.update({ where: { id: pago.id }, data: { asientoId: a.id } });
       return { id: pago.id, numero: pago.numero };
-    });
+    }, TIEMPO_SUELDOS);
   }
 
   async pagosCargas(anio: number, mes: number) {

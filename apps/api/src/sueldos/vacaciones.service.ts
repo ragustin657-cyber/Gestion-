@@ -1,3 +1,4 @@
+import { TIEMPO_SUELDOS } from './tiempo';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { CLAVE_CONTEXTO, ContextoRequest } from '../contexto/contexto';
@@ -147,7 +148,7 @@ export class VacacionesService {
   }
 
   crear(d: DatosPeriodo) {
-    return this.tenant.transaccion((tx) => this.crearEn(tx, d));
+    return this.tenant.transaccion((tx) => this.crearEn(tx, d), TIEMPO_SUELDOS);
   }
 
   modificar(id: string, d: DatosPeriodo) {
@@ -160,7 +161,7 @@ export class VacacionesService {
       await this.recalcular(tx, d.empleadoId, actual.desde);
       if (dia(actual.desde).slice(0, 7) !== dia(v.desde).slice(0, 7)) await this.recalcular(tx, d.empleadoId, v.desde);
       return { id, avisos: v.avisos };
-    });
+    }, TIEMPO_SUELDOS);
   }
 
   eliminar(id: string) {
@@ -169,7 +170,7 @@ export class VacacionesService {
       await tx.vacacionPeriodo.delete({ where: { id } });
       await this.recalcular(tx, p.empleadoId, p.desde);
       return { ok: true };
-    });
+    }, TIEMPO_SUELDOS);
   }
 
   saldoInicial(d: { empleadoId: string; anio: number; dias: number | null }) {
@@ -183,6 +184,6 @@ export class VacacionesService {
       else if (actual) await tx.vacacionSaldoInicial.update({ where: { id: actual.id }, data: { dias: d.dias } });
       else await tx.vacacionSaldoInicial.create({ data: { empresaId: this.tenant.empresaId, empleadoId: e.id, anio: d.anio, dias: d.dias } });
       return { anio: d.anio, ...(await this.saldoAnio(tx, e, d.anio)) };
-    });
+    }, TIEMPO_SUELDOS);
   }
 }

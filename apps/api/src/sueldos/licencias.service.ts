@@ -1,3 +1,4 @@
+import { TIEMPO_SUELDOS } from './tiempo';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { TipoLicencia } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
@@ -127,7 +128,7 @@ export class LicenciasService {
   }
 
   crear(d: DatosLicencia) {
-    return this.tenant.transaccion((tx) => this.crearEn(tx, d));
+    return this.tenant.transaccion((tx) => this.crearEn(tx, d), TIEMPO_SUELDOS);
   }
 
   private async existente(tx: TxEmpresa, id: string) {
@@ -147,7 +148,7 @@ export class LicenciasService {
       await tx.licenciaEmpleado.update({ where: { id }, data: { tipo: d.tipo, desde: v.desde, hasta: v.hasta, dias: v.dias, observaciones: d.observaciones?.trim() || null } });
       await this.recalcular(tx, [...new Map([...antes, ...despues].map((x) => [x.id, x])).values()]);
       return { id, avisos: v.avisos };
-    });
+    }, TIEMPO_SUELDOS);
   }
 
   eliminar(id: string) {
@@ -158,6 +159,6 @@ export class LicenciasService {
       await tx.licenciaEmpleado.delete({ where: { id } });
       await this.recalcular(tx, afectadas);
       return { ok: true };
-    });
+    }, TIEMPO_SUELDOS);
   }
 }

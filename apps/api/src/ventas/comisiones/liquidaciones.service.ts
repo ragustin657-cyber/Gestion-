@@ -1,3 +1,4 @@
+import { TIEMPO_SUELDOS } from '../../sueldos/tiempo';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
@@ -141,7 +142,7 @@ export class LiquidacionesComisionesService {
       await tx.liquidacionComisionesRenglon.updateMany({ where: { liquidacionId: id }, data: { anulado: true } });
       if (l.asientoId) await this.asientos.contraasiento(tx, l.asientoId, l.fecha, `Anulación de la liquidación de comisiones N° ${l.numero} - ${mm(l.anio, l.mes)}`);
       return tx.liquidacionComisiones.update({ where: { id }, data: { estado: 'ANULADA', motivoAnulacion: motivo } });
-    });
+    }, TIEMPO_SUELDOS);
   }
 
   async listar() {

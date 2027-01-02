@@ -34,4 +34,24 @@ describe('sueldos: el borrador tolera lecturas y esperas largas (E179)', () => {
       espia.mockRestore();
     }
   }, 60000);
+
+  it('revisión E179: una licencia del mes espera más de 5 s a un cálculo del borrador sin vencer', async () => {
+    const s = await prepararSueldos(app, prisma);
+    await s.escala('Vendedor B', '2026-11', 1000000);
+    const e = await s.empleado();
+    const l = await s.http.post('/api/sueldos/liquidaciones', { tipo: 'MENSUAL', anio: 2026, mes: 11, fechaPago: '2026-11-28' });
+    expect(l.status).toBe(201);
+    let tomado!: () => void;
+    const listo = new Promise<void>((r) => { tomado = r; });
+    // Como un «Calcular» largo: tiene la liquidación bloqueada 6 s
+    const calculo = prisma.$transaction(async (t) => {
+      await t.$queryRaw`SELECT id FROM "Liquidacion" WHERE id = ${l.body.id}::uuid FOR UPDATE`;
+      tomado();
+      await new Promise((r) => setTimeout(r, 6000));
+    }, { timeout: 20000 });
+    await listo;
+    const lic = await s.http.post('/api/sueldos/licencias', { empleadoId: e.id, tipo: 'SIN_GOCE', desde: '2026-11-10', hasta: '2026-11-10' });
+    await calculo;
+    expect([lic.status, lic.body.message]).toEqual([201, undefined]);
+  }, 60000);
 });

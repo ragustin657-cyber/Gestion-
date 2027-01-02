@@ -1,3 +1,4 @@
+import { TIEMPO_SUELDOS } from './tiempo';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ClsService } from 'nestjs-cls';
@@ -76,7 +77,7 @@ export class EgresosService {
       }
       await this.liquidaciones.recalcularEn(tx, l.id);
       return { id: l.id, numero: l.numero };
-    });
+    }, TIEMPO_SUELDOS);
   }
 
   modificar(liquidacionId: string, d: DatosEgreso) {
@@ -95,6 +96,6 @@ export class EgresosService {
       await tx.liquidacion.update({ where: { id: l.id }, data: { fechaPago: aFecha(d.fechaPago) } });
       await this.liquidaciones.recalcularEn(tx, l.id);
       return this.liquidaciones.obtener(l.id, tx);
-    });
+    }, TIEMPO_SUELDOS);
   }
 }
