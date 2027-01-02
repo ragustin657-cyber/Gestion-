@@ -330,7 +330,7 @@ export class ComprobantesService {
     for (const l of lineas3v) {
       const oc = monedaOc.get(l.indice);
       if (oc && oc.monedaCodigo !== d.monedaCodigo)
-        l.precioOc = new D(l.precioOc).mul(oc.monedaCodigo === 'ARS' ? 1 : oc.cotizacion).div(cotizacion).toDecimalPlaces(6).toString();
+        l.precioOc = new D(l.precioOc).mul(oc.monedaCodigo === 'ARS' ? 1 : oc.cotizacion).div(cotizacion).toDecimalPlaces(4, D.ROUND_HALF_UP).toString(); // E173: 4 decimales, como el precio unitario y la sugerencia de la web
     }
 
     // 6. Control de 3 vías
