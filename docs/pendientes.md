@@ -208,7 +208,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 - Fecha contable del despacho distinta de la oficialización; volver a cargar un despacho anulado con el mismo número.
 - Pruebas e2e del ajuste julio–junio y del no computable negativo (cubiertas por pruebas unitarias).
 
-## 3. Observaciones menores pendientes (39 de las 240)
+## 3. Observaciones menores pendientes (40 de las 241)
 
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
@@ -275,7 +275,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - el PDF del pedido con letra E muestra los totales con IVA; consultas repetidas de escalas en el lote; sin CHECK de un dueño por escala.
 
 ### 3.6 Gestión: presupuesto, informes y flujo
-- La regularización de salidas por remito no entra al costo del informe.
+- La regularización de una devolución por remito sobre stock negativo no entra al costo de la nota de crédito en el informe (una salida por remito no genera regularización: revisión E171).
 - `saldosAFecha` recorre todas las aplicaciones y movimientos sin filtrar: puede volverse lento con mucho historial.
 
 ### 3.7 Seguridad, validaciones y web común
@@ -295,6 +295,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 152: el Libro Diario en pantalla (paginado) sigue aceptando consultas sin período; los saldos por moneda de la cuenta corriente siguen siendo los de los comprobantes del período.
 - Entrega 153: la sincronización de roles de la demo vuelve a agregar un permiso que el administrador de la demo haya quitado a mano (solo en la empresa demo); la cuenta corriente sigue cargando toda la historia del proveedor.
 - Entrega 159: un F.572 importado sin número antes de la E159 sigue diciendo «presentación N».
+- Entrega 171: la prueba del índice por `remitoRenglonId` filtra la tabla con ILIKE y sin esquema (conviene buscar el nombre exacto del índice).
 - Entrega 170: en el informe de ventas, una parte facturada por encima de lo remitido toma costo 0; el centavo del redondeo puede pasar de parte si después se autoriza una factura con fecha anterior.
 - Entrega 169: con un depósito de cantidad negativa y valor positivo (datos inconsistentes), el resto de una baja de costo puede dejar negativo el último depósito; con importes negativos, el reparto por cantidad puede dar una última parte apenas positiva.
 - Entrega 168: dos consultas del mismo borrador se esperan durante toda la lectura y juntas pueden pasar el timeout de 5 s; un reabrir justo después de leer «cerrada» vuelve a la lectura sin bloqueo; lecturas extra de la liquidación; la prueba detecta el bloqueo de forma genérica.
@@ -305,7 +306,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ---
 
-## 4. Ya resueltos (201 de los 240 menores)
+## 4. Ya resueltos (201 de los 241 menores)
 
 Las entregas de pulido resolvieron:
 - **E17:** bienes de uso, presupuestos, saldos a una fecha, flujo semanal y tablero.
