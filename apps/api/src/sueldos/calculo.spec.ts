@@ -119,6 +119,10 @@ describe('cálculo de sueldos', () => {
       expect(s.renglones.find((x) => x.codigo === '500')!.importe.toFixed(2)).toBe('55000.00');
       expect(validarConcepto('DESCUENTO_LEY', 'DESCUENTO', { pct: 11, tope: 'BASE_MAXIMA' })).toBeNull();
       expect(validarConcepto('DESCUENTO_LEY', 'DESCUENTO', { pct: 11, tope: 'OTRO' })).toBe('Parámetro tope inválido');
+      // E169: descuenta es verdadero o falso; cualquier otro valor se leía distinto en el cálculo y en el código ARCA
+      expect(validarConcepto('VACACIONES', 'REMUNERATIVO', { divisor: 30, descuenta: true })).toBeNull();
+      expect(validarConcepto('VACACIONES', 'REMUNERATIVO', { divisor: 30 })).toBeNull();
+      expect(validarConcepto('VACACIONES', 'REMUNERATIVO', { divisor: 30, descuenta: 'si' })).toBe('Parámetro descuenta: debe ser verdadero o falso');
     });
   });
 

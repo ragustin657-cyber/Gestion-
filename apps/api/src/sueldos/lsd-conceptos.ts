@@ -19,7 +19,7 @@ export function codigoArcaPorDefecto(c: ConceptoArca): string {
     case 'BASICO': case 'AUSENCIA': return '110000';
     case 'ANTIGUEDAD': return '160001';
     case 'HORAS_EXTRA': return num(c.parametros, 'recargoPct') >= 100 ? '130002' : '130001';
-    case 'VACACIONES': return (c.parametros as Record<string, unknown> | null)?.descuenta ? '110000' : '150000';
+    case 'VACACIONES': return (c.parametros as Record<string, unknown> | null)?.descuenta === true ? '110000' : '150000'; // E169: como el cálculo
     default: return c.codigo === '120' && c.tipo === 'PORCENTAJE' ? '170001' : '160000';
   }
 }

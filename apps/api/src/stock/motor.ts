@@ -194,11 +194,21 @@ export class MotorStock {
     }
     const total = positivos.reduce((s, x) => s.plus(x.cantidad), cero);
     let acumulado = cero;
-    return positivos.map((s, i) => {
+    const partes = positivos.map((s, i) => {
       const parte = i === positivos.length - 1 ? importe.minus(acumulado) : r2(importe.times(s.cantidad).div(total));
       acumulado = acumulado.plus(parte);
       return { depositoId: s.depositoId, importe: parte };
-    }).filter((p) => !p.importe.isZero());
+    });
+    if (importe.lt(0)) {
+      // E169: una baja no deja ningún depósito con valor negativo: lo que exceda su valor pasa, en orden, a los que todavía tienen
+      // (si no alcanza entre todos, el resto queda en el último; quien llama ya acotó la baja al valor total del artículo)
+      const tope = positivos.map((s) => D.max(new D(s.valor), cero));
+      let resto = cero;
+      partes.forEach((p, i) => { if (p.importe.neg().gt(tope[i])) { resto = resto.plus(p.importe.plus(tope[i])); p.importe = tope[i].neg(); } });
+      partes.forEach((p, i) => { if (resto.lt(0)) { const toma = D.min(tope[i].plus(p.importe), resto.neg()); p.importe = p.importe.minus(toma); resto = resto.plus(toma); } });
+      if (resto.lt(0)) partes[partes.length - 1].importe = partes[partes.length - 1].importe.plus(resto);
+    }
+    return partes.filter((p) => !p.importe.isZero());
   }
 
   /** E62: costo promedio de un artículo en un depósito (con la casilla apagada o sin stock, el general). */
