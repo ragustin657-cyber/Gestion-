@@ -34,12 +34,16 @@ test.use({ timezoneId: 'America/Argentina/Buenos_Aires' });
 
 test('cobranzas: el tesorero ve la agenda, registra un llamado con promesa y la agenda la muestra pendiente', async ({ page }) => {
   test.setTimeout(120000);
+  // La demo tiene solo el ejercicio del año en curso: la factura no puede caer en el año anterior (el 1° de enero no hay «ayer» en el ejercicio)
+  const inicioAnio = `${fecha(0).slice(0, 4)}-01-01`;
+  test.skip(fecha(0) === inicioAnio, 'El 1° de enero no hay un día anterior en el ejercicio de la demo');
+  const emision = fecha(-2) < inicioAnio ? inicioAnio : fecha(-2);
   // 1. Una factura vencida ayer a María Gómez (ninguna otra prueba usa esa clienta)
   await ingresar(page, 'admin@demo.com', 'admin1234');
   await page.goto('/ventas/comprobante');
   await elegir(page, 'Cliente', 'María Gómez');
   await elegir(page, 'Punto de venta', /^0002/);
-  await page.getByLabel('Fecha', { exact: true }).fill(fecha(-2));
+  await page.getByLabel('Fecha', { exact: true }).fill(emision);
   await page.getByLabel('Vencimiento', { exact: true }).fill(fecha(-1));
   await page.getByLabel('Descripción').first().fill('Servicio impago');
   await page.getByLabel('Precio unitario').first().fill('5000');

@@ -324,7 +324,7 @@ export class LiquidacionesService {
     };
   }
 
-  /** Errores y aviso del borrador sin grabar (se recalculan en una transacción que se descarta). */
+  /** Recalcula y graba el borrador con la liquidación bloqueada; devuelve errores, aviso y la liquidación leída con el bloqueo. */
   private async estadoBorrador(tx: TxEmpresa, l: Liquidacion) {
     // El cálculo es idempotente: recalcular al consultar mantiene el borrador al día (escalas o empleados nuevos)
     // Dos consultas simultáneas se serializan con el bloqueo de la liquidación (E22 §2.5); si se cerró mientras tanto, no se toca

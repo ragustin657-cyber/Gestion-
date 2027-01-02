@@ -21,6 +21,11 @@ test('ganancias: el contador calcula y cierra la anual del año anterior y desca
   await expect(page.getByText('Liquidación anual calculada')).toBeVisible();
   await expect(page.getByText('Borrador', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Cerrar' }).click();
+  // La anual se cierra desde el 1/4 (anual.service): de enero a marzo solo se verifica el aviso
+  if (new Date().getMonth() < 3) {
+    await expect(page.getByText(/La liquidación anual se cierra desde el 1\/4\//)).toBeVisible();
+    return;
+  }
   await expect(page.getByText('Liquidación anual cerrada')).toBeVisible();
   const descarga = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Descargar F.1359' }).click();
