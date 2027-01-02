@@ -6,7 +6,7 @@ import { esAlicuotaIva } from '@gestion/shared';
 export { zFecha } from '../comun/esquemas';
 
 /** Redondeo HALF_UP a 4 decimales en decimal exacto (no en coma flotante). */
-const a4 = (n: number) => new Prisma.Decimal(n).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP).toNumber();
+export const a4 = (n: number) => new Prisma.Decimal(n).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP).toNumber();
 
 export const zRenglonBase = z.object({
   articuloId: z.string().uuid().nullish(),
