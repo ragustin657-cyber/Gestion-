@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import request from 'supertest';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { crearApp, datosCompras, limpiarBase, ocAprobada } from './helpers';
 import { prepararStock } from './helpers-stock';
@@ -93,6 +94,15 @@ describe('lotes y números de serie: entradas (E61)', () => {
     const f = await x.factura([{ origen: 'DIRECTO', articuloId: x.articuloId, cantidad: 1.00005, precioUnitario: 50, lotes: [{ codigo: 'C1', cantidad: 1.00005 }] }]);
     expect([f.status, f.body.message]).toEqual([201, undefined]);
     expect(await x.saldosLote()).toEqual({ C1: '1.0001' });
+  });
+
+  it('E176: una cantidad de lote infinita (1e309 en el JSON) se rechaza al validar', async () => {
+    const x = await escenario();
+    const cuerpo = `{"terceroId":"${x.proveedorId}","tipo":"FACTURA","letra":"A","puntoVenta":1,"numero":${++numero},"fechaEmision":"2026-11-05","fechaContable":"2026-11-05",`
+      + `"monedaCodigo":"ARS","totalDeclarado":60.5,"aceptoDiferencias":true,"depositoId":"${x.deposito.id}",`
+      + `"renglones":[{"origen":"DIRECTO","descripcion":"Mercadería","articuloId":"${x.articuloId}","cantidad":1,"precioUnitario":50,"alicuotaIva":21,"lotes":[{"codigo":"C1","cantidad":1e309}]}]}`;
+    const r = await request(app.getHttpServer()).post('/api/compras/comprobantes').set('Authorization', `Bearer ${x.s.token}`).set('Content-Type', 'application/json').send(cuerpo);
+    expect([r.status, r.body.message]).toEqual([400, 'Número inválido']);
   });
 
   it('series: una por unidad y sin repetir entre renglones', async () => {

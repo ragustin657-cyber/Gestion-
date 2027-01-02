@@ -101,6 +101,22 @@ describe('COT de ARBA (E57)', () => {
       expect([otor.status, otor.body.message]).toEqual([400, 'El remito ya tiene COT otorgado']);
     });
 
+    it('E176: sin pedido y con la lista en dólares, el importe usa la cotización de la fecha del remito', async () => {
+      const x = await escenario();
+      await x.activar();
+      await x.depositoEn('B');
+      await x.entregaEn('B');
+      const art = await x.articuloArba();
+      const l = await x.http.post('/api/ventas/listas', { nombre: 'Exportación', monedaCodigo: 'USD', porDefecto: true });
+      expect((await x.http.put(`/api/ventas/listas/${l.body.id}/precios/${art.id}`, { precio: 2 })).status).toBe(200);
+      expect((await x.http.post('/api/cotizaciones', { monedaCodigo: 'USD', fecha: '2026-10-01', valor: 900 })).status).toBe(201);
+      expect((await x.http.post('/api/cotizaciones', { monedaCodigo: 'USD', fecha: '2026-11-06', valor: 1100 })).status).toBe(201);
+      const r = await x.remito([{ articuloId: art.id, descripcion: 'Producto', cantidad: 10 }]);
+      expect(r.status).toBe(201);
+      // Remito del 03/11: 10 × 2 USD × 900 (no la de hoy, 1100)
+      expect(r.body.importeDeclarado).toBe('18000');
+    });
+
     it('devolución: el origen es el cliente y el destino el depósito', async () => {
       const x = await escenario();
       await x.activar();

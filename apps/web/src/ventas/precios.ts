@@ -1,4 +1,5 @@
-import { api } from '../api/cliente';
+import { notifications } from '@mantine/notifications';
+import { api, ErrorApi } from '../api/cliente';
 
 export type Redondeo = '0.01' | '1' | '10' | '100';
 export const REDONDEOS: { value: Redondeo; label: string }[] = [
@@ -23,7 +24,9 @@ export async function precioSugerido(q: { terceroId: string | null; articuloId: 
   try {
     const r = await api<{ precio: string | null }>('/ventas/precio', { query: { terceroId: q.terceroId, articuloId: q.articuloId, monedaCodigo: q.monedaCodigo, cotizacion: q.cotizacion || undefined, fecha: q.fecha || undefined } }); // E175: la cotización que falte, a la fecha del comprobante
     return r.precio;
-  } catch {
+  } catch (e) {
+    // E176: si la API explica por qué no hay precio (p. ej., falta la cotización de la lista a esa fecha), se avisa
+    if (e instanceof ErrorApi && e.status === 400) notifications.show({ color: 'yellow', message: `Sin precio sugerido: ${e.mensaje}` });
     return null;
   }
 }

@@ -1,4 +1,5 @@
 import { MantineProvider } from '@mantine/core';
+import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -20,7 +21,7 @@ const contarLectura = (r: Response) => {
   return r;
 };
 
-function servir(precio: string | null) {
+function servir(precio: string | null, error?: string) {
   precios = [];
   preciosLeidos = 0;
   vi.stubGlobal('fetch', vi.fn(async (u: string) => {
@@ -28,7 +29,7 @@ function servir(precio: string | null) {
     const json = (d: unknown) => new Response(JSON.stringify(d), { status: 200 });
     if (p.pathname === '/api/terceros') return json({ items: [CLIENTE], total: 1 });
     if (p.pathname.startsWith('/api/articulos')) return json({ items: [ARTICULO], total: 1 });
-    if (p.pathname === '/api/ventas/precio') { precios.push(p.searchParams); return contarLectura(json({ precio })); }
+    if (p.pathname === '/api/ventas/precio') { precios.push(p.searchParams); return contarLectura(error ? new Response(JSON.stringify({ statusCode: 400, message: error }), { status: 400 }) : json({ precio })); }
     if (p.pathname === '/api/ventas/bonificacion') return json({ bonificacionPct: null });
     if (p.pathname === '/api/ventas/datos') return json({ condicionIva: 'RESPONSABLE_INSCRIPTO', razonSocial: 'E', puntosVenta: [] });
     if (p.pathname === '/api/ventas/pedidos/p1') return json(pedido('p1', 'ARS', null));
@@ -37,7 +38,7 @@ function servir(precio: string | null) {
   }));
 }
 
-const envolver = (ruta: string) => render(<MantineProvider><QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={[ruta]}><AuthProvider><PedidoVentaPage /></AuthProvider></MemoryRouter></QueryClientProvider></MantineProvider>);
+const envolver = (ruta: string) => render(<MantineProvider><Notifications /><QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={[ruta]}><AuthProvider><PedidoVentaPage /></AuthProvider></MemoryRouter></QueryClientProvider></MantineProvider>);
 const elegirArticulo = async () => {
   fireEvent.click(screen.getByRole('textbox', { name: 'Artículo' }));
   fireEvent.click(await screen.findByRole('option', { name: 'AGUA - Agua' }));
@@ -75,6 +76,15 @@ describe('precio sugerido en el pedido (web, E163)', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.getByLabelText('Precio unitario')).toHaveValue('');
     expect(screen.getByLabelText('Descripción')).toHaveValue('Agua');
+  });
+
+  it('E176: sin cotización de la moneda de la lista a la fecha, avisa por qué el precio queda vacío', async () => {
+    servir(null, 'No hay cotización de USD para el 01/12/2026');
+    envolver('/ventas/pedido?id=p1');
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Cliente' })).toHaveValue('Zapatería Lejana'));
+    await elegirArticulo();
+    expect(await screen.findByText('Sin precio sugerido: No hay cotización de USD para el 01/12/2026')).toBeInTheDocument();
+    expect(screen.getByLabelText('Precio unitario')).toHaveValue('');
   });
 
   it('sin cliente no pide precio', async () => {

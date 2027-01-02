@@ -120,6 +120,21 @@ describe('ventas: listas de precios', () => {
     expect((await sug('monedaCodigo=EUR&cotizacion=1200')).precio).toBe('1.83');
   });
 
+  it('E176: comprobante en pesos con lista en dólares: la cotización es la de la fecha; una fecha inválida da 400', async () => {
+    const e = await escenario();
+    const usd = await e.lista({ nombre: 'Exportación', monedaCodigo: 'USD', porDefecto: true });
+    await e.precio(usd.id, e.a1, 2);
+    expect((await e.http.post('/api/cotizaciones', { monedaCodigo: 'USD', fecha: '2026-10-01', valor: 900 })).status).toBe(201);
+    expect((await e.http.post('/api/cotizaciones', { monedaCodigo: 'USD', fecha: '2026-11-06', valor: 1100 })).status).toBe(201);
+    const sug = (q: string) => e.http.get(`/api/ventas/precio?terceroId=${e.clienteRI.id}&articuloId=${e.a1}&monedaCodigo=ARS&${q}`);
+    expect((await sug('fecha=2026-10-15')).body.precio).toBe('1800.00');
+    expect((await sug('')).body.precio).toBe('2200.00');
+    expect((await sug('fecha=2026-13-45')).status).toBe(400);
+    // Antes de la primera cotización: 400 con el motivo (la web lo muestra)
+    const antes = await sug('fecha=2026-09-01');
+    expect([antes.status, antes.body.message]).toEqual([400, 'No hay cotización de USD para el 01/09/2026']);
+  });
+
   it('no cambia la moneda con precios', async () => {
     const e = await escenario();
     const l = await e.lista({ nombre: 'Minorista' });

@@ -13,4 +13,17 @@ describe('precio de la orden de compra en la moneda de la factura (E140)', () =>
   it('factura en dólares sin cotización cargada: no se puede convertir (null)', () => {
     expect(precioEnMonedaFactura('1000', { monedaCodigo: 'ARS', cotizacion: '1' }, { monedaCodigo: 'USD', cotizacion: '' })).toBeNull();
   });
+  it('E176: el redondeo a 4 decimales es exacto, como el de la API (mitad hacia arriba)', () => {
+    // 0,0017 × 1,5 = 0,00255 → 0,0026 (en coma flotante daba 0,0025)
+    expect(precioEnMonedaFactura('0.0017', { monedaCodigo: 'USD', cotizacion: '1.5' }, { monedaCodigo: 'ARS', cotizacion: '' })).toBe('0.0026');
+    // 0,0725 ÷ 1450 = 0,00005 → 0,0001 (en coma flotante daba 0)
+    expect(precioEnMonedaFactura('0.0725', { monedaCodigo: 'ARS', cotizacion: '1' }, { monedaCodigo: 'USD', cotizacion: '1450' })).toBe('0.0001');
+  });
+  it('E176 (revisión): una cotización enorme, infinita o diminuta no rompe la conversión', () => {
+    const f = (cot: string) => precioEnMonedaFactura('1000', { monedaCodigo: 'ARS', cotizacion: '1' }, { monedaCodigo: 'USD', cotizacion: cot });
+    expect(f('1111111111111111111111')).toBe('0');
+    expect(f('1e400')).toBe('0');
+    expect(() => f('0,00000000001')).not.toThrow();
+    expect(precioEnMonedaFactura('1', { monedaCodigo: 'USD', cotizacion: '1e400' }, { monedaCodigo: 'ARS', cotizacion: '' })).toBe('Infinity');
+  });
 });

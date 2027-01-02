@@ -33,8 +33,8 @@ export function estadoCot(origen: string | null | undefined, destino: string | n
   return origen === 'B' || destino === 'B' ? 'SIN_PEDIR' : 'NO_CORRESPONDE';
 }
 
-/** Importe declarado sin IVA en pesos (spec §3). */
-async function importeDeclarado(tx: TxEmpresa, precios: PreciosService, terceroId: string, renglones: { cantidad: Dec; articuloId: string | null; pedidoRenglonId: string | null; remitoRenglonOrigenId: string | null }[]): Promise<Dec> {
+/** Importe declarado sin IVA en pesos (spec §3). E176: sin pedido, la lista en otra moneda se convierte a la fecha del remito. */
+async function importeDeclarado(tx: TxEmpresa, precios: PreciosService, terceroId: string, fecha: Date, renglones: { cantidad: Dec; articuloId: string | null; pedidoRenglonId: string | null; remitoRenglonOrigenId: string | null }[]): Promise<Dec> {
   let total = new D(0);
   for (const r of renglones) {
     let prId = r.pedidoRenglonId;
@@ -43,7 +43,7 @@ async function importeDeclarado(tx: TxEmpresa, precios: PreciosService, terceroI
     let precio: Dec | null = null;
     if (pr) precio = new D(pr.precioUnitario).times(new D(1).minus(new D(pr.bonificacionPct).div(100))).times(pr.pedido.monedaCodigo === 'ARS' ? 1 : pr.pedido.cotizacion);
     else if (r.articuloId) {
-      const s = await precios.sugerido(tx, { terceroId, articuloId: r.articuloId, monedaCodigo: 'ARS', cotizacion: null }).catch(() => ({ precio: null }));
+      const s = await precios.sugerido(tx, { terceroId, articuloId: r.articuloId, monedaCodigo: 'ARS', cotizacion: null, fecha }).catch(() => ({ precio: null }));
       if (s.precio) precio = new D(s.precio);
     }
     if (precio) total = total.plus(new D(r.cantidad).times(precio));
@@ -74,7 +74,7 @@ export async function guardarTraslado(tx: TxEmpresa, precios: PreciosService, re
     if (e.patente === undefined && e.transportistaId) data.patente = (await tx.transportista.findUnique({ where: { id: e.transportistaId } }))?.patentePorDefecto ?? null;
     if (!e.fechaSalida) data.fechaSalida = r.fecha;
     if (!e.horaSalida) data.horaSalida = horaArgentina();
-    if (e.importeDeclarado == null) data.importeDeclarado = await importeDeclarado(tx, precios, r.terceroId, r.renglones.map((x) => ({ cantidad: new D(x.cantidad), articuloId: x.articuloId, pedidoRenglonId: x.pedidoRenglonId, remitoRenglonOrigenId: x.remitoRenglonOrigenId })));
+    if (e.importeDeclarado == null) data.importeDeclarado = await importeDeclarado(tx, precios, r.terceroId, r.fecha, r.renglones.map((x) => ({ cantidad: new D(x.cantidad), articuloId: x.articuloId, pedidoRenglonId: x.pedidoRenglonId, remitoRenglonOrigenId: x.remitoRenglonOrigenId })));
   }
   // Estado del COT: solo con el COT activo (o si el remito ya tenía estado)
   if (conf?.activo || r.cotEstado) {
