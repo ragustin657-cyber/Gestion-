@@ -83,6 +83,9 @@ export function precioEnMonedaFactura(precio: string | number, oc: { monedaCodig
 
 /** E176: a × b ÷ c redondeado a 4 decimales (mitad hacia arriba) en aritmética exacta, como el decimal de la API. */
 function productoCociente4(a: number, b: number, c: number): string {
+  // Revisión E176: fuera del rango exacto (enorme, infinito o por debajo de 1e-10) se vuelve a la coma flotante, sin romper la página
+  const exacto = (n: number) => Number.isFinite(n) && Math.abs(n) < 1e15;
+  if (!exacto(a) || !exacto(b) || !exacto(c) || Number(c.toFixed(10)) === 0) return String(Math.round(((a * b) / c) * 10000) / 10000);
   // Cada número se toma con 10 decimales (lo que el usuario escribió, sin el error de la coma flotante)
   const e = (n: number) => BigInt(n.toFixed(10).replace('.', ''));
   const num = e(a) * e(b);
