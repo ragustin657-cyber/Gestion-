@@ -2876,25 +2876,29 @@ model ReciboSueldo {
 }
 
 model ReciboSueldoRenglon {
-  id                  String        @id @default(uuid()) @db.Uuid
-  empresaId           String        @db.Uuid
-  reciboId            String        @db.Uuid
-  recibo              ReciboSueldo  @relation(fields: [reciboId], references: [id], onDelete: Cascade)
-  conceptoId          String?       @db.Uuid
-  codigo              String
-  nombre              String
-  clase               ClaseConcepto
-  cantidad            Decimal?      @db.Decimal(18, 4)
-  base                Decimal?      @db.Decimal(18, 2)
-  porcentaje          Decimal?      @db.Decimal(9, 4)
-  importe             Decimal       @db.Decimal(18, 2)
-  orden               Int
-  vacacionPeriodoId   String?       @db.Uuid
+  id                   String                @id @default(uuid()) @db.Uuid
+  empresaId            String                @db.Uuid
+  reciboId             String                @db.Uuid
+  recibo               ReciboSueldo          @relation(fields: [reciboId], references: [id], onDelete: Cascade)
+  conceptoId           String?               @db.Uuid
+  codigo               String
+  nombre               String
+  clase                ClaseConcepto
+  cantidad             Decimal?              @db.Decimal(18, 4)
+  base                 Decimal?              @db.Decimal(18, 2)
+  porcentaje           Decimal?              @db.Decimal(9, 4)
+  importe              Decimal               @db.Decimal(18, 2)
+  orden                Int
+  vacacionPeriodoId    String?               @db.Uuid
   // Ajuste anual de Ganancias (concepto GANANCIAS_AJUSTE): año que cancela (E32 §5)
-  anioAjusteGanancias Int?
+  anioAjusteGanancias  Int?
   /// Embargo que cancela este renglón (concepto EMBARGO, E88)
-  embargoId           String?       @db.Uuid
-  embargo             Embargo?      @relation(fields: [embargoId], references: [id])
+  embargoId            String?               @db.Uuid
+  embargo              Embargo?              @relation(fields: [embargoId], references: [id])
+  /// E172: marcas de Ganancias del concepto al cerrar la liquidación (null en recibos sin cerrar o anteriores: se toman las del concepto)
+  exentoGanancias      Boolean?
+  rubroExentoGanancias RubroExentoGanancias?
+  noHabitualGanancias  Boolean?
 
   @@index([embargoId])
 }

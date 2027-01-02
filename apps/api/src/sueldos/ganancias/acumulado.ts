@@ -43,7 +43,11 @@ export const brutaGravada = (a: AcumuladoEmpleado) => a.brutaSinSac.plus(a.noHab
 export const aportesTotales = (a: AcumuladoEmpleado) => a.aportesSS.plus(a.aportesOS).plus(a.aportesSindical).plus(a.previo.aportes).plus(a.otros.aportes).plus(a.ajustes.aportes);
 export const totalExento = (a: AcumuladoEmpleado) => RUBROS.reduce((s, r) => s.plus(a.exentos[r]), cero());
 
-interface RenglonSuma { conceptoId: string | null; codigo: string; clase: string; importe: Prisma.Decimal.Value; fechaPago: Date }
+interface RenglonSuma {
+  conceptoId: string | null; codigo: string; clase: string; importe: Prisma.Decimal.Value; fechaPago: Date;
+  /** E172: marcas fijadas al cerrar la liquidación (null: se toman las del concepto) */
+  exentoGanancias?: boolean | null; rubroExentoGanancias?: RubroExentoGanancias | null; noHabitualGanancias?: boolean | null;
+}
 
 /** Suma un renglón al acumulado según su concepto (aportes por destino, retenido, exento por rubro, SAC o bruta). */
 export function sumar(a: AcumuladoEmpleado, x: RenglonSuma, conceptos: Map<string, Concepto>) {
@@ -54,7 +58,8 @@ export function sumar(a: AcumuladoEmpleado, x: RenglonSuma, conceptos: Map<strin
     else if (c && c.destino in DESTINOS) { const k = DESTINOS[c.destino as keyof typeof DESTINOS]; a[k] = a[k].plus(imp); }
     return;
   }
-  if (c?.exentoGanancias) { const r = c.rubroExentoGanancias ?? 'INDUMENTARIA'; a.exentos[r] = a.exentos[r].plus(imp); return; }
+  const exento = c ? (x.exentoGanancias ?? c.exentoGanancias) : false;
+  if (c && exento) { const r = (x.exentoGanancias != null ? x.rubroExentoGanancias : c.rubroExentoGanancias) ?? 'INDUMENTARIA'; a.exentos[r] = a.exentos[r].plus(imp); return; }
   if (!c && ['300', '360', '361'].includes(x.codigo)) { a.exentos.INDEMNIZACIONES = a.exentos.INDEMNIZACIONES.plus(imp); return; }
   // SAC: proporcional (200/201) y SAC sobre preaviso, integración y vacaciones no gozadas (311/321/331), por cuota según el mes de pago (E33)
   if (!c && CODIGOS_SAC.includes(x.codigo)) {
@@ -63,7 +68,7 @@ export function sumar(a: AcumuladoEmpleado, x: RenglonSuma, conceptos: Map<strin
   }
   const mes = x.fechaPago.getUTCMonth() + 1;
   const pm = (a.porMes[mes] ??= { habitual: cero(), noHabitual: cero() });
-  if (c?.noHabitualGanancias) { a.noHabituales = a.noHabituales.plus(imp); pm.noHabitual = pm.noHabitual.plus(imp); return; }
+  if (c && (x.noHabitualGanancias ?? c.noHabitualGanancias)) { a.noHabituales = a.noHabituales.plus(imp); pm.noHabitual = pm.noHabitual.plus(imp); return; }
   a.brutaSinSac = a.brutaSinSac.plus(imp);
   pm.habitual = pm.habitual.plus(imp);
 }
