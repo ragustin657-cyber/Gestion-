@@ -28,6 +28,9 @@ export interface NovedadEntrada { tipo: 'HORAS_EXTRA_50' | 'HORAS_EXTRA_100' | '
 
 const aCalc = (c: Concepto): ConceptoCalc => ({ id: c.id, codigo: c.codigo, nombre: c.nombre, clase: c.clase, tipo: c.tipo, parametros: (c.parametros ?? {}) as Record<string, unknown>, orden: c.orden, soloAfiliados: c.soloAfiliados, asignacion: esAsignacion(c) });
 
+/** E179: el cálculo del borrador y las esperas por su bloqueo pueden pasar los 5 s por defecto de la transacción. */
+const TIEMPO = { timeout: 60000 };
+
 @Injectable()
 export class LiquidacionesService {
   constructor(private readonly tenant: TenantPrisma, private readonly numeracion: NumeracionService, private readonly cls: ClsService, private readonly contabilizacion: ContabilizacionService, private readonly contribuciones: ContribucionesService, private readonly pagos: PagosSueldosService, private readonly retencion: RetencionGananciasService, private readonly embargos: EmbargosService) {}
@@ -68,7 +71,7 @@ export class LiquidacionesService {
       const l = await tx.liquidacion.create({ data: { empresaId: this.tenant.empresaId, numero, tipo: d.tipo, anio: d.anio, mes: d.mes, fechaPago: aFecha(d.fechaPago), creadoPor: this.usuario() } });
       await this.calcular(tx, l);
       return { id: l.id, numero };
-    });
+    }, TIEMPO);
   }
 
   /** Mejor remuneración del último año y del semestre (spec E20 §4): manual, o el máximo entre los recibos mensuales cerrados y el mes completo del egreso. */
@@ -293,7 +296,7 @@ export class LiquidacionesService {
   async obtener(id: string, tx: TxEmpresa = this.tenant.db): Promise<Awaited<ReturnType<LiquidacionesService['obtenerEn']>>> {
     // E168: el borrador se recalcula y se lee en la misma transacción, con la liquidación bloqueada hasta el final
     // (un cierre que llega mientras se leen recibos y contribuciones espera, en vez de dejar el encabezado en borrador)
-    if (tx === this.tenant.db && (await this.liquidacion(tx, id)).estado === 'BORRADOR') return this.tenant.transaccion((t) => this.obtenerEn(id, t));
+    if (tx === this.tenant.db && (await this.liquidacion(tx, id)).estado === 'BORRADOR') return this.tenant.transaccion((t) => this.obtenerEn(id, t), TIEMPO);
     return this.obtenerEn(id, tx);
   }
 
@@ -334,7 +337,7 @@ export class LiquidacionesService {
       const actual = await this.liquidacion(t, l.id);
       return { ...(actual.estado === 'BORRADOR' ? await this.calcular(t, actual) : { errores: [], aviso: undefined }), actual };
     };
-    return this.tenant.db === tx ? this.tenant.transaccion(recalcular) : recalcular(tx);
+    return this.tenant.db === tx ? this.tenant.transaccion(recalcular, TIEMPO) : recalcular(tx);
   }
 
   guardarNovedades(id: string, empleadoId: string, novedades: NovedadEntrada[]) {
@@ -384,7 +387,7 @@ export class LiquidacionesService {
       if (data.length) await tx.novedad.createMany({ data });
       await this.calcular(tx, l);
       return this.obtener(id, tx);
-    });
+    }, TIEMPO);
   }
 
   /** Recalcula un borrador dentro de la transacción recibida (lo usan las comisiones al cargar o quitar su novedad). */
@@ -397,7 +400,7 @@ export class LiquidacionesService {
       const l = await this.liquidacion(tx, id, true);
       await this.calcular(tx, l);
       return this.obtener(id, tx);
-    });
+    }, TIEMPO);
   }
 
   cerrar(id: string) {
@@ -451,7 +454,7 @@ export class LiquidacionesService {
         await this.retencion.guardarDistracto(tx, cerrada);
       }
       return this.obtener(id, tx);
-    });
+    }, TIEMPO);
   }
 
   reabrir(id: string) {
@@ -488,7 +491,7 @@ export class LiquidacionesService {
       if (!posteriores) return res;
       const aviso = 'Hay liquidaciones posteriores cerradas: su retención de Ganancias no se recalcula; para volver a cerrarla, reabra primero las posteriores que retuvieron Ganancias';
       return { ...res, aviso: [res.aviso, aviso].filter(Boolean).join('. ') };
-    });
+    }, TIEMPO);
   }
 
   /** Genera el asiento de una liquidación cerrada que no lo tiene (cerradas antes de la Entrega 19). */
@@ -500,7 +503,7 @@ export class LiquidacionesService {
       if (l.tipo === 'QUINCENA') throw new BadRequestException('La primera quincena no se contabiliza: lo hace la liquidación mensual');
       await this.contabilizacion.contabilizar(tx, l);
       return this.obtener(id, tx);
-    });
+    }, TIEMPO);
   }
 
   deposito(id: string, d: { fecha: string; banco: string; periodo: string }) {
@@ -508,7 +511,7 @@ export class LiquidacionesService {
       await this.liquidacion(tx, id);
       await tx.liquidacion.update({ where: { id }, data: { ultimoDepositoFecha: aFecha(d.fecha), ultimoDepositoBanco: d.banco, ultimoDepositoPeriodo: d.periodo } });
       return this.obtener(id, tx);
-    });
+    }, TIEMPO);
   }
 
   eliminar(id: string) {
@@ -533,6 +536,6 @@ export class LiquidacionesService {
         if (m) await this.calcular(tx, m);
       }
       return { ok: true };
-    });
+    }, TIEMPO);
   }
 }
