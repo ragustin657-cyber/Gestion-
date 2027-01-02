@@ -123,6 +123,7 @@ describe('cálculo de sueldos', () => {
       expect(validarConcepto('VACACIONES', 'REMUNERATIVO', { divisor: 30, descuenta: true })).toBeNull();
       expect(validarConcepto('VACACIONES', 'REMUNERATIVO', { divisor: 30 })).toBeNull();
       expect(validarConcepto('VACACIONES', 'REMUNERATIVO', { divisor: 30, descuenta: 'si' })).toBe('Parámetro descuenta: debe ser verdadero o falso');
+      expect(validarConcepto('VACACIONES', 'REMUNERATIVO', { divisor: 30, descuenta: null })).toBeNull(); // E170: null vale como no
     });
   });
 
