@@ -87,6 +87,16 @@ describe('precio sugerido en el pedido (web, E163)', () => {
     expect(screen.getByLabelText('Precio unitario')).toHaveValue('');
   });
 
+  it('E177: con la cotización mal escrita no pide precio (ni avisa «Valor inválido»)', async () => {
+    servir('2');
+    envolver('/ventas/pedido?id=p2');
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Cliente' })).toHaveValue('Zapatería Lejana'));
+    fireEvent.change(screen.getByLabelText('Cotización'), { target: { value: 'abc' } });
+    await elegirArticulo();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(precios).toEqual([]);
+  });
+
   it('sin cliente no pide precio', async () => {
     servir('2500');
     envolver('/ventas/pedido');
