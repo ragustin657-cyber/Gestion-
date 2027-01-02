@@ -55,6 +55,20 @@ describe('tarjetas: importación de liquidaciones (114)', () => {
     expect((await x.http.put(`/api/tesoreria/tarjetas/${x.visa.id}/formato-liquidacion`, { ...FORMATO, columnaCupon: '0' })).status).toBe(400);
   });
 
+  it('E174: los cupones se buscan por número sin ceros a la izquierda y solo de la tarjeta', async () => {
+    const x = await escenario();
+    const master = (await x.http.post('/api/tesoreria/tarjetas', { nombre: 'Master', tipo: 'CREDITO', cuentaBancariaId: x.ars.id })).body as { id: string };
+    const ing = await x.http.post('/api/tesoreria/ingresos', {
+      fecha: '2026-11-05', cajaId: x.cajaCen.id, origen: 'CLIENTE', terceroId: x.clienteId, concepto: 'Cobranza',
+      cupones: [{ tarjetaId: master.id, lote: 'L1', numero: '777', importe: 5000 }, { tarjetaId: x.visa.id, lote: 'L1', numero: '000777', importe: 5000 }],
+    });
+    expect(ing.status).toBe(201);
+    const propio = await prisma.cuponTarjeta.findFirstOrThrow({ where: { tarjetaId: x.visa.id, numero: '000777' } });
+    await x.http.put(`/api/tesoreria/tarjetas/${x.visa.id}/formato-liquidacion`, FORMATO);
+    const p = await x.subir('importar', ['encabezado', '06/11/2026;L-777;L1;0777;5.000,00;0;0;0;0;5.000,00'].join('\n'));
+    expect(p.body.grupos[0].filas.map((f: { estado: string; cuponId: string }) => [f.estado, f.cuponId])).toEqual([['ENCONTRADO', propio.id]]);
+  });
+
   it('vista previa, confirmación y reimportación', async () => {
     const x = await escenario();
     await x.http.put(`/api/tesoreria/tarjetas/${x.visa.id}/formato-liquidacion`, FORMATO);

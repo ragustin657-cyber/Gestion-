@@ -5,7 +5,7 @@ import { leerFilas } from '../../conciliacion/interprete';
 import { TenantPrisma } from '../../prisma/tenant-prisma.service';
 import { claveGrupo, DESCUENTOS, Descuento, FilaLiquidacion, FormatoLiquidacion, interpretarLiquidacion } from './importacion-tarjetas';
 import { ImpuestoLiquidacion, TarjetasService } from './tarjetas.service';
-import { costoFinancieroEsperado } from './contracargos.service';
+import { costoFinancieroDe, planesDe } from './contracargos.service';
 
 type Dec = Prisma.Decimal;
 const D = Prisma.Decimal;
@@ -86,7 +86,11 @@ export class ImportacionTarjetasService {
     const { filas, errores } = interpretarLiquidacion(crudas, f);
     // Cupones de la tarjeta con esos números (cualquier estado: los liquidados avisan que ya se importaron)
     const numeros = [...new Set(filas.map((x) => x.cupon))];
-    const cupones = (numeros.length ? await this.tenant.db.cuponTarjeta.findMany({ where: { tarjetaId, estado: { not: 'ANULADO' }, numero: { not: null } }, orderBy: [{ fecha: 'asc' }, { id: 'asc' }] }) : [])
+    // E174: se filtran en la base por número normalizado (mismo criterio que normal()), no todos los cupones de la tarjeta
+    const ids = numeros.length ? (await this.tenant.db.$queryRawUnsafe<{ id: string }[]>(
+      `SELECT id FROM "CuponTarjeta" WHERE "empresaId" = $1::uuid AND "tarjetaId" = $2::uuid AND estado <> 'ANULADO' AND numero IS NOT NULL
+         AND regexp_replace(btrim(numero), '^0+(?=[0-9])', '') = ANY($3::text[])`, this.tenant.empresaId, tarjetaId, numeros)).map((r) => r.id) : [];
+    const cupones = (ids.length ? await this.tenant.db.cuponTarjeta.findMany({ where: { id: { in: ids } }, orderBy: [{ fecha: 'asc' }, { id: 'asc' }] }) : [])
       .filter((c) => numeros.includes(normal(c.numero)));
     const usados = new Set<string>();
     const conEstado = filas.map((x) => {
@@ -107,6 +111,9 @@ export class ImportacionTarjetasService {
     const importadas = new Set((refs.length ? await this.tenant.db.liquidacionTarjeta.findMany({ where: { tarjetaId, estado: { not: 'ANULADO' }, referencia: { in: refs } }, select: { referencia: true } }) : []).map((l) => l.referencia));
     const porId = new Map(cupones.map((c) => [c.id, c]));
     const grupos: Grupo[] = [];
+    // E174: la tarjeta se lee una vez; sin planes de cuotas no hay costo esperado contra el cual avisar
+    const tarjeta = formato.columnaCostoFinanciero ? await this.tenant.db.tarjeta.findUnique({ where: { id: tarjetaId } }) : null;
+    const conPlanes = !!tarjeta && planesDe(tarjeta.planesCuotas).length > 0;
     for (const fs of porClave.values()) {
       const descuentos = Object.fromEntries(DESCUENTOS.map((d) => [d, fs.reduce((s, x) => s.plus(x.descuentos[d]), new D(0))])) as Record<Descuento, Dec>;
       const bruto = fs.reduce((s, x) => s.plus(x.bruto), new D(0));
@@ -123,8 +130,8 @@ export class ImportacionTarjetasService {
       else if (!neto.gt(0)) motivo = 'El neto debe ser mayor que cero';
       // E115: el costo financiero del archivo contra el de los planes de cuotas (solo avisa)
       let aviso: string | null = null;
-      if (formato.columnaCostoFinanciero) {
-        const esperado = (await costoFinancieroEsperado(this.tenant.db, fs.flatMap((x) => { const c = x.cuponId ? porId.get(x.cuponId) : undefined; return c ? [c] : []; }))).costo;
+      if (tarjeta && conPlanes) {
+        const esperado = costoFinancieroDe(new Map([[tarjeta.id, tarjeta]]), fs.flatMap((x) => { const c = x.cuponId ? porId.get(x.cuponId) : undefined; return c ? [c] : []; })).costo;
         if (esperado.minus(descuentos.costoFinanciero).abs().gt(1)) aviso = `Costo financiero distinto del plan (esperado ${pesosAR(esperado)})`;
       }
       grupos.push({ clave, fecha: fs[0].fecha, referencia, filas: fs, bruto, descuentos, neto, liquidable: !motivo, motivo, aviso });

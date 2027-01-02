@@ -109,6 +109,20 @@ describe('sueldos: asignaciones familiares pagadas por el empleador (E89)', () =
     expect([asig.exentoGanancias, asig.rubroExentoGanancias, asig.noHabitualGanancias]).toEqual([true, 'ASIGNACIONES_FAMILIARES', false]);
     // Los renglones sin concepto (SAC, final, anticipo) no se tocan
     expect(rs.filter((y) => !y.conceptoId).every((y) => y.exentoGanancias === null)).toBe(true);
+    // E174: una liquidación en borrador queda sin marcas
+    expect((await x.http.post(`/api/sueldos/liquidaciones/${x.l.id}/reabrir`)).status).toBe(201);
+    await prisma.reciboSueldoRenglon.updateMany({ data: { exentoGanancias: null, rubroExentoGanancias: null, noHabitualGanancias: null } });
+    await prisma.$executeRawUnsafe(sql);
+    expect(await prisma.reciboSueldoRenglon.count({ where: { recibo: { liquidacionId: x.l.id }, exentoGanancias: { not: null } } })).toBe(0);
+  });
+
+  it('E174: reabrir la liquidación borra las marcas de Ganancias copiadas al cerrar', async () => {
+    const x = await escenario(50000);
+    await x.cerrar();
+    expect(await prisma.reciboSueldoRenglon.count({ where: { recibo: { liquidacionId: x.l.id }, exentoGanancias: { not: null } } })).toBeGreaterThan(0);
+    expect((await x.http.post(`/api/sueldos/liquidaciones/${x.l.id}/reabrir`)).status).toBe(201);
+    const rs = await prisma.reciboSueldoRenglon.findMany({ where: { recibo: { liquidacionId: x.l.id } } });
+    expect(rs.filter((y) => y.exentoGanancias !== null || y.rubroExentoGanancias !== null || y.noHabitualGanancias !== null)).toEqual([]);
   });
 
   it('no se embargan', async () => {

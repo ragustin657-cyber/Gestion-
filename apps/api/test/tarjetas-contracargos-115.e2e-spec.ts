@@ -189,4 +189,16 @@ describe('tarjetas: contracargos y cuotas (115)', () => {
       .field('tarjetaId', x.visa.id).attach('archivo', Buffer.from(archivo, 'utf8'), 'l.csv');
     expect(prev.body.grupos[0]).toMatchObject({ liquidable: true, aviso: 'Costo financiero distinto del plan (esperado $ 1.500,00)' });
   });
+  it('E174: una tarjeta sin planes de cuotas no avisa costo financiero distinto al importar', async () => {
+    const x = await escenario();
+    await x.cupon('1003');
+    await x.http.put(`/api/tesoreria/tarjetas/${x.visa.id}/formato-liquidacion`, {
+      tipoArchivo: 'CSV', separador: ';', filaInicio: 2, formatoFecha: 'DD/MM/AAAA', separadorDecimal: ',',
+      columnaFechaPago: '1', columnaReferencia: '2', columnaCupon: '3', columnaBruto: '4', columnaCostoFinanciero: '5', columnaNeto: '6',
+    });
+    const archivo = ['encabezado', '06/11/2026;L-9;1003;30.000,00;1.000,00;29.000,00'].join('\n');
+    const prev = await request(app.getHttpServer()).post('/api/tesoreria/liquidaciones-tarjeta/importar').set('Authorization', `Bearer ${x.token}`)
+      .field('tarjetaId', x.visa.id).attach('archivo', Buffer.from(archivo, 'utf8'), 'l.csv');
+    expect(prev.body.grupos[0]).toMatchObject({ liquidable: true, aviso: null });
+  });
 });

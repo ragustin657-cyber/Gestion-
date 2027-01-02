@@ -88,6 +88,13 @@ describe('lotes y números de serie: entradas (E61)', () => {
     expect(await x.saldosLote()).toEqual({});
   });
 
+  it('E174: la cantidad del lote se redondea a 4 decimales como la del renglón', async () => {
+    const x = await escenario();
+    const f = await x.factura([{ origen: 'DIRECTO', articuloId: x.articuloId, cantidad: 1.00005, precioUnitario: 50, lotes: [{ codigo: 'C1', cantidad: 1.00005 }] }]);
+    expect([f.status, f.body.message]).toEqual([201, undefined]);
+    expect(await x.saldosLote()).toEqual({ C1: '1.0001' });
+  });
+
   it('series: una por unidad y sin repetir entre renglones', async () => {
     const x = await escenario('SERIE');
     const rep = await x.factura([

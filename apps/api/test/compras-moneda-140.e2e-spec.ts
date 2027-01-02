@@ -57,6 +57,21 @@ describe('facturas de proveedor en otra moneda que la orden de compra (E140)', (
     expect([r.status, r.body.diferencias]).toEqual([201, undefined]);
   });
 
+  it('E174: un precio con más de 4 decimales se redondea antes del importe y del control de 3 vías', async () => {
+    const s = await sesionConPlan(app, prisma);
+    const d = await datosCompras(prisma, s.empresaId);
+    const oc = await ocAprobada(s.http, prisma, s.empresaId, d, 10000, 0.0001, 'ARS');
+    // 0,00014 se guarda 0,0001: el importe (1,00) y el control usan ese valor, no el enviado
+    const r = await s.http.post('/api/compras/comprobantes', {
+      terceroId: d.proveedorId, tipo: 'FACTURA', letra: 'A', puntoVenta: 1, numero: ++numero, fechaEmision: '2026-11-07', fechaContable: '2026-11-07',
+      monedaCodigo: 'ARS', totalDeclarado: 1.21,
+      renglones: [{ origen: 'ORDEN_COMPRA', ordenCompraRenglonId: oc.renglones[0].id, descripcion: 'x', cantidad: 10000, precioUnitario: 0.00014, alicuotaIva: 21 }],
+    });
+    expect([r.status, r.body.diferencias]).toEqual([201, undefined]);
+    const rr = await prisma.comprobanteCompraRenglon.findFirstOrThrow({ where: { comprobanteId: r.body.id } });
+    expect([rr.precioUnitario.toString(), rr.importe.toFixed(2)]).toEqual(['0.0001', '1.00']);
+  });
+
   it('los pendientes de facturar de OC traen la moneda y la cotización de la orden', async () => {
     const { http, proveedorId } = await preparar();
     const p = (await http.get(`/api/compras/ordenes/pendientes-facturar?terceroId=${proveedorId}`)).body;
