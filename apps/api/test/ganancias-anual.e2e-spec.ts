@@ -130,6 +130,11 @@ describe('ganancias: liquidación anual', () => {
     await x.cerrar(f.id);
     const fila = ((await x.http.get('/api/sueldos/ganancias/anual/2025')).body.empleados as (Fila & { aviso: string | null })[]).find((y) => y.empleadoId === otro.id)!;
     expect(fila.aviso).toBeNull();
+    // Revisión E172: aplicado solo en parte (p. ej. por el tope de la retención), la final cerrada sin el resto sí avisa
+    const r = await prisma.reciboSueldoRenglon.findFirstOrThrow({ where: { anioAjusteGanancias: 2025, recibo: { empleadoId: otro.id } } });
+    await prisma.reciboSueldoRenglon.update({ where: { id: r.id }, data: { importe: D(r.importe).div(2).toDecimalPlaces(2) } });
+    const parcial = ((await x.http.get('/api/sueldos/ganancias/anual/2025')).body.empleados as (Fila & { aviso: string | null })[]).find((y) => y.empleadoId === otro.id)!;
+    expect(parcial.aviso).toBe('Su final ya está cerrada: el saldo se retiene o devuelve fuera del sistema');
   });
 
   it('E172: una final cerrada dos años después, sin el ajuste, también avisa', async () => {

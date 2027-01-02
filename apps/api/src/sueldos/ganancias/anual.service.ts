@@ -85,17 +85,20 @@ export class AnualGananciasService {
     // E34 (revisión): una final ya cerrada en el año siguiente que no lleva el renglón de ajuste de este año no lo aplicará:
     // se avisa si el empleado tiene saldo. No depende de fechas (la final pudo cerrarse antes que la anual con pago posterior).
     const conSaldo = filas.filter((x) => !x.distracto && !new D(x.saldo).isZero()).map((x) => x.empleadoId);
-    // E172: cualquier final posterior al año (no solo del siguiente), y no avisa si el ajuste ya se aplicó en otro recibo cerrado (p. ej. una mensual)
+    // E172: cualquier final posterior al año (no solo del siguiente), y no avisa si el saldo ya se aplicó entero en recibos cerrados
+    // (p. ej. en una mensual); aplicado en parte (tope de la retención), el resto queda fuera del sistema y se avisa
     const conFinal = conSaldo.length ? await tx.reciboSueldo.findMany({
       where: { empleadoId: { in: conSaldo }, liquidacion: { tipo: 'FINAL', estado: 'CERRADA', fechaPago: { gte: new Date(Date.UTC(anio + 1, 0, 1)) } } },
       select: { empleadoId: true },
     }) : [];
-    const conAjuste = conFinal.length ? await tx.reciboSueldo.findMany({
-      where: { empleadoId: { in: conFinal.map((r) => r.empleadoId) }, liquidacion: { estado: 'CERRADA' }, renglones: { some: { anioAjusteGanancias: anio } } },
-      select: { empleadoId: true },
+    const aplicados = conFinal.length ? await tx.reciboSueldoRenglon.findMany({
+      where: { anioAjusteGanancias: anio, recibo: { empleadoId: { in: conFinal.map((r) => r.empleadoId) }, liquidacion: { estado: 'CERRADA' } } },
+      select: { importe: true, recibo: { select: { empleadoId: true } } },
     }) : [];
-    const ajustados = new Set(conAjuste.map((r) => r.empleadoId));
-    const sinAjuste = new Set(conFinal.map((r) => r.empleadoId).filter((id) => !ajustados.has(id)));
+    const aplicado = new Map<string, Dec>();
+    for (const a of aplicados) aplicado.set(a.recibo.empleadoId, (aplicado.get(a.recibo.empleadoId) ?? new D(0)).plus(a.importe));
+    const saldos = new Map(filas.map((x) => [x.empleadoId, new D(x.saldo)]));
+    const sinAjuste = new Set(conFinal.map((r) => r.empleadoId).filter((id) => !saldos.get(id)!.minus(aplicado.get(id) ?? 0).isZero()));
     return {
       anio, estado: l.estado, cerradoEn: l.cerradoEn,
       empleados: filas.map((x) => {
