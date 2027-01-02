@@ -1,14 +1,19 @@
+import { Prisma } from '@prisma/client';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { esAlicuotaIva } from '@gestion/shared';
 
 export { zFecha } from '../comun/esquemas';
 
+/** Redondeo HALF_UP a 4 decimales en decimal exacto (no en coma flotante). */
+const a4 = (n: number) => new Prisma.Decimal(n).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP).toNumber();
+
 export const zRenglonBase = z.object({
   articuloId: z.string().uuid().nullish(),
   descripcion: z.string().trim().min(1),
-  cantidad: z.number().gt(0, 'Debe ser mayor a cero'),
-  precioUnitario: z.number().min(0, 'No puede ser negativo'),
+  // E174: cantidad y precio se redondean a la escala de la columna (4 decimales) antes de calcular el importe y el control de 3 vías
+  cantidad: z.number().transform(a4).pipe(z.number().gt(0, 'Debe ser mayor a cero')),
+  precioUnitario: z.number().min(0, 'No puede ser negativo').transform(a4),
   bonificacionPct: z.number().min(0).max(100).default(0),
   alicuotaIva: z.number().refine(esAlicuotaIva, 'Alícuota de IVA inválida'),
   centroCostoId: z.string().uuid().nullish(),

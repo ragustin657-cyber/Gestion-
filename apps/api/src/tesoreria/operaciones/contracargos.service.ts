@@ -18,6 +18,11 @@ export const planesDe = (j: Prisma.JsonValue): { cuotas: number; tasa: number }[
 /** Costo financiero esperado de unos cupones según los planes de cuotas de su tarjeta (E115): importe × tasa del plan de sus cuotas. */
 export async function costoFinancieroEsperado(tx: TxEmpresa, cupones: { tarjetaId: string; cuotas: number; importe: Prisma.Decimal }[]) {
   const tarjetas = new Map((await tx.tarjeta.findMany({ where: { id: { in: [...new Set(cupones.map((c) => c.tarjetaId))] } } })).map((t) => [t.id, t]));
+  return costoFinancieroDe(tarjetas, cupones);
+}
+
+/** E174: el cálculo con las tarjetas ya leídas (la importación lee la tarjeta una vez, no una por grupo). */
+export function costoFinancieroDe(tarjetas: Map<string, { planesCuotas: Prisma.JsonValue; alicuotaIvaCostoFinanciero: Prisma.Decimal }>, cupones: { tarjetaId: string; cuotas: number; importe: Prisma.Decimal }[]) {
   let costo = new D(0);
   let iva = new D(0);
   for (const c of cupones) {

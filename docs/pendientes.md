@@ -208,7 +208,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 - Fecha contable del despacho distinta de la oficialización; volver a cargar un despacho anulado con el mismo número.
 - Pruebas e2e del ajuste julio–junio y del no computable negativo (cubiertas por pruebas unitarias).
 
-## 3. Observaciones menores pendientes (35 de las 241)
+## 3. Observaciones menores pendientes (33 de las 241)
 
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
@@ -255,7 +255,6 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
   - no cambia la tasa desde la pantalla;
   - no destilda a otros clientes en una base reutilizada;
   - si falla, saltea el grupo general.
-- Más decimales que la escala de la columna se guardan redondeados, mientras el importe usa el valor completo.
 - WSAA: «ya posee un TA válido» bloquea los logins hasta que vence el ticket viejo, tras una respuesta perdida o una recarga de certificado (limitación de ARCA; el mensaje lo explica).
 
 ### 3.5 Ventas, stock y precios
@@ -292,18 +291,17 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 152: el Libro Diario en pantalla (paginado) sigue aceptando consultas sin período; los saldos por moneda de la cuenta corriente siguen siendo los de los comprobantes del período.
 - Entrega 153: la sincronización de roles de la demo vuelve a agregar un permiso que el administrador de la demo haya quitado a mano (solo en la empresa demo); la cuenta corriente sigue cargando toda la historia del proveedor.
 - Entrega 159: un F.572 importado sin número antes de la E159 sigue diciendo «presentación N».
-- Entrega 173: la web redondea el precio convertido en coma flotante y la API en decimal exacto (en el borde de ,5 pueden diferir en 0,0001); el control de 3 vías compara el precio enviado sin redondearlo a 4 decimales (solo clientes de la API); reabrir una liquidación no borra las marcas de Ganancias copiadas hasta recalcular, y la prueba del relleno no verifica que un borrador quede sin marcas.
+- Entrega 173: la web redondea el precio convertido en coma flotante y la API en decimal exacto (en el borde de ,5 pueden diferir en 0,0001).
 - Entrega 170: en el informe de ventas, una parte facturada por encima de lo remitido toma costo 0; el centavo del redondeo puede pasar de parte si después se autoriza una factura con fecha anterior.
 - Entrega 169: con un depósito de cantidad negativa y valor positivo (datos inconsistentes), el resto de una baja de costo puede dejar negativo el último depósito; con importes negativos, el reparto por cantidad puede dar una última parte apenas positiva.
 - Entrega 168: dos consultas del mismo borrador se esperan durante toda la lectura y juntas pueden pasar el timeout de 5 s; un reabrir justo después de leer «cerrada» vuelve a la lectura sin bloqueo; lecturas extra de la liquidación; la prueba detecta el bloqueo de forma genérica.
 - Entrega 167: en algunas pruebas de bloqueo los caminos de error dejan pedidos o rechazos sueltos.
 - Entrega 165: los «Calcular» en cola dependen del timeout de 5 s de la transacción.
-- Tarjetas: aviso de costo financiero ruidoso al importar tarjetas sin planes, y una consulta por grupo en la importación; se cargan todos los cupones de la tarjeta en cada análisis.
 - Monedas: los lotes mezclan la cotización del documento a la fecha con la de la lista a hoy.
 
 ---
 
-## 4. Ya resueltos (206 de los 241 menores)
+## 4. Ya resueltos (208 de los 241 menores)
 
 Las entregas de pulido resolvieron:
 - **E17:** bienes de uso, presupuestos, saldos a una fecha, flujo semanal y tablero.
@@ -338,6 +336,7 @@ Las entregas de pulido resolvieron:
 - **E156:** un F.572 sin número de presentación no borra el número cargado (sigue protegiendo el orden) y se informa «sin número»; un período de deducción con «hasta» 0 o no numérico se descarta con aviso; prueba del archivo sin número contra una importada sin corregir.
 - **E157:** el error de exportar del Diario y de los libros IVA desaparece al cambiar el período; la conciliación bancaria explica por qué no deja crear una nueva si la lista no carga; el cálculo de Ganancias ya no parpadea al cambiar de liquidación; un comparativo con «desde» 29/02 empieza el 01/03 del año anterior; el F.572 rechaza números como «12abc» o «3.5» y presentaciones negativas; el seed informa los roles que actualizó; se quitaron dos pendientes ya resueltos (PDF del presupuesto y numeración de la anulación del ajuste, con prueba nueva).
 - **E158:** los renglones de devolución al proveedor de la nota de crédito se reconvierten al cambiar la moneda o la cotización (sin pisar un precio editado); la cotización escrita con punto de miles muestra el valor leído; el formato de liquidación de tarjetas ya no pisa lo editado cuando los modelos llegan tarde; pruebas de la fila «Anticipo» sin `op.ver`, de Ganancias en cero (sin renglón y hoja en cero), de la empresa administrada solo por superadmin y de la reactivación de un usuario; la e2e de Ganancias ya no falla a fin de diciembre (el pago de la final caía en el año siguiente).
+- **E174:** la cantidad y el precio de los renglones de compras se redondean a 4 decimales antes del importe y del control de 3 vías (también los que manda un cliente de la API); al importar una liquidación de tarjeta sin planes de cuotas no se avisa un costo financiero distinto, la tarjeta se lee una vez y los cupones se buscan en la base por número; pruebas de que reabrir deja los recibos sin marcas de Ganancias y de que el relleno no toca borradores.
 - **E173:** los recibos cerrados antes de la E172 reciben las marcas de Ganancias del concepto (migración); las asignaciones familiares del F.931, el Libro de Sueldos y la contabilización usan la clase y el rubro copiados al cerrar; la copia al cerrar es una sola sentencia; el precio de la OC convertido se compara con 4 decimales, como lo sugiere la web.
 - **E172:** las marcas de Ganancias (exento, rubro, no habitual) quedan fijas en los recibos al cerrar la liquidación; el aviso de final cerrada en la anual mira cualquier final posterior y no avisa si el saldo ya se aplicó entero en recibos cerrados; la prueba del índice de E171 busca el nombre exacto; la del grupo mixto de intereses depende del orden por fecha.
 - **E171:** índice por `remitoRenglonId` en los renglones de venta (informe de ventas y lotes); la prueba del costo de remito en partes cubre una parte anterior al período.
