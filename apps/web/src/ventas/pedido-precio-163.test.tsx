@@ -99,6 +99,16 @@ describe('precio sugerido en el pedido (web, E163)', () => {
     expect(screen.getByText('Número inválido')).toBeInTheDocument();
   });
 
+  it('E178 (revisión): una cotización con coma decimal o miles no se marca como inválida', async () => {
+    servir('2');
+    envolver('/ventas/pedido?id=p2');
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Cliente' })).toHaveValue('Zapatería Lejana'));
+    for (const v of ['1250,50', '1.250,50']) {
+      fireEvent.change(screen.getByLabelText('Cotización'), { target: { value: v } });
+      expect(screen.queryByText('Número inválido')).toBeNull();
+    }
+  });
+
   it('sin cliente no pide precio', async () => {
     servir('2500');
     envolver('/ventas/pedido');

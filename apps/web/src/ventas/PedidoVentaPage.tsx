@@ -8,9 +8,9 @@ import { letraVenta, type LetraVenta } from '@gestion/shared';
 import { api, descargar } from '../api/cliente';
 import { hoy } from '../compras/formato';
 import { useOperacion } from '../tesoreria/comun';
-import { numero, useEmpresa } from './comun';
+import { cotizacionMalEscrita, numero, useEmpresa } from './comun';
 import { alicuotaDe, GrillaVenta, renglonVacio, type RenglonVentaEditable } from './GrillaVenta';
-import { bonificacionSugerida, cotizacionInvalida, precioSugerido } from './precios';
+import { bonificacionSugerida, precioSugerido } from './precios';
 import { useCodigosMoneda } from '../monedas/useMonedas';
 
 export interface PedidoVenta {
@@ -85,7 +85,7 @@ export function PedidoVentaPage() {
         <TextInput label="Fecha" type="date" value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} disabled={!editable} />
         <TextInput label="Válido hasta" type="date" value={validoHasta} onChange={(e) => setValidoHasta(e.currentTarget.value)} disabled={!editable} />
         <Select label="Moneda" w={100} data={monedas} allowDeselect={false} value={moneda} onChange={(v) => setMoneda(v ?? 'ARS')} disabled={!editable} />
-        {moneda !== 'ARS' && <TextInput label="Cotización" w={110} error={cotizacionInvalida(cotizacion) ? 'Número inválido' : undefined} placeholder="Del día" value={cotizacion} onChange={(e) => setCotizacion(e.currentTarget.value)} disabled={!editable} />}
+        {moneda !== 'ARS' && <TextInput label="Cotización" w={110} error={cotizacionMalEscrita(cotizacion) ? 'Número inválido' : undefined} placeholder="Del día" value={cotizacion} onChange={(e) => setCotizacion(e.currentTarget.value)} disabled={!editable} />}
         <Select label="Depósito" w={180} clearable data={depositos} value={depositoId} onChange={setDepositoId} disabled={!editable} />
       </Group>
       <GrillaVenta renglones={renglones} onChange={setRenglones} letra={letra} moneda={moneda}
