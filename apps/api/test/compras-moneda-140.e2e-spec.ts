@@ -44,6 +44,19 @@ describe('facturas de proveedor en otra moneda que la orden de compra (E140)', (
     expect(r.body.diferencias[0]).toMatchObject({ tipo: 'PRECIO', esperado: '1', facturado: '1.5', diferenciaPct: '50.00' });
   });
 
+  it('E173: un precio ínfimo convertido se compara con los 4 decimales que sugiere la web y guarda el renglón', async () => {
+    const s = await sesionConPlan(app, prisma);
+    const d = await datosCompras(prisma, s.empresaId);
+    const oc = await ocAprobada(s.http, prisma, s.empresaId, d, 10000, 0.05, 'ARS');
+    // 0,05 pesos a 1000 = 0,00005 dólares: la web sugiere 0,0001
+    const r = await s.http.post('/api/compras/comprobantes', {
+      terceroId: d.proveedorId, tipo: 'FACTURA', letra: 'A', puntoVenta: 1, numero: ++numero, fechaEmision: '2026-11-07', fechaContable: '2026-11-07',
+      monedaCodigo: 'USD', cotizacion: 1000, totalDeclarado: 1.21,
+      renglones: [{ origen: 'ORDEN_COMPRA', ordenCompraRenglonId: oc.renglones[0].id, descripcion: 'x', cantidad: 10000, precioUnitario: 0.0001, alicuotaIva: 21 }],
+    });
+    expect([r.status, r.body.diferencias]).toEqual([201, undefined]);
+  });
+
   it('los pendientes de facturar de OC traen la moneda y la cotización de la orden', async () => {
     const { http, proveedorId } = await preparar();
     const p = (await http.get(`/api/compras/ordenes/pendientes-facturar?terceroId=${proveedorId}`)).body;

@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { CAMPOS_F931 } from '../src/sueldos/f931-diseno';
@@ -82,6 +84,31 @@ describe('sueldos: asignaciones familiares pagadas por el empleador (E89)', () =
     expect(campo(linea, 'Asignaciones familiares pagadas')).toBe(' 50000,00');
     expect(campo(linea, 'Remuneración total')).toBe('  1168965,00');
     expect(campo(linea, 'Conceptos no remunerativos')).toBe('        0,00');
+  });
+
+  it('E173: cambiar el rubro del concepto después del cierre no cambia las asignaciones del mes cerrado', async () => {
+    const x = await escenario(50000);
+    await x.cerrar();
+    const r = await x.http.put(`/api/sueldos/conceptos/${x.conceptoId}`, { codigo: '700', nombre: 'Asignación por hijo', clase: 'NO_REMUNERATIVO', tipo: 'FIJO', activo: true, parametros: { importe: 50000 }, orden: 700, exentoGanancias: true, rubroExentoGanancias: 'INDUMENTARIA' });
+    expect(r.status).toBe(200);
+    const f931 = await x.http.get('/api/sueldos/f931?anio=2026&mes=11').buffer(true).parse((res, cb) => { const p: Buffer[] = []; res.on('data', (c: Buffer) => p.push(c)); res.on('end', () => cb(null, Buffer.concat(p))); });
+    const linea = (f931.body as Buffer).toString('latin1').split('\r\n')[0];
+    expect([campo(linea, 'Asignaciones familiares pagadas'), campo(linea, 'Conceptos no remunerativos')]).toEqual([' 50000,00', '        0,00']);
+    const cs = ((await x.http.get('/api/sueldos/cargas-sociales?anio=2026&mes=11')).body as { codigo: string; detalle?: Record<string, string> }[]).find((f) => f.codigo === '2.1.03.002')!;
+    expect(cs.detalle!.asignaciones).toBe('50000.00');
+  });
+
+  it('E173: la migración copia las marcas de Ganancias en los recibos cerrados antes de la E172', async () => {
+    const x = await escenario(50000);
+    await x.cerrar();
+    await prisma.reciboSueldoRenglon.updateMany({ data: { exentoGanancias: null, rubroExentoGanancias: null, noHabitualGanancias: null } });
+    const sql = readFileSync(join(__dirname, '../prisma/migrations/20270318090000_recibo_renglon_marcas_cerrados/migration.sql'), 'utf8');
+    await prisma.$executeRawUnsafe(sql);
+    const rs = await prisma.reciboSueldoRenglon.findMany({ where: { recibo: { liquidacionId: x.l.id } } });
+    const asig = rs.find((y) => y.conceptoId === x.conceptoId)!;
+    expect([asig.exentoGanancias, asig.rubroExentoGanancias, asig.noHabitualGanancias]).toEqual([true, 'ASIGNACIONES_FAMILIARES', false]);
+    // Los renglones sin concepto (SAC, final, anticipo) no se tocan
+    expect(rs.filter((y) => !y.conceptoId).every((y) => y.exentoGanancias === null)).toBe(true);
   });
 
   it('no se embargan', async () => {

@@ -6,9 +6,15 @@ const r2 = (x: Dec) => x.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
 /** Asignación familiar pagada por el empleador (E89): no remunerativo con rubro exento Asignaciones familiares. */
 export const esAsignacion = (c: Pick<Concepto, 'clase' | 'rubroExentoGanancias'> | undefined) => c?.clase === 'NO_REMUNERATIVO' && c.rubroExentoGanancias === 'ASIGNACIONES_FAMILIARES';
 
+type RenglonAsignacion = Pick<ReciboSueldoRenglon, 'conceptoId' | 'importe'> & Partial<Pick<ReciboSueldoRenglon, 'clase' | 'exentoGanancias' | 'rubroExentoGanancias'>>;
+
+/** Renglón de asignación familiar: con las marcas copiadas al cerrar (E172/E173) se usan esas; si no, las del concepto. */
+const renglonEsAsignacion = (x: RenglonAsignacion, conceptos: Map<string, Concepto>) =>
+  !!x.conceptoId && (x.exentoGanancias != null && x.clase ? esAsignacion({ clase: x.clase, rubroExentoGanancias: x.exentoGanancias ? x.rubroExentoGanancias ?? null : null }) : esAsignacion(conceptos.get(x.conceptoId)));
+
 /** Suma de las asignaciones familiares de los renglones. */
-export const sumaAsignaciones = (renglones: Pick<ReciboSueldoRenglon, 'conceptoId' | 'importe'>[], conceptos: Map<string, Concepto>) =>
-  renglones.filter((x) => x.conceptoId && esAsignacion(conceptos.get(x.conceptoId))).reduce((s, x) => s.plus(x.importe), new D(0));
+export const sumaAsignaciones = (renglones: RenglonAsignacion[], conceptos: Map<string, Concepto>) =>
+  renglones.filter((x) => renglonEsAsignacion(x, conceptos)).reduce((s, x) => s.plus(x.importe), new D(0));
 
 const TIPOS_SUELDO = ['BASICO', 'ANTIGUEDAD', 'PORCENTAJE', 'AUSENCIA', 'FIJO'];
 
