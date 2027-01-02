@@ -1796,6 +1796,9 @@ model ComprobanteVentaRenglon {
   devolucionRenglonId String?          @db.Uuid
   bienUsoId           String?          @db.Uuid
   comprobante         ComprobanteVenta @relation(fields: [comprobanteId], references: [id], onDelete: Cascade)
+
+  /// E171: facturas de un renglón de remito (informe de ventas, lotes)
+  @@index([remitoRenglonId])
 }
 
 model ComprobanteVentaIva {

@@ -23,10 +23,18 @@ describe('costo de un remito facturado en partes (E170)', () => {
     const real = movs.reduce((t, m) => t - Number(m.importe), 0).toFixed(2);
     expect(real).toBe('10.00');
     for (let i = 0; i < 3; i++) {
-      const f = await x.http.post('/api/ventas/comprobantes', { ...x.datos({ renglones: [{ origen: 'REMITO', remitoRenglonId: r.body.renglones[0].id, descripcion: 'Producto', cantidad: 1, precioUnitario: 100, alicuota: 21 }] }), emitir: true });
+      const f = await x.http.post('/api/ventas/comprobantes', { ...x.datos({ fecha: `2026-11-0${3 + i}`, renglones: [{ origen: 'REMITO', remitoRenglonId: r.body.renglones[0].id, descripcion: 'Producto', cantidad: 1, precioUnitario: 100, alicuota: 21 }] }), emitir: true });
       expect(f.body.estado).toBe('AUTORIZADO');
     }
     const i = (await x.http.get('/api/informes/ventas?desde=2026-01-01&hasta=2027-12-31&agrupar=articulo')).body;
     expect(i.filas.find((y: { clave: string }) => y.clave === b.id).costo).toBe(real);
+    // E171: las partes anteriores al período cuentan para el acumulado (3,33 + 3,34 + 3,33): la segunda sola da 6,67 − 3,33
+    const segunda = (await x.http.get('/api/informes/ventas?desde=2026-11-04&hasta=2026-11-04&agrupar=articulo')).body;
+    expect(segunda.filas.find((y: { clave: string }) => y.clave === b.id).costo).toBe('3.34');
+  });
+
+  it('los renglones de venta tienen índice por renglón de remito (E171)', async () => {
+    const ix = await prisma.$queryRawUnsafe<{ indexdef: string }[]>(`SELECT indexdef FROM pg_indexes WHERE indexdef ILIKE '%"remitoRenglonId"%' AND tablename ILIKE '%ComprobanteVentaRenglon%'`);
+    expect(ix.length).toBe(1);
   });
 });
