@@ -32,6 +32,8 @@ function csvIndices(hoy: Date) {
 test('ajuste por inflación: el superadmin carga índices y el contador genera el ajuste', async ({ page }) => {
   test.setTimeout(90000);
   const hoy = hoyAr();
+  // En enero los movimientos del ejercicio son del mismo mes del cierre (coeficiente 1): no hay diferencias para ajustar
+  test.skip(hoy.getUTCMonth() === 0, 'En enero todavía no hay diferencias para ajustar en el ejercicio');
   const { texto, cantidad } = csvIndices(hoy);
 
   await ingresar(page, 'admin@demo.com', 'admin1234');
