@@ -1,3 +1,4 @@
+import request from 'supertest';
 import { INestApplication } from '@nestjs/common';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { crearApp, datosCompras, limpiarBase, ocAprobada, sesionConPlan } from './helpers';
@@ -70,6 +71,17 @@ describe('facturas de proveedor en otra moneda que la orden de compra (E140)', (
     expect([r.status, r.body.diferencias]).toEqual([201, undefined]);
     const rr = await prisma.comprobanteCompraRenglon.findFirstOrThrow({ where: { comprobanteId: r.body.id } });
     expect([rr.precioUnitario.toString(), rr.importe.toFixed(2)]).toEqual(['0.0001', '1.00']);
+  });
+
+  it('E175: un precio o una cantidad infinitos (1e309 en el JSON) se rechazan', async () => {
+    const s = await sesionConPlan(app, prisma);
+    const d = await datosCompras(prisma, s.empresaId);
+    const cuerpo = (cantidad: string, precio: string) => `{"terceroId":"${d.proveedorId}","tipo":"FACTURA","letra":"A","puntoVenta":1,"numero":${++numero},"fechaEmision":"2026-11-07","fechaContable":"2026-11-07",`
+      + `"monedaCodigo":"ARS","totalDeclarado":1,"renglones":[{"origen":"DIRECTO","descripcion":"x","cantidad":${cantidad},"precioUnitario":${precio},"alicuotaIva":21}]}`;
+    const enviar = (c: string, p: string) => request(app.getHttpServer()).post('/api/compras/comprobantes').set('Authorization', `Bearer ${s.token}`).set('Content-Type', 'application/json').send(cuerpo(c, p));
+    const r1 = await enviar('1e309', '1');
+    const r2 = await enviar('1', '1e309');
+    expect([r1.status, r1.body.message, r2.status, r2.body.message]).toEqual([400, 'Número inválido', 400, 'Número inválido']); // antes lo rechazaba el cálculo, sin el campo
   });
 
   it('los pendientes de facturar de OC traen la moneda y la cotización de la orden', async () => {

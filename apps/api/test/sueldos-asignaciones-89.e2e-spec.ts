@@ -101,7 +101,7 @@ describe('sueldos: asignaciones familiares pagadas por el empleador (E89)', () =
   it('E173: la migración copia las marcas de Ganancias en los recibos cerrados antes de la E172', async () => {
     const x = await escenario(50000);
     await x.cerrar();
-    await prisma.reciboSueldoRenglon.updateMany({ data: { exentoGanancias: null, rubroExentoGanancias: null, noHabitualGanancias: null } });
+    await prisma.reciboSueldoRenglon.updateMany({ where: { recibo: { liquidacionId: x.l.id } }, data: { exentoGanancias: null, rubroExentoGanancias: null, noHabitualGanancias: null } });
     const sql = readFileSync(join(__dirname, '../prisma/migrations/20270318090000_recibo_renglon_marcas_cerrados/migration.sql'), 'utf8');
     await prisma.$executeRawUnsafe(sql);
     const rs = await prisma.reciboSueldoRenglon.findMany({ where: { recibo: { liquidacionId: x.l.id } } });
@@ -111,7 +111,7 @@ describe('sueldos: asignaciones familiares pagadas por el empleador (E89)', () =
     expect(rs.filter((y) => !y.conceptoId).every((y) => y.exentoGanancias === null)).toBe(true);
     // E174: una liquidación en borrador queda sin marcas
     expect((await x.http.post(`/api/sueldos/liquidaciones/${x.l.id}/reabrir`)).status).toBe(201);
-    await prisma.reciboSueldoRenglon.updateMany({ data: { exentoGanancias: null, rubroExentoGanancias: null, noHabitualGanancias: null } });
+    await prisma.reciboSueldoRenglon.updateMany({ where: { recibo: { liquidacionId: x.l.id } }, data: { exentoGanancias: null, rubroExentoGanancias: null, noHabitualGanancias: null } });
     await prisma.$executeRawUnsafe(sql);
     expect(await prisma.reciboSueldoRenglon.count({ where: { recibo: { liquidacionId: x.l.id }, exentoGanancias: { not: null } } })).toBe(0);
   });

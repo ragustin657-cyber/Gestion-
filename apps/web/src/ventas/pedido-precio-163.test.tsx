@@ -62,7 +62,7 @@ describe('precio sugerido en el pedido (web, E163)', () => {
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Cliente' })).toHaveValue('Zapatería Lejana'));
     await elegirArticulo();
     await waitFor(() => expect(screen.getByLabelText('Precio unitario')).toHaveValue('2'));
-    expect(precios.map((q) => [q.get('monedaCodigo'), q.get('cotizacion')])).toEqual([['USD', '1250']]);
+    expect(precios.map((q) => [q.get('monedaCodigo'), q.get('cotizacion'), q.get('fecha')])).toEqual([['USD', '1250', '2026-12-01']]); // E175: con la fecha del pedido
   });
 
   it('sin precio en la lista el renglón queda con el precio vacío para cargarlo a mano', async () => {

@@ -271,7 +271,7 @@ export class PreciosService {
   }
 
   /** Precio sugerido para un cliente y artículo en la moneda del comprobante (spec §2). */
-  async sugerido(tx: TxEmpresa, q: { terceroId: string; articuloId: string; monedaCodigo: string; cotizacion?: number | null }) {
+  async sugerido(tx: TxEmpresa, q: { terceroId: string; articuloId: string; monedaCodigo: string; cotizacion?: number | null; fecha?: Date | null }) {
     const t = await tx.tercero.findUnique({ where: { id: q.terceroId } });
     let lista = t?.listaPreciosId ? await tx.listaPrecios.findFirst({ where: { id: t.listaPreciosId, activa: true } }) : null;
     lista ??= await tx.listaPrecios.findFirst({ where: { porDefecto: true, activa: true } });
@@ -282,8 +282,10 @@ export class PreciosService {
     let precio = new D(p.precio);
     if (lista.monedaCodigo !== q.monedaCodigo) {
       // E118: vía pesos. La cotización indicada es la del comprobante; si el comprobante es en pesos, la de la lista.
-      const cotLista = q.monedaCodigo === 'ARS' && q.cotizacion ? new D(q.cotizacion) : await cotizacion(tx, lista.monedaCodigo, hoy());
-      const cotDestino = q.monedaCodigo === 'ARS' ? new D(1) : q.cotizacion ? new D(q.cotizacion) : await cotizacion(tx, q.monedaCodigo, hoy());
+      // E175: las cotizaciones que no vienen indicadas son las de la fecha del comprobante (hoy si no se indica)
+      const fecha = q.fecha ?? hoy();
+      const cotLista = q.monedaCodigo === 'ARS' && q.cotizacion ? new D(q.cotizacion) : await cotizacion(tx, lista.monedaCodigo, fecha);
+      const cotDestino = q.monedaCodigo === 'ARS' ? new D(1) : q.cotizacion ? new D(q.cotizacion) : await cotizacion(tx, q.monedaCodigo, fecha);
       precio = precio.times(cotLista).div(cotDestino);
     }
     return { precio: precio.toFixed(2), lista: resumen };

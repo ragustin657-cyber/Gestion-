@@ -107,6 +107,19 @@ describe('ventas: listas de precios', () => {
     expect(sinPrecio.precio).toBeNull();
   });
 
+  it('E175: lista y comprobante en monedas extranjeras distintas: la cotización de la lista es la de la fecha del comprobante', async () => {
+    const e = await escenario();
+    const usd = await e.lista({ nombre: 'Exportación', monedaCodigo: 'USD', porDefecto: true });
+    await e.precio(usd.id, e.a1, 2);
+    expect((await e.http.put('/api/monedas/EUR', { habilitada: true })).status).toBe(200);
+    expect((await e.http.post('/api/cotizaciones', { monedaCodigo: 'USD', fecha: '2026-10-01', valor: 900 })).status).toBe(201);
+    expect((await e.http.post('/api/cotizaciones', { monedaCodigo: 'USD', fecha: '2026-11-06', valor: 1100 })).status).toBe(201);
+    const sug = async (q: string) => (await e.http.get(`/api/ventas/precio?terceroId=${e.clienteRI.id}&articuloId=${e.a1}&${q}`)).body;
+    // 2 USD × 900 (USD al 01/10) ÷ 1200 (EUR del comprobante) = 1,50; sin fecha, la de hoy: 2 × 1100 ÷ 1200 = 1,83
+    expect((await sug('monedaCodigo=EUR&cotizacion=1200&fecha=2026-10-01')).precio).toBe('1.50');
+    expect((await sug('monedaCodigo=EUR&cotizacion=1200')).precio).toBe('1.83');
+  });
+
   it('no cambia la moneda con precios', async () => {
     const e = await escenario();
     const l = await e.lista({ nombre: 'Minorista' });
