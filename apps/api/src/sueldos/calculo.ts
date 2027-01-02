@@ -207,7 +207,7 @@ export function validarConcepto(tipo: ConceptoCalc['tipo'], clase: ConceptoCalc[
     case 'VACACIONES':
       if (!(typeof p.divisor === 'number' && p.divisor > 0)) return 'Parámetro divisor: debe ser un número mayor que cero';
       // E169: solo verdadero o falso (el cálculo y el código ARCA lo leen igual)
-      return p.descuenta === undefined || typeof p.descuenta === 'boolean' ? null : 'Parámetro descuenta: debe ser verdadero o falso';
+      return p.descuenta == null || typeof p.descuenta === 'boolean' ? null : 'Parámetro descuenta: debe ser verdadero o falso';
     case 'DESCUENTO_LEY': return numero('pct', true) ?? opcion('base', ['REMUNERATIVO', 'REMUNERATIVO_MAS_NO_REMUNERATIVO']) ?? (typeof p.tope === 'string' ? (p.tope === 'BASE_MAXIMA' ? null : 'Parámetro tope inválido') : numero('tope', false));
     default: return null;
   }

@@ -208,7 +208,7 @@ Antes de arrancar cada ítem conviene confirmarlo en el código. La clasificaci�
 - Fecha contable del despacho distinta de la oficialización; volver a cargar un despacho anulado con el mismo número.
 - Pruebas e2e del ajuste julio–junio y del no computable negativo (cubiertas por pruebas unitarias).
 
-## 3. Observaciones menores pendientes (41 de las 239)
+## 3. Observaciones menores pendientes (39 de las 240)
 
 Son observaciones menores de las revisiones finales que todavía no resolvió ningún pulido. Están agrupadas por módulo.
 
@@ -261,13 +261,10 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - WSAA: «ya posee un TA válido» bloquea los logins hasta que vence el ticket viejo, tras una respuesta perdida o una recarga de certificado (limitación de ARCA; el mensaje lo explica).
 
 ### 3.5 Ventas, stock y precios
-- El costo de un remito facturado en partes redondea por parte (±1 centavo contra el Mayor).
 - Intereses:
   - el cálculo lee todos los renglones de intereses con nota;
   - recorre toda la historia de facturas en cada consulta;
   - en meses viejos la lista de «posteriores» puede ser grande.
-- En el PDF de la factura B, los importes por renglón usan el IVA de cada renglón y pueden diferir en centavos del total.
-- Facturar una recepción en partes puede dejar centavos en «Mercadería recibida a facturar».
 - Faltan dos pruebas de revisión que arman el caso con atajos (saldo cargado por base de datos, un cobro aplicado dos veces).
 
 - **Menores de las entregas 54 a 58 que quedaron fuera del pulido de la entrega 59:**
@@ -298,7 +295,8 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 - Entrega 152: el Libro Diario en pantalla (paginado) sigue aceptando consultas sin período; los saldos por moneda de la cuenta corriente siguen siendo los de los comprobantes del período.
 - Entrega 153: la sincronización de roles de la demo vuelve a agregar un permiso que el administrador de la demo haya quitado a mano (solo en la empresa demo); la cuenta corriente sigue cargando toda la historia del proveedor.
 - Entrega 159: un F.572 importado sin número antes de la E159 sigue diciendo «presentación N».
-- Entrega 169: con un depósito de cantidad negativa y valor positivo (datos inconsistentes), el resto de una baja de costo puede dejar negativo el último depósito; con importes negativos, el reparto por cantidad puede dar una última parte apenas positiva; `descuenta: null` se rechaza al guardar un concepto.
+- Entrega 170: en el informe de ventas, una parte facturada por encima de lo remitido toma costo 0; el centavo del redondeo puede pasar de parte si después se autoriza una factura con fecha anterior; falta un índice por `remitoRenglonId` en los renglones de venta; la prueba no cubre una parte anterior al período.
+- Entrega 169: con un depósito de cantidad negativa y valor positivo (datos inconsistentes), el resto de una baja de costo puede dejar negativo el último depósito; con importes negativos, el reparto por cantidad puede dar una última parte apenas positiva.
 - Entrega 168: dos consultas del mismo borrador se esperan durante toda la lectura y juntas pueden pasar el timeout de 5 s; un reabrir justo después de leer «cerrada» vuelve a la lectura sin bloqueo; lecturas extra de la liquidación; la prueba detecta el bloqueo de forma genérica.
 - Entrega 167: en algunas pruebas de bloqueo los caminos de error dejan pedidos o rechazos sueltos.
 - Entrega 165: la prueba del grupo mixto de intereses no detecta quitar el ordenamiento por fecha; los «Calcular» en cola dependen del timeout de 5 s de la transacción.
@@ -307,7 +305,7 @@ Son observaciones menores de las revisiones finales que todavía no resolvió ni
 
 ---
 
-## 4. Ya resueltos (198 de los 239 menores)
+## 4. Ya resueltos (201 de los 240 menores)
 
 Las entregas de pulido resolvieron:
 - **E17:** bienes de uso, presupuestos, saldos a una fecha, flujo semanal y tablero.
@@ -342,6 +340,7 @@ Las entregas de pulido resolvieron:
 - **E156:** un F.572 sin número de presentación no borra el número cargado (sigue protegiendo el orden) y se informa «sin número»; un período de deducción con «hasta» 0 o no numérico se descarta con aviso; prueba del archivo sin número contra una importada sin corregir.
 - **E157:** el error de exportar del Diario y de los libros IVA desaparece al cambiar el período; la conciliación bancaria explica por qué no deja crear una nueva si la lista no carga; el cálculo de Ganancias ya no parpadea al cambiar de liquidación; un comparativo con «desde» 29/02 empieza el 01/03 del año anterior; el F.572 rechaza números como «12abc» o «3.5» y presentaciones negativas; el seed informa los roles que actualizó; se quitaron dos pendientes ya resueltos (PDF del presupuesto y numeración de la anulación del ajuste, con prueba nueva).
 - **E158:** los renglones de devolución al proveedor de la nota de crédito se reconvierten al cambiar la moneda o la cotización (sin pisar un precio editado); la cotización escrita con punto de miles muestra el valor leído; el formato de liquidación de tarjetas ya no pisa lo editado cuando los modelos llegan tarde; pruebas de la fila «Anticipo» sin `op.ver`, de Ganancias en cero (sin renglón y hoja en cero), de la empresa administrada solo por superadmin y de la reactivación de un usuario; la e2e de Ganancias ya no falla a fin de diciembre (el pago de la final caía en el año siguiente).
+- **E170:** el costo de un remito facturado en partes en el informe de ventas toma la diferencia acumulada (las partes suman exacto la salida); `descuenta: null` vale como no; se sacan dos pendientes ya resueltos (recepción facturada en partes, prueba 9 de pulido2; importes de la factura B, `importesConIva`).
 - **E169:** el parámetro «descuenta» de vacaciones solo acepta verdadero o falso, el código ARCA por defecto lo lee como el cálculo, y una migración normaliza los valores guardados (y el código 110000 que se había tomado de ellos); con costo por depósito, una baja de costo ya no deja ningún depósito con valor negativo (el excedente pasa a los otros); comentario de `estadoBorrador` corregido.
 - **E168:** la consulta de un borrador de sueldos se recalcula y se lee entera con la liquidación bloqueada (un cierre que llega mientras tanto espera); el ambiente del ticket de ARCA queda tipado; la prueba del ticket borra su empresa al terminar.
 - **E167:** la consulta de una liquidación en borrador que esperó el bloqueo responde lo que encontró al conseguirlo (cerrada si se cerró mientras tanto, 404 «Liquidación inexistente» si se borró), prueba de guardados simultáneos del ticket de ARCA con el cliente de la app (ya era seguro), y pruebas de bloqueo que esperan a todos sus titulares y no dejan rechazos sin manejar.

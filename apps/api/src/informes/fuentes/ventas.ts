@@ -45,6 +45,20 @@ export async function renglonesVendidos(tx: TxEmpresa, desde: Date, hasta: Date)
     const t = salidaRemito.get(m.origenRenglonId!) ?? { cantidad: new D(0), importe: new D(0) };
     salidaRemito.set(m.origenRenglonId!, { cantidad: t.cantidad.plus(new D(m.cantidad).abs()), importe: t.importe.plus(new D(m.importe).abs()) });
   }
+  // E170: las facturas de un mismo renglón de remito toman la diferencia del costo acumulado (la última, el resto exacto)
+  const facturadoRemito = await porLotes([...new Set(renglones.map((x) => x.remitoRenglonId).filter((x): x is string => !!x))], (lote) => tx.comprobanteVentaRenglon.findMany({
+    where: { remitoRenglonId: { in: lote }, comprobante: { estado: 'AUTORIZADO', tipo: 'FACTURA' } },
+    select: { id: true, remitoRenglonId: true, cantidad: true, comprobante: { select: { fecha: true, creadoEn: true, id: true } } },
+  }));
+  facturadoRemito.sort((a, b) => a.comprobante.fecha.getTime() - b.comprobante.fecha.getTime() || a.comprobante.creadoEn.getTime() - b.comprobante.creadoEn.getTime() || a.comprobante.id.localeCompare(b.comprobante.id) || a.id.localeCompare(b.id));
+  const previoRemito = new Map<string, Dec>();
+  const acumRemito = new Map<string, Dec>();
+  for (const x of facturadoRemito) {
+    const antes = acumRemito.get(x.remitoRenglonId!) ?? new D(0);
+    previoRemito.set(x.id, antes);
+    acumRemito.set(x.remitoRenglonId!, antes.plus(x.cantidad));
+  }
+  const valorRemito = (sr: { cantidad: Dec; importe: Dec }, q: Dec) => (q.gte(sr.cantidad) ? sr.importe : sr.importe.times(q).div(sr.cantidad).toDecimalPlaces(2));
   const arts = new Map((await tx.articulo.findMany({ where: { id: { in: [...new Set(renglones.map((r) => r.articuloId).filter((x): x is string => !!x))] } }, select: { id: true, codigo: true, descripcion: true, controlaStock: true } })).map((a) => [a.id, a]));
   const r: RenglonVendido[] = [];
   for (const c of comps) {
@@ -54,7 +68,9 @@ export async function renglonesVendidos(tx: TxEmpresa, desde: Date, hasta: Date)
       let costo: Dec | null = null;
       const rr = rrDe(ren);
       const sr = rr ? salidaRemito.get(rr) : undefined;
-      if (sr && sr.cantidad.gt(0)) costo = sr.importe.times(ren.cantidad).div(sr.cantidad).toDecimalPlaces(2).times(signo);
+      const antes = c.tipo === 'FACTURA' && ren.remitoRenglonId ? previoRemito.get(ren.id) : undefined;
+      if (sr && sr.cantidad.gt(0) && antes) costo = valorRemito(sr, antes.plus(ren.cantidad)).minus(valorRemito(sr, antes));
+      else if (sr && sr.cantidad.gt(0)) costo = sr.importe.times(ren.cantidad).div(sr.cantidad).toDecimalPlaces(2).times(signo);
       else if (costoDirecto.has(ren.id)) costo = costoDirecto.get(ren.id)!;
       // NC/ND sin movimiento de stock sobre un artículo con stock (descuento, ajuste de precio): ajusta las ventas con costo, sin costo propio
       else if (c.tipo !== 'FACTURA' && ren.articuloId && arts.get(ren.articuloId)?.controlaStock) costo = new D(0);
