@@ -147,9 +147,10 @@ describe('intereses: tasas, compuesto y cheques (113)', () => {
 
   it('E163: un grupo con factura vencida y cheque rechazado asocia la nota a la factura vencida más vieja del grupo', async () => {
     const x = await escenario({ chequesRechazados: true });
-    const vieja = await x.factura({ fecha: '2026-09-01', fechaVencimiento: '2026-09-15' });
     // E165: otra factura vencida del grupo, más nueva: la nota no se asocia a ella
+    // E172: se carga antes que la vieja (número menor), para que la prueba dependa del orden por fecha y no del de carga
     const otraVencida = await x.factura({ fecha: '2026-09-20', fechaVencimiento: '2026-09-30' });
+    const vieja = await x.factura({ fecha: '2026-09-01', fechaVencimiento: '2026-09-15' });
     const { ch } = await conChequeRechazado(x);
     await x.factura({ fecha: '2026-10-20', fechaVencimiento: '2026-11-30' });
     expect((await x.calcular()).map((r) => r.comprobanteId).sort()).toEqual([ch.id, vieja.id, otraVencida.id].sort());

@@ -118,6 +118,35 @@ describe('ganancias: liquidación anual', () => {
     expect(fila.aviso).toBe('Su final ya está cerrada: el saldo se retiene o devuelve fuera del sistema');
   });
 
+  it('E172: el ajuste ya aplicado en una mensual no avisa por la final cerrada después', async () => {
+    const x = await escenario(1);
+    const [otro] = x.otros;
+    await x.http.put(`/api/sueldos/ganancias/acumulado/${otro.id}/2025`, { bruta: 0, aportes: 0, retenido: 500000 });
+    await x.calcular();
+    expect((await x.http.post('/api/sueldos/ganancias/anual/2025/cerrar')).status).toBe(201);
+    await x.cerrar((await x.crear('MENSUAL', 2026, 11)).id);
+    expect(await prisma.reciboSueldoRenglon.count({ where: { anioAjusteGanancias: 2025, recibo: { empleadoId: otro.id } } })).toBe(1);
+    const f = (await x.http.post('/api/sueldos/egresos', { empleadoId: otro.id, causa: 'RENUNCIA', fechaEgreso: '2026-12-05', preavisoOtorgado: true, fechaPago: '2026-12-10' })).body as { id: string };
+    await x.cerrar(f.id);
+    const fila = ((await x.http.get('/api/sueldos/ganancias/anual/2025')).body.empleados as (Fila & { aviso: string | null })[]).find((y) => y.empleadoId === otro.id)!;
+    expect(fila.aviso).toBeNull();
+  });
+
+  it('E172: una final cerrada dos años después, sin el ajuste, también avisa', async () => {
+    const x = await escenario(1);
+    const [otro] = x.otros;
+    await x.http.put(`/api/sueldos/ganancias/acumulado/${otro.id}/2025`, { bruta: 0, aportes: 0, retenido: 500000 });
+    await x.calcular();
+    expect((await x.http.post('/api/sueldos/ganancias/anual/2025/cerrar')).status).toBe(201);
+    expect((await x.http.put('/api/sueldos/ganancias/tablas/2027/1', TABLA_PRUEBA)).status).toBe(200);
+    await prisma.$transaction((tx) => crearEjercicio(tx, x.empresaId, new Date('2027-01-01T00:00:00Z'), 2));
+    const f = (await x.http.post('/api/sueldos/egresos', { empleadoId: otro.id, causa: 'RENUNCIA', fechaEgreso: '2027-01-05', preavisoOtorgado: true, fechaPago: '2027-01-10' })).body as { id: string };
+    await x.cerrar(f.id);
+    await prisma.reciboSueldoRenglon.deleteMany({ where: { anioAjusteGanancias: 2025, recibo: { liquidacionId: f.id } } });
+    const fila = ((await x.http.get('/api/sueldos/ganancias/anual/2025')).body.empleados as (Fila & { aviso: string | null })[]).find((y) => y.empleadoId === otro.id)!;
+    expect(fila.aviso).toBe('Su final ya está cerrada: el saldo se retiene o devuelve fuera del sistema');
+  });
+
   it('E160: el distracto con saldo y final cerrada no lleva aviso', async () => {
     const x = await escenario(1);
     const [conDistracto] = x.otros;

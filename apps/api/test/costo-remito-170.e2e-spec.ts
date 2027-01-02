@@ -34,7 +34,8 @@ describe('costo de un remito facturado en partes (E170)', () => {
   });
 
   it('los renglones de venta tienen índice por renglón de remito (E171)', async () => {
-    const ix = await prisma.$queryRawUnsafe<{ indexdef: string }[]>(`SELECT indexdef FROM pg_indexes WHERE indexdef ILIKE '%"remitoRenglonId"%' AND tablename ILIKE '%ComprobanteVentaRenglon%'`);
-    expect(ix.length).toBe(1);
+    // E172: el índice exacto, en el esquema en uso y sobre la columna
+    const ix = await prisma.$queryRawUnsafe<{ indexdef: string }[]>(`SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'ComprobanteVentaRenglon' AND indexname = 'ComprobanteVentaRenglon_remitoRenglonId_idx'`);
+    expect(ix.map((i) => i.indexdef.replace(/^.* USING /, ''))).toEqual(['btree ("remitoRenglonId")']);
   });
 });

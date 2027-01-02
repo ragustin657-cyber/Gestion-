@@ -189,6 +189,22 @@ describe('ganancias: F.1359 y certificados', () => {
     expect(importe(r04, 14, 28).toFixed(2)).toBe('12345.00');
   });
 
+  it('cambiar la marca de exento o de no habitual de un concepto no cambia los recibos ya cerrados (E172)', async () => {
+    const x = await escenario();
+    const exento = (await x.http.post('/api/sueldos/conceptos', { codigo: '900', nombre: 'Asignación', clase: 'NO_REMUNERATIVO', tipo: 'FIJO', parametros: { importe: 12345 }, orden: 900, exentoGanancias: true, rubroExentoGanancias: 'ASIGNACIONES_FAMILIARES' })).body as { id: string };
+    const gravado = (await x.http.post('/api/sueldos/conceptos', { codigo: '901', nombre: 'Premio', clase: 'NO_REMUNERATIVO', tipo: 'FIJO', parametros: { importe: 1000 }, orden: 901, noHabitualGanancias: true })).body as { id: string };
+    await x.cerrar((await x.crear('MENSUAL', 2025, 11)).id);
+    const base = { clase: 'NO_REMUNERATIVO', tipo: 'FIJO', activo: true };
+    expect((await x.http.put(`/api/sueldos/conceptos/${exento.id}`, { ...base, codigo: '900', nombre: 'Asignación', parametros: { importe: 12345 }, orden: 900, exentoGanancias: false })).status).toBe(200);
+    expect((await x.http.put(`/api/sueldos/conceptos/${gravado.id}`, { ...base, codigo: '901', nombre: 'Premio', parametros: { importe: 1000 }, orden: 901, exentoGanancias: true, rubroExentoGanancias: 'INDUMENTARIA', noHabitualGanancias: false })).status).toBe(200);
+    await x.anual();
+    const ls = x.lineas((await x.bin('/api/sueldos/ganancias/f1359/anual/2025')).body as Buffer);
+    const r03 = ls.find((l) => l.startsWith('03'))!;
+    const r04 = ls.find((l) => l.startsWith('04'))!;
+    // registro 04: asignaciones (14-28) e indumentaria (104-118); registro 03: no habituales (29-43)
+    expect([importe(r04, 14, 28).toFixed(2), importe(r04, 104, 118).toFixed(2), importe(r03, 29, 43).toFixed(2)]).toEqual(['12345.00', '0.00', '1000.00']);
+  });
+
   it('certificados', async () => {
     const x = await escenario();
     await x.cerrar((await x.crear('MENSUAL', 2025, 11)).id);
