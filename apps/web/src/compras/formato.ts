@@ -75,23 +75,29 @@ export function numeroAR(s: string | number): number {
 export function precioEnMonedaFactura(precio: string | number, oc: { monedaCodigo: string; cotizacion: string | number }, factura: { monedaCodigo: string; cotizacion: string | number }): string | null {
   if (oc.monedaCodigo === factura.monedaCodigo) return String(Number(precio));
   // Revisión E150: la cotización de la orden viene de la API (punto decimal): sin la regla de miles («215.375» no es 215375)
-  const cotOc = oc.monedaCodigo === 'ARS' ? 1 : Number(decimalEscrito(String(oc.cotizacion)));
-  if (factura.monedaCodigo === 'ARS') return productoCociente4(Number(precio), cotOc, 1);
+  // E177: el precio y la cotización de la orden (de la API) se pasan como texto, para redondear sin el ruido de la coma flotante
+  const cotOc = oc.monedaCodigo === 'ARS' ? 1 : decimalEscrito(String(oc.cotizacion));
+  if (factura.monedaCodigo === 'ARS') return productoCociente4(precio, cotOc, 1);
   const cot = numeroAR(factura.cotizacion);
-  return cot > 0 ? productoCociente4(Number(precio), cotOc, cot) : null;
+  return cot > 0 ? productoCociente4(precio, cotOc, cot) : null;
 }
 
 /** E176: a × b ÷ c redondeado a 4 decimales (mitad hacia arriba) en aritmética exacta, como el decimal de la API. */
-function productoCociente4(a: number, b: number, c: number): string {
+function productoCociente4(x: string | number, y: string | number, z: string | number): string {
+  const [a, b, c] = [Number(x), Number(y), Number(z)];
   // Revisión E176: fuera del rango exacto (enorme, infinito o por debajo de 1e-10) se vuelve a la coma flotante, sin romper la página
   const exacto = (n: number) => Number.isFinite(n) && Math.abs(n) < 1e15;
   if (!exacto(a) || !exacto(b) || !exacto(c) || Number(c.toFixed(10)) === 0) return String(Math.round(((a * b) / c) * 10000) / 10000);
-  // Cada número se toma con 10 decimales (lo que el usuario escribió, sin el error de la coma flotante)
-  const e = (n: number) => BigInt(n.toFixed(10).replace('.', ''));
-  const num = e(a) * e(b);
-  const den = e(c) * 1_000_000n; // (a·1e10)(b·1e10) ÷ (c·1e10) = resultado·1e10 → ÷1e6 para 4 decimales
+  // Cada número con 10 decimales: desde el texto si es un decimal simple (E177), si no desde el número
+  const e = (v: string | number, n: number) => {
+    const t = typeof v === 'string' ? v.trim() : '';
+    const m = /^(-?)(\d+)(?:\.(\d{1,10}))?$/.exec(t);
+    return m ? BigInt(`${m[1]}${m[2]}${(m[3] ?? '').padEnd(10, '0')}`) : BigInt(n.toFixed(10).replace('.', ''));
+  };
+  const num = e(x, a) * e(y, b);
+  const den = e(z, c) * 1_000_000n; // (a·1e10)(b·1e10) ÷ (c·1e10) = resultado·1e10 → ÷1e6 para 4 decimales
   const neg = (num < 0n) !== (den < 0n);
-  const abs = (x: bigint) => (x < 0n ? -x : x);
+  const abs = (v: bigint) => (v < 0n ? -v : v);
   const q = (2n * abs(num) + abs(den)) / (2n * abs(den));
   return String(Number(neg ? -q : q) / 10000);
 }

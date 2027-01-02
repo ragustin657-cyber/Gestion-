@@ -117,6 +117,19 @@ describe('COT de ARBA (E57)', () => {
       expect(r.body.importeDeclarado).toBe('18000');
     });
 
+    it('E177: sin cotización de la lista a la fecha del remito, toma la de hoy en vez de declarar 0', async () => {
+      const x = await escenario();
+      await x.activar();
+      await x.depositoEn('B');
+      await x.entregaEn('B');
+      const art = await x.articuloArba();
+      const l = await x.http.post('/api/ventas/listas', { nombre: 'Exportación', monedaCodigo: 'USD', porDefecto: true });
+      expect((await x.http.put(`/api/ventas/listas/${l.body.id}/precios/${art.id}`, { precio: 2 })).status).toBe(200);
+      expect((await x.http.post('/api/cotizaciones', { monedaCodigo: 'USD', fecha: '2026-11-06', valor: 1100 })).status).toBe(201);
+      const r = await x.remito([{ articuloId: art.id, descripcion: 'Producto', cantidad: 10 }]);
+      expect([r.status, r.body.importeDeclarado]).toEqual([201, '22000']);
+    });
+
     it('devolución: el origen es el cliente y el destino el depósito', async () => {
       const x = await escenario();
       await x.activar();

@@ -21,12 +21,13 @@ export function vistaPreviaAumento(precios: { codigo: string; precio: string }[]
 /** Precio sugerido por la lista del cliente, en la moneda del comprobante (null si no hay). */
 export async function precioSugerido(q: { terceroId: string | null; articuloId: string; monedaCodigo: string; cotizacion?: string; fecha?: string }): Promise<string | null> {
   if (!q.terceroId) return null;
+  if (q.cotizacion && !Number.isFinite(Number(q.cotizacion))) return null; // E177: cotización mal escrita: no se pide (la API diría «Valor inválido»)
   try {
     const r = await api<{ precio: string | null }>('/ventas/precio', { query: { terceroId: q.terceroId, articuloId: q.articuloId, monedaCodigo: q.monedaCodigo, cotizacion: q.cotizacion || undefined, fecha: q.fecha || undefined } }); // E175: la cotización que falte, a la fecha del comprobante
     return r.precio;
   } catch (e) {
     // E176: si la API explica por qué no hay precio (p. ej., falta la cotización de la lista a esa fecha), se avisa
-    if (e instanceof ErrorApi && e.status === 400) notifications.show({ color: 'yellow', message: `Sin precio sugerido: ${e.mensaje}` });
+    if (e instanceof ErrorApi && e.status === 400) notifications.show({ id: `precio-sugerido:${e.mensaje}`, color: 'yellow', message: `Sin precio sugerido: ${e.mensaje}` }); // E177: un solo aviso por motivo
     return null;
   }
 }

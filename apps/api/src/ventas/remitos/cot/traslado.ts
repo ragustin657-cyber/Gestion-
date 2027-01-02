@@ -43,7 +43,10 @@ async function importeDeclarado(tx: TxEmpresa, precios: PreciosService, terceroI
     let precio: Dec | null = null;
     if (pr) precio = new D(pr.precioUnitario).times(new D(1).minus(new D(pr.bonificacionPct).div(100))).times(pr.pedido.monedaCodigo === 'ARS' ? 1 : pr.pedido.cotizacion);
     else if (r.articuloId) {
-      const s = await precios.sugerido(tx, { terceroId, articuloId: r.articuloId, monedaCodigo: 'ARS', cotizacion: null, fecha }).catch(() => ({ precio: null }));
+      const s = await precios.sugerido(tx, { terceroId, articuloId: r.articuloId, monedaCodigo: 'ARS', cotizacion: null, fecha })
+        // E177: sin cotización a la fecha del remito (anterior a la primera), la de hoy antes que declarar 0
+        .catch(() => precios.sugerido(tx, { terceroId, articuloId: r.articuloId!, monedaCodigo: 'ARS', cotizacion: null }))
+        .catch(() => ({ precio: null }));
       if (s.precio) precio = new D(s.precio);
     }
     if (precio) total = total.plus(new D(r.cantidad).times(precio));

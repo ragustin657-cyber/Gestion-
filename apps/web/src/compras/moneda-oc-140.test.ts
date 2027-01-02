@@ -26,4 +26,8 @@ describe('precio de la orden de compra en la moneda de la factura (E140)', () =>
     expect(() => f('0,00000000001')).not.toThrow();
     expect(precioEnMonedaFactura('1', { monedaCodigo: 'USD', cotizacion: '1e400' }, { monedaCodigo: 'ARS', cotizacion: '' })).toBe('Infinity');
   });
+  it('E177: con precios grandes el empate se redondea desde el texto, sin el ruido de la coma flotante', () => {
+    // 12.345.678,0001 × 0,5 = 6.172.839,00005 → 6.172.839,0001
+    expect(precioEnMonedaFactura('12345678.0001', { monedaCodigo: 'USD', cotizacion: '0.5' }, { monedaCodigo: 'ARS', cotizacion: '' })).toBe('6172839.0001');
+  });
 });
