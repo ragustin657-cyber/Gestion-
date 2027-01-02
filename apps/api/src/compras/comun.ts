@@ -12,8 +12,8 @@ export const zRenglonBase = z.object({
   articuloId: z.string().uuid().nullish(),
   descripcion: z.string().trim().min(1),
   // E174: cantidad y precio se redondean a la escala de la columna (4 decimales) antes de calcular el importe y el control de 3 vías
-  cantidad: z.number().transform(a4).pipe(z.number().gt(0, 'Debe ser mayor a cero')),
-  precioUnitario: z.number().min(0, 'No puede ser negativo').transform(a4),
+  cantidad: z.number().finite('Número inválido').transform(a4).pipe(z.number().gt(0, 'Debe ser mayor a cero')),
+  precioUnitario: z.number().finite('Número inválido').min(0, 'No puede ser negativo').transform(a4),
   bonificacionPct: z.number().min(0).max(100).default(0),
   alicuotaIva: z.number().refine(esAlicuotaIva, 'Alícuota de IVA inválida'),
   centroCostoId: z.string().uuid().nullish(),

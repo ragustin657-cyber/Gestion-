@@ -114,7 +114,7 @@ export async function armarLote(tx: TxEmpresa, precios: PreciosService, f: { emp
           if (!g.problemas.includes(problema)) g.problemas.push(problema);
           sinCotizacion = true;
         } else {
-          const s = await precios.sugerido(tx, { terceroId: r.remito.terceroId, articuloId: art.id, monedaCodigo: moneda, cotizacion: cot ? Number(cot) : null }).catch(() => ({ precio: null }));
+          const s = await precios.sugerido(tx, { terceroId: r.remito.terceroId, articuloId: art.id, monedaCodigo: moneda, cotizacion: cot ? Number(cot) : null, fecha: f.fecha }).catch(() => ({ precio: null }));
           if (s.precio !== null) precio = new D(s.precio);
         }
         // E56: descuento por cantidad de la escala del artículo o su rubro

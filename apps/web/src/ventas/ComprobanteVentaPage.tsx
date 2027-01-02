@@ -231,7 +231,7 @@ export function ComprobanteVentaPage() {
         // Precio y alícuota acordados en el pedido (convertidos a la moneda de la factura); sin pedido, el de la lista
         const precio = rem.precioPedido
           ? convertirPrecio(rem.precioPedido, rem.monedaPedido!, moneda, cotEfectiva, rem.cotizacionPedido!)
-          : rem.articuloId ? await precioSugerido({ terceroId, articuloId: rem.articuloId, monedaCodigo: moneda, cotizacion: cotEfectiva }) : null;
+          : rem.articuloId ? await precioSugerido({ terceroId, articuloId: rem.articuloId, monedaCodigo: moneda, cotizacion: cotEfectiva, fecha }) : null;
         // E56 (revisión): sin pedido, la bonificación de la escala, igual que la facturación por lotes
         const escala = !rem.precioPedido && rem.articuloId && tipo === 'FACTURA' ? await bonificacionSugerida(rem.articuloId, String(numero(cant))) : null;
         nuevos.push(renglonDeRemito(rem, cant, precio, escala, art ? String(Number(art.alicuotaIva)) : undefined));
@@ -409,7 +409,7 @@ export function ComprobanteVentaPage() {
         {cliente?.residenteExterior && tipo === 'FACTURA' && <Checkbox label="Exportación (factura E)" checked={exportacion} disabled={!editable} onChange={(e) => cambiarExportacion(e.currentTarget.checked, false)} />}
         {exportacion && <Paper withBorder p="sm"><SeccionExportacion valor={datosExpo} onChange={setDatosExpo} disabled={!editable || tipo !== 'FACTURA'} /></Paper>}
         <GrillaVenta lotes={tipo === 'FACTURA' ? { fecha, depositoId: depositoId ?? puntos.find((x) => x.id === puntoVentaId)?.depositoId ?? null } : tipo === 'NOTA_CREDITO' && devuelveMercaderia && asociadoId ? { ...({ fecha, depositoId: depositoId ?? puntos.find((x) => x.id === puntoVentaId)?.depositoId ?? null }), fuente: (a: string) => `/ventas/comprobantes/${asociadoId}/devolvibles-lotes?articuloId=${a}` } : undefined} renglones={renglones} onChange={(r) => setRenglones(exportacion ? exentoParaExportacion(r) : r)} letra={letra} moneda={moneda} descuentoPct={descuentoPct} onDescuento={setDescuentoPct} disabled={!editable} percepciones={actual?.percepcionesDetalle} percepcionesDesactualizadas={!!actual && renglonesCambiaron(renglones, actual, descuentoPct)}
-          sugerirPrecio={(articuloId) => precioSugerido({ terceroId, articuloId, monedaCodigo: moneda, cotizacion: cotEfectiva })}
+          sugerirPrecio={(articuloId) => precioSugerido({ terceroId, articuloId, monedaCodigo: moneda, cotizacion: cotEfectiva, fecha })}
           sugerirBonificacion={tipo === 'FACTURA' ? bonificacionSugerida : undefined} />
         <Modal opened={selectorDevoluciones} onClose={() => setSelectorDevoluciones(false)} title="Devoluciones pendientes de acreditar" size="xl">
           {devoluciones.length ? devoluciones.map((d) => (
